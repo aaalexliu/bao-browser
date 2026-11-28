@@ -200,8 +200,10 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   const downloads = opts.downloads || path.join(homedir(), "Library", "Caches", "bao", "downloads");
   const trust = opts.trust || macTrust;
   const log = opts.log || ((line: string) => process.stderr.write(`bao update: ${line}\n`));
-  let ready: { version: string; stage: string; pid: number } | undefined;
-  let installing = false;
+  /** The checked update. Once installing, its stage belongs to the swap script and no check touches it. */
+  let update: { phase: "ready" | "installing"; version: string; stage: string; pid: number } | undefined;
+  /** Read after every await: Update can be clicked while a check is in flight. */
+  const installing = () => update?.phase === "installing";
   let checking: Promise<void> | undefined;
   let eligible: Promise<number | undefined> | undefined;
   /** A version whose download failed its checks. It is not fetched again by this process. */
@@ -227,12 +229,12 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   }
 
   async function attempt(): Promise<void> {
-    if (!app || installing) return;
+    if (!app || installing()) return;
     const pid = await updatable(app);
     if (!pid) return;
     const current = appVersion(app);
     const { version, asset, base } = await readRelease(feed);
-    if (!current || !newer(version, current) || version === rejected || ready?.version === version) return;
+    if (!current || !newer(version, current) || version === rejected || update?.version === version) return;
     const zip = await download(asset, version, base, downloads);
     const stage = await mkdtemp(path.join(path.dirname(app), STAGE_PREFIX));
     try {
@@ -252,9 +254,14 @@ export function startUpdater(opts: UpdaterOptions): Updater {
       await rm(stage, { recursive: true, force: true });
       throw err;
     }
-    if (ready) await rm(ready.stage, { recursive: true, force: true });
-    ready = { version, stage, pid };
+    if (installing()) {
+      await rm(stage, { recursive: true, force: true });
+      return;
+    }
+    const replaced = update?.stage;
+    update = { phase: "ready", version, stage, pid };
     log(`Bao ${version} is ready to install`);
+    if (replaced) await rm(replaced, { recursive: true, force: true });
   }
 
   function check(): Promise<void> {
@@ -271,17 +278,17 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   }
 
   return {
-    view: () => (ready ? { version: ready.version, phase: installing ? "installing" : "ready" } : null),
+    view: () => (update ? { version: update.version, phase: update.phase } : null),
     check,
     install() {
-      if (!app || !ready) return { ok: false, error: "No update is ready." };
-      if (installing) return { ok: true };
+      if (!app || !update) return { ok: false, error: "No update is ready." };
+      if (update.phase === "installing") return { ok: true };
       if (opts.busy?.()) return { ok: false, error: "Finish or stop the run first. Updating restarts Bao." };
-      const pid = ready.pid;
-      const child = spawn("/bin/sh", ["-c", SWAP_SCRIPT, "bao-update", String(pid), app, ready.stage, opts.opener || "/usr/bin/open"], { detached: true, stdio: "ignore" });
+      const { pid, stage, version } = update;
+      update = { ...update, phase: "installing" };
+      const child = spawn("/bin/sh", ["-c", SWAP_SCRIPT, "bao-update", String(pid), app, stage, opts.opener || "/usr/bin/open"], { detached: true, stdio: "ignore" });
       child.unref();
-      installing = true;
-      log(`installing Bao ${ready.version} over ${app}`);
+      log(`installing Bao ${version} over ${app}`);
       const quit = opts.quit || (() => process.kill(pid, "SIGTERM"));
       setTimeout(quit, 300).unref();
       return { ok: true };
