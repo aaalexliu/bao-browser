@@ -78,6 +78,18 @@ npm publish /tmp/bao-installer/bao-browser-<version>.tgz
 
 `pack-installer.sh` refuses a `release.json` whose URL is a bare file name.
 
+## Update from the app
+
+A running Developer ID Bao updates itself from the same `release.json`. `desktop/src/app/update.ts` owns it. Ten seconds after the server starts, then every four hours, it reads `releases/latest/download/release.json` (`BAO_UPDATE_RELEASE` names another path or URL). It goes on only when all of these hold:
+
+- The running `Bao.app` passes `codesign --verify --strict` against a Developer ID Application requirement for `dev.bao.desktop` and team `X5NS8BYVVK`. A `bao dev signing` or ad-hoc build never offers an update: a release would change its signing identity and drop its grants.
+- This user can write the app and its folder, and the server runs under that app's own window (`Contents/MacOS/bao`), not `bao serve` from a terminal.
+- The release's `x.y.z` is newer than the running app's. No downgrade, no same-version reinstall.
+
+It then downloads the zip into `~/Library/Caches/bao/downloads`, the installer's cache, checks its size and SHA-256, and unpacks it with `ditto` into a `.bao-update-*` folder beside the app. The unpacked app must have bundle id `dev.bao.desktop` and the release's version, pass `codesign --verify --strict --deep` against the same team requirement, and pass `spctl --assess` as `Notarized Developer ID`. A download that fails any check is deleted, logged, and not fetched again until Bao restarts. Only then does `/api/state` report `update: { version, phase: "ready" }`.
+
+`POST /api/update` refuses while a local run, hold or recording would be cut off. Otherwise it starts a detached `/bin/sh` that waits for the Bao window process to exit, moves the old app into the stage folder and the new one into its place (moving the old one back if that fails), runs `open` on the app, and deletes the stage. Then the server sends the window `SIGTERM`. The Library, the macOS grants (keyed to the team requirement) and agent configs stay. Agents need no restart: `bao-mcp` exits once its bundle changes and the agent app starts the new one ([Agent quickstart](agent-quickstart.md)). The next start removes any `.bao-update-*` folder an earlier Bao left.
+
 ## Signing
 
 Without a signing secret, the release build signs every part ad-hoc (`BAO_SIGN_IDENTITY=-`). `desktop/packaging/helper-identity.js` then accepts only an ad-hoc `dev.bao.oshelper` helper.
