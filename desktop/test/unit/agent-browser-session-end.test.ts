@@ -549,7 +549,7 @@ test("open and finish_task keep the user's own messages word for word, the later
     assert.deepEqual(refused.content!.map((block) => block.text), [refusal("agent_browser")]);
   }
   assert.equal(c.run, undefined, "a refused open starts no run");
-  const first = ["Cancel my gym membership.\n\nIt's the one at   Planet Fitness."];
+  const first = ["  Cancel my gym membership.\n\nIt's the one at   Planet Fitness.\n"];
   assert.equal((await c.call("open", [], { prompts: first })).isError, false);
   const runId = c.run!;
   assert.deepEqual(f.library.readRun(runId).prompts, first, "open keeps each message as given");
@@ -566,10 +566,9 @@ test("open and finish_task keep the user's own messages word for word, the later
   const latest = [...first, "  Also stop the\tsauna add-on.  "];
   const result = await c.request("tools/call", { name: "finish_task", arguments: { run_id: runId, outcome: "passed", reason: "Cancelled it.", prompts: latest } });
   assert.equal(result.isError, false);
-  const expected = [first[0], "Also stop the\tsauna add-on."];
-  assert.deepEqual(f.library.readRun(runId).prompts, expected, "finish_task's list replaces the open's, with only the ends trimmed");
+  assert.deepEqual(f.library.readRun(runId).prompts, latest, "finish_task's list replaces the open's, each message exactly as given");
   const saved = JSON.parse((await c.request("tools/call", { name: "get_run", arguments: { run_id: runId } })).content![0]!.text) as { prompts?: unknown };
-  assert.deepEqual(saved.prompts, expected);
+  assert.deepEqual(saved.prompts, latest);
   await c.close();
 });
 

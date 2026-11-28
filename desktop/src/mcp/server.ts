@@ -490,14 +490,13 @@ function doneList(value: unknown): string[] {
   return value.map((item: string) => item.replace(/\s+/g, " ").trim());
 }
 
-/** The user's own messages, each as given but for its ends. */
+/** The user's own messages, each exactly as given. */
 function promptList(value: unknown, tool: string): string[] {
   if (value === undefined) return [];
-  const prompts = Array.isArray(value) && value.length <= 20 ? value.map((item) => typeof item === "string" ? item.trim() : "") : [""];
-  if (prompts.some((item) => !item || item.length > 4000)) {
+  if (!Array.isArray(value) || value.length > 20 || !value.every((item) => typeof item === "string" && item.trim().length > 0 && item.length <= 4000)) {
     throw new Error(`${tool} prompts must be a list of at most 20 of the user's own messages, each a non-empty string of at most 4000 characters`);
   }
-  return prompts;
+  return value as string[];
 }
 
 function fileList(value: unknown): string[] {
