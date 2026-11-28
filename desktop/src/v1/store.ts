@@ -71,6 +71,8 @@ export interface StoredRun {
   task?: string;
   /** What a finished pass-through task did, as listed by the agent in finish_task. */
   done?: string[];
+  /** Each file the agent listed in finish_task as made by the task: its path, and its size and SHA-256 or why Bao could not read it. */
+  files?: import("../engines/agent-browser-files").FileFact[];
   status: string;
   at: number;
   heals: unknown[];

@@ -4,6 +4,7 @@ import { frameRpc, takeRpcChunk } from "./frame";
 import { Library, REPLAY_OFF } from "../v1/store";
 import { AGENT_BROWSER_COMMANDS, AgentBrowserProxy, otherTaskClosed, type AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
 import { abandonVideoOnHostStop } from "../engines/agent-browser-record";
+import { fileFacts, fullPath } from "../engines/agent-browser-files";
 import { sweepClaimedVideoFrames } from "../engines/video-handoff";
 import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, DEFAULT_BROWSER, PROFILE_DESCRIPTION, browserChoice, type BrowserChoice } from "../browser-choice";
 import { supportsViewer, UI_EXTENSION, VIEWER_MIME, VIEWER_RESOURCE, VIEWER_URI, viewerResource } from "./viewer";
@@ -90,7 +91,7 @@ const AGENT_BROWSER_TOOL = {
 
 const FINISH_TASK_TOOL = {
   name: "finish_task",
-  description: "Finish the current Bao browser task before your final reply, whether it succeeded, failed, or was cancelled. Use this, not agent_browser close, to end a task. It also saves an eligible workflow. Send back as run_id the run id this chat's latest agent_browser result names. If the browser session is already fully removed, or run_id is not Bao's open session, this returns no_session and leaves every run unchanged. Supply passed or failed and a short reason based on what you verified. Optional task is a short name for the run, such as the request you carried out. Omit task when you have no task name. Optional done lists what the task did, one short item per thing, such as each subscription cancelled; Bao shows the list on the finished card. Omit done when there is no list to report. This finalizes the Library run and closes the browser session while keeping this MCP client available for the next task. Keep window open after agent finishes in Bao Settings leaves an owned window open but still ends recording. For current Chrome, only Bao-created task tabs close; the owner's tabs and Chrome stay open. Do not finish during wait_for_owner, sign-in handoffs, or a pending owner confirmation. MCP has no conversation-turn-end event, so a final chat reply alone cannot end the task. Client disconnect also finalizes any open run. The result the model reads is a short receipt: the outcome sentence, run id, status, link, workflow line, and browser lines, not each step's native output. Call get_run with the returned run_id to read the saved receipt.",
+  description: "Finish the current Bao browser task before your final reply, whether it succeeded, failed, or was cancelled. Use this, not agent_browser close, to end a task. It also saves an eligible workflow. Send back as run_id the run id this chat's latest agent_browser result names. If the browser session is already fully removed, or run_id is not Bao's open session, this returns no_session and leaves every run unchanged. Supply passed or failed and a short reason based on what you verified. Optional task is a short name for the run, such as the request you carried out. Omit task when you have no task name. Optional done lists what the task did, one short item per thing, such as each subscription cancelled; Bao shows the list on the finished card. Omit done when there is no list to report. Optional files lists the full path of each file the task made, including files made outside Bao; Bao records each one's size and SHA-256 on the run. This finalizes the Library run and closes the browser session while keeping this MCP client available for the next task. Keep window open after agent finishes in Bao Settings leaves an owned window open but still ends recording. For current Chrome, only Bao-created task tabs close; the owner's tabs and Chrome stay open. Do not finish during wait_for_owner, sign-in handoffs, or a pending owner confirmation. MCP has no conversation-turn-end event, so a final chat reply alone cannot end the task. Client disconnect also finalizes any open run. The result the model reads is a short receipt: the outcome sentence, run id, status, link, workflow line, and browser lines, not each step's native output. Call get_run with the returned run_id to read the saved receipt.",
   inputSchema: {
     type: "object", properties: {
       outcome: { type: "string", enum: ["passed", "failed"] },
@@ -99,6 +100,8 @@ const FINISH_TASK_TOOL = {
       task: { type: "string", description: "Short name for this run. Omit it when you have no task name." },
       done: { type: "array", items: { type: "string", minLength: 1, maxLength: 200 }, maxItems: 50,
         description: "What the task did, one short item per thing, such as each subscription cancelled. Omit it when there is no list." },
+      files: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 50,
+        description: "The full path of each file the task made, starting with / or ~/, including files made outside Bao. Omit it when the task made no files." },
     }, required: ["outcome", "reason"], additionalProperties: false,
   },
 } as const;
@@ -321,10 +324,12 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
         }
         const task = typeof args.task === "string" ? args.task.trim() : "";
         const done = doneList(args.done);
+        const paths = fileList(args.files);
         if (args.run_id !== undefined && (typeof args.run_id !== "string" || !args.run_id.trim())) {
           throw new Error("finish_task run_id must be the run id this chat's latest agent_browser result names");
         }
-        const runId = await ctx.proxy.finishTask({ outcome: args.outcome, reason: args.reason.trim(), ...(task ? { task } : {}), ...(done.length ? { done } : {}) },
+        const files = await fileFacts(paths);
+        const runId = await ctx.proxy.finishTask({ outcome: args.outcome, reason: args.reason.trim(), ...(task ? { task } : {}), ...(done.length ? { done } : {}), ...(files.length ? { files } : {}) },
           typeof args.run_id === "string" ? args.run_id.trim() : undefined);
         const other = ctx.proxy.refused?.runId;
         const closed = other && ctx.proxy.endedByNewerTask(other) ? otherTaskClosed(other) : undefined;
@@ -476,6 +481,15 @@ function doneList(value: unknown): string[] {
     throw new Error("finish_task done must be a list of at most 50 non-empty items, each at most 200 characters");
   }
   return value.map((item: string) => item.replace(/\s+/g, " ").trim());
+}
+
+function fileList(value: unknown): string[] {
+  if (value === undefined) return [];
+  const files = Array.isArray(value) && value.length <= 50 ? value.map((item) => typeof item === "string" ? fullPath(item) : undefined) : [undefined];
+  if (!files.every((file): file is string => file !== undefined)) {
+    throw new Error("finish_task files must be a list of at most 50 full file paths, each starting with / or ~/");
+  }
+  return [...new Set(files)];
 }
 
 function stringArg(value: unknown): string | undefined {

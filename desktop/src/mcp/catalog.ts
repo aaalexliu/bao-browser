@@ -7,6 +7,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
+import type { FileFact } from "../engines/agent-browser-files";
 import type { BrowserChoice } from "../browser-choice";
 import type { SignInImport } from "../engines/bao-profile";
 import { chromeApp, ChromeProfileQuestion, defaultRoute, failedPickLine, fallbackLine, pickLine, RoutesFailed, shortPickLine, signInLine, type RouteWhy } from "../engines/browser-pick";
@@ -441,6 +442,7 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
   stops: { stepId: string; outcome: OutcomeName | "unknown"; reason: string }[];
   nativeOutputNote?: string;
   profileChoice?: { directory: string; reason?: string };
+  files?: FileFact[];
   receipts: (WorkflowReceipt & Partial<Pick<RecordedAgentBrowserCommand, "label" | "target" | "afterShot" | "afterShotError" | "shotNote">> & {
     native?: Omit<RecordedAgentBrowserCommand["native"], "results"> & {
       results: (RecordedAgentBrowserCommand["native"]["results"][number] & {
@@ -502,6 +504,7 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
     outputs: stored.outputs,
     ...(stored.savedValues ? { savedValues: stored.savedValues } : {}),
     ...(stored.profileChoice ? { profileChoice: stored.profileChoice } : {}),
+    ...(stored.files ? { files: stored.files } : {}),
     pageLeftOpen: stored.pageLeftOpen,
     status,
     ...(stored.kind === "capture" ? { nativeOutputNote: `For full native output, open ${receiptLink(stored.id)}.` } : {}),

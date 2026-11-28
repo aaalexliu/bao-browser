@@ -501,6 +501,41 @@ for (const keepOpen of [false, true]) {
   });
 }
 
+test("finish_task records each file the task made, refuses a path that is not full, and get_run returns them", { timeout: scaledMs(60_000) }, async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const c = f.start();
+  await c.request("initialize");
+  assert.equal((await c.call("open")).isError, false);
+  const runId = c.run!;
+  // The fixture's HOME is the folder above its Bao home, so ~/statement.pdf is this file.
+  const made = path.join(path.dirname(f.home), "statement.pdf");
+  const pdf = "%PDF-1.4 built from page shots\n";
+  await writeFile(made, pdf);
+  const missing = path.join(path.dirname(f.home), "never-made.pdf");
+  for (const files of [["statement.pdf"], [made, 7], "~/statement.pdf", Array.from({ length: 51 }, (_, i) => `/tmp/file-${i}.pdf`)]) {
+    const refused = await c.request("tools/call", { name: "finish_task", arguments: { run_id: runId, outcome: "passed", reason: "Built the PDF.", files } });
+    assert.equal(refused.isError, true, JSON.stringify(files));
+    assert.deepEqual(refused.content!.map((block) => block.text), ["finish_task files must be a list of at most 50 full file paths, each starting with / or ~/"]);
+    assert.equal(f.library.readRun(runId).status, "recording", "a refused finish leaves the run open");
+  }
+  const result = await c.request("tools/call", { name: "finish_task", arguments: { run_id: runId, outcome: "passed", reason: "Built the PDF.",
+    files: [made, "~/statement.pdf", missing] } });
+  assert.equal(result.isError, false);
+  const check = (files: unknown) => {
+    const [read, unread] = files as { path: string; bytes?: number; sha256?: string; unread?: string }[];
+    assert.equal((files as unknown[]).length, 2, "the same file named twice is recorded once");
+    assert.deepEqual(read, { path: made, bytes: Buffer.byteLength(pdf), sha256: createHash("sha256").update(pdf).digest("hex") });
+    assert.equal(unread!.path, missing);
+    assert.match(unread!.unread ?? "", /ENOENT/);
+    assert.equal("sha256" in unread!, false);
+  };
+  check(f.library.readRun(runId).files);
+  const saved = JSON.parse((await c.request("tools/call", { name: "get_run", arguments: { run_id: runId } })).content![0]!.text) as { files?: unknown };
+  check(saved.files);
+  await c.close();
+});
+
 test("finish_task after a completed close leaves the prior task unchanged", { timeout: scaledMs(60_000) }, async (t) => {
   const f = await fixture();
   t.after(() => f.close());

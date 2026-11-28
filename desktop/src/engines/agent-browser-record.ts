@@ -13,7 +13,7 @@ import { shotFile, shotFormat, type ShotBox } from "../v1/shots";
 import { handedBack } from "../../../shared/takeover-overlay";
 import { describeStep, landmarkKeys, ownerReply, TASK_TAB_CLOSED, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
-import type { FileTransfer } from "./agent-browser-files";
+import type { FileFact, FileTransfer } from "./agent-browser-files";
 import type { BrowserPick } from "./browser-pick";
 import type { SignInImport } from "./bao-profile";
 import { startCdpVideo, type CdpVideo } from "./cdp-video";
@@ -84,6 +84,8 @@ export interface AgentBrowserTaskOutcome {
   task?: string;
   /** What the task did, one short item each, as listed by the agent. */
   done?: string[];
+  /** Each file the task made, as the agent listed it, with what Bao read from disk. */
+  files?: FileFact[];
 }
 
 export class AgentBrowserRun {
@@ -453,6 +455,7 @@ export class AgentBrowserRun {
       const task = result.task?.trim();
       if (task) this.run.task = task;
       if (result.done?.length) this.run.done = result.done;
+      if (result.files?.length) this.run.files = result.files;
     } else this.run.status = this.run.steps.some((step) => step.status === "failed") ? "failed"
       : this.run.steps.some((step) => step.status === "pending") ? "paused" : "passed";
     this.persist();
