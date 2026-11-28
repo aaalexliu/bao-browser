@@ -68,8 +68,6 @@ jobs:
           sh desktop/os-helper-macos/package-app.sh
       - name: Fetch the Node that Bao.app carries
         run: echo "BAO_BUNDLE_NODE=$(bash desktop/packaging/macos/fetch-node.sh "$RUNNER_TEMP/node" | tail -1)" >> "$GITHUB_ENV"
-      - name: Install Playwright Chromium
-        run: npx playwright install chromium
       - name: Build Bao.app
         env:
           BAO_SKIP_DMG: "1"

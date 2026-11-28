@@ -228,19 +228,6 @@ void bao_user_home(char *out, size_t n) {
   memcpy(out, dir, len + 1);
 }
 
-int bao_find_browser(char *out, size_t n, const char *resources) {
-  if (!out || n == 0 || !resources) return 0;
-  char dir[4096];
-  if (path_join(dir, sizeof dir, resources, "Chromium.app/Contents/MacOS") != 0) return 0;
-  const char *names[] = {"Chromium", "Google Chrome for Testing", "chrome"};
-  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
-    if (path_join(out, n, dir, names[i]) != 0) continue;
-    if (access(out, X_OK) == 0) return 1;
-  }
-  out[0] = '\0';
-  return 0;
-}
-
 int bao_real_is_exec(const char *path, void *ctx) {
   (void)ctx;
   if (!path || path[0] != '/') return 0;

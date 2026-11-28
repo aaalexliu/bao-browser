@@ -494,13 +494,12 @@ test("saved tabs are removed and the cookie store is left in place", () => {
   assert.equal(readFileSync(path.join(base, "Network", "Cookies"), "utf8"), "keep");
 });
 
-test("Bao.app uses a native WebKit window and bundles Chromium only for tasks", () => {
+test("Bao.app uses a native WebKit window and ships no browser", () => {
   const script = readFileSync(path.join(process.cwd(), "desktop/packaging/macos/package-app.sh"), "utf8");
   const main = readFileSync(path.join(process.cwd(), "desktop/packaging/macos/bao-main.c"), "utf8");
   assert.equal(script.includes("/Applications/Google Chrome.app"), false);
   assert.match(script, /bao-main\.c/);
-  assert.match(script, /Chromium\.app/);
-  assert.equal(main.includes("/Applications/Google Chrome.app"), false);
+  assert.equal(script.includes("Chromium.app"), false);
   assert.doesNotMatch(main, /--app=|--user-data-dir|spawn_browser/);
   assert.match(main, /bao_window_run/);
   assert.match(script, /-framework WebKit/);

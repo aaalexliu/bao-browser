@@ -32,7 +32,14 @@ static const char kOpenBody[] =
     "Bao could not open its window. Quit Bao from the Dock if it is already running, then open Bao again.";
 static const char kAlreadyTitle[] = "Bao is already open";
 static const char kAlreadyBody[] = "Switch to the Bao window.";
-static const char kBrowserBody[] = "This copy of Bao is missing its browser. Install Bao again.";
+static const char kNeedChromeTitle[] = "Bao needs Google Chrome";
+static const char kNeedChromeBody[] =
+    "Bao runs every task in Google Chrome. Install Google Chrome, then open Bao again.\n\n"
+    "https://www.google.com/chrome";
+/* The installed Chrome that desktop/src/launch.ts starts. A test builds with its own path. */
+#ifndef BAO_GOOGLE_CHROME
+#define BAO_GOOGLE_CHROME "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+#endif
 static const char kSplitTitle[] = "Two libraries";
 static const char kHomeTitle[] = "Bao needs a home directory";
 
@@ -173,17 +180,14 @@ int main(int argc, char *argv[]) {
 
   char resources[4096];
   char root[4096];
-  char browser[4096];
   char public_dir[4096];
   snprintf(resources, sizeof resources, "%s/Resources", resolved);
   snprintf(root, sizeof root, "%s/bao", resources);
   snprintf(public_dir, sizeof public_dir, "%s/public", root);
-  if (!bao_find_browser(browser, sizeof browser, resources)) {
-    bao_show_alert(kOpenTitle, kBrowserBody);
+  if (access(BAO_GOOGLE_CHROME, X_OK) != 0) {
+    bao_show_alert(kNeedChromeTitle, kNeedChromeBody);
     return 1;
   }
-  /* Fallback when Google Chrome is not installed. The launcher prefers Chrome. */
-  setenv("BAO_BROWSER", browser, 1);
   /* v1 launches the helper inside this app, not a second copy on disk. */
   char helper[4096];
   snprintf(helper, sizeof helper, "%s/BaoOSHelper.app", resources);

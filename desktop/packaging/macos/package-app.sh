@@ -3,7 +3,7 @@
 # BAO_SIGN_IDENTITY=- signs everything ad-hoc, as a release without a signing secret does.
 # The app version is the root package.json version. Notarization is notarize-app.sh, not this script.
 # The OS helper is a separate bundle copied into Resources. It is not signed again.
-# The product window is native WebKit. Bundled Chromium stays available for tasks.
+# The product window is native WebKit. Tasks run in the person's installed Google Chrome.
 # Opening Bao does not launch a browser.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -64,43 +64,6 @@ bash desktop/packaging/macos/build-capture-bar.sh
 cp -a "$ROOT/desktop/packaging/macos/dist/BaoCaptureBar.app" "$APP/Contents/Resources/BaoCaptureBar.app"
 bash desktop/packaging/macos/build-window-video.sh
 cp -a "$ROOT/desktop/packaging/macos/dist/BaoWindowVideo.app" "$APP/Contents/Resources/BaoWindowVideo.app"
-
-BROWSER="$(node -e "const {chromium}=require('playwright'); process.stdout.write(chromium.executablePath())")"
-if [[ ! -x "$BROWSER" ]]; then
-  npx playwright install chromium
-  BROWSER="$(node -e "const {chromium}=require('playwright'); process.stdout.write(chromium.executablePath())")"
-fi
-if [[ "$BROWSER" != *".app/"* ]]; then
-  echo "package-app.sh bundles Playwright Chromium.app and must run on macOS (got $BROWSER)" >&2
-  exit 1
-fi
-CHROMIUM_APP="$(cd "$(dirname "$BROWSER")/../.." && pwd)"
-cp -a "$CHROMIUM_APP" "$APP/Contents/Resources/Chromium.app"
-MACOS_DIR="$APP/Contents/Resources/Chromium.app/Contents/MacOS"
-FOUND=""
-for name in Chromium "Google Chrome for Testing" chrome; do
-  if [[ -x "$MACOS_DIR/$name" ]]; then
-    FOUND="$name"
-    break
-  fi
-done
-if [[ -z "$FOUND" ]]; then
-  echo "package-app.sh copied Playwright's browser but found no executable under Chromium.app" >&2
-  exit 1
-fi
-echo "BUNDLED_BROWSER $FOUND"
-
-# Re-sign the renamed task browser without touching BaoOSHelper.app.
-# --deep on Bao.app would re-sign BaoOSHelper.app and change its cdhash.
-CHROME="$APP/Contents/Resources/Chromium.app"
-PLIST="$CHROME/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleName Bao" "$PLIST"
-/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Bao" "$PLIST"
-while IFS= read -r -d '' strings; do
-  /usr/libexec/PlistBuddy -c "Set :CFBundleName Bao" "$strings" || true
-  /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Bao" "$strings" || true
-done < <(find "$CHROME" -name InfoPlist.strings -print0)
-bash "$ROOT/desktop/packaging/macos/sign-runtime.sh" --inside-out --entitlements "$ROOT/desktop/packaging/macos/entitlements-chromium.plist" "$CHROME"
 
 # A certificate keeps a Files & Folders grant across updates, so agents answer to macOS as Bao.
 # An ad-hoc grant lasts one build, so an ad-hoc build leaves agents with their own app. See bao-run-node.h.
