@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Browser, Page } from "playwright";
 import { pinTestBrowser } from "../../src/launch";
+import { ChromeProfileQuestion } from "../../src/engines/browser-pick";
+import { profileQuestionResult } from "../../src/mcp/tool-card";
 import { viewerHtml } from "../../src/mcp/viewer";
 import { testChromium } from "../../src/test-browser";
 
@@ -248,6 +250,16 @@ test("viewer design survives long labels, host updates, errors and text resize",
       const content = [{ type: "text", text: "The owner took control of this tab and handed it back. Take a fresh snapshot before acting." }, { type: "text", text: '{"run_id":"run-card","step_id":"command-27"}' }];
       await deliver(page, { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content } });
       assert.equal(await page.locator(".browser-caption").innerText(), "You took over this tab and handed it back");
+    } finally { await page.close(); }
+  });
+
+  await t.test("the Chrome profile question reads to the person when the host forwards only content", async () => {
+    const page = await mount(browser);
+    try {
+      const question = new ChromeProfileQuestion("/Chrome", [{ directory: "Default", name: "Alex", email: "" }, { directory: "Profile 2", name: "Work", email: "" }], undefined);
+      const { content, isError } = profileQuestionResult(question, { command: "open", args: ["https://example.test/"] }, true);
+      await deliver(page, { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content, isError } });
+      assert.equal(await page.locator(".browser-caption").innerText(), "Chrome has 2 profiles, so Bao opened nothing until one is picked");
     } finally { await page.close(); }
   });
 
