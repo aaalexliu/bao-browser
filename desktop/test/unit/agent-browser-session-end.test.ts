@@ -1016,7 +1016,8 @@ test("MCP find and diff reach the agent result, and finish_task keeps the owner 
   await c.request("initialize", { capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } } });
   assert.equal((await c.call("open", ["http://127.0.0.1/"])).isError, false);
   const rejected = await c.call("click", ["@e1"], { find: { text: "x" } });
-  assert.equal(rejected.isError, true);
+  assert.equal(rejected.isError, false, "a UI host draws the failed card, so the result is not an error result");
+  assert.equal(rejected.structuredContent?.status, "failed");
   assert.match(rejected.content?.map((block) => block.text).join("\n") ?? "", /only accepted on snapshot/);
   const found = await c.call("snapshot", [], { find: { text: "search", role: "button" } });
   assert.equal(found.isError, false);

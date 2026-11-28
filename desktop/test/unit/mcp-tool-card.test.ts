@@ -86,7 +86,10 @@ test("failed commands do not show a successful target annotation and preserve na
     const failure = [{ stdout: "", stderr: "Target moved", exitCode: 1 }];
     await f.recording.complete(f.step, failure, f.home, async () => png);
     const reply = browserToolResult("click", failure, f.evidence);
-    assert.equal(reply.isError, true);
+    // Claude Desktop draws no app for an error result, so a failed step is a card result that says it failed.
+    assert.equal(reply.isError, false);
+    assert.equal(reply.structuredContent.status, "failed");
+    assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: f.step.id, status: "failed" });
     assert.equal(Object.hasOwn(reply.structuredContent, "results"), false);
     assert.equal(reply.content[1]?.text, "Target moved");
     assert.equal(reply._meta.baoToolCard.status, "failed");
@@ -574,6 +577,9 @@ test("a host that forwards only content and isError still draws each step's card
   assert.equal(await page.locator("header .muted").textContent(), `Step 2 · click`);
 
   await forward(results[1]!);
+  assert.equal(results[1]!.isError, false, "Claude Desktop draws no app for an error result");
+  assert.equal(await page.locator(".browser-status").textContent(), "Failed", "the content alone says the step failed");
+  assert.equal(await page.locator(".browser-caption").textContent(), "Could not click the element.");
   await answer(1);
   await page.getByText("Last seen", { exact: true }).waitFor();
   await page.getByText("Now", { exact: true }).waitFor();
@@ -600,6 +606,28 @@ test("a host that forwards only content and isError still draws each step's card
   const names = (await hostRequests(page, 4)).map((request) => request.params.name);
   assert.deepEqual(names, ["open_browser_card", "open_browser_card", "open_browser_card", "open_browser_card"]);
   assert.equal(await page.getByRole("heading", { name: "Run history" }).count(), 0);
+});
+
+test("a failed call with no run shows Failed from content alone and reads nothing", async (t) => {
+  // Claude Desktop forwards only content and isError, and a call that failed before any run has no card to read later.
+  pinTestBrowser();
+  const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 560, height: 600 } });
+  await mountViewer(page, { theme: "light" });
+  const failures = [
+    browserToolResult("snapshot", [], undefined, undefined, "start agent-browser with open before sending commands"),
+    browserToolResult("retired", [], undefined, undefined, "Unknown agent-browser command: retired"),
+  ];
+  for (const result of failures) {
+    assert.equal(result.isError, false);
+    await hostDeliver(page, { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content: result.content, isError: result.isError } });
+    assert.equal(await page.locator(".browser-status").textContent(), "Failed");
+    assert.equal(await page.locator(".browser-caption").textContent(), result.content[0]!.text);
+  }
+  await page.waitForTimeout(scaledMs(700));
+  assert.equal(await page.evaluate(() => (window as unknown as { baoRequests: unknown[] }).baoRequests.length), 0, "no run to read");
+  assert.equal(await page.getByText("Done", { exact: true }).count(), 0);
 });
 
 test("the Chrome profile question is a sentence and the exact retry call, with a text card and the profiles in structuredContent", () => {
