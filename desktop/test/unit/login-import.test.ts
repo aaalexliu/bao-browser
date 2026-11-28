@@ -565,19 +565,19 @@ test("localStorage leveldb and sqlite keep the clicked origins, including latin1
   assert.equal(fromLevel.some((item) => item.key === "name" && item.value === "你好"), true);
   assert.equal(decodeStorageBytes(encodeStorageBytes("café")), "café");
   const sqliteProfile = tempDir("bao-lsql-");
-  writeSqliteLocalStorage(path.join(sqliteProfile, "Local Storage", "localstorage.sqlite"), [
+  const large = "你好".repeat(5000);
+  writeSqliteLocalStorage(path.join(sqliteProfile, "LocalStorage"), [
     { origin: clicked, key: encodeStorageBytes("device"), value: encodeStorageBytes(STORAGE) },
+    { origin: clicked, key: encodeStorageBytes("cache"), value: encodeStorageBytes(large, true), zstd: true },
     { origin: evil, key: encodeStorageBytes("device"), value: encodeStorageBytes("other-secret") },
   ]);
   const fromSql = await readLocalStorage(sqliteProfile, [clicked]);
-  assert.equal(fromSql.length, 1);
-  assert.equal(fromSql[0]?.origin, clicked);
-  assert.equal(fromSql[0]?.value, STORAGE);
+  assert.deepEqual(fromSql.map((item) => [item.origin, item.key, item.value]).sort(), [[clicked, "cache", large], [clicked, "device", STORAGE]]);
   const sends: string[] = [];
   const stored = await setLocalStorageItems(async (method, params) => {
     sends.push(method);
     if (params.key === "device") throw new Error("set failed");
-  }, fromSql.concat([{ origin: clicked, key: "ok", value: "yes" }]));
+  }, fromSql.filter((item) => item.key === "device").concat([{ origin: clicked, key: "ok", value: "yes" }]));
   assert.equal(stored, 1);
   assert.deepEqual(sends, ["DOMStorage.enable", "DOMStorage.setDOMStorageItem", "DOMStorage.setDOMStorageItem"]);
 });

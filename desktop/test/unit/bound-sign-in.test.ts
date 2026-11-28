@@ -22,7 +22,7 @@ import { openWorkflowBrowser, planWorkflowBrowser } from "../../src/engines/work
 import * as launches from "../../src/launch";
 import { withCookieDb } from "../../src/login-import/read";
 import { boundSessions, chromeProfiles } from "../support/chrome-profiles";
-import { chromeExpiry, writeCookieDb, writeLocalState } from "./login-import-fixture";
+import { chromeExpiry, writeCookieDb, writeLocalState, writeSqliteLocalStorage } from "./login-import-fixture";
 import { scaledMs } from "../runtime";
 
 launches.pinTestBrowser();
@@ -373,15 +373,7 @@ test("a Bao profile import skips a site on the purge list and says it ties its s
   });
   boundSessions(path.join(sourceRoot, "Default"), ["https://bound.example 1"]);
   const origin = "https://bound.example";
-  const storageDir = path.join(sourceRoot, "Profile 2", "Local Storage");
-  await mkdir(storageDir, { recursive: true });
-  const { DatabaseSync } = require("node:sqlite") as { DatabaseSync: new (file: string) => { exec(sql: string): void; prepare(sql: string): { run(...args: unknown[]): void }; close(): void } };
-  const db = new DatabaseSync(path.join(storageDir, "local.sqlite"));
-  db.exec("CREATE TABLE maps (row_id INTEGER PRIMARY KEY, storage_key BLOB)");
-  db.exec("CREATE TABLE map_entries (map_id INTEGER, key BLOB, value BLOB)");
-  db.prepare("INSERT INTO maps (row_id, storage_key) VALUES (?, ?)").run(1, Buffer.from(`${origin}\0`));
-  db.prepare("INSERT INTO map_entries (map_id, key, value) VALUES (?, ?, ?)").run(1, encodeStorageBytes("identity"), encodeStorageBytes("copied-account"));
-  db.close();
+  writeSqliteLocalStorage(path.join(sourceRoot, "Profile 2", "LocalStorage"), [{ origin, key: encodeStorageBytes("identity"), value: encodeStorageBytes("copied-account") }]);
   const idb = path.join(sourceRoot, "Profile 2", "IndexedDB", `${indexedDbIdentifier(origin)}.indexeddb.leveldb`);
   await mkdir(idb, { recursive: true });
   await writeFile(path.join(idb, "CURRENT"), "copied");

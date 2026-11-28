@@ -3,6 +3,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { zstdCompressSync } from "node:zlib";
 import { indexedDbIdentifier } from "../../src/login-import/storage";
 
 const EPOCH = 11644473600000000n;
@@ -136,7 +137,8 @@ export function writeLocalState(userData: string, profiles: ProfileSeed[]): void
   writeFileSync(path.join(userData, "Local State"), JSON.stringify({ profile: { info_cache: info } }));
 }
 
-export function writeSqliteLocalStorage(file: string, rows: { origin: string; key: Buffer; value: Buffer }[]): void {
+/** Chromium 159's `<profile>/LocalStorage` schema. A first-party storage key is the origin and a slash; zstd compression is type 1. */
+export function writeSqliteLocalStorage(file: string, rows: { origin: string; key: Buffer; value: Buffer; zstd?: boolean }[]): void {
   mkdirSync(path.dirname(file), { recursive: true });
   const { DatabaseSync } = require("node:sqlite") as {
     DatabaseSync: new (file: string) => {
@@ -146,10 +148,11 @@ export function writeSqliteLocalStorage(file: string, rows: { origin: string; ke
     };
   };
   const db = new DatabaseSync(file);
-  db.exec("CREATE TABLE maps (row_id INTEGER PRIMARY KEY, storage_key BLOB NOT NULL)");
-  db.exec("CREATE TABLE map_entries (map_id INTEGER NOT NULL, key BLOB NOT NULL, value BLOB NOT NULL)");
+  db.exec("CREATE TABLE maps(row_id INTEGER PRIMARY KEY AUTOINCREMENT,storage_key BLOB NOT NULL,last_accessed INTEGER,last_modified INTEGER,total_size INTEGER)");
+  db.exec("CREATE UNIQUE INDEX maps_by_storage_key ON maps(storage_key)");
+  db.exec("CREATE TABLE map_entries(map_id INTEGER NOT NULL,value_compression_type INTEGER NOT NULL,key BLOB NOT NULL,value BLOB NOT NULL,PRIMARY KEY(map_id, key)) WITHOUT ROWID");
   const map = db.prepare("INSERT INTO maps (storage_key) VALUES (?)");
-  const entry = db.prepare("INSERT INTO map_entries (map_id, key, value) VALUES (?, ?, ?)");
+  const entry = db.prepare("INSERT INTO map_entries (map_id, value_compression_type, key, value) VALUES (?, ?, ?, ?)");
   const ids = new Map<string, number>();
   let next = 1;
   for (const row of rows) {
@@ -157,9 +160,9 @@ export function writeSqliteLocalStorage(file: string, rows: { origin: string; ke
     if (!id) {
       id = next++;
       ids.set(row.origin, id);
-      map.run(Buffer.from(`${row.origin}\0`, "utf8"));
+      map.run(Buffer.from(`${row.origin}/`, "utf8"));
     }
-    entry.run(id, row.key, row.value);
+    entry.run(id, row.zstd ? 1 : 0, row.key, row.zstd ? zstdCompressSync(row.value) : row.value);
   }
   db.close();
 }
