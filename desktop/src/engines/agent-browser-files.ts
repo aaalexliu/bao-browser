@@ -56,6 +56,11 @@ function freeName(dir: string, name: string): string {
 
 const bareName = (word: string) => word !== "" && word !== "." && word !== ".." && !word.includes("/");
 
+/** An absolute path, or a `~/` path under the home folder, as an absolute path. Any other word is undefined. */
+export function fullPath(word: string): string | undefined {
+  return path.isAbsolute(word) ? word : word.startsWith("~/") ? path.join(homedir(), word.slice(2)) : undefined;
+}
+
 /**
  * Rewrites the file words of an upload or download. A download takes a plain file name and lands in `downloads`. An upload takes
  * an absolute path, a `~/` path, or the name of a file already in `downloads`. Any other word is refused before the command runs.
@@ -78,9 +83,7 @@ export async function fileArgs(command: FileCommand, args: readonly string[], do
   if (!fileAt.length) throw new Error("upload takes a selector and at least one file, such as upload @e3 statement.pdf.");
   const files = fileAt.map((i) => {
     const word = args[i]!;
-    const file = path.isAbsolute(word) ? word
-      : word.startsWith("~/") ? path.join(homedir(), word.slice(2))
-        : bareName(word) ? path.join(downloads, word) : undefined;
+    const file = fullPath(word) ?? (bareName(word) ? path.join(downloads, word) : undefined);
     if (!file) throw new Error(`upload takes an absolute path, a ~/ path, or the name of a file this run downloaded, not ${word}.`);
     if (bareName(word) && !existsSync(file)) throw new Error(`This run downloaded no file named ${word}. Give an absolute path, a ~/ path, or the name of a file this run downloaded.`);
     forwarded[i] = file;

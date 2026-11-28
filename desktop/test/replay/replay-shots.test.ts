@@ -185,7 +185,8 @@ test("workflow sync keeps the recorded control crop after a replay navigates awa
     const after = await sharp(readFileSync(path.join(shotDir, run.steps[0]!.afterShot!))).metadata();
     assert.equal(after.width, 1280);
     assert.equal(after.height, 800);
-    library.saveRun({ ...run, id: run.runId, workflowId: doc.id, at: Date.now() });
+    const { files: _downloads, ...stored } = run;
+    library.saveRun({ ...stored, id: run.runId, workflowId: doc.id, at: Date.now() });
     writeFileSync(path.join(home, "sync.json"), JSON.stringify({ server: origin, deviceToken: "fixture", backedUp: true }));
     await syncAll(library, "push");
     assert.ok(pushedPicture);
