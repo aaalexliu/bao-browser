@@ -69,6 +69,8 @@ export interface StoredRun {
   traceUnavailable?: string;
   workflowId: string;
   task?: string;
+  /** The user's own messages for a pass-through task, word for word, from the latest agent_browser open or finish_task that gave them. */
+  prompts?: string[];
   /** What a finished pass-through task did, as listed by the agent in finish_task. */
   done?: string[];
   /** Each file the agent listed in finish_task as made by the task: its path, and its size and SHA-256 or why Bao could not read it. */

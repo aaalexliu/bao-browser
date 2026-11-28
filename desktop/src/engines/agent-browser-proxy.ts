@@ -681,7 +681,7 @@ export class AgentBrowserProxy {
    * with the same args; the run still records the full native output.
    */
   async execute(command: unknown, args: unknown = [], browser?: unknown, visual = false, profile?: unknown,
-    snapshot: { find?: unknown; diff?: unknown } = {}, runId?: unknown, profileReason?: unknown, why?: unknown, task?: unknown): Promise<AgentBrowserCommandResult[]> {
+    snapshot: { find?: unknown; diff?: unknown } = {}, runId?: unknown, profileReason?: unknown, why?: unknown, task?: unknown, prompts?: readonly string[]): Promise<AgentBrowserCommandResult[]> {
     this.endedLine = undefined;
     this.refusal = undefined;
     this.latest = undefined;
@@ -715,6 +715,7 @@ export class AgentBrowserProxy {
     if (task !== undefined && (command !== "open" || typeof task !== "string")) {
       throw new Error("task is only accepted on open and must be a short name for the task");
     }
+    if (prompts !== undefined && command !== "open") throw new Error("prompts is only accepted on open");
     if (command === "wait_for_owner") {
       if (args.length > 1) throw new Error("wait_for_owner accepts only an optional timeout in milliseconds");
       ownerWaitTimeout(args[0] === undefined ? undefined : Number(args[0]));
@@ -798,6 +799,7 @@ export class AgentBrowserProxy {
     const recording = this.session?.recording ?? new AgentBrowserRun(this.options.home);
     if (!continuing && named) recording.noteProfileChoice(named, statedReason);
     if (typeof task === "string") recording.noteTask(task);
+    if (prompts?.length) recording.notePrompts(prompts);
     let step = continuing ? undefined : recording.begin(command as string, args, why);
     if (step) this.latest = { runId: recording.id, step, steps: recording.steps };
     if (!this.session) {
