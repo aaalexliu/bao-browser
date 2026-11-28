@@ -59,11 +59,12 @@ test("the footer shows Update only for a checked release, and a click asks the s
     assert.ok(box.bottom <= status.top + 1, "the status line runs below the pill, not under it");
 
     answer = { status: 409, json: { error: "Finish or stop the run first. Updating restarts Bao." } };
-    const dialog = page.waitForEvent("dialog");
+    const shown = new Promise<string>((resolve) => page.once("dialog", (dialog) => {
+      resolve(dialog.message());
+      void dialog.dismiss();
+    }));
     await pill.click();
-    const shown = await dialog;
-    assert.equal(shown.message(), "Finish or stop the run first. Updating restarts Bao.");
-    await shown.dismiss();
+    assert.equal(await shown, "Finish or stop the run first. Updating restarts Bao.");
     await page.waitForFunction(() => {
       const button = document.querySelector<HTMLButtonElement>("#update-app");
       return button?.textContent === "Update" && !button.disabled;
