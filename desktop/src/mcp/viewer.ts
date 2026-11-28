@@ -163,8 +163,9 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   }
   /** The card a text-only result supports: Bao's sentence, plus the owner-wait state when the result says so. */
   function textCard(reply: ToolReply, key: CardKey | undefined): BrowserToolCard {
+    const own = parsedBlocks(reply).find((value) => value.card === "text" && typeof value.text === "string")?.text as string | undefined;
     const first = reply.content?.map((block) => block.text?.trim() || "").find(Boolean);
-    const caption = first ? cardWords.reduce((words, [model, person]) => words.replace(model, person), first) : "Bao sent no details for this call.";
+    const caption = own ?? (first ? cardWords.reduce((words, [model, person]) => words.replace(model, person), first) : "Bao sent no details for this call.");
     const waiting = parsedBlocks(reply).some((value) => value.outcome === "halted" || value.outcome === "waiting");
     const command = typeof toolArgs?.command === "string" ? toolArgs.command : key?.finish ? "finish_task" : "agent_browser";
     return { command, status: waiting ? "waiting" : reply.isError ? "failed" : "complete", style: waiting ? "wait" : key?.finish ? "finish" : "text",

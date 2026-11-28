@@ -244,11 +244,12 @@ export function profileQuestionResult(question: ChromeProfileQuestion, call: Rec
   const example = question.settings && question.profiles.some((profile) => profile.directory === question.settings)
     ? question.settings : question.profiles[0]!.directory;
   const retry = agentProfileRetry(call, example);
-  const card: BrowserToolCard = { command: "open", status: "waiting", style: "text", caption: summary,
-    parts: [`Chrome has ${question.profiles.length} profiles, so Bao opened nothing until one is picked`],
+  const person = `Chrome has ${question.profiles.length} profiles, so Bao opened nothing until one is picked`;
+  const card: BrowserToolCard = { command: "open", status: "waiting", style: "text", caption: summary, parts: [person],
     runId: null, stepId: null, picture: unavailable("Bao opened nothing.") };
   return {
-    content: [textBlock(summary), textBlock(retry)],
+    // Claude Desktop drops _meta, so the card reads its sentence from the last block. It names no run.
+    content: [textBlock(summary), textBlock(retry), ...(ui ? [textBlock(JSON.stringify({ card: "text", text: person }))] : [])],
     structuredContent: { command: "open", status: "needs_profile", run_id: null, step_id: null, summary, retry,
       ...(listing?.unread ? { tabsUnread: listing.unread } : {}),
       ...(listing?.unmatched ? { tabsUnmatched: listing.unmatched } : {}),

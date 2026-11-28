@@ -21,7 +21,7 @@ The viewer checks host capabilities for further reads, theme, locale, and full-s
 
 The viewer has no palette or brand of its own. It takes the host's fonts, colors, and corner radii from the `--font-*`, `--color-*`, and `--border-radius-*` names in `styles.variables`, in light and dark, and falls back to neutral values where the host sends none.
 
-Card text speaks to the person. Guidance for the model, such as `Take a fresh snapshot before acting.`, stays in the tool result text, and the card leaves it out, also for steps saved before this rule. A card does not say why a picture is missing or show the run id, read-back notes, or model-call counts; the tool result and Bao desktop keep those.
+Card text speaks to the person. A Chrome profile question, which names no run, ends its `content` with a short block that carries `"card":"text"` and the card's sentence, so the card reads to the person in hosts that drop `_meta`. Guidance for the model, such as `Take a fresh snapshot before acting.`, stays in the tool result text, and the card leaves it out, also for steps saved before this rule. A card does not say why a picture is missing or show the run id, read-back notes, or model-call counts; the tool result and Bao desktop keep those.
 
 Read errors keep the loaded receipt or history visible. For a failed read, try **Refresh**; if it keeps failing, open Bao desktop for local details. If the viewer cannot load, reopen it from the conversation. When the host cannot read more data or does not forward viewer data, the card says to open Bao. Theme and size updates preserve keyboard focus and the open or closed state of **Workflow steps**.
 
