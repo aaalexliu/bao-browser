@@ -16,6 +16,7 @@ import { PAGE_LOG_BATCH, parsePageLog } from "./step-har";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, newInRead, ownerReply, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
 import { BROWSER_PICTURE_BYTES, type ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
+import { openWhenUsable } from "./agent-browser-open";
 import { AgentBrowserWorkflow } from "./agent-browser-workflow";
 import * as copyFront from "./copy-front";
 import { chromeProfilesRoot, openCopiedChromeForProxy } from "./chrome-profile-copy";
@@ -2393,12 +2394,16 @@ export class AgentBrowserProxy {
     }
   }
 
-  private execFile(session: Session, command: string, args: string[], timeoutMs?: number, ceiling?: AbortSignal, detached = false): Promise<AgentBrowserCommandResult> {
+  private async execFile(session: Session, command: string, args: string[], timeoutMs?: number, ceiling?: AbortSignal, detached = false): Promise<AgentBrowserCommandResult> {
     const childSignal = detached
       ? AbortSignal.timeout(timeoutMs ?? 15_000)
       : ceiling
         ? AbortSignal.any([session.abort.signal, ceiling])
         : timeoutMs === undefined ? session.abort.signal : AbortSignal.any([session.abort.signal, AbortSignal.timeout(timeoutMs)]);
+    if (command === "open" && args.length === 1 && !args[0]!.startsWith("-")) {
+      const opened = await openWhenUsable(path.join(session.stateDir, "bao.sock"), args[0]!, childSignal);
+      if (opened) return opened;
+    }
     return new Promise((resolve, reject) => {
       execFile(session.executable, [...session.flags, command, ...args], {
         cwd: session.stateDir, env: session.env, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, signal: childSignal,

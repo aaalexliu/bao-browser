@@ -44,6 +44,68 @@ async function openOwnerTab(probe: CdpSocket, url: string) {
   return { owner, ownerState };
 }
 
+test("Running Chrome open returns once the page is usable while an image never finishes, and still waits for an image that does", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-current-ready-"));
+  const hung: import("node:http").ServerResponse[] = [];
+  const server = createServer((request, response) => {
+    if (request.url?.startsWith("/hung.png")) { hung.push(response); return; }
+    if (request.url === "/slow.png") { setTimeout(() => response.end(), 1500); return; }
+    if (request.url === "/broken") { request.socket.destroy(); return; }
+    response.setHeader("content-type", "text/html");
+    response.end(`<!doctype html><title>News</title><h1>Loading</h1>
+      <button id=read onclick="this.textContent='Read'">Read article</button><img src=${request.url === "/slow" ? "/slow.png" : `/hung.png?${request.url}`} alt="">
+      <script>addEventListener('DOMContentLoaded', () => document.querySelector('h1').textContent = 'Ready to read')</script>`);
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  await chromeProfiles(path.join(root, "chrome"));
+  const chrome = await launchOwnedChromeEndpoint({ userDataDir: path.join(root, "chrome"), headless: true, args: ["--no-startup-window"] });
+  const endpoint = await readDevToolsActivePort(chrome.portFile);
+  const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
+  const probe = await connectCdp(endpoint.port, endpoint.browserPath);
+  t.mock.method(profileCopy, "chromeProfilesRoot", () => root);
+  t.mock.method(currentChrome, "openCurrentChrome", async () => {
+    const shared = await shareConnection(cdp);
+    return { pid: 7, executable: pinTestBrowser(), root: path.join(root, "chrome"), endpoint: shared.endpoint, cdp, closed: cdp.disconnected,
+      isClosed: () => !cdp.isOpen, detach: () => { shared.close(); cdp.close(); } };
+  });
+  const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot: path.join(root, "chrome"), executable: binary });
+  const read = async (url: string, expression: string) => {
+    const { targetInfos } = await probe.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets");
+    return evaluate<string>(probe, targetInfos.find(target => target.url === url)!.targetId, expression);
+  };
+  try {
+    for (const route of ["/first", "/next"]) {
+      const [opened] = await proxy.execute("open", [`${base}${route}`], route === "/first" ? "current" : undefined, false, undefined, {}, proxy.activeRunId);
+      assert.equal(opened!.exitCode, 0, opened!.stderr);
+      assert.equal(opened!.stdout, `✓ News\n  ${base}${route}\n`);
+      assert.equal(await read(`${base}${route}`, "document.readyState"), "interactive", "the image still loads");
+      const [snapshot] = await proxy.execute("snapshot", [], undefined, false, undefined, {}, proxy.activeRunId);
+      assert.match(snapshot!.stdout, /Ready to read/);
+      const [clicked] = await proxy.execute("click", ["#read"], undefined, false, undefined, {}, proxy.activeRunId);
+      assert.equal(clicked!.exitCode, 0, clicked!.stderr);
+      assert.equal(await read(`${base}${route}`, "document.querySelector('#read').textContent"), "Read");
+    }
+    assert.equal(hung.length, 2);
+
+    const [slow] = await proxy.execute("open", [`${base}/slow`], undefined, false, undefined, {}, proxy.activeRunId);
+    assert.equal(slow!.exitCode, 0, slow!.stderr);
+    assert.equal(await read(`${base}/slow`, "document.readyState"), "complete", "an image that finishes still holds the open until load");
+
+    const [broken] = await proxy.execute("open", [`${base}/broken`], undefined, false, undefined, {}, proxy.activeRunId);
+    assert.notEqual(broken!.exitCode, 0, "a failed navigation still fails the open");
+    assert.match(broken!.stderr, /ERR_EMPTY_RESPONSE/);
+  } finally {
+    await proxy.end();
+    probe.close();
+    cdp.close();
+    await chrome.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the owner's Chrome keeps its active tab while the agent works in a background task tab", { skip: !binary, timeout: scaledMs(60_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-current-background-"));
   const server = createServer((request, response) => {
