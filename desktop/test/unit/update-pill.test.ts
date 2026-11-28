@@ -40,13 +40,23 @@ test("the footer shows Update only for a checked release, and a click asks the s
     await pill.waitFor();
     assert.equal(await pill.innerText(), "Update");
     assert.equal(await pill.getAttribute("title"), "Bao 0.3.8 is ready. Bao restarts to install it.");
-    const box = await pill.boundingBox();
-    const foot = await page.locator("#rail .rail-foot").boundingBox();
-    const rail = await page.locator("#rail").boundingBox();
-    assert.ok(box && foot && rail, "the pill and footer are on screen");
-    assert.ok(box.x >= foot.x + foot.width && box.x + box.width <= rail.x + rail.width, "the pill sits right of the footer, inside the sidebar");
-    const middle = box.y + box.height / 2;
-    assert.ok(middle > foot.y && middle < foot.y + foot.height, "the pill sits on the footer's row");
+    const rects = await page.evaluate(() => {
+      const rect = (node: Element | Range | null) => {
+        const r = node?.getBoundingClientRect();
+        return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+      };
+      const words = (selector: string) => {
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(selector)!);
+        return rect(range);
+      };
+      return { pill: rect(document.querySelector("#update-app")), name: words("#rail .rail-foot strong"), status: words("#attention-label"), rail: rect(document.querySelector("#rail")) };
+    });
+    const { pill: box, name, status, rail } = rects;
+    assert.ok(box && name && status && rail, "the pill and footer are on screen");
+    assert.ok(box.left >= name.right && box.right <= rail.right, "the pill sits right of Bao, inside the sidebar");
+    assert.ok(Math.abs((box.top + box.bottom) / 2 - (name.top + name.bottom) / 2) <= 1, "the pill is centered on the Bao line");
+    assert.ok(box.bottom <= status.top + 1, "the status line runs below the pill, not under it");
 
     answer = { status: 409, json: { error: "Finish or stop the run first. Updating restarts Bao." } };
     const dialog = page.waitForEvent("dialog");
