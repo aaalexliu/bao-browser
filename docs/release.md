@@ -15,6 +15,40 @@ Users install Bao with the command in the [README](../README.md#install). This p
 | Release asset | `desktop/packaging/macos/make-release-asset.sh` | Zips `Bao.app` with `ditto` and writes `release.json` with the zip's URL, size, and SHA-256. |
 | Installer | `installer/`, packed by `desktop/packaging/macos/pack-installer.sh` | The `bao-browser` package: no dependencies and no install script. It reads the `release.json` packed inside it. |
 
+## When to release
+
+A scheduled agent reads `main` once a day and starts a release when this section says to. Merged work reaches users only through a release, so a release that never ships hides the work: from 0.3.6 on 2026-11-16 to 0.3.7 on 2026-11-28, 21 commits waited on `main`.
+
+Do not start a release when any of these holds:
+
+- An open PR titled `Release: <version>` exists.
+- The latest `mac-release.yml` run failed. A new release would fail the same way, so fix that first.
+- The latest `guardrails` run on `main` failed.
+
+Sort each PR merged since the last release tag (`gh api repos/aaalexliu/bao-browser/compare/v<last>...main`). A PR is user-facing when it changes what a person using Bao sees or gets:
+
+- The app window: Runs, receipts, Settings, permissions, the footer.
+- What an agent gets through `bao mcp`: tools, their output, the cards in Claude or ChatGPT, error messages.
+- The Chrome extension, Running Chrome reliability, take control, tabs and tab groups.
+- What a run records and shows: steps, pictures, video, downloads and uploads, `run.har`.
+- Install and update: the installer, signing, Mac permission setup.
+
+These are not user-facing: `docs/`, tests, CI, lint, refactors that keep behavior, agent skills under `.pi/` or `.agents/`, the version bump itself, and replay-only work (saved workflows, Record, heal, sync, the remote relay) while Settings > Replay is off by default, unless the PR says it also changes a first run. A PR that mixes both counts as user-facing. When the title and body do not settle it, read the PR's `src/` diff.
+
+Release when any of these holds:
+
+- One user-facing fix for something that broke or failed in a real run.
+- Two or more user-facing improvements.
+- One user-facing improvement merged three or more days ago.
+
+A release bumps the patch number, such as 0.3.7 to 0.3.8. Only the owner picks a minor or major bump.
+
+To cut it:
+
+1. One PR titled `Release: <version>` that changes only `version` in `package.json` and both top `version` fields in `package-lock.json`, like [#439](https://github.com/aaalexliu/bao-browser/pull/439). Squash-merge it once `guardrails` passes.
+2. Publish a GitHub release tagged `v<version>` on that merge commit, titled `Bao <version> - <headline>`, where the headline is the change a user notices first. The notes list each user-facing PR in one plain sentence with its full PR link, then one line counting the internal changes.
+3. Check that the `mac-release.yml` run is green and the release lists `Bao-<version>-darwin-arm64.zip`, `release.json` and `bao-browser.tgz`. If the run fails, do not rerun it into that release (see below); report the failing step.
+
 ## Build a release
 
 Bao's version is `version` in the root `package.json`. `desktop/packaging/macos/stamp-version.sh` writes it into the app's `Info.plist`, and `desktop/packaging/build-mcpb.mjs` writes it into the `bao.mcpb` manifest. Every build, local or release, reports it in the About panel, `bao --version`, `bao doctor`, and the MCP `initialize` reply. To release, bump that version on `main` first, then publish a release tagged `v` plus that version from that commit, such as `v1.2.3`.
