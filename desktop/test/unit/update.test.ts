@@ -38,11 +38,16 @@ function setup(installed: string, release: string, opts: { zipped?: string; id?:
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-update-")));
   const apps = path.join(root, "Applications");
   mkdirSync(apps);
-  const app = fakeApp(apps, installed);
-  const build = path.join(root, "build");
-  mkdirSync(build);
-  const zip = path.join(root, "release", `Bao-${release}-darwin-arm64.zip`);
-  mkdirSync(path.dirname(zip));
+  const s = { root, app: fakeApp(apps, installed), feed: path.join(root, "release", "release.json"), downloads: path.join(root, "downloads") };
+  publish(s, release, opts);
+  return s;
+}
+
+/** Points the feed at a new release. */
+function publish(s: Setup, release: string, opts: { zipped?: string; id?: string; sha256?: string } = {}): void {
+  const build = mkdtempSync(path.join(s.root, "build-"));
+  const zip = path.join(path.dirname(s.feed), `Bao-${release}-darwin-arm64.zip`);
+  mkdirSync(path.dirname(zip), { recursive: true });
   let size = 0;
   let sha256 = "0".repeat(64);
   if (mac) {
@@ -52,9 +57,7 @@ function setup(installed: string, release: string, opts: { zipped?: string; id?:
     size = bytes.length;
     sha256 = createHash("sha256").update(bytes).digest("hex");
   }
-  const feed = path.join(root, "release", "release.json");
-  writeFileSync(feed, JSON.stringify({ version: release, platforms: { "darwin-arm64": { url: path.basename(zip), size, sha256: opts.sha256 ?? sha256 } } }));
-  return { root, app, feed, downloads: path.join(root, "downloads") };
+  writeFileSync(s.feed, JSON.stringify({ version: release, platforms: { "darwin-arm64": { url: path.basename(zip), size, sha256: opts.sha256 ?? sha256 } } }));
 }
 
 /** Trust for a test: the running app and the download each pass or fail the release signature and notarization. */
@@ -153,6 +156,50 @@ test("Update waits for Bao to quit, swaps the app, and opens the new one", { ski
   assert.equal(readFileSync(opened, "utf8"), s.app);
   assert.equal(appVersion(s.app), "0.3.7");
   assert.deepEqual(readdirSync(path.dirname(s.app)), ["Bao.app"], "the old app and the stage are gone");
+});
+
+test("a check still running when Update is clicked leaves the chosen update alone", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
+  const s = setup("0.3.6", "0.3.7");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  const window = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
+  const opened = path.join(s.root, "opened");
+  const opener = path.join(s.root, "open");
+  writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let reached!: () => void;
+  const checking = new Promise<void>((resolve) => { reached = resolve; });
+  let hold = false;
+  const checks = trust(s.app, true);
+  const { u } = updater(s, {
+    appPid: window.pid,
+    opener,
+    quit: () => window.kill(),
+    trust: { ...checks, async notarized() {
+      if (hold) {
+        reached();
+        await held;
+      }
+      return true;
+    } },
+  });
+  t.after(() => u.close());
+  await u.check();
+  assert.deepEqual(u.view(), { version: "0.3.7", phase: "ready" });
+  publish(s, "0.3.8");
+  hold = true;
+  const second = u.check();
+  await checking;
+  assert.deepEqual(u.install(), { ok: true });
+  release();
+  await second;
+  assert.deepEqual(u.view(), { version: "0.3.7", phase: "installing" });
+  const deadline = Date.now() + scaledMs(20_000);
+  while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
+    assert.ok(Date.now() < deadline, "the swap finishes");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(appVersion(s.app), "0.3.7");
 });
 
 test("Update refuses while a run would be cut off, and leaves the app alone", { skip: needsDitto }, async (t) => {
