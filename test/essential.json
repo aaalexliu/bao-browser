@@ -88,7 +88,7 @@
     ]
   },
   "core": {
-    "reason": "Coverage: the app shell, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
+    "reason": "Coverage: the app shell and its Update pill, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
     "tests": [
       "desktop/test/unit/artifact-dir.test.ts",
       "desktop/test/unit/ax-fixtures.test.ts",
@@ -103,7 +103,8 @@
       "desktop/test/unit/spike-workdir.test.ts",
       "desktop/test/unit/state-poll.test.ts",
       "desktop/test/unit/ui-views.test.ts",
-      "desktop/test/unit/viewer-depth.test.ts"
+      "desktop/test/unit/viewer-depth.test.ts",
+      "desktop/test/unit/update-pill.test.ts"
     ],
     "ffmpeg": true
   }
