@@ -77,7 +77,9 @@ install_offline() {
     echo "Cached deb archive was empty."
     return 1
   fi
-  sudo timeout --kill-after=10s 150s dpkg -i "${debs[@]}"
+  # apt orders the unpacks by Depends and Breaks. `dpkg -i` takes them by name, so a
+  # cached libasound2-data upgrade broke the installed libasound2t64 (2026-11-28).
+  sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=10s 150s apt-get install -y "${debs[@]}"
 }
 
 prune_unused_debs() {
