@@ -49,7 +49,7 @@ function mcp(env: NodeJS.ProcessEnv) {
   return {
     request,
     async call(command: string, args: string[] = []) {
-      const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...(run ? { run_id: run } : {}) } });
+      const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...(command === "open" ? { browser: "copy" } : {}), ...(run ? { run_id: run } : {}) } });
       const named = result.content.map((block) => /^Run (\S+)(?: · \w+)?$/.exec(block.text)?.[1]).find(Boolean);
       run = command === "close" && !result.isError ? undefined : named ?? run;
       return result;
@@ -150,7 +150,7 @@ test("Bao MCP and raw native agent-browser return the same output for the same l
       const [sentence, run, ...content] = actual.content.map((item) => item.text);
       assert.match(sentence!, leads[command]!, `${command} starts with its step sentence`);
       assert.match(run!, /^Run run-/, `${command} names its run after the sentence`);
-      if (command === "close") assert.equal(content.pop(), "Not saved as a workflow: command-8 (scroll): it scrolled the page, which Bao cannot replay yet.");
+      assert.match(content.pop()!, command === "open" ? /^Browser: Chrome copy, / : /^Browser: Chrome copy, Chrome profile "Default"\.$/, `${command} ends with its browser`);
       assert.deepEqual(command === "open" ? content.slice(0, -1) : content, output, command);
       if (command === "open") {
         assert.ok(content.at(-1)!.includes(url), "open returns the site's tabs");
@@ -225,7 +225,10 @@ test("relative, implicit and JPEG native screenshots survive MCP close, disconne
         const steps = partial.steps as RecordedAgentBrowserCommand[];
         assert.equal(steps.length, 4);
         for (const [index, step] of steps.slice(1).entries()) {
-          assert.deepEqual(step.native.results.flatMap((result) => [result.stdout, result.stderr].filter(Boolean)), replies[index]!.content.slice(1).map((item) => item.text));
+          const [, run, ...output] = replies[index]!.content.map((item) => item.text);
+          assert.match(run!, /^Run run-/);
+          assert.equal(output.pop(), 'Browser: Chrome copy, Chrome profile "Default".');
+          assert.deepEqual(step.native.results.flatMap((result) => [result.stdout, result.stderr].filter(Boolean)), output);
           assert.equal(step.native.screenshots.length, 1);
           const artifact = step.native.screenshots[0]!;
           const implicit = JSON.parse(steps[2]!.native.results[0]!.stdout) as { data: { path: string } };
