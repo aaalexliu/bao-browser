@@ -125,19 +125,6 @@ test("a missing page picture names the cause in the tool result", async () => {
     assert.equal(pageShotLine({ ...missed, native: { ...missed.native, command: "close" } }), undefined);
     assert.equal(pageShotLine({ ...missed, native: { ...missed.native, command: "wait_for_owner" } }), undefined);
 
-    const marked = recording.begin("snapshot", []);
-    const mark = { x: 4, y: 8, width: 12, height: 16 };
-    const viewport = { width: 800, height: 600 };
-    await recording.complete(marked, [ok], home, async () => ({ bytes: png, viewport }), undefined, false, { mark });
-    assert.deepEqual(marked.afterTarget, { rect: mark, viewport });
-
-    const fallback = recording.begin("snapshot", []);
-    await recording.complete(fallback, [ok], home, async () => ({
-      bytes: png, viewport, note: "The active tab could not be pictured, so Bao kept a picture of its task tab.",
-    }), undefined, false, { mark });
-    assert.equal(fallback.afterTarget, undefined);
-    assert.equal(fallback.shotNote, "The active tab could not be pictured, so Bao kept a picture of its task tab.");
-
     for (const command of ["open", "click"] as const) {
       const halted = recording.begin(command, command === "open" ? ["https://fixture.invalid/login"] : ["@e1"]);
       await recording.complete(halted, [{ stdout: JSON.stringify({ outcome: "halted", instruction: "Ask the owner" }), stderr: "", exitCode: 0 }], home, async () => png, undefined, true);

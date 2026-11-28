@@ -31,7 +31,8 @@ The same resource renders direct-browser results without changing native command
 
 | Step | Card |
 |---|---|
-| open, snapshot, click, fill, press, scroll, tab, screenshot, close | The page picture with the target boxed. Click and fill box the target on the **Before click** or **Before typing** picture. A read boxes the first heading or dialog that no earlier read of that page showed since the last `open`. Other steps show the page after the step. |
+| open, click, fill, press, scroll, tab, upload, download, close | The page picture with the target boxed. Click and fill box the target on the **Before click** or **Before typing** picture. Other steps show the page after the step. |
+| snapshot, screenshot | The sentence and status, with no picture: a read leaves the page as it was, so a run of reads stays short in the chat. A read's sentence names the first heading or dialog that no earlier read of that page showed since the last `open`. The run receipt and Bao desktop keep the step's picture. |
 | A failed step | The latest earlier picture as **Last seen** and the page after the failure as **Now**, then the native error. The sentence names the step; the native error follows it once. **Last seen** boxes the target only when Bao measured it before the command; an unknown ref gets no box. |
 | An owner wait | What the page asks the owner to do, such as sign in or finish the check, with the page title, address, and how long the owner has kept the agent waiting since the handoff started, in words such as **waiting 9 h 53 min**. No picture on the card. [Evidence](agent-browser-engine.md#evidence) owns which screenshot files the run keeps. |
 | `finish_task` | The agent's outcome and reason, its optional `done` list, and the step counts and duration. |
