@@ -15,10 +15,11 @@ installer; its safety tests stay in `desktop/test/unit/install-scripts.test.ts`.
 
 ## Local checks
 
-Install lockfile dependencies with one root `npm ci` only if `node_modules`
-or `web/node_modules` is missing. That command installs both trees. Never
-reinstall dependencies that already exist. `npm ci --ignore-scripts` skips
-the web install.
+Run one root `npm ci` in every new worktree, detached and throwaway ones
+included. It installs `node_modules` and `web/node_modules` in about 10
+seconds. Skip it when both trees already exist. Do not link `node_modules` from another checkout: desktop compilation
+also reads `web/node_modules`, and a root link alone fails with TS2307 on web
+modules. `npm ci --ignore-scripts` skips the web install.
 Use the Node version in `.nvmrc`. Run `.agents/verify` before review: it runs
 the same static gates as Guardrails' required `static` jobs (types, lint,
 architecture), then checks the diff against `origin/main` for whitespace
