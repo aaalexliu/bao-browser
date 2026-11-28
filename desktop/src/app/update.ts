@@ -3,7 +3,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -190,7 +190,8 @@ rm -rf "$stage"
 async function windowPid(app: string): Promise<number | undefined> {
   const pid = process.ppid;
   const exe = await run("/bin/ps", ["-o", "comm=", "-p", String(pid)]).then(({ stdout }) => stdout.trim(), () => "");
-  return exe === path.join(app, "Contents", "MacOS", "bao") ? pid : undefined;
+  const real = (file: string) => existsSync(file) ? realpathSync(file) : file;
+  return exe && real(exe) === real(path.join(app, "Contents", "MacOS", "bao")) ? pid : undefined;
 }
 
 export function startUpdater(opts: UpdaterOptions): Updater {
