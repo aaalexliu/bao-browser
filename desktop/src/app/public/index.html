@@ -553,10 +553,14 @@
     .connection-card { max-width: 62ch; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
     .connection-card button { min-height: 32px; height: auto; }
     .ico { width: 16px; height: 16px; flex: none; }
-    .rail-foot { margin-top: auto; width: 100%; height: auto; padding: 10px 8px 4px; border: 0; border-block-start: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--side-quiet); display: flex; align-items: center; gap: 10px; text-align: start; }
+    .rail-foot-row { margin-top: auto; display: flex; align-items: center; gap: 6px; border-block-start: 1px solid var(--line); }
+    .rail-foot { flex: 1; min-width: 0; height: auto; padding: 10px 8px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--side-quiet); display: flex; align-items: center; gap: 10px; text-align: start; }
     .rail-foot > span { min-width: 0; }
     .rail-foot strong { display: block; font-size: var(--text-md); font-weight: 600; }
     .rail-foot span { display: block; color: var(--side-quiet); font-size: var(--text-sm); }
+    .update-pill { flex: none; margin-block-start: 6px; height: 22px; padding: 0 10px; border: 0; border-radius: 11px; background: var(--accent-fill); color: var(--on-accent); font-size: var(--text-sm); font-weight: 600; }
+    .update-pill:not(:disabled):hover { filter: brightness(1.08); }
+    .update-pill:disabled { opacity: 0.6; }
     .bao-mark { width: 28px; height: 28px; flex: none; }
     #content { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block-start: 64px; container: detail / inline-size; overflow-wrap: anywhere; }
     #act { padding: var(--space-4) var(--space-5) 0; }

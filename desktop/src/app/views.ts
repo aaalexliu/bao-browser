@@ -6,6 +6,7 @@ import type { inspectRunView } from "../mcp/run-view";
 import type { BrowserPick, RunRoute } from "../engines/browser-pick";
 import type { FileTransfer } from "../engines/agent-browser-files";
 import type { RunRecordIndex } from "./step-record-view";
+import type { UpdateView } from "./update";
 import { ROUTE_LABELS } from "../engines/route-labels";
 import { replayScreen, shellPlaces, shellScreen, shellScreens, shownPlaces, type Screen, type ShellScreen } from "./shell-navigation";
 import type { ImportLoginError } from "../v1/import-login-error";
@@ -227,6 +228,8 @@ export interface ShellState {
   remote?: RemoteView;
   /** The Replay switch. Absent or false hides the Workflows place, Record, and each control that starts a replay. */
   settings?: { replay?: boolean };
+  /** A newer release, downloaded and checked, that Update installs. */
+  update?: UpdateView;
 }
 
 export interface SaveSheet {
@@ -365,7 +368,14 @@ export function rail(state: ShellState, screen: Screen = "runs"): string {
   const workflowWarning = damaged ? `<span class="workflow-warning" aria-hidden="true">${icon("warning")}</span><span id="workflow-warning-description" hidden>${damaged === 1 ? "One workflow can’t open." : `${damaged} workflows can’t open.`} Open Workflows for recovery options.</span>` : "";
   return `<button id="sidebar-close" type="button" aria-label="Close sidebar">Close</button>
     <nav aria-label="Places">${places.map((place) => `<button type="button" data-place="${place.id}" data-screen="${place.screen}"${current === place.id ? ` class="on" aria-current="page"` : ""}${place.id === "workflows" && damaged ? ` aria-describedby="workflow-warning-description"` : ""}>${icon(place.icon)} <span>${place.label}</span>${place.id === "runs" ? `<span class="place-count" id="attention" data-count="${count}" aria-label="${needsYouText(count, Boolean(state.runs?.length))}">${count || ""}</span>` : place.id === "workflows" && damaged ? workflowWarning : ""}</button>`).join("")}</nav>
-    <button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button>`;
+    <div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button>${updatePill(state.update)}</div>`;
+}
+
+/** The Update pill beside the footer once a newer release is downloaded and checked. */
+function updatePill(update: UpdateView | undefined): string {
+  if (!update) return "";
+  const installing = update.phase === "installing";
+  return `<button type="button" id="update-app" class="update-pill" title="Bao ${esc(update.version)} is ready. Bao restarts to install it."${installing ? " disabled" : ""}>${installing ? "Updating…" : "Update"}</button>`;
 }
 
 export function shellList(screen: Screen, state: ShellState, selectedRun = "", available = true, selectedHeal?: { runId: string; healId: string } | null): string {

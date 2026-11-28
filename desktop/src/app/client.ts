@@ -241,6 +241,7 @@ async function loadState(): Promise<void> {
     promotions: state.promotions,
     live: state.liveSession ? { status: state.liveSession.status, updatedAt: state.liveSession.updatedAt, n: state.liveSession.audit.length } : null,
     sync: state.sync,
+    update: state.update,
     // Step selection stays out of this key. The run viewer owns it, and a poll rebuild would drop the video seek.
     teach: state.teach ? { phase: state.teach.phase, decisions: (state.teach.decisions || []).length, paused: state.teach.paused, error: state.teach.error } : null,
     guide: state.guide ? { status: state.guide.status, stepId: state.guide.stepId, actions: state.guide.actions } : null,
@@ -838,6 +839,17 @@ function bind(): void {
       navigate((btn as HTMLButtonElement).dataset.screen as Screen);
     };
   });
+  const update = document.getElementById("update-app") as HTMLButtonElement | null;
+  if (update) update.onclick = async () => {
+    update.disabled = true;
+    update.textContent = "Updating…";
+    const response = await fetch("/api/update", { method: "POST" }).catch(() => null);
+    if (response?.ok) return;
+    const body = await response?.json().catch(() => null) as { error?: string } | null;
+    update.disabled = false;
+    update.textContent = "Update";
+    alert(body?.error || "Bao could not start the update. Try again.");
+  };
   const importLogin = document.querySelector<HTMLButtonElement>('#settings [data-screen="logins"]');
   if (importLogin) importLogin.onclick = () => navigate("logins");
   document.querySelectorAll("#main [data-screen=replay]").forEach((btn) => {
