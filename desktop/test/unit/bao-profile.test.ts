@@ -9,6 +9,7 @@ import test from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { connectCdp } from "../../src/cdp-live/socket";
 import * as sockets from "../../src/cdp-live/socket";
+import type { BrowserChoice } from "../../src/browser-choice";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { baoAgentProfileDir, openBaoChromeForProxy } from "../../src/engines/bao-profile";
 import * as launches from "../../src/launch";
@@ -636,7 +637,17 @@ test("browser choice is explicit on open and rejects unknown values", async () =
   const tool = TOOLS.find((item) => item.name === "agent_browser")!;
   assert.ok("browser" in tool.inputSchema.properties);
   assert.deepEqual(tool.inputSchema.properties.browser.enum, ["bao", "copy", "current"]);
-  assert.equal(tool.inputSchema.properties.browser.default, "current");
+});
+
+test("a host that fills schema defaults into a later command does not send an open-only field", async () => {
+  // Claude Desktop's third-party chat fills each JSON-schema default into every tool call, so a default on an
+  // open-only field made every command after `open` with browser=bao fail with "browser is only accepted on open".
+  const tool = TOOLS.find((item) => item.name === "agent_browser")!;
+  const filled: Record<string, unknown> = Object.fromEntries(Object.entries(tool.inputSchema.properties)
+    .flatMap(([name, schema]) => "default" in schema ? [[name, schema.default]] : []));
+  const proxy = new AgentBrowserProxy({ home: "/unused" });
+  await assert.rejects(proxy.execute("snapshot", [], filled.browser as BrowserChoice | undefined, false, undefined, {}, proxy.activeRunId),
+    (error: Error) => !/only accepted on open/.test(error.message));
 });
 
 test("only an explicit mock-keychain launch permits mock flags outside a test lane", () => {
