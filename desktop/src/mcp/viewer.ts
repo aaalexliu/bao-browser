@@ -29,7 +29,7 @@ interface HostContext {
   toolInfo?: { tool?: { name?: string } };
 }
 interface CardPictures { main?: { mimeType: string; data: string }; lastSeen?: { mimeType: string; data: string } }
-interface CardKey { runId: string; stepId: string | null; finish: boolean; failed?: boolean }
+interface CardKey { runId: string; stepId: string | null; finish: boolean }
 interface ToolReply {
   isError?: boolean;
   content?: { type?: string; text?: string }[];
@@ -146,10 +146,9 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     const card = reply._meta?.baoToolCard;
     if (card?.runId) return { runId: card.runId, stepId: card.stepId, finish: card.style === "finish" };
     for (const value of parsedBlocks(reply).reverse()) {
-      const failed = value.status === "failed";
-      if (typeof value.run_id !== "string" || Object.keys(value).length !== (failed ? 3 : 2)) continue;
+      if (typeof value.run_id !== "string" || Object.keys(value).length !== (value.status === "failed" ? 3 : 2)) continue;
       if (value.card === "finish") return { runId: value.run_id, stepId: null, finish: true };
-      if (typeof value.step_id === "string" || value.step_id === null) return { runId: value.run_id, stepId: value.step_id, finish: false, failed };
+      if (typeof value.step_id === "string" || value.step_id === null) return { runId: value.run_id, stepId: value.step_id, finish: false };
     }
     return undefined;
   }
@@ -162,14 +161,16 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if ("run_id" in toolArgs) return "get_run";
     return "list_runs";
   }
-  /** The card a text-only result supports: Bao's sentence, plus the owner-wait state when the result says so. */
+  /** The card a text-only result supports: Bao's sentence, plus the owner-wait or failed state when the result says so, with or without a run. */
   function textCard(reply: ToolReply, key: CardKey | undefined): BrowserToolCard {
-    const own = parsedBlocks(reply).find((value) => value.card === "text" && typeof value.text === "string")?.text as string | undefined;
+    const blocks = parsedBlocks(reply);
+    const own = blocks.find((value) => value.card === "text" && typeof value.text === "string")?.text as string | undefined;
     const first = reply.content?.map((block) => block.text?.trim() || "").find(Boolean);
     const caption = own ?? (first ? cardWords.reduce((words, [model, person]) => words.replace(model, person), first) : "Bao sent no details for this call.");
-    const waiting = parsedBlocks(reply).some((value) => value.outcome === "halted" || value.outcome === "waiting");
+    const waiting = blocks.some((value) => value.outcome === "halted" || value.outcome === "waiting");
+    const failed = reply.isError || blocks.some((value) => value.status === "failed");
     const command = typeof toolArgs?.command === "string" ? toolArgs.command : key?.finish ? "finish_task" : "agent_browser";
-    return { command, status: waiting ? "waiting" : reply.isError || key?.failed ? "failed" : "complete", style: waiting ? "wait" : key?.finish ? "finish" : "text",
+    return { command, status: waiting ? "waiting" : failed ? "failed" : "complete", style: waiting ? "wait" : key?.finish ? "finish" : "text",
       caption, parts: [caption], runId: key?.runId ?? null, stepId: key?.stepId ?? null, picture: { kind: "unavailable", reason: "" } };
   }
   function showCard(card: BrowserToolCard, key: CardKey | undefined): void {
