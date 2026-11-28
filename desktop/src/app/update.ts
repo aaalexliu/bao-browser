@@ -1,0 +1,293 @@
+// In-app update: a Developer ID Bao.app finds a newer release, downloads and checks it quietly,
+// then swaps itself and relaunches when the owner clicks Update. docs/release.md, "Update from the app".
+
+import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { accessSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { appVersion } from "./bundle";
+
+const run = promisify(execFile);
+
+/** release.json on the newest GitHub release, the file the installer reads. */
+export const LATEST_RELEASE = "https://github.com/aaalexliu/bao-browser/releases/latest/download/release.json";
+/** The Apple team that signs Bao's releases. */
+export const RELEASE_TEAM = "X5NS8BYVVK";
+/** A Developer ID Application signature on Bao's bundle id, issued to Bao's team. A `bao dev signing` or ad-hoc build fails it. */
+export const RELEASE_REQUIREMENT = `identifier "dev.bao.desktop" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "${RELEASE_TEAM}"`;
+const PLATFORM = "darwin-arm64";
+/** Names of the folders next to the app that hold an unpacked update. Bao removes leftovers on start. */
+const STAGE_PREFIX = ".bao-update-";
+const FIRST_CHECK_MS = 10_000;
+const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
+
+/** What /api/state reports. Null means no update to offer. */
+export type UpdateView = { version: string; phase: "ready" | "installing" } | null;
+
+/** The checks that need macOS signing tools. Tests replace them. */
+export interface Trust {
+  /** True when bundle carries a valid release signature (RELEASE_REQUIREMENT). deep checks nested code too. */
+  releaseSigned(bundle: string, deep: boolean): Promise<boolean>;
+  /** True when Gatekeeper accepts bundle as notarized Developer ID code. */
+  notarized(bundle: string): Promise<boolean>;
+}
+
+export const macTrust: Trust = {
+  async releaseSigned(bundle, deep) {
+    const args = ["--verify", "--strict", ...(deep ? ["--deep"] : []), `-R=${RELEASE_REQUIREMENT}`, bundle];
+    return run("/usr/bin/codesign", args, { timeout: 300_000 }).then(() => true, () => false);
+  },
+  async notarized(bundle) {
+    return run("/usr/sbin/spctl", ["--assess", "--type", "execute", "-vv", bundle], { timeout: 300_000 }).then(
+      ({ stderr }) => /source=Notarized Developer ID/.test(stderr),
+      () => false,
+    );
+  },
+};
+
+export interface UpdaterOptions {
+  /** The running Bao.app, or undefined outside one. */
+  app: string | undefined;
+  /** A release.json path or URL. */
+  feed?: string;
+  /** Where the release zip is cached, shared with the installer. */
+  downloads?: string;
+  trust?: Trust;
+  /** True while a local run or recording would be cut off by a restart. */
+  busy?: () => boolean;
+  /** Quits the running Bao.app. The swap starts once pid exits. */
+  quit?: () => void;
+  /** The pid the swap waits for. Defaults to the Bao window process that started this server; with neither, no update is offered. */
+  appPid?: number;
+  /** The program that relaunches the app. */
+  opener?: string;
+  log?: (line: string) => void;
+}
+
+export interface Updater {
+  view(): UpdateView;
+  /** Looks for a newer release, then downloads and checks it. Resolves once that attempt ends. */
+  check(): Promise<void>;
+  /** Starts the swap and quits Bao. Returns why not when it cannot. */
+  install(): { ok: true } | { ok: false; error: string };
+  close(): void;
+}
+
+interface Asset {
+  url: string;
+  size: number;
+  sha256: string;
+}
+
+/** x.y.z only; anything else is never newer. */
+export function newer(candidate: string, current: string): boolean {
+  const parse = (value: string) => (/^\d+\.\d+\.\d+$/.test(value) ? value.split(".").map(Number) : undefined);
+  const a = parse(candidate);
+  const b = parse(current);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+
+function asUrl(source: string): URL {
+  return /^(https?|file):\/\//.test(source) ? new URL(source) : pathToFileURL(path.resolve(source));
+}
+
+async function readRelease(source: string): Promise<{ version: string; asset: Asset; base: URL }> {
+  const base = asUrl(source);
+  const text = base.protocol === "file:"
+    ? await readFile(fileURLToPath(base), "utf8")
+    : await fetch(base).then((res) => {
+      if (!res.ok) throw new Error(`${base}: HTTP ${res.status}`);
+      return res.text();
+    });
+  const release = JSON.parse(text) as { version?: unknown; platforms?: Record<string, Partial<Asset>> };
+  const asset = release.platforms?.[PLATFORM];
+  if (typeof release.version !== "string" || typeof asset?.url !== "string" || typeof asset.size !== "number" || typeof asset.sha256 !== "string") {
+    throw new Error(`${source} names no ${PLATFORM} build`);
+  }
+  return { version: release.version, asset: asset as Asset, base };
+}
+
+async function sha256(file: string): Promise<string> {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(file), hash);
+  return hash.digest("hex");
+}
+
+/** The release zip in downloads, fetched once and checked every time. Other Bao zips there are removed, as the installer does. */
+async function download(asset: Asset, version: string, base: URL, downloads: string): Promise<string> {
+  mkdirSync(downloads, { recursive: true });
+  const file = path.join(downloads, `Bao-${version}-${PLATFORM}.zip`);
+  const fits = async (candidate: string) => statSync(candidate).size === asset.size && (await sha256(candidate)) === asset.sha256;
+  if (!(existsSync(file) && await fits(file))) {
+    const part = `${file}.part`;
+    const url = new URL(asset.url, base);
+    if (url.protocol === "file:") {
+      await pipeline(createReadStream(fileURLToPath(url)), createWriteStream(part));
+    } else {
+      const res = await fetch(url);
+      if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
+      await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), createWriteStream(part));
+    }
+    if (!await fits(part)) {
+      rmSync(part, { force: true });
+      throw new Error(`the download of Bao ${version} does not match its size and SHA-256`);
+    }
+    renameSync(part, file);
+  }
+  for (const name of readdirSync(downloads)) {
+    if (name !== path.basename(file) && /^Bao-.+\.zip(\.part)?$/.test(name)) rmSync(path.join(downloads, name), { force: true });
+  }
+  return file;
+}
+
+function writable(app: string): boolean {
+  try {
+    accessSync(path.dirname(app), constants.W_OK);
+    accessSync(app, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function bundleId(app: string): string | undefined {
+  try {
+    const plist = readFileSync(path.join(app, "Contents", "Info.plist"), "utf8");
+    return /<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Waits for the Bao window process to exit, moves the old app into the stage and the new one into its place,
+ * opens the app, then deletes the stage. A failed second move puts the old app back.
+ * Arguments: pid, app, stage, opener.
+ */
+export const SWAP_SCRIPT = `pid="$1" app="$2" stage="$3" opener="$4"
+i=0
+while kill -0 "$pid" 2>/dev/null; do
+  i=$((i + 1))
+  if [ "$i" -gt 600 ]; then rm -rf "$stage"; exit 1; fi
+  sleep 0.1
+done
+if mv "$app" "$stage/previous-Bao.app"; then
+  mv "$stage/Bao.app" "$app" || mv "$stage/previous-Bao.app" "$app"
+fi
+"$opener" "$app"
+rm -rf "$stage"
+`;
+
+/** The pid of the Bao window that started this server, when this server runs under app's own window. */
+async function windowPid(app: string): Promise<number | undefined> {
+  const pid = process.ppid;
+  const exe = await run("/bin/ps", ["-o", "comm=", "-p", String(pid)]).then(({ stdout }) => stdout.trim(), () => "");
+  return exe === path.join(app, "Contents", "MacOS", "bao") ? pid : undefined;
+}
+
+export function startUpdater(opts: UpdaterOptions): Updater {
+  const app = opts.app;
+  const feed = opts.feed || process.env.BAO_UPDATE_RELEASE || LATEST_RELEASE;
+  const downloads = opts.downloads || path.join(homedir(), "Library", "Caches", "bao", "downloads");
+  const trust = opts.trust || macTrust;
+  const log = opts.log || ((line: string) => process.stderr.write(`bao update: ${line}\n`));
+  let ready: { version: string; stage: string; pid: number } | undefined;
+  let installing = false;
+  let checking: Promise<void> | undefined;
+  let eligible: Promise<number | undefined> | undefined;
+  /** A version whose download failed its checks. It is not fetched again by this process. */
+  let rejected: string | undefined;
+  let timer: NodeJS.Timeout | undefined;
+
+  if (app) {
+    for (const name of readdirSync(path.dirname(app))) {
+      if (name.startsWith(STAGE_PREFIX)) rmSync(path.join(path.dirname(app), name), { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * The window pid to wait for, when this server can update app: a Developer ID release, in a folder this user can write,
+   * running under its own window. A dev build never updates itself.
+   */
+  function updatable(running: string): Promise<number | undefined> {
+    eligible ??= trust.releaseSigned(running, false).then(async (signed) => {
+      if (!signed || !writable(running)) return undefined;
+      return opts.appPid ?? await windowPid(running);
+    });
+    return eligible;
+  }
+
+  async function attempt(): Promise<void> {
+    if (!app || installing) return;
+    const pid = await updatable(app);
+    if (!pid) return;
+    const current = appVersion(app);
+    const { version, asset, base } = await readRelease(feed);
+    if (!current || !newer(version, current) || version === rejected || ready?.version === version) return;
+    const zip = await download(asset, version, base, downloads);
+    const stage = await mkdtemp(path.join(path.dirname(app), STAGE_PREFIX));
+    try {
+      await run("/usr/bin/ditto", ["-x", "-k", zip, stage]);
+      const staged = path.join(stage, "Bao.app");
+      const problem = !existsSync(staged) ? "has no Bao.app"
+        : bundleId(staged) !== "dev.bao.desktop" ? "is not Bao"
+        : appVersion(staged) !== version ? `is version ${appVersion(staged)}, not ${version}`
+        : !await trust.releaseSigned(staged, true) ? `is not signed by Developer ID team ${RELEASE_TEAM}`
+        : !await trust.notarized(staged) ? "is not notarized"
+        : "";
+      if (problem) {
+        rejected = version;
+        throw new Error(`the download of Bao ${version} ${problem}`);
+      }
+    } catch (err) {
+      await rm(stage, { recursive: true, force: true });
+      throw err;
+    }
+    if (ready) await rm(ready.stage, { recursive: true, force: true });
+    ready = { version, stage, pid };
+    log(`Bao ${version} is ready to install`);
+  }
+
+  function check(): Promise<void> {
+    checking ??= attempt().catch((err) => log(err instanceof Error ? err.message : String(err))).finally(() => { checking = undefined; });
+    return checking;
+  }
+
+  let first: NodeJS.Timeout | undefined;
+  if (app) {
+    first = setTimeout(() => void check(), FIRST_CHECK_MS);
+    first.unref();
+    timer = setInterval(() => void check(), CHECK_EVERY_MS);
+    timer.unref();
+  }
+
+  return {
+    view: () => (ready ? { version: ready.version, phase: installing ? "installing" : "ready" } : null),
+    check,
+    install() {
+      if (!app || !ready) return { ok: false, error: "No update is ready." };
+      if (installing) return { ok: true };
+      if (opts.busy?.()) return { ok: false, error: "Finish or stop the run first. Updating restarts Bao." };
+      const pid = ready.pid;
+      const child = spawn("/bin/sh", ["-c", SWAP_SCRIPT, "bao-update", String(pid), app, ready.stage, opts.opener || "/usr/bin/open"], { detached: true, stdio: "ignore" });
+      child.unref();
+      installing = true;
+      log(`installing Bao ${ready.version} over ${app}`);
+      const quit = opts.quit || (() => process.kill(pid, "SIGTERM"));
+      setTimeout(quit, 300).unref();
+      return { ok: true };
+    },
+    close() {
+      clearTimeout(first);
+      clearInterval(timer);
+    },
+  };
+}

@@ -73,6 +73,7 @@ import { editInput } from "../v1/input-token";
 import { tryStep } from "../v1/try-step";
 import { baoUserHome, showOnce } from "../home";
 import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./bundle";
+import { startUpdater } from "./update";
 import { DesktopMcpInstaller } from "./desktop-mcp-config";
 import { Library, REPLAY_OFF, secretInputNames, type Settings } from "../v1/store";
 import { hostAccessMode, hostGrantMessage } from "../../../extension/src/host-grant";
@@ -336,6 +337,10 @@ export async function startApp(opts: {
   function view() {
     return snapshot(seat);
   }
+  const updater = startUpdater({
+    app: appBundleOf(__filename),
+    busy: () => view().runExecuting || view().replaying || capture.recording,
+  });
   const currentAsk = () => {
     const run = view().activeRun;
     return run?.phase === "waiting" ? run.ask : null;
@@ -657,6 +662,7 @@ export async function startApp(opts: {
           notifications,
           promotions: listing.workflows.map((workflow) => library.readPromotion(workflow.id)).filter(Boolean),
           sync: syncStatus(library),
+          update: updater.view(),
           opened,
           saveSheet: saveSheetState(),
           remote: remote.view(),
@@ -964,6 +970,11 @@ export async function startApp(opts: {
         const timed = ensureTrailTimes(events);
         if (timed.filled) library.saveTrail(id, timed.events);
         return json(res, timed.events);
+      }
+      if (req.method === "POST" && url.pathname === "/api/update") {
+        if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
+        const started = updater.install();
+        return started.ok ? json(res, { ok: true }) : json(res, { error: started.error }, 409);
       }
       if (req.method === "POST" && url.pathname === "/api/mac-permissions") {
         if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
@@ -2764,6 +2775,7 @@ export async function startApp(opts: {
     notifications,
     get recording() { return capture.recording; },
     async close() {
+      updater.close();
       watchOsNotify(() => {});
       bar.close();
       capture.discard();

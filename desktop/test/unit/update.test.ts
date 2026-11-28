@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { appVersion } from "../../src/app/bundle";
+import { macTrust, startUpdater, type Trust, type UpdaterOptions } from "../../src/app/update";
+import { scaledMs } from "../runtime";
+
+const mac = process.platform === "darwin";
+const needsDitto = mac ? false : "release zips are unpacked with ditto";
+
+function fakeApp(dir: string, version: string, id = "dev.bao.desktop"): string {
+  const app = path.join(dir, "Bao.app");
+  mkdirSync(path.join(app, "Contents", "MacOS"), { recursive: true });
+  writeFileSync(path.join(app, "Contents", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>bao</string>
+<key>CFBundleIdentifier</key><string>${id}</string>
+<key>CFBundleShortVersionString</key><string>${version}</string>
+</dict></plist>
+`);
+  writeFileSync(path.join(app, "Contents", "MacOS", "bao"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  return app;
+}
+
+interface Setup {
+  root: string;
+  app: string;
+  feed: string;
+  downloads: string;
+}
+
+/** An installed Bao.app at installed, and a release.json for release whose zip holds a Bao.app at zipped (default: release). */
+function setup(installed: string, release: string, opts: { zipped?: string; id?: string; sha256?: string } = {}): Setup {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-update-")));
+  const apps = path.join(root, "Applications");
+  mkdirSync(apps);
+  const app = fakeApp(apps, installed);
+  const build = path.join(root, "build");
+  mkdirSync(build);
+  const zip = path.join(root, "release", `Bao-${release}-darwin-arm64.zip`);
+  mkdirSync(path.dirname(zip));
+  let size = 0;
+  let sha256 = "0".repeat(64);
+  if (mac) {
+    fakeApp(build, opts.zipped ?? release, opts.id);
+    assert.equal(spawnSync("/usr/bin/ditto", ["-c", "-k", "--keepParent", path.join(build, "Bao.app"), zip]).status, 0);
+    const bytes = readFileSync(zip);
+    size = bytes.length;
+    sha256 = createHash("sha256").update(bytes).digest("hex");
+  }
+  const feed = path.join(root, "release", "release.json");
+  writeFileSync(feed, JSON.stringify({ version: release, platforms: { "darwin-arm64": { url: path.basename(zip), size, sha256: opts.sha256 ?? sha256 } } }));
+  return { root, app, feed, downloads: path.join(root, "downloads") };
+}
+
+/** Trust for a test: the running app and the download each pass or fail the release signature and notarization. */
+function trust(app: string, running: boolean, download = { signed: true, notarized: true }): Trust & { asked: string[] } {
+  const asked: string[] = [];
+  return {
+    asked,
+    async releaseSigned(bundle) {
+      asked.push(bundle);
+      return bundle === app ? running : download.signed;
+    },
+    async notarized() {
+      return download.notarized;
+    },
+  };
+}
+
+function updater(s: Setup, extra: Partial<UpdaterOptions>) {
+  const lines: string[] = [];
+  const u = startUpdater({ app: s.app, feed: s.feed, downloads: s.downloads, appPid: process.pid, log: (line) => lines.push(line), ...extra });
+  return { u, lines };
+}
+
+test("a dev-signed Bao offers no update, even when a newer release exists", async (t) => {
+  const s = setup("0.3.6", "0.3.9");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  const { u } = updater(s, { trust: trust(s.app, false) });
+  t.after(() => u.close());
+  await u.check();
+  assert.equal(u.view(), null);
+  assert.equal(existsSync(s.downloads), false, "nothing is downloaded");
+});
+
+test("a release Bao offers no update when the newest release is the same version or older", async (t) => {
+  for (const release of ["0.3.6", "0.3.5", "0.2.9"]) {
+    const s = setup("0.3.6", release);
+    t.after(() => rmSync(s.root, { recursive: true, force: true }));
+    const { u } = updater(s, { trust: trust(s.app, true) });
+    t.after(() => u.close());
+    await u.check();
+    assert.equal(u.view(), null, `release ${release}`);
+    assert.equal(existsSync(s.downloads), false, `release ${release} is not downloaded`);
+  }
+});
+
+test("a release Bao offers a newer release once its download passes every check", { skip: needsDitto }, async (t) => {
+  const s = setup("0.3.6", "0.3.10");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  const { u } = updater(s, { trust: trust(s.app, true) });
+  t.after(() => u.close());
+  await u.check();
+  assert.deepEqual(u.view(), { version: "0.3.10", phase: "ready" });
+  assert.deepEqual(readdirSync(s.downloads), ["Bao-0.3.10-darwin-arm64.zip"]);
+});
+
+test("a download that fails a check is never offered", { skip: needsDitto }, async (t) => {
+  const cases: { name: string; s: Setup; download?: { signed: boolean; notarized: boolean } }[] = [
+    { name: "wrong SHA-256", s: setup("0.3.6", "0.3.7", { sha256: "f".repeat(64) }) },
+    { name: "not signed by the team", s: setup("0.3.6", "0.3.7"), download: { signed: false, notarized: true } },
+    { name: "not notarized", s: setup("0.3.6", "0.3.7"), download: { signed: true, notarized: false } },
+    { name: "another version inside", s: setup("0.3.6", "0.3.7", { zipped: "0.3.8" }) },
+    { name: "another app inside", s: setup("0.3.6", "0.3.7", { id: "dev.bao.other" }) },
+  ];
+  for (const { name, s, download } of cases) {
+    t.after(() => rmSync(s.root, { recursive: true, force: true }));
+    const { u, lines } = updater(s, { trust: trust(s.app, true, download) });
+    t.after(() => u.close());
+    await u.check();
+    assert.equal(u.view(), null, name);
+    assert.equal(lines.length, 1, `${name}: one line says why`);
+    assert.deepEqual(readdirSync(path.dirname(s.app)), ["Bao.app"], `${name}: no unpacked copy is left beside the app`);
+    assert.equal(u.install().ok, false, name);
+    assert.equal(appVersion(s.app), "0.3.6", name);
+  }
+});
+
+test("Update waits for Bao to quit, swaps the app, and opens the new one", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
+  const s = setup("0.3.6", "0.3.7");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  const window = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
+  const opened = path.join(s.root, "opened");
+  const opener = path.join(s.root, "open");
+  writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
+  let quit = 0;
+  const { u } = updater(s, { trust: trust(s.app, true), appPid: window.pid, opener, quit: () => { quit += 1; window.kill(); } });
+  t.after(() => u.close());
+  await u.check();
+  assert.deepEqual(u.install(), { ok: true });
+  assert.deepEqual(u.view(), { version: "0.3.7", phase: "installing" });
+  const deadline = Date.now() + scaledMs(20_000);
+  while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
+    assert.ok(Date.now() < deadline, "the swap finishes");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(quit, 1);
+  assert.equal(readFileSync(opened, "utf8"), s.app);
+  assert.equal(appVersion(s.app), "0.3.7");
+  assert.deepEqual(readdirSync(path.dirname(s.app)), ["Bao.app"], "the old app and the stage are gone");
+});
+
+test("Update refuses while a run would be cut off, and leaves the app alone", { skip: needsDitto }, async (t) => {
+  const s = setup("0.3.6", "0.3.7");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  let quit = 0;
+  const { u } = updater(s, { trust: trust(s.app, true), busy: () => true, quit: () => { quit += 1; } });
+  t.after(() => u.close());
+  await u.check();
+  const result = u.install();
+  assert.equal(result.ok, false);
+  assert.deepEqual(u.view(), { version: "0.3.7", phase: "ready" });
+  assert.equal(quit, 0);
+  assert.equal(appVersion(s.app), "0.3.6");
+});
+
+test("an ad-hoc signed app fails the release signature", { skip: mac ? false : "codesign is macOS only" }, async (t) => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-update-sign-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const app = fakeApp(root, "0.3.6");
+  assert.equal(spawnSync("/usr/bin/codesign", ["--force", "--sign", "-", app]).status, 0);
+  assert.equal(await macTrust.releaseSigned(app, false), false);
+  assert.equal(await macTrust.notarized(app), false);
+});
