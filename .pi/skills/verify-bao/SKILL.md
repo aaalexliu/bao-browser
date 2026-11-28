@@ -74,6 +74,25 @@ screencapture -x -o -l "${W#w-}" step.png
 - `select` on a `<select>` does not fire `change`, so Bao applies nothing. It either reports `"ok":true` or times out and leaves WebKit's Reload menu open; press `escape` to close it. Switch the theme with the Cmd-K palette's Toggle appearance instead.
 - `screencapture -l` takes agent-desktop's window id without `w-`. `"ok":true` can mean nothing changed, so open each screenshot.
 
+## Prove a card in Claude Desktop inside a Tart VM
+
+A change to what Claude Desktop shows for a Bao tool result needs a Claude Desktop screenshot; the viewer tests stand in for the host and miss host rules, such as Claude drawing no app for a result with `isError: true`. When the Mac's own screen is locked, use a Tart clone. Claude Desktop needs the owner's sign-in, and only the owner can give it, so plan one round trip with them.
+
+1. Clone and start the VM. macOS runs at most two VMs at once; `tart run` then fails with "The number of VMs exceeds the system limit", so wait until `tart list` shows fewer than two `running`. Each clone takes about 6 GB of disk. `tart set <vm> --memory 4096` is enough for Claude, Chrome and Bao.
+
+   ```sh
+   tart clone bao-vm <vm> && tart set <vm> --memory 4096
+   (nohup tart run --no-graphics <vm> > /tmp/<vm>.log 2>&1 &)
+   until tart exec <vm> true 2>/dev/null; do sleep 3; done
+   ```
+
+2. Copy Claude in from the host. The claude.ai download returns 403 inside the VM. `tar -C /Applications -cf - Claude.app | tart exec -i <vm> tar -C /Applications -xf -` takes seconds. Run `xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"` in the VM, or Gatekeeper stops Bao's first Chrome launch.
+3. Put the branch's Bao in the VM. Copy the VM's own `/Applications/Bao.app/Contents/Resources` to `~/bao-dev`, then lay the branch's `npm run build:desktop` output over it: `desktop/dist/desktop/src` onto `~/bao-dev/bao/src` and `desktop/dist/shared` onto `~/bao-dev/shared`, with `tar | tart exec -i`. Write `~/Library/Application Support/Claude/claude_desktop_config.json` in the VM with a `bao` entry that runs `/opt/homebrew/bin/node ~/bao-dev/bao/src/app/cli.js mcp`, with `BAO_HOME` and `BAO_AGENT_BROWSER_PROFILE_ROOT` set to throwaway folders, `BAO_AGENT_BROWSER` set to `~/bao-dev/agent-browser/agent-browser`, `BAO_HEAL_CURSOR_ACCOUNT=0` and `BAO_HEADED=1`. Without `BAO_HEADED=1`, every card says "Page screenshot unavailable: cdp timeout Page.captureScreenshot".
+4. Sign in. Copying the host's sign-in fails: Claude's "Claude Safe Storage" keychain key raises a prompt that nobody can answer at a locked screen. In the VM, choose Continue with email and send the link to the owner's address. Ask the owner to paste the link, without opening it, within about 10 minutes; links expire after about 15. Run `open '<link>'` in the VM. Safari asks to open Claude, and only a click through the tree reaches that Allow button: `agent-desktop find --app Safari --role button --name Allow --exact`, then `agent-desktop click <ref>`. If Claude shows "Couldn't verify your browser", quit Claude, click Safari's **Open app** button through the tree, and click Allow again.
+5. Run the task. Claude's chat is mostly missing from the tree, so use `agent-desktop mouse-click --headed --xy` from screenshots. The left of the two buttons at the top of the sidebar switches from Code to Chat. To type, run `pbcopy < prompt.txt` in the VM, then `agent-desktop press cmd+v --headed` and `press return --headed`. Tell the model to pass `browser: "bao"` on `open` only; Bao refuses `browser` on a later command. Each `agent_browser` result should show a card under "bao · agent_browser".
+6. Shoot it. In the VM, `screencapture -x /tmp/v.png && sips -Z 1440 /tmp/v.png --out /tmp/vs.png`, then copy it out with `tart exec <vm> cat /tmp/vs.png > out.png`. The wheel does not scroll the chat over a card, so scroll with `mouse-wheel --headed --x 450 --y 400 --dy 6` over the left margin, or click the round down-arrow button. After a Claude restart, the cards fold into "Used Bao"; click it to open them. Hover a macOS notification and click its close button when it covers a card's status.
+7. Clean up. Choose Log out in the account menu at the bottom of Claude's sidebar, then `tart stop <vm>` and `tart delete <vm>`.
+
 ## Choose remote checks
 
 Every PR runs static gates and `test/essential.json`. Add `full-suite` for shared engine, lifecycle, recording/replay, storage, packaging, or test-infrastructure changes that the essential set does not cover. State the choice and reason in the PR body. Prefer the opt-in remote check over a whole local suite on the shared Mac. See [guardrails](../../../docs/guardrails.md).
