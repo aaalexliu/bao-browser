@@ -442,6 +442,7 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
   stops: { stepId: string; outcome: OutcomeName | "unknown"; reason: string }[];
   nativeOutputNote?: string;
   profileChoice?: { directory: string; reason?: string };
+  prompts?: string[];
   files?: FileFact[];
   receipts: (WorkflowReceipt & Partial<Pick<RecordedAgentBrowserCommand, "label" | "target" | "afterShot" | "afterShotError" | "shotNote">> & {
     native?: Omit<RecordedAgentBrowserCommand["native"], "results"> & {
@@ -504,6 +505,7 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
     outputs: stored.outputs,
     ...(stored.savedValues ? { savedValues: stored.savedValues } : {}),
     ...(stored.profileChoice ? { profileChoice: stored.profileChoice } : {}),
+    ...(stored.prompts ? { prompts: stored.prompts } : {}),
     ...(stored.files ? { files: stored.files } : {}),
     pageLeftOpen: stored.pageLeftOpen,
     status,

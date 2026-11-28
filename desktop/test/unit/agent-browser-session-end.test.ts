@@ -536,6 +536,43 @@ test("finish_task records each file the task made, refuses a path that is not fu
   await c.close();
 });
 
+test("open and finish_task keep the user's own messages word for word, the later list wins, bad lists are refused, and get_run returns them", { timeout: scaledMs(60_000) }, async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const c = f.start();
+  await c.request("initialize");
+  const refusal = (tool: string) => `${tool} prompts must be a list of at most 20 of the user's own messages, each a non-empty string of at most 4000 characters`;
+  const bad = ["Cancel my gym membership", ["Cancel it", "  "], ["Cancel it", 7], ["x".repeat(4001)], Array.from({ length: 21 }, (_, i) => `message ${i}`)];
+  for (const prompts of bad) {
+    const refused = await c.call("open", [], { prompts });
+    assert.equal(refused.isError, true, JSON.stringify(prompts));
+    assert.deepEqual(refused.content!.map((block) => block.text), [refusal("agent_browser")]);
+  }
+  assert.equal(c.run, undefined, "a refused open starts no run");
+  const first = ["Cancel my gym membership.\n\nIt's the one at   Planet Fitness."];
+  assert.equal((await c.call("open", [], { prompts: first })).isError, false);
+  const runId = c.run!;
+  assert.deepEqual(f.library.readRun(runId).prompts, first, "open keeps each message as given");
+  const later = await c.call("snapshot", [], { prompts: ["Something else"] });
+  assert.equal(later.isError, true);
+  assert.match(later.content![0]!.text ?? "", /^prompts is only accepted on open/);
+  assert.deepEqual(f.library.readRun(runId).prompts, first, "a refused snapshot leaves the messages alone");
+  for (const prompts of bad) {
+    const refused = await c.request("tools/call", { name: "finish_task", arguments: { run_id: runId, outcome: "passed", reason: "Cancelled it.", prompts } });
+    assert.equal(refused.isError, true, JSON.stringify(prompts));
+    assert.deepEqual(refused.content!.map((block) => block.text), [refusal("finish_task")]);
+    assert.equal(f.library.readRun(runId).status, "recording", "a refused finish leaves the run open");
+  }
+  const latest = [...first, "  Also stop the\tsauna add-on.  "];
+  const result = await c.request("tools/call", { name: "finish_task", arguments: { run_id: runId, outcome: "passed", reason: "Cancelled it.", prompts: latest } });
+  assert.equal(result.isError, false);
+  const expected = [first[0], "Also stop the\tsauna add-on."];
+  assert.deepEqual(f.library.readRun(runId).prompts, expected, "finish_task's list replaces the open's, with only the ends trimmed");
+  const saved = JSON.parse((await c.request("tools/call", { name: "get_run", arguments: { run_id: runId } })).content![0]!.text) as { prompts?: unknown };
+  assert.deepEqual(saved.prompts, expected);
+  await c.close();
+});
+
 test("finish_task after a completed close leaves the prior task unchanged", { timeout: scaledMs(60_000) }, async (t) => {
   const f = await fixture();
   t.after(() => f.close());

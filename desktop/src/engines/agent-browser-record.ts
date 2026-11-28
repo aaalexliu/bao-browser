@@ -82,6 +82,8 @@ export interface AgentBrowserTaskOutcome {
   outcome: "passed" | "failed";
   reason: string;
   task?: string;
+  /** The user's own messages for the task, word for word, as the agent passed them. They replace any earlier list. */
+  prompts?: string[];
   /** What the task did, one short item each, as listed by the agent. */
   done?: string[];
   /** Each file the task made, as the agent listed it, with what Bao read from disk. */
@@ -291,6 +293,12 @@ export class AgentBrowserRun {
     this.persist();
   }
 
+  /** The user's own messages for the task, from an open. A later open's or finish_task's list replaces them. */
+  notePrompts(prompts: readonly string[]): void {
+    this.run.prompts = [...prompts];
+    this.persist();
+  }
+
   async recordTab(cdp: CdpSocket, targetId: string): Promise<void> {
     if (this.video && this.video.kind !== "recording") return;
     if (this.video?.targetId === targetId) return;
@@ -454,6 +462,7 @@ export class AgentBrowserRun {
       this.run.envelope = { status: result.outcome, run_id: this.run.id, reason: result.reason };
       const task = result.task?.trim();
       if (task) this.run.task = task;
+      if (result.prompts?.length) this.run.prompts = result.prompts;
       if (result.done?.length) this.run.done = result.done;
       if (result.files?.length) this.run.files = result.files;
     } else this.run.status = this.run.steps.some((step) => step.status === "failed") ? "failed"
