@@ -805,11 +805,37 @@ export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions 
   }
 }
 
+/**
+ * Playwright 1.64+ sends Inspector.enable to each page while it connects. Chrome answers Inspector.targetCrashed for a
+ * restored tab that has not loaded yet, because it has no renderer, and Playwright then drops that page for good. Chrome
+ * loads background tabs after the visible one, so this waits, up to `timeoutMs`, until each restored tab answers a command.
+ */
+async function waitForRestoredTabs(userDataDir: string, timeoutMs = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const endpoint = await readDevToolsActivePort(path.join(userDataDir, "DevToolsActivePort"));
+  const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
+  try {
+    let pages: { targetId: string }[] = [];
+    while (!pages.length && Date.now() < deadline) {
+      const { targetInfos } = await cdp.send<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets");
+      pages = targetInfos.filter((target) => target.type === "page");
+      if (!pages.length) await delay(50);
+    }
+    await Promise.all(pages.map(async ({ targetId }) => {
+      const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+      try { await cdp.send("Page.getFrameTree", {}, sessionId, Math.max(1, deadline - Date.now())); }
+      catch { /* Playwright drops a tab that is still unloaded; the rest still open. */ }
+      finally { await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); }
+    }));
+  } finally { cdp.close(); }
+}
+
 async function launchNormalChrome(opts: OwnedChromeProcessOptions & { deviceScaleFactor?: number }): Promise<BrowserContext> {
   const { owner, port } = await spawnNormalChrome(opts);
   const ownedPids = new Set(pidsForDataDir(opts.userDataDir));
   const stop = () => releaseProfileProcesses(owner, false, ownedPids);
   try {
+    if (opts.preserveRestoredTabs) await waitForRestoredTabs(opts.userDataDir);
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
     const context = browser.contexts()[0];
     if (!context) throw new Error("Chrome opened without a profile context");
