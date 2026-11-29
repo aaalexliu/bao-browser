@@ -6,11 +6,13 @@ import path from 'node:path';
 import { createServer } from 'node:net';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
 
 const exec = promisify(execFile);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const baoURL = 'http://127.0.0.1:4787';
-const chrome = '/Applications/Bao.app/Contents/Resources/Chromium.app/Contents/MacOS/Google Chrome for Testing';
+// The receipt viewer runs in Playwright's Chromium, never the owner's Chrome. Bao.app ships no browser.
+const chrome = chromium.executablePath();
 export const sites = [
   { host: 'x.com', url: 'https://x.com/home', read: 'the account name and up to three feed headings' },
   { host: 'github.com', url: 'https://github.com/', read: 'the account name and up to three dashboard headings' },

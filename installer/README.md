@@ -10,7 +10,7 @@ That command reads `release.json` from the latest GitHub release, then runs the 
 
 The command downloads the prebuilt `Bao.app` this package version pins, checks its size and SHA-256, and puts it in `/Applications` (or `~/Applications` when `/Applications` is not writable). It links `~/.local/bin/bao`. Then it runs the app's own `bao setup`, which lists the agents and desktop apps it found on this Mac and lets you pick which ones start Bao.
 
-You need no Xcode, Rust, Node 24, or signing certificate. `Bao.app` carries its own Node. The installer asks for no macOS permission. With no terminal and no flag, setup changes no agent and prints the commands to run.
+You need [Google Chrome](https://www.google.com/chrome) in `/Applications`: Bao runs every task in it and ships no browser of its own. Without it, Bao shows "Bao needs Google Chrome" at launch and quits. You need no Xcode, Rust, Node 24, or signing certificate. `Bao.app` carries its own Node. The installer asks for no macOS permission. With no terminal and no flag, setup changes no agent and prints the commands to run.
 
 ## Options
 

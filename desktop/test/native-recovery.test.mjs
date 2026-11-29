@@ -20,13 +20,10 @@ test("reopen recovers a crashed window's server without killing other listeners"
     const appRoot = path.join(resources, "bao");
     const home = path.join(root, "library");
     const launcher = path.join(contents, "MacOS/bao");
-    const browser = path.join(resources, "Chromium.app/Contents/MacOS/Chromium");
+    const chrome = path.join(root, "Google Chrome.app/Contents/MacOS/Google Chrome");
     mkdirSync(path.dirname(launcher), { recursive: true });
-    mkdirSync(path.dirname(browser), { recursive: true });
     mkdirSync(path.join(appRoot, "src/app"), { recursive: true });
     mkdirSync(home);
-    writeFileSync(browser, "#!/bin/sh\n");
-    chmodSync(browser, 0o755);
     writeFileSync(path.join(appRoot, "src/print-home.cjs"), "console.log('ok\\n' + process.env.BAO_HOME);\n");
     writeFileSync(path.join(appRoot, "src/app/cli.js"), `
       const net = require('node:net');
@@ -52,7 +49,7 @@ test("reopen recovers a crashed window's server without killing other listeners"
         return 0;
       }
     `);
-    execFileSync("cc", ["-Wall", "-Wextra", "-Werror", path.join(mac, "bao-main.c"), path.join(mac, "bao-launch.c"), path.join(mac, "bao-run-node.c"), stub, "-o", launcher], { stdio: "inherit" });
+    execFileSync("cc", ["-Wall", "-Wextra", "-Werror", `-DBAO_GOOGLE_CHROME="${chrome}"`, path.join(mac, "bao-main.c"), path.join(mac, "bao-launch.c"), path.join(mac, "bao-run-node.c"), stub, "-o", launcher], { stdio: "inherit" });
     unrelated = net.createServer();
     unrelated.listen(0, "127.0.0.1");
     await once(unrelated, "listening");
@@ -69,6 +66,15 @@ test("reopen recovers a crashed window's server without killing other listeners"
       const done = once(child, "exit");
       return { child, done, out: () => out, err: () => err };
     };
+    // Without Google Chrome, Bao says to install it and opens nothing.
+    const noChrome = run();
+    assert.equal((await noChrome.done)[0], 1);
+    assert.equal(noChrome.err(), "Bao needs Google Chrome: Bao runs every task in Google Chrome. Install Google Chrome, then open Bao again.\n\nhttps://www.google.com/chrome\n");
+    assert.equal(noChrome.out(), "");
+    mkdirSync(path.dirname(chrome), { recursive: true });
+    writeFileSync(chrome, "#!/bin/sh\n");
+    chmodSync(chrome, 0o755);
+
     const blocked = run();
     assert.equal((await blocked.done)[0], 1);
     assert.match(blocked.err(), /local port is in use/);

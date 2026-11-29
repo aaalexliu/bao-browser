@@ -1,7 +1,6 @@
 import { testWorkflow } from "../support/workflow";
 // Product pages never show this machine's listen address.
 // Replay still opens the real URL. The capture bar has no Dock icon.
-// The bundled browser is named Bao without re-signing the helper.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -157,17 +156,14 @@ test("rendered product pages never contain the listen address", () => {
   assert.equal(visibleCopy(`Open ${LISTEN} — keep the note`), `Open the fixture — keep the note`);
 });
 
-test("the capture bar is an accessory and the bundled browser is named Bao", () => {
+test("the capture bar is an accessory", () => {
   const root = path.join(process.cwd(), "desktop/packaging/macos");
   const plist = readFileSync(path.join(root, "CaptureBar-Info.plist"), "utf8");
   const bar = readFileSync(path.join(root, "capture-bar.m"), "utf8");
-  const script = readFileSync(path.join(root, "package-app.sh"), "utf8");
   const ui = plist.indexOf("<key>LSUIElement</key>");
   assert.ok(ui > 0);
   assert.match(plist.slice(ui, ui + 40), /<true\/>/);
   assert.match(bar, /NSApplicationActivationPolicyAccessory/);
   assert.equal(bar.includes("NSApplicationActivationPolicyRegular"), false);
   assert.equal(bar.includes("dockTile"), false);
-  assert.match(script, /Set :CFBundleName Bao/);
-  assert.match(script, /Set :CFBundleDisplayName Bao/);
 });

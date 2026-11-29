@@ -744,19 +744,8 @@ static void test_port(void) {
 
 static void test_bundle(const char *home) {
   char resources[4096];
-  char found[4096];
-  char want[sizeof resources + sizeof "/Chromium.app/Contents/MacOS/Google Chrome for Testing" - 1];
   snprintf(resources, sizeof resources, "%s/bundle/Resources", home);
   mkdir_p(resources);
-  check(bao_find_browser(found, sizeof found, resources) == 0, "no browser in an empty Resources");
-  check(found[0] == 0, "no browser leaves the path empty");
-  snprintf(want, sizeof want, "%s/Chromium.app/Contents/MacOS/Google Chrome for Testing", resources);
-  touch_x(want);
-  check(bao_find_browser(found, sizeof found, resources) == 1 && strcmp(found, want) == 0, "finds Chrome for Testing inside Chromium.app");
-  snprintf(want, sizeof want, "%s/Chromium.app/Contents/MacOS/Chromium", resources);
-  touch_x(want);
-  check(bao_find_browser(found, sizeof found, resources) == 1 && strcmp(found, want) == 0, "prefers Chromium");
-  check(bao_find_browser(found, 8, resources) == 0, "a short buffer finds nothing");
 
   char bundled[4096];
   check(bao_node_hint(NULL, resources, bundled, sizeof bundled) == NULL, "no bundled node gives no hint");

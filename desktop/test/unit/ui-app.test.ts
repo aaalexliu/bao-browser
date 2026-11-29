@@ -39,7 +39,6 @@ test("act bar, run viewer, and heal review in the window", { timeout: scaledMs(1
   const previousChrome = process.env.BAO_CHROME_USER_DATA;
   const previousHome = process.env.BAO_HOME;
   const previousHeaded = process.env.BAO_HEADED;
-  const previousBrowser = process.env.BAO_BROWSER;
   const dirs = applyHermeticApp("ui-app");
   const app = await startApp({ home: dirs.home, port: 0 });
   const browser = await chromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
@@ -273,8 +272,6 @@ test("act bar, run viewer, and heal review in the window", { timeout: scaledMs(1
     else process.env.BAO_HOME = previousHome;
     if (previousHeaded === undefined) delete process.env.BAO_HEADED;
     else process.env.BAO_HEADED = previousHeaded;
-    if (previousBrowser === undefined) delete process.env.BAO_BROWSER;
-    else process.env.BAO_BROWSER = previousBrowser;
     delete process.env.BAO_HEAL_FIXTURE;
     await page.close().catch(() => undefined);
     await browser.close().catch(() => undefined);

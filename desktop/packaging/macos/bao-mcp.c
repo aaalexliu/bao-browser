@@ -73,10 +73,7 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  /* The same browser and helper the app's server gets from bao-main.c, so
-   * run_workflow replays in Bao's own Chrome with the bundled browser. */
-  char browser[4096];
-  if (bao_find_browser(browser, sizeof browser, resources)) setenv("BAO_BROWSER", browser, 1);
+  /* The same helper the app's server gets from bao-main.c. */
   if (access(helper, F_OK) == 0) setenv("BAO_OS_HELPER", helper, 1);
 
   /* The app's server runs from this directory too. The server finds files

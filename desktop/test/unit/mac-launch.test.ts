@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -158,18 +158,14 @@ function launcherEnv(user: string): NodeJS.ProcessEnv {
   return env;
 }
 
-test("bao-mcp becomes node cli.js mcp inside the bundle, with the app's browser and helper", { skip: launcherSkip() }, () => {
+test("bao-mcp becomes node cli.js mcp inside the bundle, with the app's helper", { skip: launcherSkip() }, () => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-mcp-exec-")));
   try {
     const resources = path.join(root, "Bao.app/Contents/Resources");
     const launcher = path.join(root, "Bao.app/Contents/MacOS/bao-mcp");
     const cli = path.join(resources, "bao/src/app/cli.js");
-    const browser = path.join(resources, "Chromium.app/Contents/MacOS/Chromium");
     mkdirSync(path.dirname(launcher), { recursive: true });
-    mkdirSync(path.dirname(browser), { recursive: true });
-    mkdirSync(path.join(resources, "BaoOSHelper.app"));
-    writeFileSync(browser, "#!/bin/sh\n");
-    chmodSync(browser, 0o755);
+    mkdirSync(path.join(resources, "BaoOSHelper.app"), { recursive: true });
     execFileSync("cc", ["-Wall", "-Wextra", "-Werror", path.join(MACOS, "bao-mcp.c"), path.join(MACOS, "bao-launch.c"), "-o", launcher], { stdio: "inherit", timeout: scaledMs(60_000) });
 
     const missing = spawnSync(launcher, [], { env: launcherEnv(root), encoding: "utf8", timeout: scaledMs(10_000) });
@@ -180,7 +176,7 @@ test("bao-mcp becomes node cli.js mcp inside the bundle, with the app's browser 
     // A stand-in server: one JSON line about how it was started, then stdin echoed back.
     mkdirSync(path.dirname(cli), { recursive: true });
     writeFileSync(cli, [
-      "const seen = { argv: process.argv.slice(1), cwd: process.cwd(), browser: process.env.BAO_BROWSER, helper: process.env.BAO_OS_HELPER };",
+      "const seen = { argv: process.argv.slice(1), cwd: process.cwd(), helper: process.env.BAO_OS_HELPER };",
       "process.stdout.write(JSON.stringify(seen) + '\\n');",
       "process.stdin.pipe(process.stdout);",
     ].join("\n"));
@@ -193,7 +189,6 @@ test("bao-mcp becomes node cli.js mcp inside the bundle, with the app's browser 
     assert.deepEqual(JSON.parse(first || "{}"), {
       argv: [cli, "mcp", "--home", "/srv/bao lib"],
       cwd: path.join(resources, "bao"),
-      browser,
       helper: path.join(resources, "BaoOSHelper.app"),
     });
     assert.equal(echoed, "{\"jsonrpc\":\"2.0\"}");
