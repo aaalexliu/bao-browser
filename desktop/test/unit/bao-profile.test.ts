@@ -643,8 +643,8 @@ test("a host that fills schema defaults into a later command does not send an op
   // Claude Desktop's third-party chat fills each JSON-schema default into every tool call, so a default on an
   // open-only field made every command after `open` with browser=bao fail with "browser is only accepted on open".
   const tool = TOOLS.find((item) => item.name === "agent_browser")!;
-  const filled: Record<string, unknown> = Object.fromEntries(Object.entries(tool.inputSchema.properties)
-    .flatMap(([name, schema]) => "default" in schema ? [[name, schema.default]] : []));
+  const properties: Record<string, object> = tool.inputSchema.properties;
+  const filled = Object.fromEntries(Object.entries(properties).flatMap(([name, schema]) => "default" in schema ? [[name, schema.default]] : []));
   const proxy = new AgentBrowserProxy({ home: "/unused" });
   await assert.rejects(proxy.execute("snapshot", [], filled.browser as BrowserChoice | undefined, false, undefined, {}, proxy.activeRunId),
     (error: Error) => !/only accepted on open/.test(error.message));
