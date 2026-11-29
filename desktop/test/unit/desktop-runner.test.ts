@@ -7,13 +7,13 @@ import test from "node:test";
 import { pidsForDataDir, processesNaming } from "../../src/launch";
 import { laneChildEnv, playwrightVersionError, scaledMs, testTimeScale } from "../runtime";
 
-const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs"];
+const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
 
 function copyRunner(root: string, name: string): string {
   const runner = path.join(root, "desktop/test", name);
   mkdirSync(path.dirname(runner), { recursive: true });
   copyFileSync(path.resolve("desktop/test", name), runner);
-  const deps = name === "run-v1.mjs" ? RUNNER_DEPS : ["time-scale.cjs", "runner-flags.mjs"];
+  const deps = name === "run-v1.mjs" ? RUNNER_DEPS : ["time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
   for (const dep of deps) copyFileSync(path.resolve("desktop/test", dep), path.join(root, "desktop/test", dep));
   return runner;
 }
@@ -417,7 +417,6 @@ test("fixture fails while server and chrome are open", async (t) => {
   }
 });
 
-/** A test file whose test launches Chrome the way Bao's tests do, then waits far longer than any timeout. Its finally never runs. */
 function leakyChromeFixture(log: string): string {
   return `
 const { appendFileSync, mkdtempSync, rmSync } = require("node:fs");
