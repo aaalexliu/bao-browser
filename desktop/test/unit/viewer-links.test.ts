@@ -12,6 +12,7 @@ import { makeAsk } from "../../src/v1/human-ask";
 import { writePendingPrompt } from "../../src/v1/pending-prompt";
 import type { WorkflowV2 } from "../../src/v1/schema";
 import { scaledMs } from "../runtime";
+import { openEvidence } from "../run-evidence";
 
 test("the runs list opens failed receipts while an active login owns its live detail", { timeout: scaledMs(60000) }, async () => {
   process.env.BAO_HEAL_CURSOR_ACCOUNT = "0";
@@ -142,7 +143,7 @@ test("the runs list opens failed receipts while an active login owns its live de
     assert.match(await page.locator(".workflow-row .status").innerText(), /failed/i);
     await page.locator("#rail button[data-place=runs]").click();
     await page.locator("[data-open-run=run-fail]").first().click();
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.waitForSelector("#run-viewer .step.on[data-select-step=save]");
     assert.ok(await page.locator("#pass-grid span.cell.failed").count() >= 1);
     await page.locator("#step-list [data-select-step=login]").click();
@@ -153,7 +154,7 @@ test("the runs list opens failed receipts while an active login owns its live de
     assert.equal(await page.locator("#act-show").count(), 1);
     await page.locator("#rail button[data-place=runs]").click();
     await page.locator("[data-open-run=run-ok]").first().click();
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.waitForSelector("#rerun-run");
     await page.locator("#rerun-run").click();
     await page.waitForSelector("#args textarea[name=note]");

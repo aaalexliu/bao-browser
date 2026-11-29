@@ -13,6 +13,7 @@ import { startApp } from "../../src/app/server";
 import { loadTeachIntentCases } from "../../src/eval/intent/teach-cases";
 import { stepTarget, type WorkflowV2 } from "../../src/v1/schema";
 import { scaledMs } from "../runtime";
+import { openEvidence } from "../run-evidence";
 
 process.env.BAO_DRIVE = "1";
 
@@ -296,7 +297,7 @@ test("a logged-in demo and a login demo merge into one route", { timeout: scaled
     await page.goto(`${base}/`);
     await page.click('#rail button[data-place="runs"]');
     await page.click(`[data-open-run="${loginRun.runId}"]`);
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.waitForSelector("#route-ran");
     assert.equal(await page.locator("#route-ran").getAttribute("data-route"), "Log in first");
 
@@ -309,7 +310,7 @@ test("a logged-in demo and a login demo merge into one route", { timeout: scaled
     await page.goto(`${base}/`);
     await page.click('#rail button[data-place="runs"]');
     await page.click(`[data-open-run="${signedRun.runId}"]`);
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.waitForSelector("#route-ran");
     assert.equal(await page.locator("#route-ran").getAttribute("data-route"), "Already signed in");
   } finally {

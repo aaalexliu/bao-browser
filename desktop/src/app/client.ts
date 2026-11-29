@@ -73,6 +73,7 @@ const recordViews = new Map<string, StepRecordView | "missing">();
 let receiptQuery = "";
 let receiptSearchSelection: { start: number; end: number } | null = null;
 let evidenceOpen = false;
+let receiptDetailsOpen = false;
 let runRequest = 0;
 /** The HTML each run host shows now, so that loadRun redraws only the part that changed. */
 const shownRun = new WeakMap<HTMLElement, { receipt: string; evidence: string }>();
@@ -1474,11 +1475,13 @@ async function showRun(id: string): Promise<void> {
 }
 
 async function loadRun(id: string, request: number): Promise<void> {
-  const [runResponse, receiptResponse, recordResponse] = await Promise.all([
+  const [runResponse, receiptResponse, recordResponse, filesResponse] = await Promise.all([
     fetch("/api/runs/" + encodeURIComponent(id)),
     fetch("/api/runs/" + encodeURIComponent(id) + "/receipt?step_offset=" + receiptOffset).catch(() => null),
     fetch("/api/runs/" + encodeURIComponent(id) + "/record").catch(() => null),
+    fetch("/api/runs/" + encodeURIComponent(id) + "/files").catch(() => null),
   ]);
+  const onDisk = filesResponse?.ok ? await filesResponse.json().catch(() => undefined) as boolean[] | undefined : undefined;
   if (!runResponse.ok) throw new Error("Run unavailable");
   const run = withoutHeals(await runResponse.json() as RunSummary);
   const receipt = receiptResponse?.ok ? await receiptResponse.json().catch(() => null) as ReturnType<typeof inspectRunView> | null : null;
@@ -1502,7 +1505,7 @@ async function loadRun(id: string, request: number): Promise<void> {
   const reviewStepIds = reviewItems((state.runs || []).filter((item) => item.workflowId === run.workflowId)).map((item) => item.stepId);
   const record = recordIndex ? { index: recordIndex, open: new Set([...openRecords].flatMap((key) => key.startsWith(`${id}/`) ? [key.slice(id.length + 1)] : [])) } : undefined;
   const html = {
-    receipt: receipt ? runReceipt(receipt, workflow.name, run, workflow.recordedOnly ? undefined : workflow.steps, record) : receiptError(),
+    receipt: receipt ? runReceipt(receipt, workflow.name, run, workflow.recordedOnly ? undefined : workflow.steps, record, { onDisk, detailsOpen: receiptDetailsOpen }) : receiptError(),
     evidence: `<details id="run-evidence"${evidenceOpen ? " open" : ""}><summary>Detailed evidence</summary>${runViewer(run, workflow, selectedStep, { recent: history, recorded, reviewStepIds, replay: replayOn() })}</details>`,
   };
   // Other runs feed the evidence viewer's history, so a new run redraws that part and leaves the receipt as it is.
@@ -1510,7 +1513,11 @@ async function loadRun(id: string, request: number): Promise<void> {
   const evidence = host.querySelector<HTMLElement>("#run-evidence");
   if (shown?.receipt !== html.receipt || !evidence) {
     rememberReceiptSearch();
-    host.innerHTML = html.receipt + html.evidence;
+    host.innerHTML = html.receipt;
+    // The evidence viewer sits inside the receipt's closed Details row; a receipt that could not load has none, so it follows the error.
+    const slot = host.querySelector("#run-evidence-slot");
+    if (slot) slot.outerHTML = html.evidence;
+    else host.insertAdjacentHTML("beforeend", html.evidence);
     if (!receipt) receiptSearchSelection = null;
     bindRunReceipt(host, id);
     bindRunEvidence(host, run);
@@ -1530,6 +1537,39 @@ function bindRunReceipt(host: HTMLElement, id: string): void {
     button.onclick = () => {
       receiptOffset = Number(button.dataset.receiptOffset);
       void showRun(id).then(() => document.querySelector<HTMLElement>("#receipt-step-heading")?.focus());
+    };
+  });
+  const details = host.querySelector<HTMLDetailsElement>("#receipt-details");
+  if (details) details.ontoggle = () => { if (details.isConnected) receiptDetailsOpen = details.open; };
+  const dialog = host.querySelector<HTMLDialogElement>("#receipt-picture");
+  if (dialog) {
+    const full = dialog.querySelector("img")!;
+    host.querySelectorAll<HTMLButtonElement>("[data-full-picture]").forEach((button) => {
+      button.onclick = () => {
+        full.src = button.dataset.fullPicture!;
+        full.alt = button.dataset.fullLabel || "";
+        dialog.setAttribute("aria-label", button.dataset.fullLabel || "Picture");
+        dialog.showModal();
+      };
+    });
+    // A click on the backdrop lands on the dialog itself and closes it.
+    dialog.onclick = (event) => { if (event.target === dialog) dialog.close(); };
+  }
+  host.querySelectorAll<HTMLImageElement>(".receipt-thumb img").forEach((img) => {
+    img.addEventListener("error", () => {
+      const thumb = img.parentElement!;
+      thumb.replaceWith(Object.assign(document.createElement("span"), { className: "receipt-thumb", innerHTML: thumb.querySelector(".receipt-thumb-icon")!.outerHTML }));
+    }, { once: true });
+  });
+  host.querySelectorAll<HTMLButtonElement>("[data-reveal-file]").forEach((button) => {
+    button.onclick = async () => {
+      const response = await fetch(`/api/runs/${encodeURIComponent(id)}/files/${button.dataset.revealFile}/reveal`, { method: "POST" }).catch(() => null);
+      if (response?.ok) return;
+      const note = document.createElement("span");
+      note.className = "receipt-file-missing";
+      note.setAttribute("role", "status");
+      note.textContent = "Not on this Mac now";
+      button.replaceWith(note);
     };
   });
   bindReceipt(host);
@@ -2134,6 +2174,8 @@ function selectRun(id: string, stepId = ""): void {
   receiptOffset = 0;
   receiptQuery = "";
   evidenceOpen = Boolean(stepId);
+  // A debug result shows its step in the evidence viewer, which sits inside Details.
+  if (stepId) receiptDetailsOpen = true;
   screen = "run";
 }
 

@@ -9,6 +9,7 @@ import { startApp } from "../../src/app/server";
 import { testChromium as chromium } from "../../src/test-browser.js";
 import { outputsHtml, type OutputTable } from "../../src/v1/data-steps";
 import { testWorkflow } from "../support/workflow";
+import { openEvidence } from "../run-evidence";
 
 const title = "Forever and Forever: The Courtship of Henry Longfellow and Fanny Appleton";
 
@@ -146,7 +147,7 @@ test("the running output table keeps ratings and prices whole in a narrow window
       await page.evaluate((value) => localStorage.setItem("bao-theme", value), theme);
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.locator('[data-open-run="run-books"]').click();
-      await page.getByText("Detailed evidence", { exact: true }).click();
+      await openEvidence(page);
       await page.locator("#run-outputs").waitFor();
       for (const width of [1280, 426, 320]) {
         await page.setViewportSize({ width, height: 820 });

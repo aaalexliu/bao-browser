@@ -15,6 +15,7 @@ import type { PageProposal } from "../../src/v1/data-steps";
 import { parseWorkflow } from "../../src/v1/schema";
 import { testArtifacts } from "../artifacts";
 import { scaledMs } from "../runtime";
+import { openReceiptDetails } from "../run-evidence";
 
 process.env.BAO_DRIVE = "1";
 process.env.BAO_HEAL_CURSOR_ACCOUNT = "0";
@@ -81,7 +82,7 @@ async function openRunOutputs(page: Page, runId: string): Promise<void> {
   await page.locator("#rail button[data-place=runs]").click();
   await page.locator(`button[data-open-run="${runId}"]`).click();
   const evidence = page.locator("#run-evidence");
-  await evidence.waitFor();
+  await openReceiptDetails(page);
   if ((await evidence.getAttribute("open")) === null) {
     await page.getByText("Detailed evidence", { exact: true }).click();
   }

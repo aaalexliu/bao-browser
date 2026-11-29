@@ -11,6 +11,7 @@ import { PAGE_STATE_SCHEMA, writePageState, type PageState } from "../../src/eng
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
 import { ARCHIVE_PICTURE, sampleArchive } from "../support/mhtml";
+import { openReceiptDetails } from "../run-evidence";
 
 const RUN = "run-trace-1";
 const AT = Date.parse("2026-11-14T00:00:00.000Z");
@@ -189,7 +190,8 @@ test("the receipt opens the trace view, which loads each step from its stored fi
   const url = `http://127.0.0.1:${app.port}`;
   await page.goto(url);
   await page.locator(`[data-open-run="${RUN}"]`).click();
-  await page.locator("#run-receipt").getByRole("link", { name: "Open trace" }).click();
+  await openReceiptDetails(page);
+  await page.locator("#receipt-details").getByRole("link", { name: "Open trace" }).click();
   await page.locator('#actions .action[aria-current="true"]').waitFor();
   assert.equal(new URL(page.url()).pathname, "/trace");
   assert.equal(await page.locator('#actions [aria-current="true"] .title').innerText(), "✗Fill Password", "the trace opens on the failed step");

@@ -62,7 +62,7 @@ function receipt(run: OutlineRun): string {
 }
 
 function stepList(html: string): string {
-  return html.match(/<section class="receipt-chapters" aria-label="Steps">[\s\S]*?<\/div><\/section>/)?.[0] || "";
+  return html.match(/<div class="receipt-chapters">[\s\S]*?<\/section><\/div><\/div>/)?.[0] || "";
 }
 
 for (const [verb, expected] of [
@@ -80,7 +80,8 @@ for (const [verb, expected] of [
     assert.ok(html.includes(`tab · ${verb} · --json`));
     assert.doesNotMatch(html, /Switch tab/);
     const failed = receipt({ steps: [step({ label: "Switch tab", status: "failed", command: "tab", args: [verb] })] });
-    assert.ok(failed.includes(`Step 1, ${expected},`));
+    assert.match(stepList(failed), new RegExp(`<li data-step="1" class="failed">[\\s\\S]*?${expected}`), "the failed step shows as failed in the step list");
+    assert.doesNotMatch(failed, /Steps not passed/);
     assert.doesNotMatch(failed, /Switch tab/);
   });
 }
@@ -103,7 +104,7 @@ for (const [args, expected, wrong] of [
     assert.equal(html.includes(wrong), false);
     assert.doesNotMatch(html, /Switch tab/);
     const failed = receipt({ steps: [step({ label: "Switch tab", status: "failed", command: "tab", args: recorded })] });
-    assert.ok(failed.includes(`Step 1, ${expected},`));
+    assert.match(stepList(failed), new RegExp(`<li data-step="1" class="failed">[\\s\\S]*?${expected}`), "the failed step shows as failed in the step list");
     assert.equal(failed.includes(wrong), false);
     assert.doesNotMatch(failed, /Switch tab/);
   });
@@ -147,20 +148,16 @@ test("a pizza run shows its pages, clicks, and the agent's own words", () => {
   assert.equal(outline.pageTitle, "nytimes pizza - Google Maps");
   assert.equal(outline.shot?.file, "list.png");
   assert.equal(outline.shot?.label, "nytimes pizza - Google Maps");
-  assert.equal(outline.passed, 10);
-  assert.equal(outline.failed, 1);
   assert.equal(outline.chapters.some((chapter) => chapter.title === "Amore Pizza" && chapter.clicks.some((click) => click.label.includes("Amore Pizza") && click.status === "passed")), true);
   assert.equal(outline.chapters.some((chapter) => chapter.title.endsWith("Google Maps") && chapter.title !== "Google Maps"), false);
   assert.equal(outline.chapters.some((chapter) => chapter.clicks.some((click) => click.label === "Click Ceres pizza" && click.status === "passed")), true);
-  assert.equal(outline.open[0]?.label, "Click Saved");
-  assert.equal(outline.open[0]?.status, "failed");
+  assert.equal(outline.chapters.flatMap((chapter) => chapter.rows).find((row) => row.status === "failed")?.line, 'Clicked "Saved"');
 
   const html = receipt(run);
   assert.match(html, /Last recorded page: nytimes pizza - Google Maps\./);
-  assert.match(html, /10 passed\. <span class="run-state failed">1 failed<\/span>\./);
+  assert.doesNotMatch(html.split('id="receipt-details"')[0]!, /\d+ passed\.|\d+ failed|Steps not passed/, "failed steps are not the headline");
   assert.match(html, /Agent said[\s\S]*Created a list and verified it shows exactly 3 places\./);
   assert.match(html, /Agent listed[\s\S]*Added Ceres Mott St/);
-  assert.match(html, /Step 2, Click Saved, <span class="run-state failed">failed<\/span>\./);
   assert.match(stepList(html), /Clicked &quot;Ceres pizza&quot;/);
   assert.match(stepList(html), /Typed &quot;nytimes pizza&quot; into a text field/);
   assert.match(stepList(html), /Opened https:\/\/www\.google\.com\/maps/);
@@ -175,16 +172,18 @@ test("a pizza run shows its pages, clicks, and the agent's own words", () => {
     ["1", "0.00", "Google Maps"], ["2", "10.00", "Google Gemini"], ["3", "20.00", "Google Maps"], ["4", "30.00", "Untitled list"],
   ], "the bar has a mark where each chapter starts");
   assert.equal(player.match(/class="player-mark"/g)?.length, listed.match(/class="receipt-chapter-title"/g)?.length);
-  assert.ok(html.indexOf('class="receipt-proof"') < html.indexOf('id="receipt-player"') && html.indexOf('id="receipt-player"') < html.indexOf('aria-label="Steps"'), "the player sits between the proof shot and the step list");
+  assert.ok(html.indexOf('class="receipt-proof"') < html.indexOf('id="receipt-player"') && html.indexOf('id="receipt-player"') < html.indexOf('class="receipt-chapters"'), "the player sits between the proof shot and the step list");
   assert.match(stepList(html), /Step 2/);
   assert.doesNotMatch(stepList(html), /@e5|#|4–4|4-4/);
   assert.match(html, /Recorded as passed/);
-  assert.match(html, /class="run-state failed">1 failed</);
   assert.doesNotMatch(html, /class="run-state passed"/);
-  assert.match(html, /<figure class="receipt-proof"><img src="\/api\/runs\/pizza-shaped\/shots\/list\.png" alt="nytimes pizza - Google Maps"><\/figure>/, "a picture of the page it names needs no caption");
-  const order = ['class="receipt-proof"', "Last recorded page:", 'aria-label="Steps"', "Agent said", "Command inspector"].map((part) => html.indexOf(part));
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "proof shot, then the step list, then the agent's words, then the inspector");
+  const proof = html.match(/<figure class="receipt-proof">[\s\S]*?<\/figure>/)?.[0] || "";
+  assert.match(proof, /<button type="button" class="receipt-proof-open" data-full-picture="\/api\/runs\/pizza-shaped\/shots\/list\.png"[^>]*><img src="\/api\/runs\/pizza-shaped\/shots\/list\.png" alt="nytimes pizza - Google Maps"><\/button>/, "the last page is a button that opens it full size");
+  assert.doesNotMatch(proof, /receipt-proof-note/, "a picture of the page it names needs no note");
+  const order = ["Agent said", "What got done", "Agent listed", 'class="receipt-proof"', 'class="receipt-chapters"', 'id="receipt-details"', "Command inspector"].map((part) => html.indexOf(part));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the agent's words, what got done, the last page, the steps, then the closed details with the inspector");
   assert.ok(order[0]! > 0);
+  assert.doesNotMatch(html, /id="receipt-details" open/, "details start closed");
   assert.doesNotMatch(html, /the agent claimed|not confirmed|Submitted|Confirmation was not captured|Submission was not observed|Saved draft/i);
   assert.doesNotMatch(html, /<h3 id="receipt-step-heading" class="section"/);
   assert.match(html, /Command inspector/);
@@ -340,11 +339,10 @@ test("a long ten-place report appears once under Agent said", async () => {
       envelope: { status: "passed", reason: report },
     } as never);
     const html = runReceipt(inspectRunView(library, { run_id: "ten-places" }), "Ten places", library.readRun("ten-places") as never);
-    const said = html.match(/aria-label="Agent report"[\s\S]*?<\/section>/)?.[0] || "";
+    const said = html.match(/<p class="receipt-claim">[\s\S]*?<\/p>/)?.[0] || "";
     const head = report.slice(0, 80);
-    assert.equal(said.includes(report), true);
+    assert.equal(said.includes(`<span class="receipt-label">Agent said</span> ${report}`), true);
     assert.equal(html.split(head).length - 1, 1);
-    assert.equal((html.split('aria-label="Outcome"')[0] || "").includes(head), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -360,7 +358,7 @@ test("a replay read-back is shown as a read-back", () => {
   };
   const outline = receiptOutline(run);
   assert.deepEqual(outline.readBack, ["Read back from the page, heading: \"Thank you. Order submitted\""]);
-  const outcome = receipt(run).match(/aria-label="Outcome"[\s\S]*?<\/section>/)?.[0] || "";
+  const outcome = receipt(run).match(/<section class="receipt-done"[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(outcome, /Read back from the page, heading: &quot;Thank you\. Order submitted&quot;/);
   assert.doesNotMatch(outcome, /No page title or confirmation was recorded|Submitted/);
 });
@@ -656,4 +654,67 @@ test("a run with a video gets it in the player, with each step's start and the i
   assert.doesNotMatch(untimed, /receipt-player|player-video/, "a video with no step times to find in it, and no pictures, is no player");
   const named = receipt({ id: "named", status: "passed", video: "../named.mp4", videoStartedAt: 10_000, steps } as OutlineRun);
   assert.doesNotMatch(named, /player-video/);
+});
+
+test("what got done lists each file the record holds once, apart from the agent's list", () => {
+  const shot = (at: number, args: string[], saved: { path: string; file?: string }[]): OutlineStep => ({
+    ...step({ label: "Capture the page", command: "screenshot", args, title: "Receipt", url: "https://fixture.test/receipt", at }),
+    native: { command: "screenshot", args, screenshots: saved },
+  });
+  const run: OutlineRun = {
+    id: "files-run",
+    status: "passed",
+    done: ["October receipt PDF"],
+    envelope: { status: "passed", reason: "Saved the October receipt." },
+    files: [
+      { path: "/Users/owner/Downloads/Receipts/october.pdf", bytes: 18_400, sha256: "a".repeat(64) },
+      { path: "/Users/owner/Downloads/Receipts/missing.zip", unread: "ENOENT: no such file or directory" },
+    ],
+    steps: [
+      shot(1_000, ["--full", "/Users/owner/Downloads/Receipts/page.png"], [{ path: "/Users/owner/Downloads/Receipts/page.png", file: "command-1-requested.png" }]),
+      shot(2_000, [], [{ path: "/tmp/bao-proxy-x/.agent-browser/tmp/screenshots/screenshot-1.png", file: "command-2-requested.png" }]),
+      { ...step({ label: "Download statement.pdf", command: "download", args: ["@e5", "/Users/owner/Downloads/statement.pdf"], at: 3_000 }), transfer: { command: "download", files: [{ path: "/Users/owner/Downloads/statement.pdf", bytes: 2_000_000, sha256: "b".repeat(64) }] } },
+      shot(4_000, ["/Users/owner/Downloads/Receipts/page.png"], [{ path: "/Users/owner/Downloads/Receipts/page.png", file: "command-4-requested.png" }]),
+      { ...step({ label: "Download failed.pdf", command: "download", args: ["@e6", "/Users/owner/Downloads/failed.pdf"], status: "failed", at: 5_000 }) },
+    ],
+  };
+  assert.deepEqual(receiptOutline(run).files.map((file) => [file.path, file.how, file.step]), [
+    ["/Users/owner/Downloads/Receipts/page.png", "screenshot", 4],
+    ["/Users/owner/Downloads/statement.pdf", "download", 3],
+    ["/Users/owner/Downloads/Receipts/october.pdf", "finish", undefined],
+    ["/Users/owner/Downloads/Receipts/missing.zip", "finish", undefined],
+  ], "a screenshot with no path of the agent's own, and a failed download, are not files the run made");
+
+  const html = runReceipt(
+    { view: "receipt", run: { id: "files-run", workflowId: "agent-browser", name: "Receipt", status: "passed", at: 1_000, kind: "capture", stepCount: 5, modelCalls: null, healCount: 0 }, reason: undefined, steps: [], stepOffset: 0, nextStepOffset: null, workflow: null } as unknown as ReturnType<typeof inspectRunView>,
+    "Receipt", run as never, undefined, undefined, { onDisk: [true, true, true, false] },
+  );
+  const done = html.match(/<section class="receipt-done"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(done, /4 files in the record/);
+  assert.deepEqual([...done.matchAll(/class="receipt-output-name" id="receipt-file-(\d)">([^<]*)</g)].map((found) => `${found[1]} ${found[2]}`), ["0 page.png", "1 statement.pdf", "2 october.pdf", "3 missing.zip"]);
+  assert.match(done, /~\/Downloads\/Receipts · Page screenshot, step 4/, "the folder reads with the home folder as ~");
+  assert.match(done, /Downloaded, step 3 · 2\.0 MB/);
+  assert.match(done, /Listed by the agent when it finished · 18 KB/);
+  assert.match(done, /Listed by the agent when it finished\. No file was there then/);
+  assert.match(done, /<button type="button" class="receipt-thumb has-picture" data-full-picture="\/api\/runs\/files-run\/shots\/command-4-requested\.png"[^>]*aria-label="Open Bao&#39;s copy of page\.png">/, "Bao's copy of a screenshot opens full size");
+  assert.match(done, /<button type="button" class="receipt-reveal" data-reveal-file="0" aria-describedby="receipt-file-0">Reveal in Finder<\/button>/, "the button's name is its visible words; the file name describes it");
+  assert.equal(done.match(/Reveal in Finder/g)?.length, 3, "only files on this Mac now can be revealed");
+  assert.match(done, /missing\.zip[\s\S]*Not on this Mac now/);
+  assert.ok(done.indexOf("4 files in the record") < done.indexOf("Agent listed"), "files the record proves come before the agent's list");
+  assert.match(done, /Agent listed<\/h4><p class="receipt-quiet">The agent's own list\. Bao did not check it\.<\/p>/);
+
+  const none = receipt({ ...run, files: undefined, steps: [] });
+  const empty = none.match(/<section class="receipt-done"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.ok(empty.indexOf("Agent listed") < empty.indexOf("The record holds no files from this run."), "with no files, the agent's list leads");
+  assert.doesNotMatch(empty, /files in the record|<h4>Files<\/h4>/);
+});
+
+test("what you asked shows the user's own messages word for word, closed, and only when the run has them", () => {
+  const steps = [step({ label: "Open fixture.test", command: "open", args: ["https://fixture.test"], title: "Fixture", url: "https://fixture.test" })];
+  const asked = receipt({ steps, prompts: ["  grab my October statement\nand save it  ", "   "] } as OutlineRun);
+  const row = asked.match(/<details class="receipt-asked">[\s\S]*?<\/details>/)?.[0] || "";
+  assert.match(row, /^<details class="receipt-asked"><summary>What you asked<\/summary>/, "one closed row");
+  assert.deepEqual([...row.matchAll(/<blockquote>([\s\S]*?)<\/blockquote>/g)].map((found) => found[1]), ["  grab my October statement\nand save it  "], "kept as recorded; a blank message shows nothing");
+  assert.ok(asked.indexOf("receipt-asked") < asked.indexOf("What got done"), "it sits under the goal");
+  assert.doesNotMatch(receipt({ steps }), /What you asked/);
 });

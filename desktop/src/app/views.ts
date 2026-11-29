@@ -28,7 +28,7 @@ import { hostAccessLabel, hostAccessMode } from "../../../extension/src/host-gra
 import { visibleCopy } from "../v1/visible-copy";
 import { tabSentence } from "../v1/caption";
 import { AGENT_CLOSED_ASK, AGENT_DISCONNECTED, AGENT_IDLE_REASON, AGENT_STEP_FAILED, AGENT_WAIT_ENDED, NEWER_TASK_REASON, agentRunText, ownerStopMessage, ownerStopText } from "../v1/stop-copy";
-import { readBackSentence, receiptOutline, type OutlineRun, type ReceiptChapter, type ReceiptOutline } from "./receipt-outline";
+import { readBackSentence, receiptOutline, type OutlineRun, type ReceiptChapter, type ReceiptFile, type ReceiptOutline } from "./receipt-outline";
 import type { ConsoleLine, IdentityView, NetworkLine, SnapshotNode, StepView } from "./view-types";
 
 /** Chromium app mode uses the document title as the window title. */
@@ -96,6 +96,8 @@ export interface RunSummary {
   allowCommit?: boolean;
   workflowId: string;
   task?: string;
+  /** The user's own messages for this task, word for word, as the agent passed them. */
+  prompts?: string[];
   status: string;
   at?: number;
   modelCalls?: number;
@@ -2162,37 +2164,80 @@ function receiptStatusHtml(status: string): string {
   return `<span class="receipt-status${failed ? " run-state failed" : ""}">${esc(receiptStatusWord(status))}</span>`;
 }
 
-function receiptProofHtml(runId: string, outline: ReceiptOutline): string {
-  const shot = outline.shot;
-  if (!shot) return "";
-  const src = imageRef(runId, shot.file);
-  if (!src) return "";
-  const note = shot.note ? `<figcaption>${esc(keepStreet(plainPictureNote(shot.note)))}</figcaption>` : "";
-  return `<figure class="receipt-proof"><img src="${src}" alt="${esc(keepStreet(plainPictureNote(shot.label)))}">${note}</figure>`;
-}
-
 function receiptPageSentence(title: string): string {
   const text = title.trimEnd();
   return /[.!?\u2026]$/.test(text) ? text : `${text}.`;
 }
 
-function receiptOutcomeHtml(outline: ReceiptOutline): string {
-  const page = outline.pageTitle ? `<p class="receipt-recorded">${esc(keepStreet(`Last recorded page: ${receiptPageSentence(outline.pageTitle)}`))}</p>` : "";
-  const failed = outline.failed ? `<span class="run-state failed">${outline.failed} failed</span>` : `${outline.failed} failed`;
-  const count = outline.passed || outline.failed ? `<p class="receipt-recorded">${outline.passed} passed. ${failed}.</p>` : "";
-  const read = outline.readBack.map((line) => `<p class="receipt-recorded">${esc(keepStreet(line))}</p>`).join("");
-  return `${page}${count}${read}`;
+/** The last recorded page, smaller than the receipt. A click opens it full size in a dialog. */
+function receiptProofHtml(runId: string, outline: ReceiptOutline): string {
+  const line = outline.pageTitle ? keepStreet(`Last recorded page: ${receiptPageSentence(outline.pageTitle)}`) : "";
+  const shot = outline.shot;
+  const src = shot ? imageRef(runId, shot.file) : "";
+  // With no picture of it, the last page is still named.
+  if (!shot || !src) return line ? `<p class="receipt-recorded">${esc(line)}</p>` : "";
+  const alt = keepStreet(plainPictureNote(shot.label));
+  const page = line ? `<span class="receipt-proof-page">${esc(line)}</span>` : "";
+  const note = shot.note ? `<span class="receipt-proof-note">${esc(keepStreet(plainPictureNote(shot.note)))}</span>` : "";
+  return `<figure class="receipt-proof"><button type="button" class="receipt-proof-open" data-full-picture="${src}" data-full-label="Last recorded page" aria-label="${esc(`Open the last recorded page full size: ${alt}`)}"><img src="${src}" alt="${esc(alt)}"></button><figcaption>${page}${note}</figcaption></figure>`;
 }
 
-function receiptAgentHtml(run: RunSummary, outline: ReceiptOutline): string {
-  const said = outline.claim ? `<h3>Agent said</h3><p class="receipt-claim">${esc(keepStreet(outline.claim))}</p>` : "";
-  const listed = outline.listed.length ? `<h3>Agent listed</h3><ul class="receipt-listed">${outline.listed.map((item) => `<li>${esc(keepStreet(item))}</li>`).join("")}</ul>` : "";
-  const open = outline.open.length ? `<h3>Steps not passed</h3><ul class="receipt-listed">${outline.open.map((item) => {
-    const word = receiptStepStatus(item.status, item.id, run);
-    const shown = word === "failed" ? `<span class="run-state failed">failed</span>` : esc(word);
-    return `<li>Step ${item.step}, ${esc(item.label)}, ${shown}.</li>`;
-  }).join("")}</ul>` : "";
-  return said || listed || open ? `<section class="receipt-agent" aria-label="Agent report">${said}${listed}${open}</section>` : "";
+const FILES_SHOWN = 8;
+
+function fileName(file: string): string {
+  return file.split("/").filter(Boolean).pop() || file;
+}
+
+/** The folder as Finder's path bar reads it, with the home folder as `~`. */
+function fileFolder(file: string): string {
+  const folder = file.slice(0, Math.max(0, file.lastIndexOf("/"))) || "/";
+  return folder.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
+}
+
+/** How the record holds a file, in one line: who wrote it, at which step, and the size Bao read. */
+function fileHow(file: ReceiptFile): string {
+  const made = file.how === "screenshot" ? `Page screenshot, step ${file.step}`
+    : file.how === "download" ? `Downloaded, step ${file.step}`
+      : "Listed by the agent when it finished";
+  if (file.unread) return `${made}. ${/ENOENT/.test(file.unread) ? "No file was there then" : /EACCES|EPERM/.test(file.unread) ? "macOS did not let Bao read it then" : "Bao could not read it then"}`;
+  return file.bytes === undefined ? made : `${made} · ${byteSize(file.bytes)}`;
+}
+
+const FILE_ICON = `<svg viewBox="0 0 24 30" aria-hidden="true"><path d="M3 1.5h12l7.5 7.5v18a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 27V3A1.5 1.5 0 0 1 3 1.5z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 1.5V9h7.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+
+/** One file. `onDisk` is false when it is not on this Mac now; `allMissing` says so once for the list instead of on every row. */
+function receiptFileHtml(runId: string, file: ReceiptFile, index: number, onDisk: boolean | undefined, allMissing: boolean): string {
+  const name = fileName(file.path);
+  const missing = onDisk === false;
+  const copy = file.copy ? imageRef(runId, file.copy) : "";
+  // Bao's copy of a screenshot opens full size: on another Mac it is the only picture of the file.
+  const thumb = copy
+    ? `<button type="button" class="receipt-thumb has-picture" data-full-picture="${copy}" data-full-label="${esc(name)}" aria-label="${esc(`Open Bao's copy of ${name}`)}"><img src="${copy}" alt="" loading="lazy"><span class="receipt-thumb-icon">${FILE_ICON}</span></button>`
+    : `<span class="receipt-thumb"><span class="receipt-thumb-icon">${FILE_ICON}</span></span>`;
+  const action = allMissing ? ""
+    : missing ? `<span class="receipt-file-missing">Not on this Mac now</span>`
+    : `<button type="button" class="receipt-reveal" data-reveal-file="${index}" aria-describedby="receipt-file-${index}">Reveal in Finder</button>`;
+  return `<li class="receipt-output${missing ? " missing" : ""}">${thumb}<span class="receipt-output-text"><span class="receipt-output-name" id="receipt-file-${index}">${esc(name)}</span><span class="receipt-output-how">${esc(`${fileFolder(file.path)} · ${fileHow(file)}`)}</span></span>${action}</li>`;
+}
+
+/** Every file the record holds, then the agent's own list, kept apart: Bao checked the files, not the list. */
+function receiptDoneHtml(run: RunSummary, outline: ReceiptOutline, onDisk: readonly boolean[] | undefined): string {
+  const count = outline.files.length;
+  const allMissing = count > 1 && onDisk?.length === count && onDisk.every((found) => !found);
+  const rows = outline.files.map((file, index) => receiptFileHtml(run.id, file, index, onDisk?.[index], allMissing));
+  const more = rows.length > FILES_SHOWN
+    ? `<details class="receipt-more-files"><summary>Show ${rows.length - FILES_SHOWN} more files</summary><ul class="receipt-outputs">${rows.slice(FILES_SHOWN).join("")}</ul></details>`
+    : "";
+  const files = count
+    ? `<h4>${count === 1 ? "1 file" : `${count} files`} in the record</h4>${allMissing ? `<p class="receipt-quiet">None of them are on this Mac now.</p>` : ""}<ul class="receipt-outputs">${rows.slice(0, FILES_SHOWN).join("")}</ul>${more}`
+    : "";
+  const read = outline.readBack.map((line) => `<p class="receipt-recorded">${esc(keepStreet(line))}</p>`).join("");
+  const listed = outline.listed.length
+    ? `<h4>Agent listed</h4><p class="receipt-quiet">The agent's own list. Bao did not check it.</p><ul class="receipt-listed">${outline.listed.map((item) => `<li>${esc(keepStreet(item))}</li>`).join("")}</ul>`
+    : "";
+  // A run that changed pages rather than saving files leads with the agent's list; the missing files get one quiet line after it.
+  const none = count ? "" : `<p class="receipt-quiet receipt-no-files">The record holds no files from this run.</p>`;
+  return `<section class="receipt-done" aria-labelledby="receipt-done-heading"><h3 id="receipt-done-heading">What got done</h3>${files}${read}${listed}${none}</section>`;
 }
 
 function chapterRange(chapter: ReceiptChapter): string {
@@ -2240,7 +2285,7 @@ function receiptStepsHtml(run: RunSummary, outline: ReceiptOutline): string {
     }).join("");
     return `<section class="receipt-chapter">${head}<ol class="receipt-items">${items}</ol></section>`;
   }).join("");
-  return `<section class="receipt-chapters" aria-label="Steps"><h3>Steps</h3><div class="receipt-list">${chapters}</div></section>`;
+  return `<div class="receipt-chapters"><div class="receipt-list">${chapters}</div></div>`;
 }
 
 /** The step player: the run's video when it has one, else one step's picture at a time, with a mark on the bar where each chapter starts. receipt-player.ts runs it and reads each step from its row in the step list. */
@@ -2379,7 +2424,20 @@ function receiptInspector(view: ReturnType<typeof inspectRunView>, run: RunSumma
   return `<h3 id="receipt-step-heading" tabindex="-1">Command inspector</h3><input id="receipt-search" type="search" aria-label="Search commands" placeholder="Search commands, targets, and values"><ol class="receipt-steps" start="1">${rows}</ol>`;
 }
 
-export function runReceipt(view: ReturnType<typeof inspectRunView>, name: string, run: RunSummary, workflowSteps?: ReceiptWorkflowStep[], record?: ReceiptRecord): string {
+/** What the receipt shows beside the run itself: which saved files are on this Mac now, and whether Details is open. */
+export interface ReceiptShown {
+  /** By file, in the order the outline lists them. Absent when Bao could not check. */
+  onDisk?: readonly boolean[];
+  /** Whether the details under the steps are open. */
+  detailsOpen?: boolean;
+}
+
+/**
+ * A run's receipt, in reading order: the goal, what got done, the last recorded page, the step player and list, then
+ * the closed Details row after the receipt section, which also takes the evidence viewer.
+ * The agent's words are labelled as its words, apart from the files the record holds.
+ */
+export function runReceipt(view: ReturnType<typeof inspectRunView>, name: string, run: RunSummary, workflowSteps?: ReceiptWorkflowStep[], record?: ReceiptRecord, shown: ReceiptShown = {}): string {
   const kind = runListKind(run);
   const at = view.run.at === null ? "Time unknown" : formatWhen(view.run.at);
   const calls = view.run.modelCalls;
@@ -2390,20 +2448,28 @@ export function runReceipt(view: ReturnType<typeof inspectRunView>, name: string
   const unlabeled = view.reason || run.failure?.reason || "";
   const skipUnlabeled = Boolean(outline.claim);
   const recordedKind = kind === "failed" || kind === "timed-out" ? kind : "";
-  const outcome = receiptProofHtml(run.id, outline) + receiptOutcomeHtml(outline);
-  return `<section id="run-receipt" aria-label="Run receipt"><p class="receipt-kicker"><span class="receipt-recorded-status${recordedKind ? ` run-state ${esc(recordedKind)}` : ""}">Recorded as ${esc(statusLabel(kind))}</span> · ${esc(at)}</p><h2>${esc(name)}</h2>
-    ${calls === null ? "" : `<p class="receipt-meta">${calls} model call${calls === 1 ? "" : "s"}</p>`}
-    ${spoken ? `<p class="receipt-reason">${esc(spoken)}</p>` : ask ? runWaiting(run) ? `<aside class="receipt-handoff"><h3>Needs you</h3><p>${esc(ownerStopText(ask))}</p>${view.handoff?.deadline ? `<p>Deadline: ${esc(view.handoff.deadline)}</p>` : ""}</aside>` : `<h3>${esc(statusLabel(kind))}</h3><p class="receipt-reason">${esc(ownerStopText(ask))}</p>` : ""}
+  // The step count lives in the step list; the kicker names model calls only when Bao counted some.
+  const meta = calls === null ? "" : ` · ${calls} model call${calls === 1 ? "" : "s"}`;
+  const said = outline.claim ? `<p class="receipt-claim"><span class="receipt-label">Agent said</span> ${esc(keepStreet(outline.claim))}</p>` : "";
+  // Shown as recorded, word for word. A message of only spaces has nothing to show.
+  const prompts = (run.prompts || []).filter((item) => item.trim());
+  const asked = prompts.length
+    ? `<details class="receipt-asked"><summary>What you asked</summary><p class="receipt-quiet">Your messages, as the agent passed them to Bao.</p>${prompts.map((item) => `<blockquote>${esc(item)}</blockquote>`).join("")}</details>`
+    : "";
+  const named = isAgentBrowserSession(run) && run.task?.trim()
+    ? `<p class="receipt-goal-note">${prompts.length ? "The agent's name for this task." : "The agent's name for this task. Bao has no copy of your own request."}</p>`
+    : "";
+  const details = receiptBrowsers(run) + receiptHar(run.id, record) + receiptInspector(view, run, workflowSteps, record);
+  return `<section id="run-receipt" aria-label="Run receipt">
+    <header class="receipt-goal"><p class="receipt-kicker"><span class="receipt-recorded-status${recordedKind ? ` run-state ${esc(recordedKind)}` : ""}">Recorded as ${esc(statusLabel(kind))}</span> · ${esc(at)}${meta}</p><h2>${esc(name)}</h2>${named}${said}${asked}
+    ${spoken ? `<p class="receipt-reason">${summaryFromAgent(run, spoken, undefined) ? `<span class="receipt-label">Agent said</span> ` : ""}${esc(spoken)}</p>` : ask ? runWaiting(run) ? `<aside class="receipt-handoff"><h3>Needs you</h3><p>${esc(ownerStopText(ask))}</p>${view.handoff?.deadline ? `<p>Deadline: ${esc(view.handoff.deadline)}</p>` : ""}</aside>` : `<h3>${esc(statusLabel(kind))}</h3><p class="receipt-reason">${esc(ownerStopText(ask))}</p>` : ""}
     ${spoken || (isAgentBrowserSession(run) && ask && runWaiting(run)) || skipUnlabeled ? "" : unlabeled ? `<p class="receipt-reason">${esc(ownerStopText(unlabeled))}</p>` : ""}
-    ${pendingHealCount([run]) ? `<p>A target change is ready to review.</p><button type="button" data-screen="heals">Review heals</button>` : ""}
-    ${outcome ? `<section class="receipt-outcome" aria-label="Outcome">${outcome}</section>` : ""}
-    ${receiptPlayerHtml(run, outline)}
-    ${receiptStepsHtml(run, outline)}
-    ${receiptAgentHtml(run, outline)}
-    ${receiptBrowsers(run)}
-    ${receiptHar(run.id, record)}
-    ${receiptInspector(view, run, workflowSteps, record)}
-  </section>`;
+    ${pendingHealCount([run]) ? `<p>A target change is ready to review.</p><button type="button" data-screen="heals">Review heals</button>` : ""}</header>
+    <div class="receipt-top">${receiptDoneHtml(run, outline, shown.onDisk)}${receiptProofHtml(run.id, outline)}</div>
+    ${outline.chapters.length ? `<section class="receipt-run" aria-labelledby="receipt-steps-heading"><h3 id="receipt-steps-heading">Steps</h3>${receiptPlayerHtml(run, outline)}${receiptStepsHtml(run, outline)}</section>` : ""}
+    <dialog id="receipt-picture" aria-label="Picture"><form method="dialog"><button type="submit">Close</button></form><img alt=""></dialog>
+  </section>
+  <details class="receipt-details" id="receipt-details"${shown.detailsOpen ? " open" : ""}><summary>Details: browser, trace, and every command</summary><div class="receipt-more">${details}</div><div id="run-evidence-slot"></div></details>`;
 }
 
 export function commandItems(workflows: { id: string; name: string }[], replay = false): CommandItem[] {
