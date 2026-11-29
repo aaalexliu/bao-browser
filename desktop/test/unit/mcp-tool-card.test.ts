@@ -608,6 +608,39 @@ test("a host that forwards only content and isError still draws each step's card
   assert.equal(await page.getByRole("heading", { name: "Run history" }).count(), 0);
 });
 
+test("a passed read or screenshot card draws no page picture, and a passed click does", async (t) => {
+  // A run of reads filled the Claude chat with full pictures of a page the agent had not changed.
+  const f = await recorded("snapshot");
+  pinTestBrowser();
+  const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
+  t.after(async () => { await browser.close(); await f.close(); });
+  const library = new Library(f.home);
+  const cart = { url: "https://shop.example/cart", title: "Cart" };
+  await f.recording.complete(f.step, native, f.home, async () => png, undefined, false, { page: cart });
+  const shot = f.recording.begin("screenshot", []);
+  await f.recording.complete(shot, [{ stdout: "Screenshot saved to page.png\n", stderr: "", exitCode: 0 }], f.home, async () => png, undefined, false, { page: cart });
+  const click = f.recording.begin("click", ["@e280"]);
+  await f.recording.actionPicture(click, png, target);
+  await f.recording.complete(click, [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }], f.home, async () => png, undefined, false, { page: cart });
+  const steps = f.recording.steps;
+
+  const page = await browser.newPage({ viewport: { width: 560, height: 900 } });
+  await mountViewer(page, { theme: "light" });
+  const draw = async (step: typeof click, index: number, label: string) => {
+    const result = browserToolResult(step.native.command, step.native.results, { runId: f.recording.id, step, steps });
+    // Claude Desktop forwards only content and isError; the card then reads itself through open_browser_card.
+    await hostDeliver(page, { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content: result.content, isError: result.isError } });
+    const request = (await hostRequests(page, index + 1))[index]!;
+    await hostDeliver(page, { jsonrpc: "2.0", id: request.id, result: callViewerTool(library, request.params.name, request.params.arguments) });
+    await page.locator("header .muted").getByText(label, { exact: true }).waitFor();
+    assert.equal(await page.locator(".browser-status").textContent(), "Done");
+    return page.locator("img").count();
+  };
+  assert.equal(await draw(f.step, 0, "Step 1 · read"), 0, "a read shows its sentence and status only");
+  assert.equal(await draw(shot, 1, "Step 2 · screenshot"), 0, "a screenshot shows its sentence and status only");
+  assert.equal(await draw(click, 2, "Step 3 · click"), 1, "a click shows the page it changed");
+});
+
 test("a failed call with no run shows Failed from content alone and reads nothing", async (t) => {
   // Claude Desktop forwards only content and isError, and a call that failed before any run has no card to read later.
   pinTestBrowser();

@@ -224,7 +224,7 @@ test("a selector target is the agent's value, not page text", () => {
   assert.equal(clicked.text, 'Clicked "button.primary".');
 });
 
-test("a read boxes only what no earlier read of the page showed since the last open", async () => {
+test("a read names only what no earlier read of the page showed since the last open", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-describe-"));
   try {
     const run = new AgentBrowserRun(home);
@@ -234,15 +234,14 @@ test("a read boxes only what no earlier read of the page showed since the last o
       return step.summary!;
     };
     const dialog = "- heading \"Subscription details\" [level=2, ref=e40]\n- link \"Cancel subscription\" [ref=e41]\n";
-    assert.equal((await read(list)).mark, undefined, "a page's first read has nothing new");
+    assert.doesNotMatch((await read(list)).text, /\(new /, "a page's first read has nothing new");
     const opened = await read(dialog);
     assert.equal(opened.text, 'Read "Subscription details" (new heading) on "Manage Your Deliveries": 1 link.');
-    assert.equal(opened.mark, "New");
-    assert.equal((await read(list)).mark, undefined, "the page coming back after a dialog closes is not new");
-    assert.equal((await read(dialog)).mark, undefined, "the same dialog again on the same page is not new");
+    assert.doesNotMatch((await read(list)).text, /\(new /, "the page coming back after a dialog closes is not new");
+    assert.doesNotMatch((await read(dialog)).text, /\(new /, "the same dialog again on the same page is not new");
     const open = run.begin("open", [page.url]);
     await run.complete(open, ok(`✓ ${page.title}\n  ${page.url}\n`), home, async () => { throw new Error("no picture"); }, undefined, false, { page });
     await read(list);
-    assert.equal((await read(dialog)).mark, "New", "a fresh open starts a new page visit");
+    assert.match((await read(dialog)).text, /\(new heading\)/, "a fresh open starts a new page visit");
   } finally { await rm(home, { recursive: true, force: true }); }
 });

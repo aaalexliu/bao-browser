@@ -30,14 +30,13 @@ export function abandonVideoOnHostStop(): void {
 
 type Viewport = { width: number; height: number };
 
-/** What the proxy learned around a command: Chrome's page metadata and a box measured for a read. */
+/** What the proxy learned around a command: Chrome's page metadata. */
 export interface StepContext {
   page?: OwnerPage;
   /** Chrome's page just before the command ran. */
   previousPage?: OwnerPage;
   owner?: OwnerWaitPage;
   current?: boolean;
-  mark?: ShotBox;
   /** The line that says Bao moved the session to the owner's running Chrome during this step. */
   moved?: string;
   /** The files an upload or download moved, and how. */
@@ -55,8 +54,6 @@ export interface RecordedAgentBrowserCommand {
   beforeShot?: string;
   target?: { rect: ShotBox; viewport: Viewport };
   afterShot?: string;
-  /** A box on the after picture, such as the heading a read found new. */
-  afterTarget?: { rect: ShotBox; viewport: Viewport };
   afterShotError?: string;
   /** Why the kept picture is not of the active tab, when Bao fell back to its task tab. */
   shotNote?: string;
@@ -255,13 +252,6 @@ export class AgentBrowserRun {
       const frame = Buffer.isBuffer(shot) ? { bytes: shot } : shot;
       step.afterShot = await this.picture(step, frame.bytes, "after");
       if (frame.note) step.shotNote = frame.note;
-      else {
-        const rect = context.mark;
-        if (rect && frame.viewport && rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0
-          && rect.x + rect.width <= frame.viewport.width && rect.y + rect.height <= frame.viewport.height) {
-          step.afterTarget = { rect, viewport: frame.viewport };
-        }
-      }
     } catch (shotError) {
       step.afterShotError = step.native.command === "close" ? "Session closed; no page remains." : pageShotError(shotError);
       if (step.native.command !== "close") this.warn("page screenshot");

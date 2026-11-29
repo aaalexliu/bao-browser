@@ -13,7 +13,7 @@ import { openRunningChrome, type RunningChrome } from "../extension/running-chro
 import { resolveNormalChrome } from "../launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
 import { PAGE_LOG_BATCH, parsePageLog } from "./step-har";
-import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, newInRead, ownerReply, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
+import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, ownerReply, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
 import { BROWSER_PICTURE_BYTES, type ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
 import { openWhenUsable } from "./agent-browser-open";
@@ -1037,7 +1037,6 @@ export class AgentBrowserProxy {
       }
       if (command === "snapshot" && results[0]?.exitCode === 0) {
         const native = results[0].stdout;
-        if (visual) context.mark = await this.readMark(session, recording.seenOn(session.page?.url), native);
         const key = args.join("\0");
         const before = session.snapshots.get(key);
         session.snapshots.set(key, native);
@@ -2128,15 +2127,6 @@ export class AgentBrowserProxy {
       session.abort.signal.removeEventListener("abort", onAbort);
       if (session.kind === "copy") cdp?.close();
     }
-  }
-
-  /** Measure the heading or dialog a read found new, so its card can box it. */
-  private async readMark(session: Session, seen: ReadonlySet<string> | undefined, current: string): Promise<ShotBox | undefined> {
-    if (this.waitOf(session) !== "off") return undefined;
-    const added = newInRead(seen, current);
-    if (!added?.ref) return undefined;
-    try { return await this.box(session, `@${added.ref}`); }
-    catch { return undefined; }
   }
 
   private async box(session: Session, target: string): Promise<ShotBox | undefined> {

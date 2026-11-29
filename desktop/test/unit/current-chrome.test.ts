@@ -709,7 +709,6 @@ const LOGIN_TASK = { taskUrl: "https://fixture.invalid/login", taskTitle: "Sign 
 
 function assertPrivatePicture(step: RecordedAgentBrowserCommand, captures: readonly string[]) {
   assert.equal(step.afterShot, undefined);
-  assert.equal(step.afterTarget, undefined);
   assert.equal(step.target, undefined);
   assert.match(step.afterShotError ?? "", /owner input is private/);
   assert.equal(captures.includes("task"), false);
@@ -799,7 +798,6 @@ test("a task-tab fallback picture does not keep the active tab's box", async (t)
   const step = (f.library.readRun(f.library.listRuns()[0]!.id).steps as RecordedAgentBrowserCommand[]).at(-1)!;
   assert.equal(step.beforeShot, undefined);
   assert.equal(step.target, undefined);
-  assert.equal(step.afterTarget, undefined);
   assert.ok(step.afterShot);
   assert.equal(step.shotNote, TASK_TAB_PICTURE);
 });

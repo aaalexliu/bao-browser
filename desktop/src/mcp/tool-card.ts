@@ -29,7 +29,7 @@ export interface FinishSummary {
 export interface BrowserToolCard {
   command: string;
   status: "complete" | "failed" | "waiting";
-  /** frame: the page with the target boxed. pair: last seen and now, for a failed step. wait: the owner's turn. finish: the run's result. text: the sentence only. */
+  /** frame: the page with the target boxed. pair: last seen and now, for a failed step. wait: the owner's turn. finish: the run's result. text: the sentence only, as for a read. */
   style: "frame" | "pair" | "wait" | "finish" | "text";
   caption: string;
   parts: SummaryPart[];
@@ -101,11 +101,15 @@ export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand
     const lastSeen = step.beforeShot && step.target ? { kind: "captured" as const, phase: "before" as const, target: step.target } : latestPicture(steps, before);
     return { ...base, style: "pair", picture: now, ...(lastSeen ? { lastSeen } : {}), error: summary.error ?? "The command failed." };
   }
+  // A read or a screenshot leaves the page as it was, so its card is the sentence alone. The run receipt keeps its picture.
+  if (command === "snapshot" || command === "screenshot") {
+    return { ...base, style: "text", picture: unavailable("A read leaves the page as it was.") };
+  }
   if ((command === "click" || command === "fill") && step.beforeShot && step.target) {
     return { ...base, style: "frame", picture: { kind: "captured", phase: "before", target: step.target } };
   }
   if (step.afterShot) {
-    return { ...base, style: "frame", picture: { kind: "captured", phase: "after", ...(step.afterTarget ? { target: step.afterTarget } : {}) } };
+    return { ...base, style: "frame", picture: { kind: "captured", phase: "after" } };
   }
   return { ...base, style: "frame", picture: unavailable(step.afterShotError || "No page picture is available for this call.") };
 }

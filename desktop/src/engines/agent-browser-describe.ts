@@ -312,7 +312,7 @@ export function describeStep(facts: StepFacts): StepSummary {
       const where = page?.title ? ` on "${page.title}"` : "";
       if (added?.name) {
         const parts: SummaryPart[] = ["Read ", { cite: shortName(added.name) }, ` (new ${roleWord(added.role)})`];
-        return done(parts, `${where}: ${counts(current)}.`, { mark: "New" });
+        return done(parts, `${where}: ${counts(current)}.`);
       }
       const parts: SummaryPart[] = page?.title ? ["Read the page ", { cite: page.title }] : ["Read the page"];
       return done(parts, `${page?.url ? ` (${page.url})` : ""}: ${counts(current)}.`);

@@ -261,7 +261,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (picture.kind !== "captured" || !data) { root.append(emptyPicture(picture)); return; }
     const figure = el("figure", undefined, `browser-picture${expanded ? " expanded" : ""}`);
     const image = el("img");
-    const words: Record<string, string> = { open: "loading", snapshot: "read", fill: "typing", press: "key press", scroll: "scroll", tab: "tab change", screenshot: "screenshot" };
+    const words: Record<string, string> = { open: "loading", fill: "typing", press: "key press", scroll: "scroll", tab: "tab change" };
     const phase = card.command === "close" ? "Last recorded page" : `${picture.phase === "before" ? "Before" : "After"} ${words[card.command] || card.command}`;
     image.src = `data:${data.mimeType};base64,${data.data}`; image.alt = `${phase}: ${card.caption}`;
     const frame = el("div", undefined, "browser-frame"); frame.append(image);
