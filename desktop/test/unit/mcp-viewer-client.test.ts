@@ -208,3 +208,50 @@ test("a recording run's card leads with its task and latest step, reads the run 
   await closing.clock.runFor(30_000);
   assert.equal(await closing.evaluate(() => (window as unknown as HostWindow).baoCalls.length), 0, "a card the host took down stops reading");
 });
+
+test("a live run card keeps reading the run after a receipt page read beats its own read and then fails", async (t) => {
+  pinTestBrowser();
+  const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
+  t.after(() => browser.close());
+  const recording = (index: number, caption: string) => ({
+    ...receipt("Weekly groceries"), nextStepOffset: 20,
+    run: { ...receipt("").run, name: "Weekly groceries", kind: "capture", status: "recording", stepCount: index, modelCalls: null },
+    live: true, latest: { index, status: "passed", parts: [caption] }, finish: { ...finish, outcome: "recording", steps: index },
+  });
+  const count = (page: Page) => page.evaluate(() => (window as unknown as HostWindow).baoCalls.length);
+  const page = await mount(browser, {}, true);
+  await deliver(page, result(recording(21, "Read the cart")));
+  await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
+  await page.clock.runFor(3_100);
+  const automatic = (await calls(page, 1))[0]!;
+  await page.getByRole("button", { name: "Next steps", exact: true }).click();
+  const paging = (await calls(page, 2))[1]!;
+  await deliver(page, { jsonrpc: "2.0", id: automatic.id, result: { _meta: { baoViewer: recording(22, "Clicked Checkout") } } });
+  await deliver(page, { jsonrpc: "2.0", id: paging.id, error: { message: "Page read failed" } });
+  assert.equal(await page.getByRole("alert").textContent(), "Page read failed");
+
+  await page.clock.runFor(3_100);
+  const next = (await calls(page, 3))[2]!;
+  assert.equal(next.params.name, "inspect_run", "the card reads the run again with no click");
+  await deliver(page, { jsonrpc: "2.0", id: next.id, result: { _meta: { baoViewer: recording(23, "Clicked Place order") } } });
+  assert.equal(await page.locator(".browser-caption").first().textContent(), "Clicked Place order");
+
+  await page.clock.runFor(3_100);
+  const ended = (await calls(page, 4))[3]!;
+  await deliver(page, { jsonrpc: "2.0", id: ended.id, result: { _meta: { baoViewer: {
+    ...recording(23, ""), run: { ...recording(23, "").run, status: "passed" }, live: false, reason: "Ordered the groceries.",
+  } } } });
+  assert.equal(await page.locator(".browser-caption").first().textContent(), "Passed: Ordered the groceries");
+  await page.clock.runFor(30_000);
+  assert.equal(await count(page), 4, "a finished run is not read again");
+
+  await deliver(page, result(recording(5, "Went to the shop")));
+  await page.clock.runFor(3_100);
+  const replaced = (await calls(page, 5))[4]!;
+  await deliver(page, result({ ...receipt("Another run"), live: false }));
+  await deliver(page, { jsonrpc: "2.0", id: replaced.id, result: { _meta: { baoViewer: recording(6, "Read the shop") } } });
+  await page.clock.runFor(30_000);
+  assert.equal(await count(page), 5, "a run the chat replaced is not read again");
+  assert.equal(await page.locator("h1").textContent(), "Another run");
+  await page.close();
+});
