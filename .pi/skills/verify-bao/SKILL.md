@@ -39,7 +39,7 @@ After proof, close only the named test-owned MCP, UI bridge, browsers, and app. 
 
 ## Drive Bao with agent-desktop
 
-Bao's own window is a WKWebView, not Chrome, so CDP tools cannot reach it. `agent-desktop` drives it through WebKit's accessibility tree. It needs a Mac whose screen is unlocked: at the lock screen the window draws blank and agent-desktop reads no tree. When the Mac stays locked, run the same commands inside a macOS VM, such as a Tart clone that has agent-desktop, through `tart exec`.
+Bao's own window is a WKWebView, not Chrome, so CDP tools cannot reach it. `agent-desktop` drives it through WebKit's accessibility tree. It needs a Mac whose screen is unlocked: at the lock screen the window draws blank and agent-desktop reads no tree. When the Mac stays locked, run the same commands through `tart exec "$TART_VM"` inside a Tart VM that `vm-slot` gives you, as in step 1 of [the signed-in route](#prove-a-card-in-claude-desktop-signed-in-inside-a-tart-vm). `vm-slot` is the runner's turn-taker for the two VMs macOS runs at once; a lead reaches it as `<prompts>/../vm-slot`, and on alex-m1 it is `~/dev/pstack-pi-runner/runner/vm-slot`. Never start, stop or delete a VM yourself.
 
 Package a dev Bao into a `.noindex` `BAO_DIST` as [the Mac build guide](../../../docs/mac-build.md) says. Start it under a temp HOME. Bao refuses to start when the temp HOME lacks `Library/Application Support`, so create the folder first:
 
@@ -76,14 +76,14 @@ screencapture -x -o -l "${W#w-}" step.png
 
 ## Prove a card in Claude Desktop without signing in
 
-A change to what Claude Desktop shows for a Bao tool result needs a Claude Desktop screenshot; the viewer tests stand in for the host and miss host rules, such as Claude drawing no app for a result with `isError: true`. On alex-m1, build this checkout and run one command:
+A change to what Claude Desktop shows for a Bao tool result needs a Claude Desktop screenshot; the viewer tests stand in for the host and miss host rules, such as Claude drawing no app for a result with `isError: true`. On alex-m1, build this checkout and run the script under `vm-slot`:
 
 ```sh
 npm run build:desktop
-scripts/claude-card-proof/run.sh /tmp/claude-card-proof
+<prompts>/../vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- scripts/claude-card-proof/run.sh /tmp/claude-card-proof
 ```
 
-It clones the Tart VM `bao-vm`, copies in this Mac's `/Applications/Claude.app` and this checkout's `desktop/dist`, and opens Claude Desktop in third-party mode. That mode needs no Claude account: chat goes to `scripts/claude-card-proof/gateway.mjs`, a local stand-in for the model that plays `plan.json` instead of thinking. Bao runs that task for real on `fixture.html`, one card per chat turn: the script sends "Bao card proof, card N", and the gateway answers with that step's tool call. After the result, the gateway holds the turn while the script waits for the card to ask Bao for its pictures, scrolls the card whole into the window, and takes a window shot. The script fails, rather than saving a partial shot, when a card never draws or will not fit. A run takes about 6 minutes once a VM slot is free; macOS runs at most two VMs, and the script waits while two run. It deletes its VM on exit; set `CLAUDE_CARD_PROOF_KEEP=1` to keep it and look into a failed run.
+`vm-slot` boots a clone of the Tart VM `bao-vm` with those settings and names it in `$TART_VM`: the tall screen keeps the newest card whole in the chat, and the bigger disk keeps Claude's low-disk notice off it. The script refuses to run without `$TART_VM`. It copies in this Mac's `/Applications/Claude.app` and this checkout's `desktop/dist`, and opens Claude Desktop in third-party mode. That mode needs no Claude account: chat goes to `scripts/claude-card-proof/gateway.mjs`, a local stand-in for the model that plays `plan.json` instead of thinking. Bao runs that task for real on `fixture.html`, one card per chat turn: the script sends "Bao card proof, card N", and the gateway answers with that step's tool call. After the result, the gateway holds the turn while the script waits for the card to ask Bao for its pictures, scrolls the card whole into the window, and takes a window shot. The script fails, rather than saving a partial shot, when a card never draws or will not fit. A run takes about 6 minutes once `vm-slot` has a VM for it. `vm-slot` deletes the VM when the script ends.
 
 The out folder gets `1-open.png`, `2-snapshot.png`, `3-click.png` (a step card), `4-click-failed.png` (a failed-step card), `5-error-no-app.png` (a `get_run` error), `6-finish.png` (the finish card), `gateway.log`, and Bao's MCP traffic as `mcp-in.jsonl` and `mcp-out.jsonl`. Open each picture. A failed run also saves `last-screen.png`. In a fresh VM the first `open` often says "Page screenshot unavailable: cdp closed" or "cdp timeout Page.captureScreenshot". Its card then shows no picture, and so does the read card after it; the click cards still have theirs. To prove a different card, edit `plan.json` and `fixture.html`, and the `names` list in `run.sh`.
 
@@ -99,20 +99,21 @@ Claude Desktop's own app draws the cards, so the proof keeps the rules the app a
 
 Use this only when the owner asks for the final check on his own account. Claude Desktop needs the owner's sign-in, and only the owner can give it, so plan one round trip with them.
 
-1. Clone and start the VM. macOS runs at most two VMs at once; `tart run` then fails with "The number of VMs exceeds the system limit", so wait until `tart list` shows fewer than two `running`. Each clone takes about 6 GB of disk. `tart set <vm> --memory 4096` is enough for Claude, Chrome and Bao.
+1. Hold a VM for the whole session with one `vm-slot` command in the background. It waits for one of the two VMs macOS runs at once, boots a clone of `bao-vm`, and keeps it while the `sleep` runs. `--memory 4096` is enough for Claude, Chrome and Bao. Each clone takes about 6 GB of disk.
 
    ```sh
-   tart clone bao-vm <vm> && tart set <vm> --memory 4096
-   (nohup tart run --no-graphics <vm> > /tmp/<vm>.log 2>&1 &)
-   until tart exec <vm> true 2>/dev/null; do sleep 3; done
+   rm -f /tmp/KEY-vm
+   <prompts>/../vm-slot run KEY --memory 4096 -- sh -c 'echo "$TART_VM $$" > /tmp/KEY-vm; exec sleep 7200' > /tmp/KEY-vm.log 2>&1 &
    ```
+
+   Once the VM answers `tart exec`, `/tmp/KEY-vm` holds its name and the `sleep`'s pid; `<vm>` below is that name. While it waits for a slot, `/tmp/KEY-vm.log` says who holds them. The `sleep` ends the session after two hours, so a lead that dies holds the VM no longer than that.
 
 2. Copy Claude in from the host. The claude.ai download returns 403 inside the VM. `tar -C /Applications -cf - Claude.app | tart exec -i <vm> tar -C /Applications -xf -` takes seconds. Run `xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"` in the VM, or Gatekeeper stops Bao's first Chrome launch.
 3. Put the branch's Bao in the VM. Copy the VM's own `/Applications/Bao.app/Contents/Resources` to `~/bao-dev`, then lay the branch's `npm run build:desktop` output over it: `desktop/dist/desktop/src` onto `~/bao-dev/bao/src` and `desktop/dist/shared` onto `~/bao-dev/shared`, with `tar | tart exec -i`. Write `~/Library/Application Support/Claude/claude_desktop_config.json` in the VM with a `bao` entry that runs `/opt/homebrew/bin/node ~/bao-dev/bao/src/app/cli.js mcp`, with `BAO_HOME` and `BAO_AGENT_BROWSER_PROFILE_ROOT` set to throwaway folders, `BAO_AGENT_BROWSER` set to `~/bao-dev/agent-browser/agent-browser`, `BAO_HEAL_CURSOR_ACCOUNT=0` and `BAO_HEADED=1`. Without `BAO_HEADED=1`, every card says "Page screenshot unavailable: cdp timeout Page.captureScreenshot".
 4. Sign in. Copying the host's sign-in fails: Claude's "Claude Safe Storage" keychain key raises a prompt that nobody can answer at a locked screen. In the VM, choose Continue with email and send the link to the owner's address. Ask the owner to paste the link, without opening it, within about 10 minutes; links expire after about 15. Run `open '<link>'` in the VM. Safari asks to open Claude, and only a click through the tree reaches that Allow button: `agent-desktop find --app Safari --role button --name Allow --exact`, then `agent-desktop click <ref>`. If Claude shows "Couldn't verify your browser", quit Claude, click Safari's **Open app** button through the tree, and click Allow again.
 5. Run the task. Claude's chat is mostly missing from the tree, so use `agent-desktop mouse-click --headed --xy` from screenshots. The left of the two buttons at the top of the sidebar switches from Code to Chat. To type, run `pbcopy < prompt.txt` in the VM, then `agent-desktop press cmd+v --headed` and `press return --headed`. Tell the model to pass `browser: "bao"` on `open` only; Bao refuses `browser` on a later command. Each `agent_browser` result should show a card under "bao · agent_browser".
 6. Shoot it. In the VM, `screencapture -x /tmp/v.png && sips -Z 1440 /tmp/v.png --out /tmp/vs.png`, then copy it out with `tart exec <vm> cat /tmp/vs.png > out.png`. The wheel does not scroll the chat over a card, so scroll with `mouse-wheel --headed --x 450 --y 400 --dy 6` over the left margin, or click the round down-arrow button. After a Claude restart, the cards fold into "Used Bao"; click it to open them. Hover a macOS notification and click its close button when it covers a card's status.
-7. Clean up. Choose Log out in the account menu at the bottom of Claude's sidebar, then `tart stop <vm>` and `tart delete <vm>`.
+7. Clean up. Choose Log out in the account menu at the bottom of Claude's sidebar, then end the hold with `kill "$(cut -d ' ' -f 2 /tmp/KEY-vm)"`. `vm-slot` then stops and deletes the clone.
 
 ## Choose remote checks
 

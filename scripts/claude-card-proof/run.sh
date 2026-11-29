@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 # Show how Claude Desktop draws Bao's cards, with no Claude sign-in.
 #
-# Usage: scripts/claude-card-proof/run.sh [out dir]
+# Usage: vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- scripts/claude-card-proof/run.sh [out dir]
 #
-# Clones the Tart VM bao-vm (or $CLAUDE_CARD_PROOF_BASE_VM), puts this Mac's Claude.app and this checkout's
-# desktop/dist in it, and starts Claude Desktop in third-party mode against gateway.mjs, a local stand-in for
-# the model that plays plan.json. Bao runs a real task on fixture.html, one card per chat turn, and the script
-# saves a window shot of Claude with each card whole. Build first with `npm run build:desktop`. The VM is
-# deleted on exit, unless CLAUDE_CARD_PROOF_KEEP is set, which keeps it to look into a failed run.
+# Runs in the Tart VM that vm-slot boots from bao-vm and names in $TART_VM. A tall screen keeps the newest card
+# whole in the chat, and ten more GB of disk keeps Claude's low-disk notice off it. The script puts this Mac's
+# Claude.app and this checkout's desktop/dist in the VM, and starts Claude Desktop in third-party mode against
+# gateway.mjs, a local stand-in for the model that plays plan.json. Bao runs a real task on fixture.html, one
+# card per chat turn, and the script saves a window shot of Claude with each card whole. Build first with
+# `npm run build:desktop`. vm-slot deletes the VM when the script ends.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-out=${1:-$(mktemp -d /tmp/claude-card-proof.XXXXXX)}
-base=${CLAUDE_CARD_PROOF_BASE_VM:-bao-vm}
-vm=claude-card-proof-$$
 names=(1-open 2-snapshot 3-click 4-click-failed 5-error-no-app 6-finish)
 
 die() { echo "claude-card-proof: $*" >&2; exit 1; }
@@ -25,24 +23,12 @@ vxi() { tart exec -i "$vm" "$@"; }
 until_ok() { local deadline=$((SECONDS + $1)); shift; until "$@" > /dev/null 2>&1; do ((SECONDS < deadline)) || return 1; sleep 2; done; }
 button() { vx agent-desktop find --app Claude --role button --name "$1" --exact | jq -er '.data.matches[0].ref_id'; }
 
+vm=${TART_VM:-}
+[[ -n $vm ]] || die "run me under vm-slot: vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- $0 $*"
 [[ -d /Applications/Claude.app ]] || die "no /Applications/Claude.app on this Mac"
 [[ -f "$repo/desktop/dist/desktop/src/app/cli.js" ]] || die "no desktop/dist; run npm run build:desktop"
-tart list --format json | jq -e --arg b "$base" 'any(.[]; .Name == $b)' > /dev/null || die "no Tart VM named $base"
+out=${1:-$(mktemp -d /tmp/claude-card-proof.XXXXXX)}
 mkdir -p "$out"
-# macOS runs at most two VMs at once, and other leads use them too, so another lead can take the
-# free slot between the check and the start. Then `tart run` exits, and the script waits again.
-slot() { (($(tart list --format json | jq '[.[] | select(.State == "running")] | length') < 2)); }
-boot() {
-  slot || say "waiting for one of the two running Tart VMs to stop"
-  until_ok 10800 slot || die "two Tart VMs stayed running for three hours"
-  (nohup tart run --no-graphics "$vm" >> "$out/vm.log" 2>&1 &)
-  local deadline=$((SECONDS + 240))
-  until vx true > /dev/null 2>&1; do
-    sleep 3
-    pgrep -qf "tart run --no-graphics $vm" || return 1
-    ((SECONDS < deadline)) || die "the VM did not boot in 4 minutes; see $out/vm.log"
-  done
-}
 
 cleanup() {
   local status=$?
@@ -51,21 +37,8 @@ cleanup() {
     [[ -s "$out/last-screen.png" ]] && echo "the screen at exit: $out/last-screen.png" >&2
   fi
   vx sh -c 'cd ~/proof/state && tar -cf - *.log *.jsonl' 2>/dev/null | tar -C "$out" -xf - 2>/dev/null || true
-  if [[ -n ${CLAUDE_CARD_PROOF_KEEP:-} ]]; then echo "kept $vm; delete it with: tart stop $vm; tart delete $vm" >&2; return; fi
-  tart stop "$vm" > /dev/null 2>&1 || true
-  tart delete "$vm" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
-
-say "cloning $base into $vm"
-tart clone "$base" "$vm"
-# A tall screen keeps the newest card whole in the chat. Ten more GB keeps Claude's low-disk notice off it.
-tart set "$vm" --memory 4096 --display 1200x1800 --disk-size 60
-for attempt in 1 2 3 4 5; do
-  boot && break
-  ((attempt < 5)) || die "$vm stopped before it booted five times; see $out/vm.log"
-  say "$vm stopped before it booted; trying again"
-done
 
 say "copying Claude.app and this checkout's Bao into the VM"
 vx rm -rf /Applications/Claude.app
