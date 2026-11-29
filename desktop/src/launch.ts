@@ -37,33 +37,21 @@ export const OWNED_CHROME_ARGS = [
 ];
 
 /**
- * Chrome's "Continue where you left off". Session cookies survive a clean exit.
- * By default, launches omit --restore-last-session: the restored navigation
- * races the first replay. They remove saved tab files and park on about:blank.
- * Copied profiles opt in to restoring their saved tabs instead.
+ * Readies a stopped profile so Chrome keeps its session cookies (cookies with no expiry), and returns the switch to start
+ * Chrome with. Chrome keeps them only when it restores the last session. It ignores an edited `session.restore_on_startup`,
+ * because Secure Preferences signs that preference, so Bao passes `--restore-last-session` instead. Chrome ignores that
+ * switch for a profile with no Preferences file, so this writes an empty one. Delete saved tabs with discardRestoredTabs
+ * first unless the launch means to restore them: the switch then restores cookies and session storage, and no pages.
  */
-export const RESTORE_LAST_SESSION = 1;
-
-export function keepSessionCookies(userDataDir: string): void {
+export function keepSessionCookies(userDataDir: string): string[] {
   const dir = path.join(userDataDir, "Default");
   mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, "Preferences");
-  let prefs: Record<string, unknown> = {};
-  if (existsSync(file)) {
-    try {
-      const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-      if (parsed && typeof parsed === "object") prefs = parsed as Record<string, unknown>;
-    } catch {
-      prefs = {};
-    }
-  }
-  const session = prefs.session && typeof prefs.session === "object" ? { ...(prefs.session as Record<string, unknown>) } : {};
-  session.restore_on_startup = RESTORE_LAST_SESSION;
-  prefs.session = session;
-  writeFileSync(file, JSON.stringify(prefs));
+  try { writeFileSync(path.join(dir, "Preferences"), "{}", { flag: "wx" }); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+  return ["--restore-last-session"];
 }
 
-/** Drop saved tabs. The startup preference still keeps session cookies. */
+/** Drop saved tabs, so restoring the last session brings back only cookies and session storage. */
 export function discardRestoredTabs(userDataDir: string): void {
   const base = path.join(userDataDir, "Default");
   for (const name of ["Current Session", "Current Tabs", "Last Session", "Last Tabs"]) {
@@ -584,11 +572,11 @@ export async function launchAccountChrome(opts: {
 }): Promise<BrowserContext> {
   if (opts.headless || ownedHeadless(false)) return launchOwnedChrome({ ...opts, headless: true });
   assertNotDailyChrome(opts.userDataDir);
-  keepSessionCookies(opts.userDataDir);
   discardRestoredTabs(opts.userDataDir);
+  const keep = keepSessionCookies(opts.userDataDir);
   const exe = resolveNormalChrome();
   const { owner, port } = await spawnOwnedChrome(exe, (debugPort) => [
-    `--user-data-dir=${opts.userDataDir}`, ...accountLaunchArgs(debugPort), ...testLaneKeychainArgs(), ...testLaneMediaArgs(),
+    `--user-data-dir=${opts.userDataDir}`, ...accountLaunchArgs(debugPort), ...keep, ...testLaneKeychainArgs(), ...testLaneMediaArgs(),
   ], opts.userDataDir);
   const ownedPids = new Set(pidsForDataDir(opts.userDataDir));
   const stop = () => releaseProfileProcesses(owner, false, ownedPids);
@@ -675,26 +663,27 @@ interface OwnedChromeProcessOptions {
 /**
  * Readies a Bao-owned profile while its Chrome is stopped. It is never the daily profile, and it holds no Google sign-in, no Times
  * cookie, and no cookie of a site in `boundSites`: a copied Google session signs the owner out, and the Times counts another device.
+ * Returns the switches that keep its session cookies.
  */
-function prepareOwnedProfile(userDataDir: string, preserveRestoredTabs = false, boundSites: readonly string[] = []): void {
+function prepareOwnedProfile(userDataDir: string, preserveRestoredTabs = false, boundSites: readonly string[] = []): string[] {
   assertNotDailyChrome(userDataDir);
   mkdirSync(userDataDir, { recursive: true });
-  if (!preserveRestoredTabs) {
-    keepSessionCookies(userDataDir);
-    discardRestoredTabs(userDataDir);
-  }
+  if (!preserveRestoredTabs) discardRestoredTabs(userDataDir);
+  // A copy brings its own Preferences, so it needs only the switch.
+  const keep = preserveRestoredTabs ? ["--restore-last-session"] : keepSessionCookies(userDataDir);
   try { deleteCookieRows(path.join(userDataDir, "Default"), { sites: boundSites }); }
   catch (error) { console.error(`Bao could not remove Google and Times sign-ins from its profile: ${error instanceof Error ? error.message : String(error)}`); }
+  return keep;
 }
 
 async function spawnNormalChrome(opts: OwnedChromeProcessOptions, detached = false): Promise<{ owner: OwnedChromeProcess; port: number }> {
-  prepareOwnedProfile(opts.userDataDir, opts.preserveRestoredTabs, opts.boundSites);
+  const keep = prepareOwnedProfile(opts.userDataDir, opts.preserveRestoredTabs, opts.boundSites);
   const exe = opts.executablePath || resolveNormalChrome();
   const headless = ownedHeadless(opts.headless);
   const args = [
     `--user-data-dir=${opts.userDataDir}`,
     ...ownedLaunchArgs(opts.args, opts.appendArgs, opts.keychain),
-    ...(opts.preserveRestoredTabs ? ["--restore-last-session"] : []),
+    ...keep,
     ...(opts.background === "none" || opts.background === "window" ? ["--no-startup-window"] : []),
     ...(opts.loadExtensions === false ? ["--disable-extensions"] : []),
     ...(headless ? ["--headless=new"] : []),
@@ -992,7 +981,7 @@ async function launchOwnedChromeForVideo(opts: {
   deviceScaleFactor?: number;
   boundSites?: readonly string[];
 }): Promise<BrowserContext> {
-  prepareOwnedProfile(opts.userDataDir, false, opts.boundSites);
+  const keep = prepareOwnedProfile(opts.userDataDir, false, opts.boundSites);
   const exe = opts.executablePath || resolveNormalChrome();
   const ctx = await chromium.launchPersistentContext(opts.userDataDir, {
     executablePath: exe,
@@ -1003,7 +992,7 @@ async function launchOwnedChromeForVideo(opts: {
     chromiumSandbox: true,
     ignoreDefaultArgs: testLaneBrowser() ? AUTOMATION_SWITCHES.filter((arg) => !isKeychainFlag(arg)) : AUTOMATION_SWITCHES,
     recordVideo: opts.videoDir ? { dir: opts.videoDir, size: { width: 1280, height: 720 } } : undefined,
-    args: [...ownedLaunchArgs(opts.args, opts.appendArgs), ...(opts.loadExtensions === false ? ["--disable-extensions"] : [])],
+    args: [...ownedLaunchArgs(opts.args, opts.appendArgs), ...keep, ...(opts.loadExtensions === false ? ["--disable-extensions"] : [])],
   });
   try {
     assertOwnedProcess(ctx, opts.userDataDir);

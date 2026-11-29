@@ -66,7 +66,6 @@ test("the first replay after a fresh launch is not interrupted by a restored tab
       const argv = commandLine(dir);
       if (process.platform === "linux" || process.platform === "darwin") {
         assert.ok(argv, `browser command line was not readable on ${process.platform}`);
-        assert.equal(argv.includes("--restore-last-session"), false);
         assert.equal(argv.includes("--user-data-dir"), true);
         const pinned = testLaneBrowser();
         if (pinned) {
