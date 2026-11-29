@@ -5,7 +5,7 @@ import test from "node:test";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ACCOUNT_CHROME_MAC, LAUNCH_SERVICES_RESTART, LINUX_CHROME, accountLaunchArgs, assertChromeProfileAvailable, assessOwnedCommand, browserPidFromLauncher, discardRestoredTabs, guiChromeBrowserPid, guiChromeLaunchArgs, killCommandToken, killStalledProfile, launchServicesStalled, ownedChromeLaunchArgs, ownedChromeStalled, pidsForDataDir, pinTestBrowser, readOwnedCommand, resolveAccountChrome, resolveNormalChrome, stopOwnedChrome, testLaneBrowser, testLaneKeychainArgs, testLaneMediaArgs } from "../../src/launch";
+import { ACCOUNT_CHROME_MAC, ChromeMissing, LAUNCH_SERVICES_RESTART, LINUX_CHROME, accountLaunchArgs, assertChromeProfileAvailable, assessOwnedCommand, browserPidFromLauncher, discardRestoredTabs, guiChromeBrowserPid, guiChromeLaunchArgs, killCommandToken, killStalledProfile, launchServicesStalled, ownedChromeLaunchArgs, ownedChromeStalled, pidsForDataDir, pinTestBrowser, readOwnedCommand, resolveNormalChrome, stopOwnedChrome, testLaneBrowser, testLaneKeychainArgs, testLaneMediaArgs } from "../../src/launch";
 import { scaledMs } from "../runtime";
 
 const processes = require("node:child_process") as typeof import("node:child_process");
@@ -318,28 +318,20 @@ test("an account browser uses installed Chrome and skips Playwright automation s
   assert.throws(() => accountLaunchArgs(0), /nonzero/);
   assert.equal(ownedChromeLaunchArgs(["--remote-debugging-port=0", "--remote-debugging-port=9222"], {}, "darwin")
     .some(arg => arg.startsWith("--remote-debugging-port")), false);
-  const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin") {
-    assert.equal(resolveAccountChrome((file) => file === chrome, {}), chrome);
-  }
-  const accountExe = path.join(mkdtempSync(path.join(tmpdir(), "bao-account-bin-")), "chrome");
-  writeFileSync(accountExe, "");
-  chmodSync(accountExe, 0o755);
-  assert.equal(resolveAccountChrome(() => false, { BAO_BROWSER: accountExe }, () => "/missing/playwright"), accountExe);
-  assert.throws(() => resolveAccountChrome(() => false, {}, () => "/missing/playwright"), /Chrome was not found/);
 });
 
-test("installed Chrome wins, and a missing BAO_BROWSER falls through", () => {
-  const bundled = "/tmp/Bao.app/Chromium";
-  const both = (file: string) => file === ACCOUNT_CHROME_MAC || file === LINUX_CHROME || file === bundled;
-  assert.equal(resolveNormalChrome(both, { BAO_BROWSER: bundled }, "darwin"), ACCOUNT_CHROME_MAC);
-  assert.equal(resolveNormalChrome(both, { BAO_BROWSER: bundled }, "linux"), LINUX_CHROME);
-  assert.equal(resolveNormalChrome(both, { BAO_BROWSER: "/missing/chrome" }, "linux"), LINUX_CHROME);
-  const exe = path.join(mkdtempSync(path.join(tmpdir(), "bao-bundled-")), "chrome");
-  writeFileSync(exe, "");
-  chmodSync(exe, 0o755);
-  assert.equal(resolveNormalChrome(() => false, { BAO_BROWSER: exe }, "linux", () => "/missing/playwright"), exe);
-  assert.throws(() => resolveNormalChrome(() => false, { BAO_BROWSER: "/missing/chrome" }, "linux", () => "/missing/playwright"), /Chrome was not found/);
+test("Bao launches only installed Google Chrome and otherwise says to install it", () => {
+  const bundled = path.join(mkdtempSync(path.join(tmpdir(), "bao-bundled-")), "chrome");
+  writeFileSync(bundled, "");
+  chmodSync(bundled, 0o755);
+  const installed = (file: string) => file === ACCOUNT_CHROME_MAC || file === LINUX_CHROME;
+  assert.equal(resolveNormalChrome(installed, { BAO_BROWSER: bundled }, "darwin"), ACCOUNT_CHROME_MAC);
+  assert.equal(resolveNormalChrome(installed, { BAO_BROWSER: bundled }, "linux"), LINUX_CHROME);
+  // Neither the old bundled browser nor Playwright's Chromium stands in for Chrome.
+  for (const platform of ["darwin", "linux"] as const) {
+    assert.throws(() => resolveNormalChrome(() => false, { BAO_BROWSER: bundled }, platform), (error: unknown) =>
+      error instanceof ChromeMissing && /Google Chrome/.test(error.message) && /google\.com\/chrome/.test(error.message));
+  }
 });
 
 test("product launch arguments are unchanged and drop the mock keychain", () => {
@@ -463,23 +455,6 @@ test("a product command line rejects mock keychain flags in every form", () => {
     "--password-store ",
   ], product, "darwin");
   assert.equal(cleaned.some((arg) => /use-mock-keychain|password-store/.test(arg)), false);
-});
-
-test("BAO_BROWSER and the Playwright path must be executable files", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "bao-chrome-bin-"));
-  const dir = path.join(root, "dir");
-  mkdirSync(dir);
-  const plain = path.join(root, "plain");
-  writeFileSync(plain, "");
-  const exe = path.join(root, "chrome");
-  writeFileSync(exe, "");
-  chmodSync(exe, 0o755);
-  const system = (file: string) => file === LINUX_CHROME || file === ACCOUNT_CHROME_MAC ? false : existsSync(file);
-  assert.throws(() => resolveNormalChrome(system, { BAO_BROWSER: dir }, "linux", () => plain), /Chrome was not found/);
-  assert.throws(() => resolveNormalChrome(system, { BAO_BROWSER: plain }, "linux", () => dir), /Chrome was not found/);
-  assert.equal(resolveNormalChrome(system, { BAO_BROWSER: exe }, "linux", () => plain), exe);
-  assert.throws(() => resolveNormalChrome(system, {}, "linux", () => dir), /Chrome was not found/);
-  assert.equal(resolveNormalChrome(system, {}, "linux", () => exe), exe);
 });
 
 test("remote debugging port zero is refused because it sets webdriver", () => {

@@ -113,6 +113,8 @@ export function workflowChromeRoot(options: WorkflowBrowserOptions): string {
 
 /** The route and Chrome profile for a saved workflow run, settled before Bao opens anything. */
 export async function planWorkflowBrowser(options: WorkflowBrowserOptions): Promise<BrowserPlan> {
+  // Every route runs in Google Chrome. Without it, a replay stops here with one line that says to install it.
+  resolveNormalChrome();
   const why = options.why ?? "named by the agent";
   if (options.browser === "current" && options.extensionRoute) return { route: "extension", why };
   const root = workflowChromeRoot(options);

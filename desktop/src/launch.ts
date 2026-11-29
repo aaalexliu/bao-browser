@@ -217,36 +217,28 @@ const DAILY_DIR = [
   "/Google/Chrome/User Data",
 ];
 
+/** Bao runs every task in the person's Google Chrome, so a Mac without it gets this and nothing else. */
+export class ChromeMissing extends Error {
+  constructor() {
+    super("Bao needs Google Chrome. Install it from https://www.google.com/chrome, then try again.");
+    this.name = "ChromeMissing";
+  }
+}
+
 /**
- * The test lane's browser when BAO_TEST_BROWSER is set. Otherwise installed
- * Google Chrome when it is present, then BAO_BROWSER, then Playwright's
- * Chromium. Never a PATH lookup: wrappers can add automation flags.
+ * The test lane's browser when BAO_TEST_BROWSER is set, otherwise installed
+ * Google Chrome. Never a PATH lookup: wrappers can add automation flags.
  */
 export function resolveNormalChrome(
   exists: (file: string) => boolean = existsSync,
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
-  playwrightPath: () => string = () => chromium.executablePath(),
 ): string {
   const pinned = testLaneBrowser(env);
   if (pinned) return checkedTestBrowser(pinned);
   if (platform === "darwin" && exists(ACCOUNT_CHROME_MAC)) return ACCOUNT_CHROME_MAC;
   if (platform === "linux" && exists(LINUX_CHROME)) return LINUX_CHROME;
-  const bundled = env.BAO_BROWSER;
-  if (bundled && chromeExecutable(bundled)) return bundled;
-  try {
-    const fallback = playwrightPath();
-    if (fallback && chromeExecutable(fallback)) return fallback;
-  } catch { /* Playwright has not downloaded a browser. */ }
-  throw new Error("Chrome was not found");
-}
-
-export function resolveAccountChrome(
-  exists: (file: string) => boolean = existsSync,
-  env: NodeJS.ProcessEnv = process.env,
-  playwrightPath?: () => string,
-): string {
-  return resolveNormalChrome(exists, env, process.platform, playwrightPath);
+  throw new ChromeMissing();
 }
 
 /** Flags for a normal Chrome window. No automation switch and no Playwright defaults. */
@@ -594,7 +586,7 @@ export async function launchAccountChrome(opts: {
   assertNotDailyChrome(opts.userDataDir);
   keepSessionCookies(opts.userDataDir);
   discardRestoredTabs(opts.userDataDir);
-  const exe = resolveAccountChrome();
+  const exe = resolveNormalChrome();
   const { owner, port } = await spawnOwnedChrome(exe, (debugPort) => [
     `--user-data-dir=${opts.userDataDir}`, ...accountLaunchArgs(debugPort), ...testLaneKeychainArgs(), ...testLaneMediaArgs(),
   ], opts.userDataDir);

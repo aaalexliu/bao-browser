@@ -1191,6 +1191,8 @@ export class AgentBrowserProxy {
    * ties its sign-in to the owner's Chrome opens there, whatever route the agent named.
    */
   private async plan(browser: AgentBrowser | undefined, named: string | undefined, site: string | undefined): Promise<BrowserPlan> {
+    // Every route runs in Google Chrome. Without it, open stops here with one line that says to install it.
+    resolveNormalChrome();
     const route = browser ?? DEFAULT_BROWSER;
     const why: RouteWhy = browser === undefined ? "the default" : route === "current" && this.afterWall ? "fallback after a sign-in wall" : "named by the agent";
     if (route === "current" && this.options.extensionRoute?.() === true) return { route: "extension", why };

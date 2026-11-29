@@ -11,6 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ChromeFolderDenied } from "../chrome-access";
+import { ChromeMissing } from "../launch";
 import { boundCookie } from "../engines/bound-sign-in";
 
 export interface ChromeProfile {
@@ -413,6 +414,7 @@ export async function injectCookies(
 /** A sentence the window can show. It names the cause and the next press, never a cookie value. */
 export function explainImportError(err: unknown, profileDir?: string): string {
   if (err instanceof ChromeFolderDenied) return err.present().message;
+  if (err instanceof ChromeMissing) return "Chrome was not found. Install Google Chrome, then press Import.";
   const msg = err instanceof Error ? err.message : "";
   const dir = profileDir && !/[\\/]/.test(profileDir) && !profileDir.includes("..") ? profileDir : "that profile";
   switch (msg) {
