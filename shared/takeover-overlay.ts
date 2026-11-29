@@ -150,11 +150,15 @@ export function takeoverOverlaySource(watchdogMs = WATCHDOG_MS): string {
   const existing = globalThis.__baoTakeover;
   if (existing && existing.alive) return existing;
   const tag = "b-" + (crypto.getRandomValues(new Uint32Array(1))[0] || 1).toString(36);
-  const host = document.createElement(tag);
-  host.setAttribute("popover", "manual");
-  host.setAttribute("aria-hidden", "true");
-  host.setAttribute(${JSON.stringify(OVERLAY_HOST_ATTRIBUTE)}, "");
-  const shadow = host.attachShadow({ mode: "closed" });
+  function makeHost() {
+    const node = document.createElement(tag);
+    node.setAttribute("popover", "manual");
+    node.setAttribute("aria-hidden", "true");
+    node.setAttribute(${JSON.stringify(OVERLAY_HOST_ATTRIBUTE)}, "");
+    return node;
+  }
+  let host = makeHost();
+  let shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = ${JSON.stringify(overlayCss())};
   const root = document.createElement("div");
@@ -240,6 +244,32 @@ export function takeoverOverlaySource(watchdogMs = WATCHDOG_MS): string {
     shield.hidden = !armed;
     shield.style.pointerEvents = armed ? "auto" : "none";
     root.classList.toggle("acting", acting);
+    settleFocus();
+  }
+  // Once Chrome reads the tree while a control inside the host has focus, it ignores the host's aria-hidden for that element's life,
+  // and the agent's snapshot lists the overlay. A press never focuses a control. After keyboard focus leaves, a fresh host takes the overlay.
+  let hadFocus = false;
+  function watchFocus(tree) {
+    tree.addEventListener("focusin", () => { hadFocus = true; });
+    tree.addEventListener("focusout", () => setTimeout(settleFocus, 0));
+  }
+  function settleFocus() {
+    if (gone || !hadFocus) return;
+    const active = shadow.activeElement;
+    if (active && (host.style.display === "none" || active.closest("[hidden]"))) active.blur();
+    if (shadow.activeElement) return;
+    hadFocus = false;
+    const old = host;
+    host = makeHost();
+    const fresh = host.attachShadow({ mode: "closed" });
+    fresh.append(...shadow.childNodes);
+    shadow = fresh;
+    watchFocus(shadow);
+    host.style.display = old.style.display;
+    old.removeEventListener("toggle", onToggle);
+    host.addEventListener("toggle", onToggle);
+    if (old.parentNode) old.replaceWith(host);
+    place();
   }
   function hideHint() { hint.hidden = true; clearTimeout(hoverTimer); clearTimeout(hintTimer); }
   function showHint(x, y) {
@@ -400,6 +430,8 @@ export function takeoverOverlaySource(watchdogMs = WATCHDOG_MS): string {
   disconnect.addEventListener("click", onDisconnect);
   done.addEventListener("click", onDone);
   avatar.addEventListener("click", onAvatar);
+  root.addEventListener("mousedown", (event) => event.preventDefault());
+  watchFocus(shadow);
   host.addEventListener("toggle", onToggle);
   document.addEventListener("fullscreenchange", place);
   document.addEventListener("visibilitychange", paint);
