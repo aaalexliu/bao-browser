@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { pidsForDataDir } from "../../src/launch";
+import { pidsForDataDir, processesNaming } from "../../src/launch";
 import { laneChildEnv, playwrightVersionError, scaledMs, testTimeScale } from "../runtime";
 
 const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs"];
@@ -416,3 +416,63 @@ test("fixture fails while server and chrome are open", async (t) => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+/** A test file whose test launches Chrome the way Bao's tests do, then waits far longer than any timeout. Its finally never runs. */
+function leakyChromeFixture(log: string): string {
+  return `
+const { appendFileSync, mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+const { launchOwnedChromeEndpoint } = require(${JSON.stringify(path.resolve("desktop/dist/desktop/src/launch.js"))});
+require("node:test")("launches Chrome and outlives its timeout", async () => {
+  const userDataDir = mkdtempSync(path.join(tmpdir(), "bao-leak-"));
+  const chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true, args: ["--no-startup-window"] });
+  try {
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify({ userDataDir, pid: process.pid }) + "\\n");
+    await new Promise((resolve) => setTimeout(resolve, 600_000));
+  } finally {
+    await chrome.close();
+    rmSync(userDataDir, { recursive: true, force: true });
+  }
+});`;
+}
+
+function alive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+for (const ending of ["a test timeout", "SIGKILL of the runner"] as const) {
+  test(`after ${ending}, no Chrome or test process of the run is left and its temp folders are gone`, { timeout: scaledMs(120_000) }, async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bao-runner-reap-"));
+    const runTmp = path.join(root, "tmp");
+    const log = path.join(root, "launched.jsonl");
+    mkdirSync(runTmp);
+    const launched = (): { userDataDir: string; pid: number }[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
+    try {
+      const runner = stubRuntime(root, ["leaky.test.js"]);
+      writeFileSync(path.join(root, "desktop/dist/desktop/test/unit/leaky.test.js"), leakyChromeFixture(log));
+      const env = runnerEnv(root, { TMPDIR: runTmp });
+      if (ending === "a test timeout") {
+        const result = await runStub(root, runner, [`--test-timeout=${scaledMs(15_000)}`], env, scaledMs(90_000));
+        assert.equal(result.killed, false, result.output);
+        assert.equal(result.status, 1, result.output);
+      } else {
+        const child = spawn(process.execPath, [runner], { cwd: root, env, stdio: "ignore" });
+        const exited = new Promise((resolve) => child.once("exit", resolve));
+        await until(() => launched().length ? true : undefined, "the fixture's Chrome", 60_000);
+        child.kill("SIGKILL");
+        await exited;
+      }
+      const runs = launched();
+      assert.notEqual(runs.length, 0, "the fixture launched Chrome");
+      await until(() => runs.every((run) => pidsForDataDir(run.userDataDir).length === 0 && !alive(run.pid)) ? true : undefined, "the run's processes to end", 20_000);
+      await until(() => readdirSync(runTmp).length === 0 ? true : undefined, "the run's temp folders to go", 10_000)
+        .catch(() => assert.deepEqual(readdirSync(runTmp), []));
+    } finally {
+      for (const { pid } of processesNaming(root)) {
+        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      }
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
