@@ -210,6 +210,40 @@ test("the overlay is absent from the snapshot and from a step picture", async ()
   }
 });
 
+test("a keyboard-only owner takes the tab, tabs to Done, and hands it back, and the overlay then leaves the accessibility tree", async () => {
+  const open = await page();
+  let handedBack = false;
+  const takeover = new Takeover({ heartbeatMs: 0, onHandoff: () => { handedBack = true; } });
+  const key = async (name: string, code: number) => {
+    await open.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code: name, windowsVirtualKeyCode: code, ...(name === "Enter" ? { text: "\r" } : {}) }, open.sessionId);
+    await open.cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code: name, windowsVirtualKeyCode: code }, open.sessionId);
+  };
+  const tree = async () => (await open.cdp.send<{ nodes: { ignored?: boolean; name?: { value?: string }; properties?: { name: string; value: { value?: unknown } }[] }[] }>("Accessibility.getFullAXTree", {}, open.sessionId)).nodes.filter((node) => !node.ignored);
+  const overlayNames = async () => (await tree()).map((node) => node.name?.value ?? "").filter((name) => ["Bao", "Disconnect", "Done", "You're in control", "Working…"].includes(name));
+  try {
+    await open.cdp.send("Accessibility.enable", {}, open.sessionId);
+    await takeover.attachPort(open.portFile, open.targetId);
+    await key("Escape", 27);
+    let onDone = false;
+    for (let tabs = 0; !onDone && tabs < 8; tabs++) {
+      await key("Tab", 9);
+      onDone = (await tree()).some((node) => node.name?.value === "Done" && node.properties?.some((property) => property.name === "focused" && property.value.value === true));
+    }
+    assert.equal(onDone, true, "Tab reaches Done on the in-control pill");
+    await key("Enter", 13);
+    for (let tries = 0; !handedBack && tries < 50; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(handedBack, true, "Enter on Done hands the tab back");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(await overlayNames(), [], "the notch is not in the tree after Done");
+    await click(open.cdp, open.sessionId);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(await overlayNames(), [], "a later take shows the pill without putting it in the tree");
+  } finally {
+    await takeover.dispose();
+    await open.close();
+  }
+});
+
 test("the receipt's page map lists the site's buttons and leaves out the overlay's", async () => {
   const open = await page();
   const takeover = new Takeover({ quiet: true });
