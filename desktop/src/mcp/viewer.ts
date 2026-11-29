@@ -122,11 +122,13 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       browserCall = undefined; cardKey = undefined;
       current = next;
       clearError();
-      if (same) live(); else render();
+      if (!same) render();
     } catch (err) {
       if (version === viewRequest) throw err;
     } finally {
       if (userRequest === version) userRequest = undefined;
+      // Every read that ends, whether it drew, lost to a newer read, or failed, leaves the shown run polling while it records.
+      live();
     }
   }
   /** While the run records, read it again every few seconds, so a card left in the chat never shows an old step. */
@@ -139,7 +141,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       if (current !== view) return;
       if (userRequest !== undefined) { live(); return; }
       void show("inspect_run", { run_id: view.run.id, step_offset: view.stepOffset, workflow_offset: view.workflow?.offset ?? 0 }, true)
-        .catch((err: Error) => { error(err); if (current === view) live(); });
+        .catch((err: Error) => error(err));
     }, LIVE_MS);
   }
   async function inspect(runId: string, stepOffset = 0, workflowOffset = 0): Promise<void> {
