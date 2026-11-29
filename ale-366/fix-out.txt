@@ -1,0 +1,22 @@
+$ agent_browser open http://127.0.0.1:49249/ (browser: "bao")
+Went to http://127.0.0.1:49249/ ("Corner Bakery - Order 4471").
+$ agent_browser snapshot   # before the owner takes the tab
+Read the page "Corner Bakery - Order 4471" (http://127.0.0.1:49249/): 1 button.
+Run run-eac3fe04-3c90-4688-8204-1f223906cc94
+- heading "Order 4471" [level=1, ref=e1]
+- button "Confirm order" [ref=e2]
+
+Browser: Bao profile, Chrome profile "Default".
+# owner clicks the page to take the tab
+$ agent_browser wait_for_owner 20000
+# owner clicks Done on the pill
+The wait is over. The run is recording.
+Run run-eac3fe04-3c90-4688-8204-1f223906cc94 · recording | outcome: recording
+$ agent_browser snapshot   # after Done
+Read the page "Corner Bakery - Order 4471" (http://127.0.0.1:49249/): 1 button.
+Run run-eac3fe04-3c90-4688-8204-1f223906cc94
+- heading "Order 4471" [level=1, ref=e1]
+- button "Confirm order" [ref=e2]
+
+Browser: Bao profile, Chrome profile "Default".
+OVERLAY LINES: []
