@@ -39,6 +39,7 @@ interface ToolReply {
 /** Self-contained: the compiled function is bundled into the versioned HTML, with CARD_WORDS as its argument. */
 function viewerMain(cardWords: typeof CARD_WORDS): void {
   const root = document.querySelector<HTMLElement>("#root")!;
+  const LIVE_MS = 3000;
   let current: View | undefined;
   let browserCall: BrowserToolCard | undefined;
   let cardPictures: CardPictures = {};
@@ -53,6 +54,9 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   let userRequest: number | undefined;
   /** Only for a host with no full screen, or one that kept the card in the chat: the full view opens inline at a capped height. */
   let expanded = false;
+  let fromHistory = false;
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
+  let tornDown = false;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   const pictures = new Map<string, Pictures>();
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value?: string, className?: string): HTMLElementTagNameMap[K] => {
@@ -75,7 +79,10 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   class HostDataError extends Error {}
   function error(cause: unknown): void {
     alert.textContent = cause instanceof Error ? cause.message : String(cause);
-    recovery.textContent = cause instanceof HostDataError ? "" : browserCall ? "Try View run again, or open Bao." : current ? "Try Refresh, or open Bao." : "Reopen this card from the chat, or open Bao.";
+    recovery.textContent = cause instanceof HostDataError ? "" : browserCall ? "Try View run again, or open Bao."
+      : current && "run" in current && current.live ? "Bao tries again in a few seconds."
+      : current && "run" in current ? "Try again, or open Bao."
+      : current ? "Try Refresh, or open Bao." : "Reopen this card from the chat, or open Bao.";
     if (!current && !browserCall) root.textContent = "Could not load this card.";
   }
   function clearError(): void { alert.textContent = ""; recovery.textContent = ""; }
@@ -110,16 +117,33 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       const reply = await tool(name, args);
       if (version !== viewRequest) return;
       if (!reply._meta?.baoViewer) throw new HostDataError("This chat app did not pass on Bao's run. Open Bao to see it.");
+      const next = reply._meta.baoViewer;
+      const same = automatic && !browserCall && JSON.stringify(next) === JSON.stringify(current);
       browserCall = undefined; cardKey = undefined;
-      current = reply._meta.baoViewer;
-      clearError(); render();
+      current = next;
+      clearError();
+      if (!same) render();
     } catch (err) {
       if (version === viewRequest) throw err;
     } finally {
       if (userRequest === version) userRequest = undefined;
+      // Every read that ends, whether it drew, lost to a newer read, or failed, leaves the shown run polling while it records.
+      live();
     }
   }
-  const history = () => show("list_runs", {});
+  /** While the run records, read it again every few seconds, so a card left in the chat never shows an old step. */
+  function live(): void {
+    clearTimeout(liveTimer); liveTimer = undefined;
+    const view = current;
+    if (tornDown || browserCall || !view || !("run" in view) || !view.live || !canRead) return;
+    liveTimer = setTimeout(() => {
+      liveTimer = undefined;
+      if (current !== view) return;
+      if (userRequest !== undefined) { live(); return; }
+      void show("inspect_run", { run_id: view.run.id, step_offset: view.stepOffset, workflow_offset: view.workflow?.offset ?? 0 }, true)
+        .catch((err: Error) => error(err));
+    }, LIVE_MS);
+  }
   async function inspect(runId: string, stepOffset = 0, workflowOffset = 0): Promise<void> {
     await show("inspect_run", { run_id: runId, step_offset: stepOffset, workflow_offset: workflowOffset });
   }
@@ -193,14 +217,14 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       caption, parts: [caption], runId: key?.runId ?? null, stepId: key?.stepId ?? null, picture: { kind: "unavailable", reason: "" } };
   }
   function showCard(card: BrowserToolCard, key: CardKey | undefined): void {
-    ++viewRequest; current = undefined; browserCall = card; cardKey = key; cardPictures = {};
+    ++viewRequest; fromHistory = false; current = undefined; browserCall = card; cardKey = key; cardPictures = {};
     pictureLoading = false; pictureError = false; expanded = false; clearError(); render();
     if (key && canRead) void loadCard(key);
   }
   /** Route a tool result. A browser step or finished task always draws its own card, never run history. */
   function receive(reply: ToolReply): void {
     const data = reply._meta?.baoViewer;
-    if (data) { ++viewRequest; browserCall = undefined; cardKey = undefined; current = data; clearError(); render(); return; }
+    if (data) { ++viewRequest; fromHistory = false; browserCall = undefined; cardKey = undefined; current = data; clearError(); render(); return; }
     const key = keyOf(reply);
     const kind = toolKind();
     if (reply._meta?.baoToolCard || key || kind === "agent_browser" || kind === "finish_task") {
@@ -358,16 +382,15 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (card.status === "waiting") body.append(el("p", "Bao keeps no picture of this page. It reads only the title and address while waiting.", "muted"));
     panel.append(ring, body); root.append(panel);
   }
-  function finishBlock(card: BrowserToolCard): void {
-    const finish = card.finish;
+  function finishBlock(target: HTMLElement, finish: BrowserToolCard["finish"]): void {
     if (!finish) return;
     if (finish.done.length) {
       const list = el("ul", undefined, "browser-done");
       for (const item of finish.done) list.append(el("li", item));
-      root.append(list);
+      target.append(list);
     }
     const count = (n: number, one: string, many: string) => n ? `${n} ${n === 1 ? one : many}` : "";
-    root.append(el("p", [count(finish.steps, "step", "steps") || "No steps", finish.duration, count(finish.pageLoads, "page load", "page loads"), count(finish.reads, "read", "reads"),
+    target.append(el("p", [count(finish.steps, "step", "steps") || "No steps", finish.duration, count(finish.pageLoads, "page load", "page loads"), count(finish.reads, "read", "reads"),
       count(finish.clicks, "click", "clicks"), count(finish.typed, "field typed", "fields typed"), count(finish.failedSteps, "failed step", "failed steps")].filter(Boolean).join(" · "), "muted"));
   }
   function stepLabel(card: BrowserToolCard): string {
@@ -378,6 +401,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     return number ? `Step ${number} · ${verb}` : `Browser ${verb}`;
   }
   function renderBrowserCall(card: BrowserToolCard): void {
+    clearTimeout(liveTimer); liveTimer = undefined;
     applyContext(); root.replaceChildren();
     const header = el("header");
     const state = card.status === "failed" ? "Failed" : card.status === "waiting" ? card.style === "finish" ? "Not finished" : "Waiting for you" : card.style === "finish" ? "Passed" : "Done";
@@ -386,14 +410,14 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     const actions = el("div", undefined, "actions");
     if (card.runId && canRead) {
       const runId = card.runId;
-      actions.append(button("View run", async () => { expanded = false; await inspect(runId); }));
+      actions.append(button("View run", async () => { expanded = false; fromHistory = false; await inspect(runId); }));
     }
     if (card.style === "frame" || card.style === "pair") {
       if (isFull()) fullBlock(card, actions); else shortBlock(card, actions);
     } else {
       if (card.style === "wait") waitBlock(card);
       else root.append(sentence(el("p", undefined, "browser-caption"), card.parts.length ? card.parts : [card.caption]));
-      if (card.style === "finish") finishBlock(card);
+      if (card.style === "finish") finishBlock(root, card.finish);
       if (actions.childElementCount) root.append(actions);
     }
     document.title = `${stepLabel(card)} · Bao`;
@@ -402,21 +426,22 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (browserCall) { renderBrowserCall(browserCall); return; }
     if (!current) return;
     applyContext();
+    // A live read redraws the card; keep keyboard focus on the same button.
+    const focused = document.activeElement instanceof HTMLButtonElement && root.contains(document.activeElement) ? document.activeElement.textContent : null;
     root.replaceChildren();
     const header = el("header");
-    const nav = el("div", undefined, "actions");
-    nav.append(button("History", history), button("Refresh", async () => {
-      if (current && "run" in current) await inspect(current.run.id, current.stepOffset, current.workflow?.offset);
-      else await show("list_runs", { offset: current && "runs" in current ? current.offset : 0 });
-    }));
-    header.append(nav); root.append(header);
+    root.append(header);
     if ("runs" in current) {
+      const page = current.offset;
+      const nav = el("div", undefined, "actions");
+      nav.append(button("Refresh", () => show("list_runs", { offset: page })));
+      header.append(nav);
       root.append(el("h1", "Run history"), el("p", "This Mac · Recently updated", "muted"));
       if (!current.runs.length) root.append(el("p", current.skipped ? "No readable runs on this page." : "No runs yet. Run a workflow with Bao to see its receipt here.", "empty"));
       for (const run of current.runs) {
         const row = el("section", undefined, "run-row");
         const label = el("div"); label.append(el("h2", run.name), el("p", `${date(run.at)} · ${run.stepCount} steps`, "muted"));
-        row.append(label, el("span", run.status, "status"), button("Inspect run", async () => { expanded = false; await inspect(run.id); }));
+        row.append(label, el("span", run.status, "status"), button("Inspect run", async () => { expanded = false; fromHistory = true; await inspect(run.id); }));
         root.append(row);
       }
       if (current.skipped) root.append(el("p", `Bao could not read ${current.skipped} ${current.skipped === 1 ? "run" : "runs"} on this page.`, "muted"));
@@ -426,10 +451,28 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       root.append(paging);
     } else {
       const view = current;
-      root.append(el("h1", view.run.name));
+      const status = view.run.status || "unknown";
+      const words: Record<string, string> = { recording: "Recording", needs_human: "Waiting for you", passed: "Passed", failed: "Failed" };
+      const word = words[status] || status;
+      const tone = status === "failed" ? "failed" : view.live ? "waiting" : "complete";
+      header.append(el("h1", view.run.name, "run-title"), el("span", word, `status browser-status ${tone}`));
+      if (fromHistory) {
+        const nav = el("div", undefined, "actions");
+        nav.append(button("Recent runs", async () => { expanded = false; await show("list_runs", {}); }));
+        header.append(nav);
+      }
       const summary = el("section", undefined, "summary");
-      summary.append(el("span", view.run.status, "status"), el("p", `${date(view.run.at)} · ${view.run.stepCount} steps`, "muted"));
-      if (view.reason) summary.append(el("p", `Stop reason: ${view.reason}`));
+      const steps = view.finish.steps;
+      const counted = `${steps} ${steps === 1 ? "step" : "steps"}`;
+      if (view.live) {
+        if (view.latest) {
+          summary.append(sentence(el("p", undefined, "browser-caption"), view.latest.parts));
+          summary.append(el("p", [`${counted} so far`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
+        } else summary.append(el("p", "Starting. No steps yet.", "browser-caption"));
+      } else {
+        summary.append(el("p", view.reason ? `${word}: ${view.reason.replace(/\.$/, "")}` : word, "browser-caption"));
+        finishBlock(summary, view.finish);
+      }
       if (view.handoff?.ask) {
         const handoff = el("aside"); handoff.append(el("strong", "Needs you in Bao"), el("p", view.handoff.ask));
         if (view.handoff.deadline) handoff.append(el("p", `Deadline: ${view.handoff.deadline}`, "muted"));
@@ -493,6 +536,8 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       }
     }
     document.title = `${root.querySelector("h1")?.textContent || "Run viewer"} · Bao`;
+    if (focused !== null) [...root.querySelectorAll("button")].find((node) => node.textContent === focused)?.focus();
+    live();
   }
   window.addEventListener("message", (event: MessageEvent<unknown>) => {
     if (event.source !== window.parent || !event.data || typeof event.data !== "object") return;
@@ -514,6 +559,9 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       if ("displayMode" in changes && changes.displayMode !== context.displayMode) expanded = false;
       context = { ...context, ...changes }; applyContext();
       if (contentChanged) render();
+    } else if (message.id !== undefined && message.method === "ui/resource-teardown") {
+      tornDown = true; clearTimeout(liveTimer); liveTimer = undefined;
+      window.parent.postMessage({ jsonrpc: "2.0", id: message.id, result: {} }, "*");
     } else if (message.id !== undefined && message.method === "ping") {
       window.parent.postMessage({ jsonrpc: "2.0", id: message.id, result: {} }, "*");
     }
@@ -545,6 +593,7 @@ header,.actions,.run-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap
 header .actions{margin-inline-start:auto}
 h1,h2,h3{overflow-wrap:anywhere;font-weight:var(--semibold)}
 h1{font-size:1.125rem;line-height:1.35;margin:16px 0 4px}
+.run-title{font-size:.9375rem;line-height:1.35;margin:0;flex:1;min-width:0}
 h2{font-size:.9375rem;margin:0 0 4px}
 #root>h2{margin-top:16px}
 h3{font-size:.875rem;font-weight:var(--medium);margin:0 0 6px}

@@ -217,7 +217,7 @@ test("capture runs open recorded pictures without a saved workflow", (t) => {
   writeFileSync(path.join(shots, "0-after.png"), png);
   library.saveRun({ ...run, kind: "capture", workflowId: "agent-browser", receipts: [], steps: [{ id: "command-1", status: "passed", reason: "Filled the field", afterShot: "0-after.png", native: { command: "fill", args: ["@e1", "value"], results: [{ stdout: "Done" }] } }] });
   const detail = inspectRunView(library, { run_id: run.id });
-  assert.equal(detail.run.name, "Browser capture");
+  assert.equal(detail.run.name, "Browser task", "a capture with no task, done list or workflow");
   assert.equal(detail.run.modelCalls, null);
   assert.equal(detail.steps[0]?.label, "fill");
   assert.equal(detail.steps[0]?.reason, "Filled the field");

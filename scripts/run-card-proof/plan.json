@@ -1,0 +1,8 @@
+[
+  {"tool": "agent_browser", "input": {"command": "open", "args": ["http://127.0.0.1:8788/"], "browser": "bao", "task": "Add blueberries to the cart"}},
+  {"tool": "agent_browser", "input": {"command": "snapshot", "args": ["-i"]}},
+  {"tool": "get_run", "input": {}},
+  {"tool": "agent_browser", "input": {"command": "click", "args": ["#add"]}},
+  {"tool": "finish_task", "input": {"outcome": "passed", "reason": "Added blueberries to the cart.", "task": "Add blueberries to the cart", "done": ["Added 1 pint of blueberries", "Cart shows 1 item"]}},
+  {"tool": "get_run", "input": {}}
+]
