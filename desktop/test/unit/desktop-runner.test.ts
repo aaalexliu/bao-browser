@@ -446,7 +446,7 @@ for (const ending of ["a test timeout", "SIGKILL of the runner"] as const) {
     const runTmp = path.join(root, "tmp");
     const log = path.join(root, "launched.jsonl");
     mkdirSync(runTmp);
-    const launched = (): { userDataDir: string; pid: number }[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
+    const launched = (): { userDataDir: string; pid: number }[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { userDataDir: string; pid: number }) : [];
     try {
       const runner = stubRuntime(root, ["leaky.test.js"]);
       writeFileSync(path.join(root, "desktop/dist/desktop/test/unit/leaky.test.js"), leakyChromeFixture(log));
