@@ -257,6 +257,5 @@ export function applyHermeticApp(name: string, env: NodeJS.ProcessEnv = process.
   delete env.BAO_OS_HELPER;
   delete env.BAO_EXTENSION_HOST;
   delete env.BAO_CURSOR_AGENT;
-  delete env.BAO_BROWSER;
   return dirs;
 }

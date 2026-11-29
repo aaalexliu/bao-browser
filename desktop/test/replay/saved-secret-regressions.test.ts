@@ -208,7 +208,7 @@ test("past-input route filters current OTP fields without changing saved history
 });
 
 test("plain Replay uses the current saved secret while pinned and run-link inputs stay explicit", { timeout: scaledMs(90_000) }, async () => {
-  const envKeys = ["BAO_HOME", "BAO_CHROME_USER_DATA", "BAO_HEADED", "BAO_HEAL_CURSOR_ACCOUNT", "BAO_OS_HELPER", "BAO_EXTENSION_HOST", "BAO_CURSOR_AGENT", "BAO_BROWSER"];
+  const envKeys = ["BAO_HOME", "BAO_CHROME_USER_DATA", "BAO_HEADED", "BAO_HEAL_CURSOR_ACCOUNT", "BAO_OS_HELPER", "BAO_EXTENSION_HOST", "BAO_CURSOR_AGENT"];
   const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   const dirs = applyHermeticApp("replay-secret-default");
   const submissions: Record<string, string>[] = [];
