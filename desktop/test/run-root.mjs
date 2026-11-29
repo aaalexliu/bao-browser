@@ -1,16 +1,24 @@
 // A timed-out or killed test never runs its finally, so the run cleans up from outside. See desktop/test/README.md.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const self = fileURLToPath(import.meta.url);
 
+function parentOf(pid) {
+  const listed = spawnSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" });
+  const ppid = Number(listed.stdout.trim());
+  return ppid > 1 ? ppid : undefined;
+}
+
 export function openRunRoot() {
   const root = mkdtempSync(path.join(tmpdir(), "bao-run-"));
-  const watcher = spawn(process.execPath, [self, root], { detached: true, stdio: ["pipe", "ignore", "inherit"] });
+  // npm runs a script as npm -> sh -> node, so a kill of npm leaves this runner's parent alive. Watch the grandparent too.
+  const callers = [process.ppid, parentOf(process.ppid)].filter((pid) => pid !== undefined && pid > 1);
+  const watcher = spawn(process.execPath, [self, root, ...callers.map(String)], { detached: true, stdio: ["pipe", "ignore", "inherit"] });
   watcher.unref();
   process.env.TMPDIR = root;
   return {
@@ -29,12 +37,18 @@ export function openRunRoot() {
   };
 }
 
-function namingRoot(root) {
+function inside(dir, roots) {
+  return roots.some((root) => dir.startsWith(root + path.sep));
+}
+
+/** Processes whose --user-data-dir is inside the run root, such as a Chrome Playwright or a detached launch started in its own group. */
+function browsersInRoot(roots) {
   const listed = spawnSync("ps", ["-A", "-ww", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (listed.error) throw listed.error;
   return listed.stdout.split("\n").flatMap((line) => {
     const match = line.match(/^\s*(\d+)\s(.*)$/);
-    return match && Number(match[1]) !== process.pid && match[2].includes(root) ? [Number(match[1])] : [];
+    const dir = match?.[2].match(/--user-data-dir(?:=|\s+)(.*?)(?:\s+--|$)/)?.[1]?.trim();
+    return dir && inside(path.resolve(dir), roots) ? [Number(match[1])] : [];
   });
 }
 
@@ -45,19 +59,29 @@ function kill(target) {
   } catch { return false; }
 }
 
-function reap(root, groups) {
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) { return error.code === "EPERM"; }
+}
+
+function reap(root, roots, groups) {
   for (let pass = 0; pass < 50; pass++) {
     for (const group of groups) if (!kill(-group)) groups.delete(group);
-    const named = namingRoot(root).filter(kill);
-    if (!groups.size && !named.length) break;
+    const browsers = browsersInRoot(roots).filter(kill);
+    if (!groups.size && !browsers.length) break;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   }
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  process.exit(0);
 }
 
 if (process.argv[1] === self) {
-  const root = process.argv[2] ?? "";
+  const [root = "", ...callers] = process.argv.slice(2);
   if (!path.isAbsolute(root) || !path.basename(root).startsWith("bao-run-")) throw new Error(`not a run root: ${root}`);
+  const roots = [root, realpathSync(root)];
+  const runner = process.ppid;
   const groups = new Set();
   let pending = "";
   process.stdin.setEncoding("utf8");
@@ -67,5 +91,10 @@ if (process.argv[1] === self) {
     for (const line of lines) if (/^\d+$/.test(line)) groups.add(Number(line));
   });
   process.stdin.on("error", () => {});
-  process.stdin.on("close", () => reap(root, groups));
+  process.stdin.on("close", () => reap(root, roots, groups));
+  setInterval(() => {
+    if (callers.map(Number).every(alive)) return;
+    kill(runner);
+    reap(root, roots, groups);
+  }, 1000);
 }
