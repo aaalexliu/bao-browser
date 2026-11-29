@@ -4,6 +4,5 @@
   {"tool": "agent_browser", "input": {"command": "click", "args": ["#add"]}},
   {"tool": "agent_browser", "input": {"command": "click", "args": ["#checkout"]}},
   {"tool": "get_run", "input": {"run_id": "run-not-in-this-library"}},
-  {"tool": "finish_task", "input": {"outcome": "passed", "reason": "Added blueberries to the cart. The page has no checkout button.", "done": ["Added blueberries"]}},
-  {"text": "Added blueberries to the cart."}
+  {"tool": "finish_task", "input": {"outcome": "passed", "reason": "Added blueberries to the cart. The page has no checkout button.", "done": ["Added blueberries"]}}
 ]

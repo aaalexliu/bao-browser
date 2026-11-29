@@ -5,8 +5,9 @@
 #
 # Clones the Tart VM bao-vm (or $CLAUDE_CARD_PROOF_BASE_VM), puts this Mac's Claude.app and this checkout's
 # desktop/dist in it, and starts Claude Desktop in third-party mode against gateway.mjs, a local stand-in for
-# the model that plays plan.json. Bao runs a real task on fixture.html, and the script saves a window shot of
-# Claude after each card draws. Build first with `npm run build:desktop`. The VM is deleted on exit.
+# the model that plays plan.json. Bao runs a real task on fixture.html, one card per chat turn, and the script
+# saves a window shot of Claude with each card whole. Build first with `npm run build:desktop`. The VM is
+# deleted on exit, unless CLAUDE_CARD_PROOF_KEEP is set, which keeps it to look into a failed run.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -50,6 +51,7 @@ cleanup() {
     [[ -s "$out/last-screen.png" ]] && echo "the screen at exit: $out/last-screen.png" >&2
   fi
   vx sh -c 'cd ~/proof/state && tar -cf - *.log *.jsonl' 2>/dev/null | tar -C "$out" -xf - 2>/dev/null || true
+  if [[ -n ${CLAUDE_CARD_PROOF_KEEP:-} ]]; then echo "kept $vm; delete it with: tart stop $vm; tart delete $vm" >&2; return; fi
   tart stop "$vm" > /dev/null 2>&1 || true
   tart delete "$vm" > /dev/null 2>&1 || true
 }
@@ -79,6 +81,19 @@ say "starting Claude Desktop in third-party mode"
 until_ok 120 button Continue || die "Claude did not show its gateway welcome screen"
 vx agent-desktop click "$(button Continue)" > /dev/null
 until_ok 60 vx agent-desktop find --app Claude --role textfield || die "Claude did not open a chat"
+# Claude Desktop opens its own connection to Bao (the one without "roots"). Now and then its first start
+# opens that connection without the MCP Apps capability, and the chat then shows "Unable to reach bao"
+# instead of a card; a restart fixes it.
+apps_ready() { vx sh -c "grep '\"method\":\"initialize\"' ~/proof/state/mcp-in.jsonl | grep -v roots | tail -1 | grep -q io.modelcontextprotocol/ui"; }
+for attempt in 1 2 3; do
+  until_ok 60 apps_ready && break
+  ((attempt < 3)) || die "Claude Desktop kept connecting to Bao without the MCP Apps capability; see $out/mcp-in.jsonl"
+  say "Claude connected to Bao without MCP Apps; restarting Claude"
+  vx osascript -e 'quit app "Claude"'
+  sleep 5
+  vx open -a Claude
+  until_ok 60 vx agent-desktop find --app Claude --role textfield || die "Claude did not open a chat after a restart"
+done
 sleep 3
 claude_window() { vx agent-desktop list-windows --app Claude | jq -er '[.data[]? | select(.title == "Claude")][0].id'; }
 until_ok 60 claude_window || die "found no Claude window"
@@ -86,45 +101,90 @@ window=$(claude_window)
 vx agent-desktop move-window --app Claude --window-id "$window" --x 0 --y 30 > /dev/null
 vx agent-desktop resize-window --app Claude --window-id "$window" --width 1150 --height 1760 > /dev/null || true
 textfield() { vx agent-desktop find --app Claude --role textfield | jq -er '.data.matches[0].ref_id'; }
-prompted() { vx sh -c "grep -q 'reply mcp__bao__agent_browser' ~/proof/state/gateway.log"; }
-vx sh -c 'echo "Add blueberries to the cart on the local fruit stand page with Bao." | pbcopy'
-# The first message box can take a while to accept input, so try three times.
-for attempt in 1 2 3; do
-  vx agent-desktop click "$(textfield)" > /dev/null
-  vx agent-desktop press cmd+a --headed > /dev/null
-  vx agent-desktop press cmd+v --headed > /dev/null
-  vx agent-desktop press return --headed > /dev/null
-  until_ok 120 prompted && break
-  ((attempt < 3)) || die "Claude did not send the prompt to the gateway"
-done
+gateway_has() { vx sh -c "grep -qF '$1' ~/proof/state/gateway.log"; }
+# One card per turn: Claude pins each new message to the top of the chat, so the card drawn after it sits
+# whole under it. The message box can take a while to accept input, so try three times.
+send() {
+  vx sh -c "printf '%s' '$1' | pbcopy"
+  for attempt in 1 2 3; do
+    vx agent-desktop click "$(textfield)" > /dev/null
+    vx agent-desktop press cmd+a --headed > /dev/null
+    vx agent-desktop press cmd+v --headed > /dev/null
+    vx agent-desktop press return --headed > /dev/null
+    until_ok 120 gateway_has "$2" && return 0
+  done
+  die "Claude did not send \"$1\" to the gateway"
+}
+# The card each plan step draws, as the step id the card asks Bao for: command-N for the Nth agent_browser
+# call, finish for finish_task, none for a call that draws no card.
+keys=($(jq -r 'reduce .[] as $s ({n: 0, out: []};
+  if $s.tool == "agent_browser" then .n += 1 | .out += ["command-\(.n)"]
+  elif $s.tool == "finish_task" then .out += ["finish"] else .out += ["none"] end) | .out[]' "$here/plan.json"))
+((${#keys[@]} == ${#names[@]})) || die "plan.json has ${#keys[@]} steps but names lists ${#names[@]}"
+card_asked() {
+  if [[ $1 == finish ]]; then vx sh -c "grep open_browser_card ~/proof/state/mcp-in.jsonl | grep -qv step_id"
+  else vx sh -c "grep open_browser_card ~/proof/state/mcp-in.jsonl | grep -qF '\"step_id\":\"$1\"'"; fi
+}
+# How far below the top of Claude's window the chat message that reads $1 sits, in points. The sidebar lists
+# the chat under the same words inside a button, so skip that one.
+message_offset() {
+  local message window
+  message=$(vx agent-desktop find --app Claude --role statictext --name "$1" --exact |
+    jq -er '[.data.matches[] | select(all(.path[]; startswith("button:") | not))] | last | .bounds.y') || return 1
+  window=$(vx agent-desktop list-windows --app Claude | jq -er '[.data[] | select(.title == "Claude")][0].bounds.y') || return 1
+  echo $(( ${message%.*} - ${window%.*} ))
+}
+
+# Scrolls the chat until the message that reads $1 sits near the top of the window, or until the chat stops
+# moving with that message still on screen. Either way the card under the message is whole. The wheel works
+# over the chat's right margin, not over a card.
+frame() {
+  local offset last=""
+  for _ in $(seq 1 60); do
+    offset=$(message_offset "$1") || return 1
+    ((offset >= 0 && offset < 300)) && return 0
+    if ((offset < 0)); then
+      vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=3 > /dev/null
+    else
+      [[ $offset == "$last" ]] && return 0
+      last=$offset
+      vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=-3 > /dev/null
+    fi
+    sleep 1
+  done
+  return 1
+}
 
 for i in "${!names[@]}"; do
   step=$((i + 1))
-  say "waiting for card $step (${names[$i]})"
+  prompt="Bao card proof, card $step"
+  say "card $step (${names[$i]}): sending \"$prompt\""
+  send "$prompt" "call $step "
   deadline=$((SECONDS + 240))
-  # Claude asks once per tool before it runs it; "Allow for this task" takes two presses of its shortcut.
+  # Claude asks before it runs a tool; "Allow for this task" takes two presses of its shortcut.
   until vx sh -c "test -e ~/proof/state/held-$step"; do
     ((SECONDS < deadline)) || die "card $step never came back to the gateway; see $out/gateway.log"
     if button "Allow for this task" > /dev/null 2>&1; then
-      vx open -a Claude
       vx agent-desktop press shift+cmd+return --headed > /dev/null
       sleep 1
       vx agent-desktop press shift+cmd+return --headed > /dev/null
     fi
     sleep 2
   done
-  sleep 12
-  # Claude can leave the newest card's top above the fold. Scroll to the end of the chat over its right
-  # margin, since the wheel does not scroll the chat over a card.
-  vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=-60 >> "$out/agent-desktop.log" 2>&1 || say "could not scroll the chat; see $out/agent-desktop.log"
-  sleep 2
+  # A card asks Bao for its pictures once it has drawn; give the pictures a few seconds to load.
+  if [[ ${keys[$i]} == none ]]; then sleep 8
+  else
+    until_ok 90 card_asked "${keys[$i]}" || die "card $step never asked Bao for its pictures; see $out/mcp-in.jsonl"
+    sleep 6
+  fi
+  frame "$prompt" || die "could not scroll card $step whole into Claude's window; see $out/last-screen.png"
   # Claude can redraw its window under a new id, so look it up for each shot.
   window=$(claude_window)
   vx screencapture -x -o -l "${window#w-}" "/tmp/card-$step.png"
   vx cat "/tmp/card-$step.png" > "$out/${names[$i]}.png"
   vx sh -c "touch ~/proof/state/release-$step"
+  until_ok 60 gateway_has "text \"Card $step is drawn.\"" || die "Claude did not finish turn $step"
 done
 
-until_ok 60 vx sh -c "grep -q 'reply \"Added blueberries' ~/proof/state/gateway.log" || die "Claude did not finish the chat"
 say "saved in $out:"
 ls -1 "$out"/*.png

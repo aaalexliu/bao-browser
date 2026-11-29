@@ -46,7 +46,7 @@ warm=$!
 i=0
 until [ -s /tmp/warm-chrome/DevToolsActivePort ] || [ $i -ge 90 ]; do sleep 2; i=$((i + 1)); done
 kill $warm 2> /dev/null || true; wait $warm 2> /dev/null || true
-rm -rf /tmp/warm-chrome
+sleep 2; rm -rf /tmp/warm-chrome || true
 
 cp "$proof/fixture.html" "$proof/index.html"
 cd "$proof"
