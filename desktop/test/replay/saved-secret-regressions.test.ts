@@ -16,6 +16,7 @@ import { replay, withInputDefaults, type Driver, type ReplayOptions } from "../.
 import { checkMatch, stepTarget, stepLocators, stepInputName, stepCheck, validateWorkflow, type Identity, type Target, type WorkflowStep, type WorkflowV2 } from "../../src/v1/schema";
 import { testChromium } from "../../src/test-browser";
 import { applyHermeticApp, scaledMs } from "../runtime";
+import { openReceiptDetails } from "../run-evidence";
 
 const secret = "BaoSecretFixture9kQ7m";
 const field: Identity = { surface: "dom", role: "textbox", id: "credential", nameAttr: "credential", path: [] };
@@ -296,7 +297,7 @@ test("plain Replay uses the current saved secret while pinned and run-link input
       await page.click('#rail [data-place="runs"]');
       await page.locator(`[data-open-run="${runId}"]`).first().click();
       const evidence = page.locator("#run-evidence");
-      await evidence.waitFor();
+      await openReceiptDetails(page);
       if (await evidence.getAttribute("open") === null) await evidence.locator(":scope > summary").click();
       await page.locator("#rerun-run").waitFor();
     }

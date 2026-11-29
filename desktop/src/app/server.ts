@@ -10,7 +10,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { appendFileSync, copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
+import { recordedFiles, type OutlineRun } from "./receipt-outline";
 import type { BrowserContext, Page } from "playwright";
 import { askedApp, assertChromeReadable, chromeFolderAccess } from "../chrome-access";
 import { launchOwnedChrome, navigateOwned, pidsForDataDir, productHeadless } from "../launch";
@@ -927,6 +928,22 @@ export async function startApp(opts: {
         const file = existsSync(frame) ? frame : newestRunShot(path.join(library.root, "shots", "runs", id));
         if (!file) return json(res, { error: "no picture" }, 404);
         return sendPicture(res, file);
+      }
+      // The files a run's record holds, by their place in recordedFiles: whether each is on this Mac now, or Finder showing one.
+      const runFile = /^\/api\/runs\/([^/]+)\/files(?:\/(\d+)\/(reveal))?$/.exec(url.pathname);
+      if (runFile) {
+        const files = recordedFiles(library.readRun(decodeURIComponent(runFile[1]!)) as OutlineRun).map((file) => onThisMac(file.path));
+        if (!runFile[2]) return req.method === "GET" ? json(res, files.map((file) => existsSync(file))) : json(res, { error: "GET only" }, 405);
+        const file = files[Number(runFile[2])];
+        if (!file || !existsSync(file)) return json(res, { error: "Bao can't find this file on this Mac now." }, 404);
+        if (req.method === "POST") {
+          if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
+          const child = spawn(process.platform === "darwin" ? "open" : "xdg-open", process.platform === "darwin" ? ["-R", file] : [path.dirname(file)], { stdio: "ignore", detached: true });
+          child.on("error", () => undefined);
+          child.unref();
+          return json(res, { ok: true });
+        }
+        return json(res, { error: "method" }, 405);
       }
       const runRecord = req.method === "GET" ? /^\/api\/runs\/([^/]+)\/(record|run\.har)$/.exec(url.pathname) : null;
       if (runRecord) {
@@ -3700,6 +3717,11 @@ function sendPicture(res: ServerResponse, file: string): void {
   if (!format) return json(res, { error: "unsupported picture" }, 404);
   res.writeHead(200, { "content-type": format === "jpg" ? "image/jpeg" : "image/png", "cache-control": "no-store" });
   res.end(bytes);
+}
+
+/** A recorded path as this Mac reads it: `~/` is this user's home. */
+function onThisMac(file: string): string {
+  return file.startsWith("~/") ? path.join(homedir(), file.slice(2)) : file;
 }
 
 function newestRunShot(dir: string): string | undefined {

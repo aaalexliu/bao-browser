@@ -8,6 +8,7 @@ import type { LiveSessionRecord } from "../../src/cdp-live/live-record";
 import { testChromium as chromium } from "../../src/test-browser.js";
 import type { WorkflowV2 } from "../../src/v1/schema";
 import { applyHermeticApp, scaledMs } from "../runtime";
+import { openEvidence } from "../run-evidence";
 
 test("historical sessions, Runs and Capture keep their content aligned in the app", { timeout: scaledMs(60_000) }, async () => {
   const dirs = applyHermeticApp("ui-polish");
@@ -106,7 +107,7 @@ test("historical sessions, Runs and Capture keep their content aligned in the ap
       }
       await page.locator('#rail button[data-place="runs"]').click();
       await page.locator('#runs [data-open-run="run-ui-polish"]').first().click();
-      await page.getByText("Detailed evidence", { exact: true }).click();
+      await openEvidence(page);
       await page.locator("#step-list .step-duration").waitFor();
       const timing = await page.locator("#step-list .step").evaluate((row) => {
         const label = row.querySelector(".step-label")!.getBoundingClientRect();
@@ -125,7 +126,7 @@ test("historical sessions, Runs and Capture keep their content aligned in the ap
     }
     await page.locator('#rail button[data-place="runs"]').click();
     await page.locator('#runs [data-open-run="run-ui-paused"]').first().click();
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.locator("#page-class-list").waitFor();
     assert.deepEqual(await page.locator("#page-class-list li").allTextContents(), [
       "page changed", "page changed The upload control moved", "page changed dom: A new form appeared",

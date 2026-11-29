@@ -7,6 +7,7 @@ import test from "node:test";
 import { testChromium as chromium } from "../../src/test-browser.js";
 import { startApp } from "../../src/app/server";
 import { applyHermeticApp, scaledMs } from "../runtime";
+import { openEvidence } from "../run-evidence";
 
 function workflow(port: number, id: string, name: string, start: string, steps: WorkflowV2["steps"]): WorkflowV2 {
   return testWorkflow({
@@ -146,7 +147,7 @@ test("act bar, run viewer, and heal review in the window", { timeout: scaledMs(1
     assert.equal((await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json()).replaying, false);
     await page.click("#rail button[data-place=runs]");
     await page.click(`[data-open-run="${confirmRun.runId}"]`);
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.waitForSelector("#model-calls");
     assert.match(await page.locator("#model-calls").innerText(), /0 model calls/);
 
@@ -173,7 +174,7 @@ test("act bar, run viewer, and heal review in the window", { timeout: scaledMs(1
     assert.ok((scores[0] ?? 0) > 0);
     await page.click("#rail button[data-place=runs]");
     await page.click(`[data-open-run="${failed.runId}"]`);
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.waitForSelector("#why-stopped");
     const why = await page.locator("#why-stopped").innerText();
     assert.match(why, /Step 1, click "Upload":/);

@@ -18,6 +18,7 @@ import { Library, type StoredRun } from "../../src/v1/store";
 import { MemoryJobStore } from "../../../web/src/lib/relay-job";
 import { createRelay, listenRelay, MemoryDirectory } from "../../../web/src/lib/relay";
 import { scaledMs } from "../runtime";
+import { openEvidence } from "../run-evidence";
 
 const cli = path.resolve(__dirname, "../../src/app/cli.js");
 const outputs = [{ name: "result", type: "table" as const, columns: [{ name: "value", type: "text" as const }], rows: [{ value: "Imported cloud run" }] }];
@@ -140,7 +141,7 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
             const page = await browser.newPage();
             await page.goto(base);
             await page.click(`[data-open-run="${stored.id}"]`);
-            await page.getByText("Detailed evidence", { exact: true }).click();
+            await openEvidence(page);
             await page.waitForSelector(`#run-viewer[data-run="${stored.id}"][data-status="passed"]`);
             assert.match(await page.locator("#run-host").innerText(), /Cloud/);
           } finally {

@@ -12,6 +12,7 @@ import type { inspectRunView } from "../../src/mcp/run-view";
 import { makeAsk } from "../../src/v1/human-ask";
 import { ROUTE_LABELS, type BrowserPick } from "../../src/engines/browser-pick";
 import { scaledMs } from "../runtime";
+import { openEvidence, openReceiptDetails } from "../run-evidence";
 
 test("Runs receipts name the saved browser and reason without guessing for older runs", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-runs-browser-"));
@@ -54,12 +55,14 @@ test("Runs receipts name the saved browser and reason without guessing for older
         for (const { label, pick } of picks) {
           const id = `${kind}-${pick.route}`;
           await page.locator(`[data-open-run="${id}"]`).first().click();
+          await openReceiptDetails(page);
           const expected = `Browser: ${label}\nWhy: ${pick.why}.`;
           await page.waitForFunction((text) => document.querySelector<HTMLElement>(".receipt-browser")?.innerText === text, expected);
           assert.equal(await page.locator(".receipt-browser").innerText(), expected);
           if (pick.route === "copy") assert.equal((await page.locator(".receipt-browser").innerText()).split("\n")[0], `Browser: ${ROUTE_LABELS[pick.route]}`);
           await page.reload();
           await page.locator(`[data-open-run="${id}"]`).first().click();
+          await openReceiptDetails(page);
           await page.waitForFunction((text) => document.querySelector<HTMLElement>(".receipt-browser")?.innerText === text, expected);
           assert.equal(await page.locator(".receipt-browser").innerText(), expected);
         }
@@ -68,12 +71,14 @@ test("Runs receipts name the saved browser and reason without guessing for older
       await page.locator(".receipt-browser").waitFor({ state: "hidden" });
       assert.equal(await page.locator(".receipt-browser").count(), 0);
       await page.locator('[data-open-run="history"]').first().click();
+      await openReceiptDetails(page);
       await page.waitForFunction(() => document.querySelectorAll(".receipt-browser").length === 2);
       assert.deepEqual(await page.locator(".receipt-browser").allInnerTexts(), [
         `Browser: Bao profile\nWhy: ${bao.why}.\nFrom step: 1`,
         `Browser: Running Chrome\nWhy: ${current.why}.\nFrom step: 3`,
       ]);
       await page.locator('[data-open-run="one-route"]').first().click();
+      await openReceiptDetails(page);
       await page.waitForFunction(() => document.querySelectorAll(".receipt-browser").length === 1);
       assert.deepEqual(await page.locator(".receipt-browser").allInnerTexts(), [
         `Browser: Bao profile\nWhy: ${bao.why}.\nFrom step: 1`,
@@ -117,6 +122,7 @@ test("Runs shows stored step reasons after workflow edits or deletion in both th
       await page.reload();
       await page.locator('[data-open-run="historical"]').first().click();
       await page.locator("#run-receipt").waitFor();
+      await openReceiptDetails(page);
       assert.match(await page.locator(".receipt-steps").innerText(), /The saved report needs review/);
       assert.match(await page.locator(".receipt-handoff").innerText(), /Review the report total/);
       assert.match(await page.locator("#run-receipt").innerText(), /Waiting for your review/);
@@ -126,6 +132,7 @@ test("Runs shows stored step reasons after workflow edits or deletion in both th
     await page.reload();
     await page.locator('[data-open-run="historical"]').first().click();
     await page.locator("#run-receipt").waitFor();
+    await openReceiptDetails(page);
     assert.match(await page.locator(".receipt-steps").innerText(), /The saved report needs review/);
   } finally {
     await browser.close(); await app.close();
@@ -372,7 +379,7 @@ test("Runs keeps current owner waits actionable and ended asks informational", {
       assert.equal((await page.locator("#run-receipt").innerText()).includes("Deadline:"), item.waiting, item.id);
       const recordedWord = item.waiting ? "needs you" : item.status === "timed-out" ? "stopped, timed out" : item.status;
       assert.equal(await page.locator(".receipt-recorded-status").innerText(), `Recorded as ${recordedWord}`);
-      await page.getByText("Detailed evidence", { exact: true }).click();
+      await openEvidence(page);
       assert.equal(await page.locator("#run-viewer").isVisible(), true);
     }
   } finally {
@@ -457,7 +464,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     const receipt = await (await fetch(`${url}/api/runs/raw-failed/receipt`)).json() as ReturnType<typeof inspectRunView>;
     assert.equal(receipt.run.name, workflow.name);
     assert.equal(receipt.run.modelCalls, null);
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     assert.equal(await page.locator("#run-viewer").isVisible(), true);
     await page.locator("#runs [data-open-run=raw-browser]").click();
     const search = page.locator("#receipt-search");
@@ -480,7 +487,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     await page.waitForResponse((response) => response.url() === `${url}/api/state`);
     await page.waitForResponse((response) => response.url() === `${url}/api/state`);
     await page.locator("#run-receipt").waitFor();
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.locator("#run-evidence").evaluate((node) => { node.dataset.retained = "yes"; });
     const capture = app.library.readRun("raw-browser");
     app.library.saveRun({ ...capture, steps: [...capture.steps, { id: "command-21", label: "Another read", status: "passed", startedAt: now + 1000, endedAt: now + 1100 }] });
@@ -515,7 +522,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     await page.locator("#run-receipt").waitFor();
     assert.equal(await page.locator(".receipt-steps").getAttribute("start"), "1", "a replay result cannot inherit another run's receipt page");
     assert.equal(await page.locator("#run-evidence").getAttribute("open"), null, "ordinary replay opens receipt-first");
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     await page.locator("#debug-step").click();
     await page.locator("#run").click();
     await page.locator("#run-receipt").waitFor();
@@ -524,7 +531,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     failReceipt = true;
     await row.click();
     await page.getByRole("heading", { name: "Can’t open this receipt" }).waitFor();
-    await page.getByText("Detailed evidence", { exact: true }).click();
+    await openEvidence(page);
     assert.equal(await page.locator("#run-viewer").isVisible(), true, "a bounded receipt read failure must not hide local evidence");
     failReceipt = false;
     dropReceipt = true;

@@ -21,7 +21,19 @@ export interface OutlineStep {
     args?: string[];
     error?: string;
     results?: { stdout?: string; stderr?: string; exitCode?: number }[];
+    /** Each picture a screenshot step wrote where the agent asked, with Bao's copy of it in the run's shots. */
+    screenshots?: { path: string; file?: string }[];
   };
+  /** The files an upload or download moved. */
+  transfer?: { command?: string; files?: OutlineFileFact[] };
+}
+
+/** A file's path, with its size and SHA-256 when Bao read it, or why it could not. */
+export interface OutlineFileFact {
+  path: string;
+  bytes?: number;
+  sha256?: string;
+  unread?: string;
 }
 
 export interface OutlineRun {
@@ -30,6 +42,8 @@ export interface OutlineRun {
   at?: number;
   task?: string;
   done?: string[];
+  /** The files the agent named in finish_task, as Bao found them on disk then. */
+  files?: OutlineFileFact[];
   receipts?: { stepId?: string; source?: string; expected?: string; actual?: string; pass?: boolean }[];
   envelope?: { status?: string; reason?: string; ask?: string };
   failure?: { reason?: string };
@@ -71,11 +85,13 @@ export interface ReceiptShot {
   note?: string;
 }
 
-export interface ReceiptOpen {
-  step: number;
-  id?: string;
-  label: string;
-  status: string;
+/** A file the run's record holds: one a download step saved, a page screenshot a step wrote to a path, or one the agent named when it finished. */
+export interface ReceiptFile extends OutlineFileFact {
+  how: "download" | "screenshot" | "finish";
+  /** The step that wrote it, from 1. A file the agent named when it finished has none. */
+  step?: number;
+  /** Bao's own copy of a screenshot, in the run's shots folder. */
+  copy?: string;
 }
 
 export interface ReceiptOutline {
@@ -84,9 +100,7 @@ export interface ReceiptOutline {
   readBack: string[];
   claim?: string;
   listed: string[];
-  passed: number;
-  failed: number;
-  open: ReceiptOpen[];
+  files: ReceiptFile[];
   chapters: ReceiptChapter[];
 }
 
@@ -299,18 +313,22 @@ function readBackLines(run: OutlineRun): string[] {
   return lines;
 }
 
-function openSteps(steps: OutlineStep[]): ReceiptOpen[] {
-  const open: ReceiptOpen[] = [];
-  steps.forEach((step, index) => {
-    if (step.status === "passed") return;
-    open.push({
-      step: index + 1,
-      id: step.id,
-      label: command(step) === "tab" ? tabSentence(step.native?.args) : cleanLabel(step.label || "") || "Step",
-      status: step.status || "unknown",
-    });
+/**
+ * Every file the record holds, each once, where it first appears. A later record of the same path replaces the facts:
+ * a page saved twice shows its last step, and a file the agent named at the end shows the size Bao read then.
+ */
+export function recordedFiles(run: OutlineRun): ReceiptFile[] {
+  const files = new Map<string, ReceiptFile>();
+  stepsOf(run).forEach((step, index) => {
+    // A screenshot with no path in its command lands in agent-browser's own temp folder, not somewhere the agent chose.
+    for (const shot of (step.native?.screenshots || []).filter((item) => step.native?.args?.includes(item.path))) {
+      files.set(shot.path, { path: shot.path, how: "screenshot", step: index + 1, ...(shot.file ? { copy: shot.file } : {}) });
+    }
+    if (step.transfer?.command !== "download") return;
+    for (const fact of step.transfer.files || []) files.set(fact.path, { ...fact, how: "download", step: index + 1 });
   });
-  return open;
+  for (const fact of run.files || []) files.set(fact.path, { ...fact, how: "finish" });
+  return [...files.values()];
 }
 
 export function receiptOutline(run: OutlineRun): ReceiptOutline {
@@ -324,9 +342,7 @@ export function receiptOutline(run: OutlineRun): ReceiptOutline {
     readBack: readBackLines(run),
     claim: claim || undefined,
     listed: (run.done || []).map((item) => item.trim()).filter(Boolean),
-    passed: steps.filter((step) => step.status === "passed").length,
-    failed: steps.filter((step) => step.status === "failed").length,
-    open: openSteps(steps),
+    files: recordedFiles(run),
     chapters: chaptersFor(steps),
   };
 }

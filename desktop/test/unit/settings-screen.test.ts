@@ -913,7 +913,7 @@ test("Settings Stop survives restart and stops a changed fixture step without a 
     assert.equal(run.failure?.stepId, "changed");
     await page.locator('#rail [data-place="runs"]').click();
     await page.locator(`[data-open-run="${run.runId}"]`).first().click();
-    await page.locator("#main").getByText("Click the missing login button", { exact: false }).first().waitFor();
+    await page.locator("#main .receipt-list").getByText("the missing login button", { exact: false }).first().waitFor();
   } finally {
     await browser.close();
     await app.close();
@@ -999,7 +999,7 @@ for (const { mode, label, status, modelCalls, heals, laterStep } of [
         assert.equal(run.failure?.stepId, "changed");
         await page.locator('#rail [data-place="runs"]').click();
         await page.locator(`[data-open-run="${run.runId}"]`).first().click();
-        await page.locator("#main").getByText("Click the missing login button", { exact: false }).first().waitFor();
+        await page.locator("#main .receipt-list").getByText("the missing login button", { exact: false }).first().waitFor();
       }
     } finally {
       await browser.close();

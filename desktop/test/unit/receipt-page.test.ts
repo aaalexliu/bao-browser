@@ -24,7 +24,7 @@ function recorded(id: string, count: number, picture: (step: number) => string |
   };
 }
 
-test("a receipt shows the proof shot above a step list that scrolls inside its own pane", { timeout: scaledMs(60_000) }, async () => {
+test("a receipt leads with what got done beside a smaller last page, above a step list that scrolls inside its own pane", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-receipt-page-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
@@ -51,7 +51,11 @@ test("a receipt shows the proof shot above a step list that scrolls inside its o
       return {
         proofWidth: box(".receipt-proof img").width,
         receiptWidth: box("#run-receipt").width,
+        proofTop: box(".receipt-proof img").top,
         proofBottom: box(".receipt-proof img").bottom,
+        doneTop: box(".receipt-done").top,
+        doneRight: box(".receipt-done").right,
+        proofLeft: box(".receipt-proof img").left,
         listTop: box(".receipt-list").top,
         rows: list.querySelectorAll("li[data-step]").length,
         chapters: [...list.querySelectorAll(".receipt-chapter-title")].map((node) => node.textContent),
@@ -60,7 +64,8 @@ test("a receipt shows the proof shot above a step list that scrolls inside its o
         viewport: innerHeight,
       };
     });
-    assert.ok(long.proofWidth > long.receiptWidth * 0.6, `the proof shot is large: ${long.proofWidth} of ${long.receiptWidth}`);
+    assert.ok(long.proofWidth < long.receiptWidth * 0.5 && long.proofWidth > 200, `the last page is smaller than the receipt: ${long.proofWidth} of ${long.receiptWidth}`);
+    assert.ok(long.doneRight <= long.proofLeft && Math.abs(long.doneTop - long.proofTop) < 8, "what got done sits beside it, on the left");
     assert.ok(long.proofBottom <= long.listTop, "the proof shot sits above the step list");
     assert.equal(long.rows, 40, "every step is listed");
     assert.deepEqual(long.chapters.slice(0, 2), ["Page 1", "Page 2"]);
@@ -97,11 +102,14 @@ test("an open receipt stays in place when another run changes the state", { time
     await page.locator("#run-receipt").waitFor();
     await statePolls(2);
     assert.equal(await page.locator("#run-evidence #pass-grid thead time").count(), 1);
-    await page.evaluate(() => {
+    // The pane may scroll less than 600 px; keep whatever position it takes.
+    const scrolled = await page.evaluate(() => {
       document.getElementById("run-receipt")!.dataset.kept = "yes";
       document.getElementById("content")!.scrollTop = 600;
       document.querySelector(".receipt-list")!.scrollTop = 300;
+      return document.getElementById("content")!.scrollTop;
     });
+    assert.ok(scrolled > 0, "the pane scrolls");
 
     app.library.saveRun(recorded("another", 2) as never);
     await page.locator('[data-open-run="another"]').waitFor();
@@ -110,7 +118,7 @@ test("an open receipt stays in place when another run changes the state", { time
       kept: document.getElementById("run-receipt")?.dataset.kept,
       page: document.getElementById("content")!.scrollTop,
       list: document.querySelector(".receipt-list")?.scrollTop,
-    })), { kept: "yes", page: 600, list: 300 }, "a new run in the list does not rebuild the open receipt or move its scrolling");
+    })), { kept: "yes", page: scrolled, list: 300 }, "a new run in the list does not rebuild the open receipt or move its scrolling");
     assert.equal(await page.locator("#run-evidence #pass-grid thead time").count(), 2, "Detailed evidence still gains the new run in Recent runs");
 
     const open = app.library.readRun("open");
@@ -158,7 +166,8 @@ test("the player steps through a run by itself, and the step list follows it", {
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // A short window keeps the player below the fold, under what got done and the last page.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 440 } });
   const step = (count: string) => Number(count.split(" / ")[0]);
   const reach = (count: string) => page.waitForFunction((text) => document.querySelector("#player-count")?.textContent === text, count);
   try {
@@ -292,7 +301,8 @@ test("a run with a video plays it in the player, and one whose video is gone pla
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // A short window keeps the player below the fold, under what got done and the last page.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 440 } });
   const reach = (count: string) => page.waitForFunction((text) => document.querySelector("#player-count")?.textContent === text, count);
   try {
     // Steps start 0 s, 1 s, 2 s and 5.8 s into the video. Step 3 ends at 2.5 s, so 2.5 s to 5.8 s is idle.
