@@ -22,7 +22,7 @@
     "ffmpeg": true
   },
   "isolation": {
-    "reason": "Safety: native permissions, the test guard for the owner's Chrome port, daily-profile refusal, signed helper identity, staged secret owner, and camera/microphone denial.",
+    "reason": "Safety: native permissions, the test guard for the owner's Chrome port, daily-profile refusal, signed helper identity, in-app updates only between Developer ID releases, staged secret owner, and camera/microphone denial.",
     "tests": [
       "desktop/test/unit/home.test.ts",
       "desktop/test/unit/connection-guard.test.ts",
@@ -37,7 +37,8 @@
       "desktop/test/unit/remote-debugging.test.ts",
       "desktop/test/unit/chrome-profile-copy.test.ts",
       "desktop/test/unit/chrome-login.test.ts",
-      "desktop/test/unit/login-import.test.ts"
+      "desktop/test/unit/login-import.test.ts",
+      "desktop/test/unit/update.test.ts"
     ]
   },
   "browser": {
@@ -87,7 +88,7 @@
     ]
   },
   "core": {
-    "reason": "Coverage: the app shell, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
+    "reason": "Coverage: the app shell and its Update pill, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
     "tests": [
       "desktop/test/unit/artifact-dir.test.ts",
       "desktop/test/unit/ax-fixtures.test.ts",
@@ -102,7 +103,8 @@
       "desktop/test/unit/spike-workdir.test.ts",
       "desktop/test/unit/state-poll.test.ts",
       "desktop/test/unit/ui-views.test.ts",
-      "desktop/test/unit/viewer-depth.test.ts"
+      "desktop/test/unit/viewer-depth.test.ts",
+      "desktop/test/unit/update-pill.test.ts"
     ],
     "ffmpeg": true
   }
