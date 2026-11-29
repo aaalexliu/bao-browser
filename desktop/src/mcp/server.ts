@@ -79,7 +79,7 @@ const AGENT_BROWSER_TOOL = {
     type: "object", properties: {
       command: { type: "string", enum: AGENT_BROWSER_COMMANDS },
       args: { type: "array", items: { type: "string" }, default: [] },
-      browser: { type: "string", enum: BROWSER_CHOICES, default: DEFAULT_BROWSER, description: "On first open. " + BROWSER_CHOICE_DESCRIPTION },
+      browser: { type: "string", enum: BROWSER_CHOICES, description: "On first open. " + BROWSER_CHOICE_DESCRIPTION },
       profile: { type: "string", description: PROFILE_DESCRIPTION },
       profile_reason: { type: "string", description: "On the first open that names profile: a short reason that folder was chosen, such as which profile has cookies for the site or which open tabs matched the task. Bao stores it on the run with the folder, at most 200 characters. Omit it when you did not name a profile." },
       why: { type: "string", description: "Optional. One sentence on why this step, at most 500 characters. Bao stores it on the step. Omit it when you have no reason." },

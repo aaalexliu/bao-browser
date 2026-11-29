@@ -74,9 +74,30 @@ screencapture -x -o -l "${W#w-}" step.png
 - `select` on a `<select>` does not fire `change`, so Bao applies nothing. It either reports `"ok":true` or times out and leaves WebKit's Reload menu open; press `escape` to close it. Switch the theme with the Cmd-K palette's Toggle appearance instead.
 - `screencapture -l` takes agent-desktop's window id without `w-`. `"ok":true` can mean nothing changed, so open each screenshot.
 
-## Prove a card in Claude Desktop inside a Tart VM
+## Prove a card in Claude Desktop without signing in
 
-A change to what Claude Desktop shows for a Bao tool result needs a Claude Desktop screenshot; the viewer tests stand in for the host and miss host rules, such as Claude drawing no app for a result with `isError: true`. When the Mac's own screen is locked, use a Tart clone. Claude Desktop needs the owner's sign-in, and only the owner can give it, so plan one round trip with them.
+A change to what Claude Desktop shows for a Bao tool result needs a Claude Desktop screenshot; the viewer tests stand in for the host and miss host rules, such as Claude drawing no app for a result with `isError: true`. On alex-m1, build this checkout and run one command:
+
+```sh
+npm run build:desktop
+scripts/claude-card-proof/run.sh /tmp/claude-card-proof
+```
+
+It clones the Tart VM `bao-vm`, copies in this Mac's `/Applications/Claude.app` and this checkout's `desktop/dist`, and opens Claude Desktop in third-party mode. That mode needs no Claude account: chat goes to `scripts/claude-card-proof/gateway.mjs`, a local stand-in for the model that plays `plan.json` instead of thinking. Bao runs that task for real on `fixture.html`, one card per chat turn: the script sends "Bao card proof, card N", and the gateway answers with that step's tool call. After the result, the gateway holds the turn while the script waits for the card to ask Bao for its pictures, scrolls the card whole into the window, and takes a window shot. The script fails, rather than saving a partial shot, when a card never draws or will not fit. A run takes about 6 minutes once a VM slot is free; macOS runs at most two VMs, and the script waits while two run. It deletes its VM on exit; set `CLAUDE_CARD_PROOF_KEEP=1` to keep it and look into a failed run.
+
+The out folder gets `1-open.png`, `2-snapshot.png`, `3-click.png` (a step card), `4-click-failed.png` (a failed-step card), `5-error-no-app.png` (a `get_run` error), `6-finish.png` (the finish card), `gateway.log`, and Bao's MCP traffic as `mcp-in.jsonl` and `mcp-out.jsonl`. Open each picture. A failed run also saves `last-screen.png`. In a fresh VM the first `open` often says "Page screenshot unavailable: cdp closed" or "cdp timeout Page.captureScreenshot". Its card then shows no picture, and so does the read card after it; the click cards still have theirs. To prove a different card, edit `plan.json` and `fixture.html`, and the `names` list in `run.sh`.
+
+Claude Desktop's own app draws the cards, so the proof keeps the rules the app applies, known or not. `5-error-no-app.png` shows one: Claude draws no app for a result with `isError: true`. Third-party mode differs from a signed-in Claude Desktop in these ways, so the proof cannot show them:
+
+- Third-party chat runs through Claude Code, not claude.ai. It fills each JSON-schema `default` into every tool call; signed-in Claude Desktop did not ([ALE-244](https://linear.app/aaalexliu/issue/ALE-244) run). A default on an open-only field breaks every later command here first.
+- The web app ships inside Claude.app, while signed-in Claude Desktop loads claude.ai, which can be newer.
+- Claude connects a `managedMcpServers` entry without the MCP Apps capability, so the script adds Bao as a local server, the way a signed-in owner does.
+- No model runs. The proof shows how Claude draws a result, not how a model picks calls or reads results.
+- Whether third-party chat hands the app the same fields as signed-in chat (`content` and `isError`, without `_meta` and `structuredContent`) is not checked separately.
+
+## Prove a card in Claude Desktop signed in, inside a Tart VM
+
+Use this only when the owner asks for the final check on his own account. Claude Desktop needs the owner's sign-in, and only the owner can give it, so plan one round trip with them.
 
 1. Clone and start the VM. macOS runs at most two VMs at once; `tart run` then fails with "The number of VMs exceeds the system limit", so wait until `tart list` shows fewer than two `running`. Each clone takes about 6 GB of disk. `tart set <vm> --memory 4096` is enough for Claude, Chrome and Bao.
 
