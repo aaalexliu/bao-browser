@@ -19,6 +19,7 @@ names=(1-open 2-snapshot 3-click 4-click-failed 5-error-no-app 6-finish)
 die() { echo "claude-card-proof: $*" >&2; exit 1; }
 say() { echo "$(date +%H:%M:%S) $*"; }
 vx() { tart exec "$vm" "$@"; }
+vxi() { tart exec -i "$vm" "$@"; }
 # Waits up to $1 seconds for the command after it to succeed.
 until_ok() { local deadline=$((SECONDS + $1)); shift; until "$@" > /dev/null 2>&1; do ((SECONDS < deadline)) || return 1; sleep 2; done; }
 button() { vx agent-desktop find --app Claude --role button --name "$1" --exact | jq -er '.data.matches[0].ref_id'; }
@@ -43,6 +44,11 @@ boot() {
 }
 
 cleanup() {
+  local status=$?
+  if ((status != 0)); then
+    vx sh -c 'screencapture -x /tmp/last-screen.png && cat /tmp/last-screen.png' > "$out/last-screen.png" 2> /dev/null
+    [[ -s "$out/last-screen.png" ]] && echo "the screen at exit: $out/last-screen.png" >&2
+  fi
   vx sh -c 'cd ~/proof/state && tar -cf - *.log *.jsonl' 2>/dev/null | tar -C "$out" -xf - 2>/dev/null || true
   tart stop "$vm" > /dev/null 2>&1 || true
   tart delete "$vm" > /dev/null 2>&1 || true
@@ -51,7 +57,8 @@ trap cleanup EXIT
 
 say "cloning $base into $vm"
 tart clone "$base" "$vm"
-tart set "$vm" --memory 4096
+# A tall screen keeps the newest card whole in the chat. Ten more GB keeps Claude's low-disk notice off it.
+tart set "$vm" --memory 4096 --display 1200x1800 --disk-size 60
 for attempt in 1 2 3 4 5; do
   boot && break
   ((attempt < 5)) || die "$vm stopped before it booted five times; see $out/vm.log"
@@ -59,25 +66,37 @@ for attempt in 1 2 3 4 5; do
 done
 
 say "copying Claude.app and this checkout's Bao into the VM"
-tar -C /Applications -cf - Claude.app | vx -i tar -C /Applications -xf -
+vx rm -rf /Applications/Claude.app
+tar -C /Applications -cf - Claude.app | vxi tar -C /Applications -xf -
 vx xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
 vx sh -c 'rm -rf ~/bao-dev && cp -R /Applications/Bao.app/Contents/Resources ~/bao-dev'
-tar -C "$repo/desktop/dist/desktop/src" -cf - . | vx -i sh -c 'tar -C ~/bao-dev/bao/src -xf -'
-tar -C "$repo/desktop/dist/shared" -cf - . | vx -i sh -c 'tar -C ~/bao-dev/shared -xf -'
-tar -C "$here" -cf - gateway.mjs plan.json fixture.html | vx -i sh -c 'mkdir -p ~/proof/state && tar -C ~/proof -xf -'
-vx -i sh < "$here/vm-setup.sh"
+tar -C "$repo/desktop/dist/desktop/src" -cf - . | vxi sh -c 'tar -C ~/bao-dev/bao/src -xf -'
+tar -C "$repo/desktop/dist/shared" -cf - . | vxi sh -c 'tar -C ~/bao-dev/shared -xf -'
+tar -C "$here" -cf - gateway.mjs plan.json fixture.html | vxi sh -c 'mkdir -p ~/proof/state && tar -C ~/proof -xf -'
+vxi sh < "$here/vm-setup.sh"
 
 say "starting Claude Desktop in third-party mode"
 until_ok 120 button Continue || die "Claude did not show its gateway welcome screen"
 vx agent-desktop click "$(button Continue)" > /dev/null
 until_ok 60 vx agent-desktop find --app Claude --role textfield || die "Claude did not open a chat"
 sleep 3
-window=$(vx agent-desktop list-windows --app Claude | jq -er '.data[] | select(.title == "Claude") | .id')
+claude_window() { vx agent-desktop list-windows --app Claude | jq -er '[.data[]? | select(.title == "Claude")][0].id'; }
+until_ok 60 claude_window || die "found no Claude window"
+window=$(claude_window)
 vx agent-desktop move-window --app Claude --window-id "$window" --x 0 --y 30 > /dev/null
-vx agent-desktop resize-window --app Claude --window-id "$window" --width 1100 --height 860 > /dev/null || true
+vx agent-desktop resize-window --app Claude --window-id "$window" --width 1150 --height 1760 > /dev/null || true
+textfield() { vx agent-desktop find --app Claude --role textfield | jq -er '.data.matches[0].ref_id'; }
+prompted() { vx sh -c "grep -q 'reply mcp__bao__agent_browser' ~/proof/state/gateway.log"; }
 vx sh -c 'echo "Add blueberries to the cart on the local fruit stand page with Bao." | pbcopy'
-vx agent-desktop press cmd+v --headed > /dev/null
-vx agent-desktop press return --headed > /dev/null
+# The first message box can take a while to accept input, so try three times.
+for attempt in 1 2 3; do
+  vx agent-desktop click "$(textfield)" > /dev/null
+  vx agent-desktop press cmd+a --headed > /dev/null
+  vx agent-desktop press cmd+v --headed > /dev/null
+  vx agent-desktop press return --headed > /dev/null
+  until_ok 120 prompted && break
+  ((attempt < 3)) || die "Claude did not send the prompt to the gateway"
+done
 
 for i in "${!names[@]}"; do
   step=$((i + 1))
@@ -95,6 +114,12 @@ for i in "${!names[@]}"; do
     sleep 2
   done
   sleep 12
+  # Claude can leave the newest card's top above the fold. Scroll to the end of the chat over its right
+  # margin, since the wheel does not scroll the chat over a card.
+  vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=-60 >> "$out/agent-desktop.log" 2>&1 || say "could not scroll the chat; see $out/agent-desktop.log"
+  sleep 2
+  # Claude can redraw its window under a new id, so look it up for each shot.
+  window=$(claude_window)
   vx screencapture -x -o -l "${window#w-}" "/tmp/card-$step.png"
   vx cat "/tmp/card-$step.png" > "$out/${names[$i]}.png"
   vx sh -c "touch ~/proof/state/release-$step"

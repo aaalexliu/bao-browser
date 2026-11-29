@@ -83,14 +83,17 @@ npm run build:desktop
 scripts/claude-card-proof/run.sh /tmp/claude-card-proof
 ```
 
-It clones the Tart VM `bao-vm`, copies in this Mac's `/Applications/Claude.app` and this checkout's `desktop/dist`, and opens Claude Desktop in third-party mode. That mode needs no Claude account: chat goes to `scripts/claude-card-proof/gateway.mjs`, a local stand-in for the model that plays `plan.json` instead of thinking. Bao runs that task for real on `fixture.html`. After each result, the gateway holds the chat until the script has taken a window shot of Claude, so the newest card is the last thing in the chat. The out folder gets `1-open.png`, `2-snapshot.png`, `3-click.png` (a step card), `4-click-failed.png` (a failed-step card), `5-error-no-app.png` (a `get_run` error), `6-finish.png` (the finish card), the gateway log, and Bao's MCP traffic as `mcp-in.jsonl` and `mcp-out.jsonl`. Open each picture. The script deletes its VM on exit. It waits while two VMs run, because macOS runs at most two. To prove a different card, edit `plan.json` and `fixture.html`, and the `names` list in `run.sh`.
+It clones the Tart VM `bao-vm`, copies in this Mac's `/Applications/Claude.app` and this checkout's `desktop/dist`, and opens Claude Desktop in third-party mode. That mode needs no Claude account: chat goes to `scripts/claude-card-proof/gateway.mjs`, a local stand-in for the model that plays `plan.json` instead of thinking. Bao runs that task for real on `fixture.html`. After each result, the gateway holds the chat until the script has taken a window shot of Claude, so the newest card is whole at the end of the chat. A run takes about 7 minutes once a VM slot is free; macOS runs at most two VMs, and the script waits while two run. It deletes its VM on exit.
 
-The cards are drawn by Claude Desktop's own app, so the proof keeps every rule the app applies, known or not, such as drawing no app for a result with `isError: true` and sending the app only what Claude forwards. Third-party mode differs from a signed-in Claude Desktop in these ways, so the proof cannot show them:
+The out folder gets `1-open.png`, `2-snapshot.png`, `3-click.png` (a step card), `4-click-failed.png` (a failed-step card), `5-error-no-app.png` (a `get_run` error), `6-finish.png` (the finish card), `gateway.log`, and Bao's MCP traffic as `mcp-in.jsonl` and `mcp-out.jsonl`. Open each picture. A failed run also saves `last-screen.png`. In a fresh VM the first `open` can say "Page screenshot unavailable: cdp timeout Page.captureScreenshot", so its card shows no picture; the later cards still do. To prove a different card, edit `plan.json` and `fixture.html`, and the `names` list in `run.sh`.
 
-- Third-party chat runs through Claude Code, not claude.ai. It fills each JSON-schema `default` into every tool call; signed-in Claude Desktop did not ([ALE-244](https://linear.app/aaalexliu/issue/ALE-244) run). A schema default on an open-only field breaks every later command here first.
+Claude Desktop's own app draws the cards, so the proof keeps the rules the app applies, known or not. `5-error-no-app.png` shows one: Claude draws no app for a result with `isError: true`. Third-party mode differs from a signed-in Claude Desktop in these ways, so the proof cannot show them:
+
+- Third-party chat runs through Claude Code, not claude.ai. It fills each JSON-schema `default` into every tool call; signed-in Claude Desktop did not ([ALE-244](https://linear.app/aaalexliu/issue/ALE-244) run). A default on an open-only field breaks every later command here first.
 - The web app ships inside Claude.app, while signed-in Claude Desktop loads claude.ai, which can be newer.
 - Claude connects a `managedMcpServers` entry without the MCP Apps capability, so the script adds Bao as a local server, the way a signed-in owner does.
 - No model runs. The proof shows how Claude draws a result, not how a model picks calls or reads results.
+- Whether third-party chat hands the app the same fields as signed-in chat (`content` and `isError`, without `_meta` and `structuredContent`) is not checked separately.
 
 ## Prove a card in Claude Desktop signed in, inside a Tart VM
 

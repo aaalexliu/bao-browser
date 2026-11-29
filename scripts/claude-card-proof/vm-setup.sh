@@ -5,6 +5,11 @@ set -eu
 proof="$HOME/proof"
 node=/opt/homebrew/bin/node
 
+# Grow the APFS container into the space run.sh added to the disk.
+store=$(diskutil apfs list | awk '/Physical Store/ {print $NF; exit}')
+echo admin | sudo -S -p '' diskutil apfs resizeContainer "$store" 0 > /dev/null 2>&1 || true
+df -h / | tail -1
+
 # Third-party mode with a gateway needs no Claude account. A machine-wide managed profile is the
 # documented place for these keys; Claude reads it at launch.
 plist=/tmp/com.anthropic.claudefordesktop.plist
@@ -33,6 +38,15 @@ tee -a "$proof/state/mcp-in.jsonl" | $node "$HOME/bao-dev/bao/src/app/cli.js" mc
 EOF
 chmod +x "$proof/bao-mcp.sh"
 printf '{"mcpServers":{"bao":{"command":"%s"}}}' "$proof/bao-mcp.sh" > "$HOME/Library/Application Support/Claude-3p/claude_desktop_config.json"
+
+# The first Chrome start in a fresh clone takes longer than the 15 seconds Bao gives it, so start it once here.
+chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+"$chrome" --headless=new --user-data-dir=/tmp/warm-chrome --remote-debugging-port=0 --no-first-run about:blank > /dev/null 2>&1 &
+warm=$!
+i=0
+until [ -s /tmp/warm-chrome/DevToolsActivePort ] || [ $i -ge 90 ]; do sleep 2; i=$((i + 1)); done
+kill $warm 2> /dev/null || true; wait $warm 2> /dev/null || true
+rm -rf /tmp/warm-chrome
 
 cp "$proof/fixture.html" "$proof/index.html"
 cd "$proof"
