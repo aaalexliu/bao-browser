@@ -196,7 +196,9 @@ function pressLine(step: OutlineStep): string {
 function unchangedLine(step: OutlineStep): string | undefined {
   const cmd = command(step);
   if (cmd === "snapshot") return "Read the page";
-  if (cmd === "wait_for_owner") return "Waited";
+  if (cmd === "get") return "Read from the page";
+  if (cmd === "eval") return "Ran a script on the page";
+  if (cmd === "wait" || cmd === "wait_for_owner") return "Waited";
   return undefined;
 }
 
