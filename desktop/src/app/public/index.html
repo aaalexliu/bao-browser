@@ -543,7 +543,10 @@
     .receipt-player { margin: 0 0 18px; }
     .player-stage { position: relative; cursor: pointer; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; max-height: 42vh; overflow: hidden; border-radius: 10px; background: #1c1915; }
     .player-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-    #run-receipt #player-empty { margin: 0; color: #d1d1d6; font-size: 13px; }
+    #player-picture.stale { filter: brightness(.45) grayscale(.35); }
+    #receipt-player #player-notch .notch { position: absolute; top: 0; left: 50%; transform: translateX(-50%); max-width: calc(100% - 48px); white-space: nowrap; }
+    #receipt-player #player-notch #player-notch-line { color: #f4f4f5; font-weight: 500; max-width: none; flex: 0 1 auto; }
+    #receipt-player #player-notch #player-notch-note { color: #8e8e93; flex: none; }
     #run-receipt .player-caption { display: flex; gap: 8px; max-width: none; min-height: 1.5em; margin: 8px 0 6px; }
     #player-chapter { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); }
     #player-chapter:empty { display: none; }

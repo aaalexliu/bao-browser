@@ -175,7 +175,7 @@ export function takeoverOverlaySource(watchdogMs = WATCHDOG_MS): string {
   style.textContent = ${JSON.stringify(overlayCss())};
   const root = document.createElement("div");
   root.className = "root";
-  root.innerHTML = ${JSON.stringify(overlayHtml(MARK))};
+  root.innerHTML = ${JSON.stringify(overlayHtml())};
   shadow.append(style, root);
   const frame = shadow.querySelector(".frame");
   const shield = shadow.querySelector(".shield");
@@ -469,8 +469,32 @@ export function takeoverOverlaySource(watchdogMs = WATCHDOG_MS): string {
 })()`;
 }
 
-function overlayHtml(mark: string): string {
-  return `<div class="frame" hidden><div class="band"></div></div><div class="shield" hidden></div><div class="cursor" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1.5 13.5 8.2 8.2 9.4 6.4 14.2Z" fill="#E8813A" stroke="#fff" stroke-width="1"/></svg></div><div class="hint" hidden>Click to take control</div><div class="notch" hidden><button class="avatar" type="button">${mark}</button><span class="name">Bao</span><span class="activity">Working…</span><button class="x" type="button" aria-label="Disconnect">×</button></div><div class="pill" hidden><span class="question" hidden></span><span class="activity">You're in control</span><button class="x" type="button" aria-label="Disconnect">×</button><button class="cancel" type="button" hidden>Cancel</button><button class="disconnect" type="button" hidden>Disconnect</button><button class="done" type="button">Done</button></div>`;
+/**
+ * The notch Bao shows at the top of the agent's tab: black, the Bao face, "Bao", then `inner`.
+ * The receipt's step player shows the same notch, so a change here changes both.
+ */
+export function notchHtml(inner: string, chrome = false): string {
+  const avatar = chrome ? `<button class="avatar" type="button">${MARK}</button>` : `<span class="avatar">${MARK}</span>`;
+  return `<div class="notch"${chrome ? " hidden" : ""}>${avatar}<span class="name">Bao</span>${inner}</div>`;
+}
+
+/** The notch's look. Where it sits, and any motion, are up to the page. `scope` prefixes every rule, for a page with styles of its own. */
+export function notchCss(scope = ""): string {
+  const at = (selector: string) => selector.split(",").map((part) => `${scope} ${part.trim()}`.trim()).join(", ");
+  return `
+    ${at(".notch")} { display: flex; align-items: center; gap: 8px; height: 42px; min-width: 300px; max-width: 420px; padding: 0 12px 0 8px; background: #111; border-radius: 0 0 16px 16px; box-shadow: 0 14px 28px rgba(232,129,58,.62); font: 12.5px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
+    ${at(".notch::before, .notch::after")} { content: ""; position: absolute; top: 0; width: 20px; height: 20px; background: radial-gradient(circle at 0 20px, transparent 20px, #111 20px); }
+    ${at(".notch::before")} { left: -20px; }
+    ${at(".notch::after")} { right: -20px; background: radial-gradient(circle at 20px 20px, transparent 20px, #111 20px); }
+    ${at(".notch .avatar")} { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; background: transparent; flex: none; }
+    ${at(".notch .avatar svg")} { width: 28px; height: 28px; display: block; }
+    ${at(".notch .name")} { font-weight: 500; font-size: 12.5px; flex: none; }
+    ${at(".notch .activity")} { color: #9a9aa2; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+  `;
+}
+
+function overlayHtml(): string {
+  return `<div class="frame" hidden><div class="band"></div></div><div class="shield" hidden></div><div class="cursor" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1.5 13.5 8.2 8.2 9.4 6.4 14.2Z" fill="#E8813A" stroke="#fff" stroke-width="1"/></svg></div><div class="hint" hidden>Click to take control</div>${notchHtml(`<span class="activity">Working…</span><button class="x" type="button" aria-label="Disconnect">×</button>`, true)}<div class="pill" hidden><span class="question" hidden></span><span class="activity">You're in control</span><button class="x" type="button" aria-label="Disconnect">×</button><button class="cancel" type="button" hidden>Cancel</button><button class="disconnect" type="button" hidden>Disconnect</button><button class="done" type="button">Done</button></div>`;
 }
 
 function overlayCss(): string {
@@ -483,16 +507,11 @@ function overlayCss(): string {
     .band { position: absolute; top: 0; left: 0; right: 0; height: 32px; border-radius: 0 0 16px 16px; background: linear-gradient(180deg, #7E441C 0%, #5A3014 45%, #46240C 100%); }
     .shield { position: fixed; inset: 0; background: transparent; }
     .notch, .pill { position: fixed; left: 50%; display: flex; align-items: center; gap: 8px; pointer-events: auto; font: 12.5px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; color: #fff; }
-    .notch { top: 0; height: 42px; min-width: 300px; max-width: 420px; padding: 0 12px 0 8px; background: #111; border-radius: 0 0 16px 16px; transform: translateX(-50%); box-shadow: 0 14px 28px rgba(232,129,58,.62); transition: top .52s ease, border-radius .52s ease, background .52s ease; }
-    .notch::before, .notch::after { content: ""; position: absolute; top: 0; width: 20px; height: 20px; background: radial-gradient(circle at 0 20px, transparent 20px, #111 20px); }
-    .notch::before { left: -20px; }
-    .notch::after { right: -20px; background: radial-gradient(circle at 20px 20px, transparent 20px, #111 20px); }
+    ${notchCss()}
+    .notch { top: 0; transform: translateX(-50%); transition: top .52s ease, border-radius .52s ease, background .52s ease; }
     .notch.away { top: 14px; border-radius: 22px; }
     .pill { top: 18px; min-height: 44px; padding: 6px 8px 6px 16px; background: #f7f7f8; color: #1c1c1e; border: 1px solid #c7c7cc; border-radius: 22px; box-shadow: 0 8px 24px rgba(0,0,0,.16); transform: translateX(-50%); }
     .avatar, .x, .done, .cancel, .disconnect { pointer-events: auto; border: 0; padding: 0; cursor: pointer; }
-    .avatar { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; background: transparent; flex: none; }
-    .avatar svg { width: 28px; height: 28px; display: block; }
-    .name { font-weight: 500; font-size: 12.5px; flex: none; }
     .activity { color: #9a9aa2; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
     .notch .activity { background: linear-gradient(90deg, #8e8e93 0%, #8e8e93 35%, #f4f4f5 50%, #8e8e93 65%, #8e8e93 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sheen 2.4s linear infinite; }
     .pill .activity { color: #1c1c1e; background: none; -webkit-text-fill-color: #1c1c1e; animation: none; }
