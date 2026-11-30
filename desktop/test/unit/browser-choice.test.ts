@@ -72,8 +72,6 @@ test("replay copies drop only saved tabs in the selected profile; agent copies k
     try {
       for (const file of saved) await assert.rejects(readFile(path.join(replay.userDataDir, directory, file)), { code: "ENOENT" });
       for (const file of kept) assert.equal(await readFile(path.join(replay.userDataDir, directory, file), "utf8"), file);
-      const prefs = JSON.parse(await readFile(path.join(replay.userDataDir, directory, "Preferences"), "utf8")) as { session: { restore_on_startup: number } };
-      assert.equal(prefs.session.restore_on_startup, 1, "the startup preference still keeps session cookies");
       for (const file of saved) assert.equal(await readFile(path.join(profile, file), "utf8"), file, "the owner's source stays unchanged");
     } finally { await replay.close(); }
   }

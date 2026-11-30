@@ -1,11 +1,12 @@
 // localStorage and IndexedDB for the clicked site's origins only.
-// localStorage is one LevelDB (or, on the 2026 SQLite migration, one database)
-// for every origin. IndexedDB is one directory per origin. Other origins are
-// not returned and not copied.
+// localStorage is one LevelDB (`Local Storage/leveldb`), or from Chromium 156
+// one SQLite file (`LocalStorage`), for every origin. IndexedDB is one
+// directory per origin. Other origins are not returned and not copied.
 
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { zstdDecompressSync } from "node:zlib";
 import { siteOrigin } from "./sites";
 
 export interface StorageItem {
@@ -60,15 +61,12 @@ export async function readLocalStorage(profileDir: string, origins: string[]): P
       // A profile with no localStorage map is not a failed import.
     }
   }
-  const sqliteDir = path.join(profileDir, "Local Storage");
-  if (existsSync(sqliteDir)) {
-    for (const name of readdirSync(sqliteDir)) {
-      if (!/\.(sqlite3?|db)$/i.test(name)) continue;
-      try {
-        items.push(...readSqliteLocalStorage(path.join(sqliteDir, name), wanted));
-      } catch {
-        // Not a localStorage database.
-      }
+  const sqliteFile = path.join(profileDir, "LocalStorage");
+  if (existsSync(sqliteFile)) {
+    try {
+      items.push(...readSqliteLocalStorage(sqliteFile, wanted));
+    } catch {
+      // A profile with no localStorage tables is not a failed import.
     }
   }
   return items;
@@ -241,16 +239,14 @@ function readSqliteLocalStorage(file: string, wanted: Set<string>): StorageItem[
   try {
     const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => String(row.name)));
     if (!tables.has("maps") || !tables.has("map_entries")) return [];
-    const rows = db.prepare("SELECT maps.storage_key AS storage_key, map_entries.key AS item_key, map_entries.value AS item_value FROM maps JOIN map_entries ON map_entries.map_id = maps.row_id").all();
+    const rows = db.prepare("SELECT maps.storage_key AS storage_key, map_entries.key AS item_key, map_entries.value AS item_value, map_entries.value_compression_type AS compression FROM maps JOIN map_entries ON map_entries.map_id = maps.row_id").all();
     const items: StorageItem[] = [];
     for (const row of rows) {
       const origin = storageKeyOrigin(asBuffer(row.storage_key));
       if (!origin || !wanted.has(origin)) continue;
-      items.push({
-        origin,
-        key: decodeStorageBytes(asBuffer(row.item_key)),
-        value: decodeStorageBytes(asBuffer(row.item_value)),
-      });
+      const value = storedValue(asBuffer(row.item_value), Number(row.compression));
+      if (!value) continue;
+      items.push({ origin, key: decodeStorageBytes(asBuffer(row.item_key)), value: decodeStorageBytes(value) });
     }
     return items;
   } finally {
@@ -259,11 +255,20 @@ function readSqliteLocalStorage(file: string, wanted: Set<string>): StorageItem[
   }
 }
 
+/** Chrome compresses a large value with zstd (type 1). An unknown type is skipped. */
+function storedValue(bytes: Buffer, compression: number): Buffer | null {
+  if (compression === 0) return bytes;
+  if (compression === 1) return zstdDecompressSync(bytes);
+  return null;
+}
+
+/** A first-party storage key is the origin and a slash. A partitioned key carries more after it and is skipped. */
 function storageKeyOrigin(bytes: Buffer): string | null {
   const text = bytes.toString("utf8");
-  const origin = text.split("\0")[0] ?? "";
-  if (origin.startsWith("http://") || origin.startsWith("https://")) return origin;
-  return null;
+  if (!text.startsWith("http://") && !text.startsWith("https://")) return null;
+  let origin: string;
+  try { origin = new URL(text).origin; } catch { return null; }
+  return text === `${origin}/` ? origin : null;
 }
 
 function asBuffer(value: unknown): Buffer {

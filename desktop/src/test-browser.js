@@ -14,21 +14,15 @@ const TEST_MEDIA_ARGS = Object.freeze([
   "--use-fake-device-for-media-stream",
 ]);
 
-// Chromium 149's new surface path copies immediately, retries five times with
-// no delay, and then returns the empty image behind "Unable to capture screenshot".
-// The feature is off unless this switch turns it on. The legacy path waits for the redraw.
-const SURFACE_SWITCH = "--enable-features=CDPScreenshotNewSurface";
+// Chromium's new screenshot surface path copies immediately, retries five times
+// with no delay, and then returns the empty image behind "Unable to capture
+// screenshot". The feature is off unless Playwright turns it on, and Playwright
+// leaves it off while this variable is set. The legacy path waits for the redraw.
+process.env.PLAYWRIGHT_LEGACY_SCREENSHOT = "1";
 
 /** @param {import("playwright").LaunchOptions} options */
 function launchOptions(options) {
-  const args = [...(options.args ?? []), ...TEST_MEDIA_ARGS];
-  if (options.ignoreDefaultArgs === true) return { ...options, args };
-  const ignored = Array.isArray(options.ignoreDefaultArgs) ? options.ignoreDefaultArgs : [];
-  return {
-    ...options,
-    args,
-    ignoreDefaultArgs: [...ignored, SURFACE_SWITCH],
-  };
+  return { ...options, args: [...(options.args ?? []), ...TEST_MEDIA_ARGS] };
 }
 
 /** @param {import("playwright").LaunchOptions} [options] */

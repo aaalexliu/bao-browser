@@ -90,8 +90,9 @@ test("Bao imports one site's cookies and localStorage and keeps its renewed logi
     assert.equal(launchOptions[1]!.keychain, "mock");
     let page = await inspect();
     try {
-      const { cookies } = await page.cdp.send<{ cookies: { name: string; value: string }[] }>("Storage.getCookies");
-      assert.deepEqual(cookies.map((cookie) => cookie.name), ["login"]);
+      const { cookies } = await page.cdp.send<{ cookies: { name: string; value: string; session: boolean }[] }>("Storage.getCookies");
+      assert.deepEqual(cookies.map(({ name, value, session }) => ({ name, value, session })), [{ name: "login", value: "from-source", session: true }],
+        "the import reads the source's session cookie and keeps it a session cookie");
       assert.equal(await page.evaluate("localStorage.getItem('identity')"), "source-account");
       await page.cdp.send("Network.setCookie", { name: "login", value: "renewed-in-bao", url: site, httpOnly: true }, page.sessionId);
       await page.evaluate("localStorage.setItem('identity', 'bao-account')");
@@ -122,8 +123,12 @@ test("Bao imports one site's cookies and localStorage and keeps its renewed logi
     assert.deepEqual(launches.pidsForDataDir(baoAgentProfileDir(home)), []);
     chrome = await openBaoChromeForProxy({ sourceRoot, directory: "Default", home, site });
     page = await inspect();
-    try { assert.equal(await page.evaluate("localStorage.getItem('identity')"), "bao-account"); }
-    finally { page.cdp.close(); }
+    try {
+      const { cookies } = await page.cdp.send<{ cookies: { name: string; value: string; session: boolean }[] }>("Storage.getCookies");
+      assert.deepEqual(cookies.filter((cookie) => cookie.name === "login").map(({ value, session }) => ({ value, session })),
+        [{ value: "renewed-in-bao", session: true }], "the session cookie outlives a Bao Chrome restart and stays a session cookie");
+      assert.equal(await page.evaluate("localStorage.getItem('identity')"), "bao-account");
+    } finally { page.cdp.close(); }
   } finally {
     await chrome?.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));

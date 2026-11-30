@@ -181,9 +181,9 @@ class ChromeRun {
     await this.quit();
     mkdirSync(this.profile, { recursive: true });
     unlock(this.profile);
-    keepSessionCookies(this.profile);
     const args = [
       `--user-data-dir=${this.profile}`,
+      ...keepSessionCookies(this.profile),
       ...TEST_MEDIA_ARGS,
       ...testLaneKeychainArgs(),
       `--load-extension=${EXT_DIR}`,

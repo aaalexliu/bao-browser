@@ -6,7 +6,7 @@ import test from "node:test";
 import { deflateSync, crc32 } from "node:zlib";
 import { startApp } from "../../src/app/server";
 import { presentAvatar } from "../../src/login-import/avatar";
-import { keepSessionCookies, OWNED_CHROME_ARGS, RESTORE_LAST_SESSION } from "../../src/launch";
+import { keepSessionCookies, OWNED_CHROME_ARGS } from "../../src/launch";
 import { classifyBotCookie } from "../../src/login-import/bot";
 import { deriveAesKey, decryptCookieValue, encryptCookieValue, LINUX_ITERATIONS, LINUX_PEANUTS, MAC_ITERATIONS, plaintextForCookie } from "../../src/login-import/crypto";
 import { importChromeLogin, observePage, preferredProfile, previewChromeProfiles, PROBE_SETTLE_MS } from "../../src/login-import/import-login";
@@ -565,19 +565,19 @@ test("localStorage leveldb and sqlite keep the clicked origins, including latin1
   assert.equal(fromLevel.some((item) => item.key === "name" && item.value === "你好"), true);
   assert.equal(decodeStorageBytes(encodeStorageBytes("café")), "café");
   const sqliteProfile = tempDir("bao-lsql-");
-  writeSqliteLocalStorage(path.join(sqliteProfile, "Local Storage", "localstorage.sqlite"), [
+  const large = "你好".repeat(5000);
+  writeSqliteLocalStorage(path.join(sqliteProfile, "LocalStorage"), [
     { origin: clicked, key: encodeStorageBytes("device"), value: encodeStorageBytes(STORAGE) },
+    { origin: clicked, key: encodeStorageBytes("cache"), value: encodeStorageBytes(large, true), zstd: true },
     { origin: evil, key: encodeStorageBytes("device"), value: encodeStorageBytes("other-secret") },
   ]);
   const fromSql = await readLocalStorage(sqliteProfile, [clicked]);
-  assert.equal(fromSql.length, 1);
-  assert.equal(fromSql[0]?.origin, clicked);
-  assert.equal(fromSql[0]?.value, STORAGE);
+  assert.deepEqual(fromSql.map((item) => [item.origin, item.key, item.value]).sort(), [[clicked, "cache", large], [clicked, "device", STORAGE]]);
   const sends: string[] = [];
   const stored = await setLocalStorageItems(async (method, params) => {
     sends.push(method);
     if (params.key === "device") throw new Error("set failed");
-  }, fromSql.concat([{ origin: clicked, key: "ok", value: "yes" }]));
+  }, fromSql.filter((item) => item.key === "device").concat([{ origin: clicked, key: "ok", value: "yes" }]));
   assert.equal(stored, 1);
   assert.deepEqual(sends, ["DOMStorage.enable", "DOMStorage.setDOMStorageItem", "DOMStorage.setDOMStorageItem"]);
 });
@@ -719,23 +719,14 @@ test("the profile with the most matches is preferred", () => {
   ]), "Default");
 });
 
-test("bao's profile is set to continue where you left off", () => {
+test("keeping session cookies writes Preferences only when the profile has none", () => {
   const dir = tempDir("bao-prefs-");
-  keepSessionCookies(dir);
   const file = path.join(dir, "Default", "Preferences");
-  const prefs = JSON.parse(readFileSync(file, "utf8")) as { session: { restore_on_startup: number }; homepage?: string };
-  assert.equal(prefs.session.restore_on_startup, RESTORE_LAST_SESSION);
-  prefs.homepage = "https://example.com";
-  writeFileSync(file, JSON.stringify(prefs));
-  keepSessionCookies(dir);
-  const again = JSON.parse(readFileSync(file, "utf8")) as { session: { restore_on_startup: number }; homepage?: string };
-  assert.equal(again.session.restore_on_startup, 1);
-  assert.equal(again.homepage, "https://example.com");
-  writeFileSync(file, "{");
-  keepSessionCookies(dir);
-  const fresh = JSON.parse(readFileSync(file, "utf8")) as { session: { restore_on_startup: number }; homepage?: string };
-  assert.equal(fresh.session.restore_on_startup, 1);
-  assert.equal(fresh.homepage, undefined);
+  assert.deepEqual(keepSessionCookies(dir), ["--restore-last-session"]);
+  assert.equal(readFileSync(file, "utf8"), "{}");
+  writeFileSync(file, JSON.stringify({ homepage: "https://example.com" }));
+  assert.deepEqual(keepSessionCookies(dir), ["--restore-last-session"]);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { homepage: "https://example.com" });
 });
 
 test("owned Chrome launch args do not hide automation", () => {
