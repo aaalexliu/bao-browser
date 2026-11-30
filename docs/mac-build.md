@@ -249,7 +249,7 @@ An agent can check the local server. This is not a page to open:
 curl -s "http://127.0.0.1:4787/api/state"
 ```
 
-Interpret `helper` using [Which grant each job needs](permissions.md#which-grant-each-job-needs), not as a native-feature readiness check. `curl -s "http://127.0.0.1:4787/api/pids"` prints JSON whose `helper` path ends in `Bao.app/Contents/Resources/BaoOSHelper.app`.
+Interpret `helper` using [Which grant each job needs](permissions.md#which-grant-each-job-needs), not as a native-feature readiness check. Its `helperApp` path ends in `Bao.app/Contents/Resources/BaoOSHelper.app`.
 
 ## Behavior a rebuild must keep
 

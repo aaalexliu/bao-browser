@@ -447,7 +447,7 @@ test("a staged package that loads from HOME or a symlink is rejected", () => {
   }
 });
 
-test("an installed bundle serves extension settings and imports synthetic localStorage", { timeout: scaledMs(180_000) }, async () => {
+test("an installed bundle serves the app and trace scripts and imports synthetic localStorage", { timeout: scaledMs(180_000) }, async () => {
   const destParent = mkdtempSync(path.join(tmpdir(), "bao-installed-"));
   const dest = path.join(destParent, "Resources");
   mkdirSync(dest);
@@ -503,17 +503,19 @@ test("an installed bundle serves extension settings and imports synthetic localS
   assert.equal(wrapped.stdout.includes("/checkout/desktop"), false);
   const shared = spawnSync(process.execPath, ["-e", `
     const assert = require('node:assert/strict');
-    const { STRIPPED_SECRET, stepNeedsSecretValue } = require('../shared/saved-secrets.js');
+    const { STRIPPED_SECRET } = require('../shared/saved-secrets.js');
     const { Library } = require('./src/v1/store.js');
+    require('./src/mcp/catalog.js');
+    require('./src/mcp/run-view.js');
+    assert.equal(STRIPPED_SECRET, '[secret stripped]');
     const library = new Library(process.env.BAO_FAKE_HOME);
-    for (const value of ['short-password', 'sk-stagedFixtureToken', '4111111111111111']) {
-      const metadata = { label: value, source: { agent: value }, locators: [{ kind: 'text', value }], ax: value };
-      const record = { op: 'type', value, metadata, sealed: { kind: 'read-back', expected: value, actual: value, hash: 'signed' } };
-      const original = structuredClone(record);
-      library.saveTrail('staged-input', [record]);
-      assert.deepEqual(library.readTrail('staged-input'), [record]);
-      assert.equal(stepNeedsSecretValue({ action: 'type', text: { literal: STRIPPED_SECRET } }, { inputs: [], steps: [] }, {}), true);
-      assert.deepEqual(record, original);
+    for (const [index, value] of ['short-password', 'sk-stagedFixtureToken', '4111111111111111'].entries()) {
+      const run = { id: 'run-staged-' + index, workflowId: 'staged', at: 1, status: 'passed', heals: [], steps: [{ id: 'command-1', status: 'passed', reason: value }], receipts: [{ kind: 'read-back', expected: value, actual: value, hash: 'signed' }] };
+      const original = structuredClone(run);
+      library.saveRun(run);
+      assert.deepEqual(library.readRun(run.id).receipts, original.receipts);
+      assert.equal(library.readRun(run.id).steps[0].reason, value);
+      assert.deepEqual(run, original);
     }
     const owners = Object.keys(require.cache).filter(file => file.endsWith('/saved-secrets.js'));
     assert.deepEqual(owners, [require.resolve('../shared/saved-secrets.js')]);
@@ -605,11 +607,8 @@ test("an installed bundle serves extension settings and imports synthetic localS
   });
   try {
     const js = await fetch(`http://127.0.0.1:${port}/app.js`).then((res) => res.text());
-    assert.match(js, /Chrome sites/);
-    assert.match(js, /Site access:/);
-    assert.match(js, /id="host-access"/);
-    assert.match(js, /all sites/);
-    assert.match(js, /per site/);
+    assert.match(js, /id="chrome-profile-settings"/);
+    assert.match(js, /Save profile choice/);
     const trace = await fetch(`http://127.0.0.1:${port}/trace.js`).then((res) => res.text());
     assert.match(trace, /Bao could not load this run\./);
   } finally {

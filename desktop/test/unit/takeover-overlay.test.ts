@@ -85,6 +85,13 @@ async function page(): Promise<{ dir: string; cdp: CdpSocket; targetId: string; 
   await cdp.send("Page.enable", {}, sessionId);
   await cdp.send("Runtime.enable", {}, sessionId);
   await cdp.send("Page.navigate", { url: "data:text/html,<title>Fixture</title><body style='margin:0;background:%23fff'></body>" }, sessionId);
+  // Page.navigate can answer before the fixture document replaces the start page; the button must go into the fixture.
+  for (let tries = 0; ; tries++) {
+    const read = await cdp.send<{ result: { value: boolean } }>("Runtime.evaluate", { expression: "document.title === 'Fixture' && document.readyState === 'complete'", returnByValue: true }, sessionId);
+    if (read.result.value) break;
+    if (tries >= 100) throw new Error("the fixture page did not load");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   await cdp.send("Runtime.evaluate", {
     expression: `document.body.innerHTML = '<button id="hit" style="position:fixed;left:40px;top:80px;width:80px;height:40px">Hit</button>';
       window.hits = 0;

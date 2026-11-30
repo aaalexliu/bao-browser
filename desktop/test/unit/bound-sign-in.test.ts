@@ -392,7 +392,7 @@ test("the app passes the owner's device-bound sites into a lasting profile launc
     throw new Error("stop before Chrome");
   });
   const app = await startApp({ home, chromeUserData: userData, baoProfile: path.join(home, "chrome-profile") });
-  const ask = () => fetch(`http://127.0.0.1:${app.port}/api/site/query`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  const ask = () => fetch(`http://127.0.0.1:${app.port}/api/login-import/sign-in`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ site: "https://fine.example/", consent: true }) });
   try {
     assert.equal((await ask()).status, 500);
     assert.deepEqual(seen.at(-1)?.sort(), ["bound.example", "other.example"]);

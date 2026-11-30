@@ -100,7 +100,6 @@
       "desktop/test/unit/page-class.test.ts",
       "desktop/test/unit/runs-row-navigation.test.ts",
       "desktop/test/unit/shell-navigation.test.ts",
-      "desktop/test/unit/spike-workdir.test.ts",
       "desktop/test/unit/state-poll.test.ts",
       "desktop/test/unit/ui-views.test.ts",
       "desktop/test/unit/viewer-depth.test.ts",

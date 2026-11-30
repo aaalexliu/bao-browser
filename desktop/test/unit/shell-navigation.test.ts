@@ -332,11 +332,11 @@ test("the palette takes focus from the modal sidebar without a queued close stea
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#palette").isHidden(), true);
     await page.keyboard.press("ControlOrMeta+k");
-    await input.fill("Library");
+    await input.fill("Settings");
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "Search workflows", exact: true }).click();
-    await page.locator("#palette-open").click();
-    assert.equal(await input.evaluate((element) => element === document.activeElement), true);
+    await page.locator("#set-perm").waitFor();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.waitForFunction(() => document.activeElement?.id === "palette-input");
     assert.equal(await input.inputValue(), "");
     assert.deepEqual(errors, []);
   } finally {

@@ -358,8 +358,6 @@ function bind(): void {
     const feedback = document.getElementById("chrome-profile-feedback");
     if (feedback) feedback.textContent = response.ok ? "Profile choice saved. It applies to the next agent session." : body.error || "Could not save profile choice.";
   };
-  const paletteBtn = document.getElementById("palette-open");
-  if (paletteBtn) paletteBtn.onclick = openPalette;
   const themeSel = document.getElementById("theme") as HTMLSelectElement | null;
   if (themeSel) themeSel.onchange = () => {
     theme = themeSel.value === "dark" ? "dark" : "light";

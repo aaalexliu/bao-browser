@@ -163,7 +163,7 @@ test("a recording run's card leads with its task and latest step, reads the run 
   await page.clock.runFor(200);
   const first = (await calls(page, 1))[0]!;
   assert.equal(first.params.name, "inspect_run");
-  assert.deepEqual((first.params as unknown as { arguments: unknown }).arguments, { run_id: "run-fixture", step_offset: 0, workflow_offset: 0 });
+  assert.deepEqual((first.params as unknown as { arguments: unknown }).arguments, { run_id: "run-fixture", step_offset: 0 });
   await deliver(page, { jsonrpc: "2.0", id: first.id, result: { _meta: { baoViewer: recording(30, ["Clicked ", { cite: "Download" }, " (button)"]) } } });
   assert.equal(await page.locator(".browser-caption").textContent(), "Clicked Download (button)");
   assert.equal(await page.getByText("Step 30 · 7 min 9 s", { exact: true }).count(), 1);
