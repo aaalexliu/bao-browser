@@ -58,6 +58,17 @@ function grantRow(grant: MacGrant, name: string, tag: string, purpose: string, a
   return `<li class="tour-row" data-grant="${grant}">${glyph(grant === "accessibility" ? "hand" : "folder")}<div><b id="tour-${grant}-name">${esc(name)}</b> <span class="tour-tag">${tag}</span><p>${esc(purpose)}</p></div>${control}</li>`;
 }
 
+/** The first thing to ask an agent once Bao is connected. `bao setup` prints it too. */
+export const firstPrompt = "Use Bao to open example.com and tell me the page title.";
+
+/** A task the owner wrote, worded so an agent picks Bao for it: "check my order" becomes "Use Bao to check my order." */
+export function agentPrompt(task: string): string {
+  const text = task.trim().replace(/^use bao to\s+/i, "");
+  if (!text) return "";
+  const lead = /^[A-Z][a-z]/.test(text) ? text[0]!.toLowerCase() + text.slice(1) : text;
+  return `Use Bao to ${lead}${/[.!?]$/.test(lead) ? "" : "."}`;
+}
+
 export const welcomeTourPages: readonly TourPage[] = [
   {
     id: "welcome",
@@ -96,6 +107,25 @@ export const welcomeTourPages: readonly TourPage[] = [
       ${grants.agents
         ? `<ul class="tour-rows" id="tour-agents">${grants.agents.map((row) => `<li class="tour-row" data-agent="${row.id}">${glyph("agent")}<div>${agentName(row)}${agentStatus(row)}</div>${agentControl(row)}</li>`).join("")}</ul>`
         : `<p class="tour-note" role="status">Looking for agents on this Mac…</p>`}`,
+  },
+  {
+    id: "try",
+    next: "Done",
+    body: () => `<h2 id="tour-title" tabindex="-1">Try your own workflow</h2>
+      <p class="tour-lede">Ask your agent for something you do in Chrome.</p>
+      <ul class="tour-steps">
+        <li>${glyph("agent")}<div><b>Say "use Bao"</b><p>Then your agent uses Bao, not a browser of its own.</p></div></li>
+        <li>${glyph("chrome")}<div><b>You stay signed in</b><p>Bao uses the Chrome you're signed in to.</p></div></li>
+        <li>${glyph("receipt")}<div><b>Check the receipt</b><p>Each run's receipt is in Runs.</p></div></li>
+      </ul>
+      <div class="tour-try">
+        <p class="tour-try-label">Start with this one</p>
+        <div class="tour-prompt"><code id="tour-sample">${esc(firstPrompt)}</code><button type="button" data-tour-copy="sample" aria-describedby="tour-sample">Copy</button></div>
+        <label class="tour-try-label" for="tour-task">Or write your own</label>
+        <div class="tour-prompt"><textarea id="tour-task" rows="2" placeholder="check my order status on amazon.com" aria-describedby="tour-task-help"></textarea><button type="button" data-tour-copy="task">Copy for your agent</button></div>
+        <p class="tour-note" id="tour-task-help">Bao adds "Use Bao to" at the start.</p>
+        <p class="tour-note" id="tour-copied" role="status"></p>
+      </div>`,
   },
 ];
 

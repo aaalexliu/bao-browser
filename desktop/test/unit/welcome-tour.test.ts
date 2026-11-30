@@ -23,7 +23,8 @@ async function openApp(t: TestContext, name: string): Promise<{ root: string; ap
     for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     await rm(root, { recursive: true, force: true });
   });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" });
+  // The page's clipboard lives in this headless browser, not on the Mac.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
   return { root, app, page, url: `http://127.0.0.1:${app.port}` };
 }
 
@@ -49,7 +50,7 @@ test("first open shows the welcome tour in place of Runs; Skip saves that and th
 });
 
 test("the Permissions rows follow the grants with no click, Allow opens that grant's guide, and Continue unlocks once the required grant is on", { timeout: scaledMs(60_000) }, async (t) => {
-  const { root, app, page, url } = await openApp(t, "bao-tour-grants-");
+  const { root, page, url } = await openApp(t, "bao-tour-grants-");
   // A Bao.app whose permission process writes the arguments the app gave it.
   const bao = path.join(root, "Bao.app", "Contents", "MacOS", "bao");
   const argsFile = path.join(root, "permission-args");
@@ -73,7 +74,7 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
   await page.locator('#welcome-tour [data-tour="next"]').click();
   await page.locator('#welcome-tour [data-tour="next"]').click();
   assert.equal(await tourTitle(page), "Allow Bao to use your Chrome");
-  assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), "Page 3 of 4");
+  assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), "Page 3 of 5");
   const access = page.locator('.tour-row[data-grant="accessibility"]');
   const chrome = page.locator('.tour-row[data-grant="chrome"]');
   const next = page.locator('#welcome-tour [data-tour="next"]');
@@ -97,10 +98,64 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
 
   await next.click();
   assert.equal(await tourTitle(page), "Connect your agent");
+  assert.equal(await next.innerText(), "Continue");
+  await next.click();
+  assert.equal(await tourTitle(page), "Try your own workflow");
+});
+
+test("the tour ends on Try your own workflow: Copy puts the sample prompt on the clipboard, your own task copies worded for your agent, and Done opens Runs", { timeout: scaledMs(60_000) }, async (t) => {
+  const { app, page, url } = await openApp(t, "bao-tour-try-");
+  // A Mac with Device Control on, so the Permissions page lets the tour go on.
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json() as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...state, helper: { label: "helper available", platform: "darwin", accessibility: true, screenCapture: false, capabilities: [] } } });
+  });
+  await page.goto(url);
+  await page.locator("#welcome-tour").waitFor();
+  const next = page.locator('#welcome-tour [data-tour="next"]');
+  for (let i = 0; i < 4; i++) await next.click();
+  assert.equal(await tourTitle(page), "Try your own workflow");
+  assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), "Page 5 of 5");
   assert.equal(await next.innerText(), "Done");
+  assert.deepEqual(await page.locator("#welcome-tour .tour-steps b").allInnerTexts(), ['Say "use Bao"', "You stay signed in", "Check the receipt"]);
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  const status = page.locator("#tour-copied");
+
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await status.getByText("Copied. Paste it in your agent.").waitFor();
+  assert.equal(await clipboard(), "Use Bao to open example.com and tell me the page title.");
+
+  const copyTask = page.getByRole("button", { name: "Copy for your agent" });
+  await copyTask.click();
+  assert.equal(await status.innerText(), "Write a task first.");
+  assert.equal(await page.getByLabel("Or write your own").evaluate((field) => field === document.activeElement), true);
+  assert.equal(await clipboard(), "Use Bao to open example.com and tell me the page title.", "an empty task copies nothing");
+
+  await page.getByLabel("Or write your own").fill("Check my order status on amazon.com");
+  // A state poll that redraws the page keeps what you wrote.
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json() as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...state, helper: { label: "helper available", platform: "darwin", accessibility: true, screenCapture: true, capabilities: [] } } });
+  });
+  await page.waitForResponse("**/api/state");
+  await page.waitForTimeout(200);
+  assert.equal(await page.getByLabel("Or write your own").inputValue(), "Check my order status on amazon.com");
+  await copyTask.click();
+  await status.getByText("Copied. Paste it in your agent.").waitFor();
+  assert.equal(await clipboard(), "Use Bao to check my order status on amazon.com.");
+  await page.getByLabel("Or write your own").fill("use Bao to find my last Uber receipt!");
+  await copyTask.click();
+  await waitFor(async () => await clipboard() === "Use Bao to find my last Uber receipt!");
+
   await next.click();
   await page.locator("#runs-welcome").waitFor();
+  assert.equal(await page.locator("#welcome-tour").count(), 0);
   await waitFor(() => app.library.settings().welcomeTour === "finished");
+  await page.reload();
+  await page.locator("#runs-welcome").waitFor();
+  assert.equal(await page.locator("#welcome-tour").count(), 0);
 });
 
 test("Settings > Show the welcome tour opens it again after it was finished", { timeout: scaledMs(60_000) }, async (t) => {

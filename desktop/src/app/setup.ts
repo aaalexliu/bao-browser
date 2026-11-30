@@ -9,6 +9,7 @@ import { emitKeypressEvents } from "node:readline";
 import { getStaticTOMLValue, parseTOML } from "toml-eslint-parser";
 import { baoUserHome } from "../home";
 import { openPermissionWindow, PERMISSION_OPENED } from "./mac-permissions";
+import { firstPrompt } from "./welcome-tour";
 import { agentMain, codexConfigFile, writeConfig, type AgentIo } from "./agent-config";
 import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./bundle";
 import { DesktopMcpInstaller, desktopMcpFile, editClaude } from "./desktop-mcp-config";
@@ -465,7 +466,7 @@ export async function setupMain(argv: readonly string[], io: SetupIo = defaultIo
   }
   if (ready.length) {
     io.out(`\nBao is ready in ${ready.map((target) => target.label).join("; ")}.\n`);
-    io.out(`Next: ${[...new Set(ready.map((target) => RESTART[target.id]))].join(", ")}. Then ask: "Use Bao to open example.com and tell me the page title."\n`);
+    io.out(`Next: ${[...new Set(ready.map((target) => RESTART[target.id]))].join(", ")}. Then ask: "${firstPrompt}"\n`);
   }
   await permissionWindowStep(options.app, io, probe);
   return failed ? 1 : 0;

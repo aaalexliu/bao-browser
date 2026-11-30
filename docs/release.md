@@ -1,6 +1,6 @@
 # Release Bao
 
-Users install Bao with the command in the [README](../README.md#install). This page covers how that release is built, signed, and checked. [Build Bao on a Mac](mac-build.md) stays the contributor path.
+Users install Bao from `Bao.dmg`, as the [README](../README.md#install) says: they drag it to Applications, and its welcome tour sets it up. The Terminal command there, which runs `bao setup`, stays as the other route. This page covers how that release is built, signed, and checked. [Build Bao on a Mac](mac-build.md) stays the contributor path.
 
 ## Pieces
 
