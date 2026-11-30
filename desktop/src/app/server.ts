@@ -293,6 +293,10 @@ export async function startApp(opts: {
         const started = updater.install();
         return started.ok ? json(res, { ok: true }) : json(res, { error: started.error }, 409);
       }
+      if (req.method === "POST" && url.pathname === "/api/update/check") {
+        if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
+        return json(res, { started: updater.windowShown() });
+      }
       if (req.method === "POST" && url.pathname === "/api/mac-permissions") {
         if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
         const { openPermissionWindow } = await import("./mac-permissions");
