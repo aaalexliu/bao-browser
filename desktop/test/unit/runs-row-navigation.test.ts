@@ -13,6 +13,7 @@ test("historical live sessions create no rows or attention, and stored waits kee
   const oldHome = process.env.HOME;
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const file = path.join(home, "live-session", "session.json");
