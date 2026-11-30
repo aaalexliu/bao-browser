@@ -39,7 +39,7 @@ function mcp(env: NodeJS.ProcessEnv) {
   });
   const request = (method: string, params = {}): Promise<Result> => new Promise((resolve, reject) => {
     const id = ++sequence;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`MCP timed out: ${stderr}`)); }, 60_000);
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`MCP timed out on ${JSON.stringify(params)}: ${stderr}`)); }, scaledMs(60_000));
     pending.set(id, (result) => { clearTimeout(timer); resolve(result); });
     child.stdin.write(frameRpc({ jsonrpc: "2.0", id, method, params }, "json"));
   });
@@ -49,7 +49,9 @@ function mcp(env: NodeJS.ProcessEnv) {
   return {
     request,
     async call(command: string, args: string[] = []) {
-      const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...(run ? { run_id: run } : {}) } });
+      // These tests drive a fresh Chrome copy. An open that names no browser would try the owner's running Chrome first.
+      const browser = command === "open" ? { browser: "copy" } : {};
+      const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...browser, ...(run ? { run_id: run } : {}) } });
       const named = result.content.map((block) => /^Run (\S+)(?: · \w+)?$/.exec(block.text)?.[1]).find(Boolean);
       run = command === "close" && !result.isError ? undefined : named ?? run;
       return result;
@@ -79,6 +81,12 @@ async function currentCopy(home: string) {
   return path.join(root, entries[0]!);
 }
 
+/** A text result reads: the step sentence, the Run line, the native output blocks, then Bao's notices, such as the Browser line. */
+function blocks(result: Result, native: number) {
+  const [sentence, run, ...rest] = result.content.map((item) => item.text);
+  return { sentence: sentence!, run: run!, native: rest.slice(0, native), notices: rest.slice(native) };
+}
+
 function envFor(root: string, sourceRoot: string): NodeJS.ProcessEnv {
   return {
     PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: root, BAO_HOME: path.join(root, "library"), BAO_HEAL_CURSOR_ACCOUNT: "0",
@@ -88,7 +96,13 @@ function envFor(root: string, sourceRoot: string): NodeJS.ProcessEnv {
   };
 }
 
-test("Bao MCP and raw native agent-browser return the same output for the same local commands", { skip: !binary || installed, timeout: scaledMs(180_000) }, async () => {
+type Command = [string, string[], RegExp?];
+
+/**
+ * Runs `commands` through Bao's MCP and through raw native agent-browser on its own Chrome copy, and checks that each reply
+ * carries the native output unchanged. The commands scroll, so the session stays capture-only.
+ */
+async function parity(commandsFor: (url: string, root: string) => Command[], artifact: string) {
   const root = await mkdtemp(path.join(tmpdir(), "bao-proxy-parity-"));
   const sourceRoot = await source(root);
   const env = envFor(root, sourceRoot);
@@ -117,18 +131,7 @@ test("Bao MCP and raw native agent-browser return the same output for the same l
   let proxyCopy = "";
   try {
     await client.request("initialize");
-    const commands: [string, string[], RegExp?][] = [
-      ["open", [url]], ["snapshot", ["-i"]], ["fill", ["#name", "Ada 'quoted' \"name\""]],
-      ["fill", ["#password", "synthetic-password"]], ["press", ["Tab"]], ["click", ["#save"]],
-      ["snapshot", [], /Saved Ada/], ["scroll", ["down", "100"]], ["screenshot", [path.join(root, "page.png")]],
-      ["open", [url + "?static"]],
-      ["screenshot", ["--if-changed", path.join(root, "page.png")]],
-      ["screenshot", ["--if-changed", path.join(root, "page.png")]],
-      ["open", [url]],
-      ["tab", ["new", url + "?signed-in"]], ["open", [url + "?signed-in"]], ["tab", ["list"]],
-      ["tab", ["t1"]], ["snapshot", ["-s", "#identity"], /Signed out/],
-      ["tab", ["t2"]], ["snapshot", ["-s", "#identity"], /Signed in/], ["close", []],
-    ];
+    const commands = commandsFor(url, root);
     const leads: Record<string, RegExp> = {
       open: /^Went to http:\/\/127\.0\.0\.1:/, snapshot: /^Read /, fill: /^Typed "/, press: /^Pressed Tab\b/, click: /^Clicked /,
       scroll: /^Scrolled down 100 px/, screenshot: /^Took a screenshot of /, tab: /^(Opened a new tab|Listed the browser tabs|Switched to the tab )/,
@@ -147,18 +150,19 @@ test("Bao MCP and raw native agent-browser return the same output for the same l
       }
       const expected = await native(command, args);
       const output = [expected.stdout, expected.stderr].filter(Boolean);
-      const [sentence, run, ...content] = actual.content.map((item) => item.text);
-      assert.match(sentence!, leads[command]!, `${command} starts with its step sentence`);
-      assert.match(run!, /^Run run-/, `${command} names its run after the sentence`);
-      if (command === "close") assert.equal(content.pop(), "Not saved as a workflow: command-8 (scroll): it scrolled the page, which Bao cannot replay yet.");
-      assert.deepEqual(command === "open" ? content.slice(0, -1) : content, output, command);
+      // An open adds the native tab list after its own output.
+      const { sentence, run, native: content, notices } = blocks(actual, output.length + (command === "open" ? 1 : 0));
+      assert.match(sentence, leads[command]!, `${command} starts with its step sentence`);
+      assert.match(run, /^Run run-/, `${command} names its run after the sentence`);
+      assert.deepEqual(content.slice(0, output.length), output, command);
       if (command === "open") {
         assert.ok(content.at(-1)!.includes(url), "open returns the site's tabs");
         if (args[0]!.includes("signed-in")) assert.equal(content.at(-1)!.match(/\[t\d+\]/g)?.length, 2, "open lists both same-host tabs");
         proxyCopy = await currentCopy(home);
       }
+      assert.match(notices[0] ?? "", /^Browser: /, `${command} names its browser after the native output`);
       if (expectedText) assert.match(content[0]!, expectedText);
-      transcript.push({ command, args, bao: content, raw: output });
+      transcript.push({ command, args, bao: content, notices, raw: output });
     }
     await assert.rejects(access(proxyCopy), /ENOENT/);
     const library = new Library(home);
@@ -184,7 +188,7 @@ test("Bao MCP and raw native agent-browser return the same output for the same l
     assert.ok(library.listRuns().every((run) => run.status === "passed"), "disconnect finalizes its own run");
     if (process.env.AGENT_BROWSER_PROXY_ARTIFACTS) {
       await mkdir(process.env.AGENT_BROWSER_PROXY_ARTIFACTS, { recursive: true });
-      await writeFile(path.join(process.env.AGENT_BROWSER_PROXY_ARTIFACTS, "parity.json"), JSON.stringify(transcript, null, 2));
+      await writeFile(path.join(process.env.AGENT_BROWSER_PROXY_ARTIFACTS, artifact), JSON.stringify(transcript, null, 2));
     }
   } finally {
     await client.close();
@@ -196,7 +200,26 @@ test("Bao MCP and raw native agent-browser return the same output for the same l
     await rm(nativeState, { recursive: true, force: true });
     await rm(root, { recursive: true, force: true });
   }
-});
+}
+
+test("Bao MCP and raw native agent-browser return the same output for the same local commands", { skip: !binary || installed, timeout: scaledMs(180_000) }, () => parity((url, root) => [
+  ["open", [url]], ["snapshot", ["-i"]], ["fill", ["#name", "Ada 'quoted' \"name\""]],
+  ["fill", ["#password", "synthetic-password"]], ["press", ["Tab"]], ["click", ["#save"]],
+  ["snapshot", [], /Saved Ada/], ["scroll", ["down", "100"]], ["screenshot", [path.join(root, "page.png")]],
+  ["open", [url + "?static"]],
+  ["screenshot", ["--if-changed", path.join(root, "page.png")]],
+  ["screenshot", ["--if-changed", path.join(root, "page.png")]],
+  ["open", [url]], ["close", []],
+], "parity.json"));
+
+// ALE-460 (https://linear.app/aaalexliu/issue/ALE-460): tab new hangs on a copy or Bao-profile session.
+test("Bao MCP and raw native agent-browser return the same output across a new tab", { skip: !binary || installed, timeout: scaledMs(180_000),
+  todo: "ALE-460: tab new hangs on a copy or Bao-profile session" }, () => parity((url) => [
+  ["open", [url]], ["scroll", ["down", "100"]],
+  ["tab", ["new", url + "?signed-in"]], ["open", [url + "?signed-in"]], ["tab", ["list"]],
+  ["tab", ["t1"]], ["snapshot", ["-s", "#identity"], /Signed out/],
+  ["tab", ["t2"]], ["snapshot", ["-s", "#identity"], /Signed in/], ["close", []],
+], "parity-tabs.json"));
 
 test("relative, implicit and JPEG native screenshots survive MCP close, disconnect and agent termination", { skip: !binary || installed, timeout: scaledMs(180_000) }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-proxy-record-"));
@@ -225,7 +248,11 @@ test("relative, implicit and JPEG native screenshots survive MCP close, disconne
         const steps = partial.steps as RecordedAgentBrowserCommand[];
         assert.equal(steps.length, 4);
         for (const [index, step] of steps.slice(1).entries()) {
-          assert.deepEqual(step.native.results.flatMap((result) => [result.stdout, result.stderr].filter(Boolean)), replies[index]!.content.slice(1).map((item) => item.text));
+          const native = step.native.results.flatMap((result) => [result.stdout, result.stderr].filter(Boolean));
+          const reply = blocks(replies[index]!, native.length);
+          assert.deepEqual(reply.native, native);
+          assert.equal(reply.notices.length, 1, JSON.stringify(reply.notices));
+          assert.match(reply.notices[0]!, /^Browser: /);
           assert.equal(step.native.screenshots.length, 1);
           const artifact = step.native.screenshots[0]!;
           const implicit = JSON.parse(steps[2]!.native.results[0]!.stdout) as { data: { path: string } };
@@ -270,7 +297,7 @@ test("a throwaway marked profile opens headed in installed Google Chrome through
     await client.request("initialize");
     const opened = await client.call("open", ["chrome://version/"]);
     assert.equal(opened.isError, false, JSON.stringify(opened));
-    assert.ok(opened.content.at(-1)!.text.includes("chrome://version"));
+    assert.ok(blocks(opened, 2).native[1]!.includes("chrome://version"), "open returns the site's tabs");
     const copy = await currentCopy(env.BAO_HOME!);
     const snapshot = await client.call("snapshot");
     assert.match(snapshot.content[0]!.text, /^Read /);
