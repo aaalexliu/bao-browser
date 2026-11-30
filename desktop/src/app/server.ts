@@ -86,7 +86,10 @@ export async function startApp(opts: {
   const library = new Library(opts.home);
   const desktopMcp = new DesktopMcpInstaller(baoUserHome(), opts.desktopMcpLauncher ?? mcpLauncher(appBundleOf(__filename) || DEFAULT_APP));
   const agentProbe = opts.agents?.probe;
-  const agents = new AgentConnector(opts.agents?.app ?? (appBundleOf(__filename) || DEFAULT_APP), agentProbe ? async () => agentProbe : windowProbe());
+  const shellProbe = windowProbe();
+  // Ask the login shell now, so the first look for agents does not wait on it.
+  if (!agentProbe) void shellProbe();
+  const agents = new AgentConnector(opts.agents?.app ?? (appBundleOf(__filename) || DEFAULT_APP), agentProbe ? async () => agentProbe : shellProbe);
   const librarySplits = showOnce(opts.home, opts.libraryNotices || []);
   const sites = new SiteStore(path.join(opts.home, "login-sites.json"));
   const chromeUserData = opts.chromeUserData ?? defaultChromeUserData();

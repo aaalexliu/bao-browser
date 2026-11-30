@@ -333,10 +333,12 @@ function showTourPage(id: string): void {
   document.getElementById("tour-title")?.focus({ preventScroll: true });
 }
 
+/** Reads the agent rows, and redraws only when they changed, so a Settings visit keeps its focused control. */
 async function loadAgents(): Promise<void> {
   const body = await fetch("/api/agents").then((response) => response.json() as Promise<{ agents?: AgentRow[] }>).catch(() => undefined);
-  if (!body?.agents) return;
+  if (!body?.agents || JSON.stringify(body.agents) === JSON.stringify(agents)) return;
   agents = body.agents;
+  if (!stateLoaded) return;
   renderKey = "";
   render();
 }
@@ -1204,3 +1206,5 @@ const statePoller = createStatePoller({
 });
 document.addEventListener("visibilitychange", statePoller.visibilityChanged);
 void refresh().catch(() => undefined);
+// Read the agents once at open, so the Connect page and Settings draw with them.
+void loadAgents();

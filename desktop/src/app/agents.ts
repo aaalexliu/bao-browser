@@ -89,7 +89,7 @@ function loginShellPath(env: NodeJS.ProcessEnv): Promise<string> {
       if (!found) console.error(`bao: could not read PATH from the login shell (${why}). Agents on PATH may show as not found.`);
       resolve(found);
     };
-    const timer = setTimeout(() => { shell.kill("SIGKILL"); finish("no answer in 5 s"); }, 5_000);
+    const timer = setTimeout(() => { shell.kill("SIGKILL"); finish("no answer in 5 s"); }, 5_000).unref();
     shell.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       out += chunk;
       if (line.test(out)) finish("printed");
