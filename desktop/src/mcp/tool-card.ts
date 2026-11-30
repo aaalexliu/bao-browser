@@ -4,9 +4,8 @@ import type { AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import type { ChromeProfileQuestion } from "../engines/browser-pick";
 import { agentProfileRetry, agentProfileText } from "../engines/profile-tabs";
-import { handedBack } from "../../../shared/takeover-overlay";
+import { handedBack, isActing } from "../../../shared/takeover-overlay";
 import type { StoredRun } from "../v1/store";
-import { isActing } from "../../../shared/takeover-overlay";
 
 type Target = NonNullable<RecordedAgentBrowserCommand["target"]>;
 
