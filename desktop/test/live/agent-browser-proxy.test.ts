@@ -160,7 +160,7 @@ async function parity(commandsFor: (url: string, root: string) => Command[], art
         if (args[0]!.includes("signed-in")) assert.equal(content.at(-1)!.match(/\[t\d+\]/g)?.length, 2, "open lists both same-host tabs");
         proxyCopy = await currentCopy(home);
       }
-      assert.match(notices[0] ?? "", /^Browser: /, `${command} names its browser after the native output`);
+      assert.equal(notices.filter((line) => /^Browser: /.test(line)).length, 1, `${command} names its browser once after the native output: ${JSON.stringify(notices)}`);
       if (expectedText) assert.match(content[0]!, expectedText);
       transcript.push({ command, args, bao: content, notices, raw: output });
     }
