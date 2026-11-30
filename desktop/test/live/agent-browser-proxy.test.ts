@@ -108,7 +108,8 @@ async function parity(commandsFor: (url: string, root: string) => Command[], art
   const env = envFor(root, sourceRoot);
   const home = env.BAO_HOME!;
   const rawHome = path.join(root, "raw-home");
-  const rawChrome = await openCopiedChrome({ sourceRoot, directory: "Default", home: rawHome });
+  // agent-browser starts its own Chrome with this switch. Without it, Chromium 159 hides this window's page behind Bao's and drops its input.
+  const rawChrome = await openCopiedChrome({ sourceRoot, directory: "Default", home: rawHome, appendArgs: ["--disable-backgrounding-occluded-windows"] });
   const rawEndpoint = await readDevToolsActivePort(rawChrome.target.portFile);
   // Keep the native Unix socket below macOS's 103-byte path limit in deep worktrees.
   const nativeState = await mkdtemp(path.join(tmpdir(), "ab-"));
