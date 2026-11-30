@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { baoAgentProfileDir } from "../../src/engines/bao-profile";
+import { closeRetainedChrome } from "../../src/launch";
+import { McpClient } from "../../src/eval/mcp-client";
+import { laneChildEnv, scaledMs } from "../runtime";
+
+const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
+
+// The body fills the window and cannot scroll. The list shows 300 px of its 4,000.
+const PAGE = `<!doctype html><title>Best restaurants</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; } #places { height: 300px; overflow: auto; margin: 0; } li { height: 40px; }</style>
+<h1>Best restaurants</h1>
+<ul id="places" aria-label="Places">${Array.from({ length: 100 }, (_, index) => `<li>Place ${index + 1}</li>`).join("")}</ul>`;
+
+test("a scroll result says how far the page or the named element moved, and says when nothing moved", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-scroll-"));
+  const source = path.join(root, "source");
+  const home = path.join(root, "library");
+  await mkdir(path.join(source, "Default"), { recursive: true });
+  await writeFile(path.join(source, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Synthetic" } } } }));
+  await writeFile(path.join(source, "Default", "Preferences"), "{}");
+  const server = createServer((_request, response) => {
+    response.setHeader("Content-Type", "text/html");
+    response.end(PAGE);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const site = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const env = { ...laneChildEnv("hermetic", process.env), HOME: root, BAO_HOME: home, BAO_AGENT_BROWSER: binary, BAO_AGENT_BROWSER_PROFILE_ROOT: source };
+  const client = McpClient.start(env);
+  let run: string | undefined;
+  const command = async (name: string, args: string[] = []) => {
+    const result = await client.call("agent_browser", { command: name, args, ...(name === "open" ? { browser: "bao", task: "Check every place" } : {}), ...(run ? { run_id: run } : {}) });
+    const named = result.structuredContent?.run_id;
+    run = (typeof named === "string" ? named : /^Run (\S+)/m.exec(result.text)?.[1]) ?? run;
+    assert.equal(result.isError, false, result.text);
+    return result;
+  };
+  const sentence = async (args: string[]) => (await command("scroll", args)).text.split("\n")[0];
+  try {
+    await client.handshake();
+    await command("open", [site]);
+    assert.equal(await sentence(["down", "500"]), "Nothing moved: scrolling down left the page where it was.");
+    assert.equal(await sentence(["down", "500", "--selector", "#places"]), "Scrolled down 500 px on \"Best restaurants\".");
+    // 4,000 px of places, 300 shown, 500 already scrolled: 3,200 px are left of the 5,000 asked.
+    assert.equal(await sentence(["down", "5000", "--selector", "#places"]), "Scrolled down 3,200 px of the 5,000 asked on \"Best restaurants\"; it can go no further.");
+    assert.equal(await sentence(["down", "500", "--selector", "#places"]), "Nothing moved: scrolling down left \"#places\" where it was.");
+    await command("close");
+  } finally {
+    await client.close();
+    await closeRetainedChrome(baoAgentProfileDir(home));
+    server.close();
+    await rm(root, { recursive: true, force: true });
+    t.diagnostic(`bao mcp stderr: ${client.stderr.join("").slice(-2000)}`);
+  }
+});
