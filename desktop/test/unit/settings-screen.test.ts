@@ -25,13 +25,6 @@ async function eventually(check: () => boolean): Promise<void> {
   assert.ok(check(), "saved setting did not reach the Library");
 }
 
-
-/** The focused control: its id, or its tag and text when it has no id, such as the Logins group's Import button. */
-function focusedControl(): string {
-  const element = document.activeElement;
-  return element ? element.id || `${element.tagName}:${element.textContent?.trim() ?? ""}` : "";
-}
-
 test("main-pane navigation shows a focus ring only for keyboard input", { timeout: scaledMs(60_000) }, async (t) => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-focus-"));
   const previousHome = process.env.HOME;
@@ -628,14 +621,14 @@ test("an earlier Settings save cannot erase a later numeric edit", { timeout: sc
         const writesBefore = writes.length;
         await input.fill(value);
         if (!value) await input.press("Tab");
-        const focusAfterEdit = await page.evaluate(focusedControl);
+        const focusAfterEdit = await page.evaluate(() => document.activeElement?.id);
         assert.ok(focusAfterEdit);
         if (!value) assert.notEqual(focusAfterEdit, selector.slice(1));
         release?.();
         await page.waitForFunction(() => document.getElementById("settings-feedback")?.textContent === "Saved.");
         assert.equal(await input.inputValue(), value);
         assert.equal(await input.evaluate((element) => (element as HTMLInputElement).validity.valueMissing), !value);
-        assert.equal(await page.evaluate(focusedControl), focusAfterEdit);
+        assert.equal(await page.evaluate(() => document.activeElement?.id), focusAfterEdit);
         if (!value) {
           assert.equal(await page.locator(`${selector}-error`).isVisible(), true);
           assert.notEqual(await page.locator(`${selector}-error`).textContent(), "");
@@ -692,7 +685,7 @@ test("Enter commits each edited number once without waiting for blur", { timeout
         for (const direction of ["Tab", "Shift+Tab"]) {
           await input.fill(invalid);
           await input.press(direction);
-          const target = await page.evaluate(focusedControl);
+          const target = await page.evaluate(() => document.activeElement?.id);
           assert.ok(target);
           assert.notEqual(target, selector.slice(1));
           assert.equal(await input.inputValue(), invalid);
@@ -700,7 +693,7 @@ test("Enter commits each edited number once without waiting for blur", { timeout
           assert.equal(await page.locator(`${selector}-error`).isVisible(), true);
           assert.notEqual(await page.locator(`${selector}-error`).textContent(), "");
           await page.waitForResponse((item) => new URL(item.url()).pathname === "/api/state");
-          assert.equal(await page.evaluate(focusedControl), target);
+          assert.equal(await page.evaluate(() => document.activeElement?.id), target);
           assert.equal(await input.inputValue(), invalid);
           assert.deepEqual(writes.slice(writesBefore), []);
         }
