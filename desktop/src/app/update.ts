@@ -68,6 +68,8 @@ export interface UpdaterOptions {
   /** The program that relaunches the app. */
   opener?: string;
   log?: (line: string) => void;
+  /** The wall clock, which counts time the Mac sleeps. Tests replace it. */
+  now?: () => number;
 }
 
 export interface Updater {
