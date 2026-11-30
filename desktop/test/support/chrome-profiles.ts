@@ -29,7 +29,7 @@ export function boundSessions(profileDir: string, keys: string[]): void {
 /** A fake owner's Chrome opens Bao's task tab the way the real route does when the chosen profile is Chrome's default. */
 export function fakeTaskTab(t: TestContext): void {
   t.mock.method(currentChrome, "openTaskTab", async (chrome: Pick<currentChrome.CurrentChrome, "cdp">) => {
-    const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true }, undefined, 5000);
+    const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true, newWindow: true }, undefined, 5000);
     return { targetId, background: true };
   });
 }
