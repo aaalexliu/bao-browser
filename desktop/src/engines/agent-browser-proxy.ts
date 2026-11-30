@@ -34,7 +34,7 @@ import { HELD_SKIP, Takeover } from "../cdp-live/takeover";
 import { AdmittedTakeover } from "../cdp-live/takeover-hold";
 import { askLine, handedBack, HANDED_BACK, holdCommand, isActing, staleHold } from "../../../shared/takeover-overlay";
 import { GLOBAL_BOOL_FLAGS, GLOBAL_VALUE_FLAGS, stripGlobalFlags, tabCommandAction } from "../v1/tab-command";
-import { ownerSnapshot, snapshotView } from "./snapshot-view";
+import { snapshotResult, snapshotView } from "./snapshot-view";
 import { AGENT_DISCONNECTED, AGENT_IDLE_REASON, NEWER_TASK_REASON } from "../v1/stop-copy";
 import { openBackgroundCdp, type BackgroundCdp } from "./background-cdp";
 import { activeNativeTab, parseNativeTabs, type NativeTab } from "./agent-browser-tabs";
@@ -1040,8 +1040,8 @@ export class AgentBrowserProxy {
         const key = args.join("\0");
         const before = session.snapshots.get(key);
         session.snapshots.set(key, native);
-        const held = this.takeover?.held === true;
-        if (view || held) return [{ ...results[0], stdout: ownerSnapshot(native, view, before, held) }];
+        const stdout = snapshotResult(native, view, args, before, this.takeover?.held === true);
+        if (stdout !== native) return [{ ...results[0], stdout }];
       }
       if (command === "open" && results[0]!.exitCode === 0 && !handedBack(results[0]!)) {
         // A copy or Bao profile keeps the native list, including restored tabs. Running Chrome keeps only Bao's task tabs.

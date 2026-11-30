@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diffView, findView, ownerSnapshot, snapshotView } from "../../src/engines/snapshot-view";
+import { diffView, findView, LARGE_SNAPSHOT, snapshotResult, snapshotView } from "../../src/engines/snapshot-view";
 import { OWNER_IN_CONTROL } from "../../../shared/takeover-overlay";
 import { INSTRUCTIONS, TOOLS } from "../../src/mcp/server";
 
@@ -35,17 +35,48 @@ test("find returns matching lines with their refs, the lines that hold them, and
 });
 
 test("find, an unchanged diff, and a plain snapshot keep the owner-control line after the view", () => {
-  const found = ownerSnapshot(page, { kind: "find", find: { text: "blueberries", role: "button" } }, undefined, true);
+  const found = snapshotResult(page, { kind: "find", find: { text: "blueberries", role: "button" } }, [], undefined, true);
   assert.match(found, /Kirkland Organic Blueberries/);
   assert.equal(found.includes("- banner"), false);
   assert.ok(found.endsWith(`${OWNER_IN_CONTROL}\n`));
-  const same = ownerSnapshot(page, { kind: "diff" }, page, true);
+  const same = snapshotResult(page, { kind: "diff" }, [], page, true);
   assert.match(same, /^No change since the last snapshot/);
   assert.ok(same.endsWith(`${OWNER_IN_CONTROL}\n`));
-  const plain = ownerSnapshot(page, undefined, undefined, true);
+  const plain = snapshotResult(page, undefined, [], undefined, true);
   assert.ok(plain.startsWith(page));
   assert.ok(plain.endsWith(`${OWNER_IN_CONTROL}\n`));
-  assert.equal(ownerSnapshot(page, { kind: "diff" }, page, false), "No change since the last snapshot (14 lines).");
+  assert.equal(snapshotResult(page, { kind: "diff" }, [], page, false), "No change since the last snapshot (14 lines).");
+});
+
+test("a snapshot result of 8,000 characters or more ends with one line naming its size and the narrower call to make next", () => {
+  const row = (n: number) => `    - listitem\n      - link "Restaurant ${n}" [ref=e${n}]\n      - button "Save ${n}" [ref=s${n}]\n`;
+  const rows = (count: number) => `- main\n  - list\n${Array.from({ length: count }, (_, n) => row(n)).join("")}`;
+  const small = rows(20);
+  const large = rows(120);
+  assert.ok(small.length < 8_000 && large.length > 8_000 && LARGE_SNAPSHOT === 8_000);
+
+  assert.equal(snapshotResult(small, undefined, [], undefined, false), small, "a small plain snapshot is the native tree, with no line");
+  assert.equal(snapshotResult(small, undefined, [], small, false), small);
+
+  const first = snapshotResult(large, undefined, ["-i"], undefined, false);
+  assert.ok(first.startsWith(large), "the native tree is kept whole");
+  assert.equal(first.slice(large.length), `This snapshot result is ${large.length.toLocaleString("en-US")} characters. Next time call command=snapshot find={"text":"<words on the element>","role":"button"} to get one element with its ref; or command=snapshot args=["-s","<css selector>"] to read one region.\n`);
+
+  const again = snapshotResult(large, undefined, ["-i"], large, false);
+  assert.match(again.slice(large.length), /^This snapshot result is [\d,]+ characters\. Next time call command=snapshot args=\["-i"\] diff=true to see only what changed since the last one; or command=snapshot find=/);
+  assert.equal(again.slice(large.length).split("\n").length, 2, "one line");
+
+  const region = snapshotResult(large, undefined, ["-s", "main"], undefined, false);
+  assert.doesNotMatch(region.slice(large.length), /-s/, "a call that already has -s is not told to add it");
+  assert.doesNotMatch(snapshotResult(large, undefined, ["--selector", "main"], undefined, false).slice(large.length), /-s/);
+
+  assert.equal(snapshotResult(large, { kind: "find", find: { text: "Restaurant 7", role: "link" } }, [], undefined, false).includes("Next time call"), false, "a short find result has no line");
+  const fallback = snapshotResult(large, { kind: "diff" }, [], undefined, false);
+  assert.match(fallback, /^No earlier snapshot/);
+  assert.doesNotMatch(fallback.split("\n").at(-2)!, /diff=true/, "a diff result does not suggest diff again");
+
+  const held = snapshotResult(large, undefined, [], undefined, true);
+  assert.ok(held.endsWith(`characters. Next time call command=snapshot find={"text":"<words on the element>","role":"button"} to get one element with its ref; or command=snapshot args=["-s","<css selector>"] to read one region.\n${OWNER_IN_CONTROL}\n`));
 });
 
 test("diff shows added and removed lines under the lines that hold them, and falls back to the full tree", () => {
