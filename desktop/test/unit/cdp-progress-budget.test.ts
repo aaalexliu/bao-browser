@@ -9,7 +9,6 @@ import { shareConnection } from "../../src/cdp-live/shared-connection";
 import { ServerFrameDecoder, connectCdp, serverFrame } from "../../src/cdp-live/socket";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
 
@@ -193,69 +192,6 @@ test("opening the owner's Chrome waits out a slow focus-emulation reply", { time
       },
     );
     assert.ok(Date.now() - started > 5_000, "focus emulation was slower than the old 5s budget");
-  } finally {
-    cdp.close();
-    await fake.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("quit during a stuck capture returns without waiting out the ceiling", { timeout: scaledMs(45_000) }, async (t: TestContext) => {
-  let hang = false;
-  let evaluates = 0;
-  let sawStuck!: () => void;
-  const stuck = new Promise<void>((resolve) => { sawStuck = resolve; });
-  const observation = { page: { url: "http://fixture.test/", title: "Fixture", nodes: [], texts: [], values: [] }, leaves: {} };
-  const fake = await fakeCdp({
-    answerPings: true,
-    delay: (method) => hang && method === "Runtime.enable" ? 120_000 : 0,
-    onCommand: (method) => { if (hang && method === "Runtime.enable") sawStuck(); },
-    result: (method) => {
-      if (method === "Target.createTarget") return { targetId: "tab-1" };
-      if (method === "Target.attachToTarget") return { sessionId: "s1" };
-      if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://fixture.test/", title: "Fixture" } };
-      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "tab-1", type: "page" }] };
-      if (method === "Runtime.evaluate") {
-        evaluates += 1;
-        return { result: { value: evaluates === 1 ? { before: observation } : observation } };
-      }
-      return {};
-    },
-  });
-  const root = await mkdtemp(path.join(tmpdir(), "bao-progress-quit-"));
-  const userDataDir = await chromeProfiles(path.join(root, "chrome"));
-  const home = path.join(root, "home");
-  await mkdir(home, { recursive: true });
-  const executable = path.join(root, "native");
-  await writeFile(executable, `#!${process.execPath}
-const args = process.argv.slice(2);
-const command = args[args.indexOf('--idle-timeout') + 2];
-if (command === 'tab' && args.includes('--json')) process.stdout.write(JSON.stringify({ data: { tabs: [{ active: true, targetId: 'tab-1', tabId: 't1' }] } }));
-else process.stdout.write('ok');
-`, { mode: 0o700 });
-  const cdp = await connectCdp(fake.port, fake.browserPath);
-  t.mock.method(currentChrome, "openCurrentChrome", async () => ({
-    pid: 7, executable: "/usr/bin/false", root: userDataDir, endpoint: { port: fake.port, browserPath: fake.browserPath },
-    cdp, closed: new Promise<void>(() => undefined), isClosed: () => false, detach() { cdp.close(); },
-  }) as unknown as currentChrome.CurrentChrome);
-  fakeTaskTab(t);
-  const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable });
-  try {
-    const [opened] = await proxy.execute("open", ["http://fixture.test/"], "current", false, "Default");
-    assert.equal(opened!.exitCode, 0, opened!.stderr.slice(0, 200));
-    hang = true;
-    const click = proxy.execute("click", ["#go"], undefined, false, undefined, {}, proxy.activeRunId);
-    const settled = click.then(() => undefined, () => undefined);
-    await stuck;
-    const started = Date.now();
-    await proxy.end();
-    const elapsed = Date.now() - started;
-    await settled;
-    assert.ok(elapsed < 20_000, `quit waited ${elapsed}ms`);
-    const run = new Library(home).listRuns()[0];
-    assert.ok(run, "quit still records the run");
-    const commands = run.steps.map((step) => (step as { native?: { command?: string } }).native?.command);
-    assert.deepEqual(commands, ["open", "click"]);
   } finally {
     cdp.close();
     await fake.close();

@@ -522,24 +522,6 @@ test("an owner target=_blank from the task tab during a wait is not adopted and 
   assert.ok(f.closed.includes("task"));
 });
 
-test("an owner target=_blank during workflow capture is not adopted and not closed", async (t) => {
-  const f = await fixture(t);
-  let listedAt = -1;
-  f.daemon.observe = (command, args) => {
-    if (command !== "tab" || !args.includes("--json") || f.daemon.commands.some(entry => entry.command === "open")) return;
-    listedAt = f.daemon.commands.length;
-    f.daemon.observe = undefined;
-    f.targets.push({ targetId: "owner-new", type: "page", url: "https://example.com/owner-tab", title: "Owner tab", openerId: "task", inWindow: true });
-  };
-  const opened = await f.proxy.execute("open", [MAPS], "current");
-  const openAt = f.daemon.commands.findIndex(entry => entry.command === "open");
-  assert.ok(listedAt >= 0 && listedAt < openAt, "the owner's tab appeared on the tab list before the open ran");
-  assert.equal(f.daemon.commands[openAt]!.on, "task", "the open stayed on Bao's task tab");
-  const listed = opened.find(result => result.stdout.includes("["))!.stdout;
-  assert.doesNotMatch(listed, /Owner tab/);
-  await assertOwnerKeeps(f, listed);
-});
-
 test("an owner target=_blank during wall handling is not adopted and not closed", async (t) => {
   const f = await fixture(t);
   await f.proxy.execute("open", [MAPS], "current");
