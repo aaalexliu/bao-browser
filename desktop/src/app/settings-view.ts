@@ -1,8 +1,10 @@
+import type { Settings } from "../v1/store";
 import { controlKey } from "../v1/visible-copy";
 import type { SavedSite } from "./logins-view";
 import { esc, htmlEsc, icon as shellIcon, type ShellState } from "./views";
 
 interface SettingsView {
+  settings?: Pick<Partial<Settings>, "welcomeTour">;
   helper?: ShellState["helper"];
   chromeAccess?: ShellState["chromeAccess"];
   sites: SavedSite[];
