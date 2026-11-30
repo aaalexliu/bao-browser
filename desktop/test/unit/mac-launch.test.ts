@@ -101,6 +101,27 @@ test("a drag that starts on the Accessibility guide's text, away from Bao's icon
   }
 });
 
+test("Allow on Device Control and Data Access opens only its Settings pane, with no macOS prompt, after a grant check that lists Bao there", { skip: launcherSkip() }, () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-perm-allow-")));
+  try {
+    const bin = path.join(root, "bao-permissions-test");
+    execFileSync("cc", [
+      "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
+      "-framework", "Foundation", "-framework", "AppKit", "-framework", "ApplicationServices",
+      path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
+    ], { stdio: "inherit", timeout: scaledMs(60_000) });
+    const asked = execFileSync(bin, ["allow"], { encoding: "utf8", timeout: scaledMs(20_000) }).trim().split("\n");
+    // macOS's own prompt would open beside the pane, and the pane would cover it.
+    assert.equal(asked.includes("prompt"), false, `Allow asked macOS for its prompt: ${asked.join(", ")}`);
+    const opened = asked.filter((line) => line.startsWith("open "));
+    assert.deepEqual(opened, ["open x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]);
+    // A grant check is what puts Bao in the pane's list, so it comes before the pane opens.
+    assert.ok(asked.indexOf("check") >= 0 && asked.indexOf("check") < asked.indexOf(opened[0]!), asked.join(", "));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a second permission window open brings the first one forward instead of opening another", { skip: launcherSkip(), timeout: scaledMs(90_000) }, async (t) => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-perm-window-")));
   const bin = path.join(root, "bao-permissions-test");

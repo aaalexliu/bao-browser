@@ -120,15 +120,30 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   assert.equal(await next.innerText(), "Done");
   assert.deepEqual(await page.locator("#welcome-tour .tour-steps b").allInnerTexts(), ['Say "use Bao"', "You stay signed in", "Check the receipt"]);
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
-  const status = page.locator("#tour-copied");
+  // The notes the user can see, wherever they sit.
+  const shown = page.getByRole("status").filter({ visible: true });
+  /** Where a box sits on the screen, top and bottom in page pixels. */
+  const span = async (locator: ReturnType<Page["locator"]>) => {
+    const box = (await locator.boundingBox())!;
+    return { top: box.y, bottom: box.y + box.height };
+  };
+  const sampleBox = page.locator("#tour-sample");
+  const ownLabel = page.getByText("Or write your own", { exact: true });
+  const ownBox = page.getByLabel("Or write your own");
 
   await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await status.getByText("Copied. Paste it in your agent.").waitFor();
+  await shown.getByText("Copied. Paste it in your agent.").waitFor();
   assert.equal(await clipboard(), "Use Bao to open example.com and tell me the page title.");
+  // The sample's note shows under the sample box, above "Or write your own".
+  assert.equal(await shown.count(), 1);
+  const sampleNote = await span(shown);
+  assert.ok(sampleNote.top >= (await span(sampleBox)).bottom, "the note is under the sample box");
+  assert.ok(sampleNote.bottom <= (await span(ownLabel)).top, "the note is above Or write your own");
 
   const copyTask = page.getByRole("button", { name: "Copy for your agent" });
   await copyTask.click();
-  assert.equal(await status.innerText(), "Write a task first.");
+  assert.deepEqual(await shown.allInnerTexts(), ["Write a task first."], "only the box you copied from has a note");
+  assert.ok((await span(shown)).top >= (await span(ownBox)).bottom, "the note is under your own box");
   assert.equal(await page.getByLabel("Or write your own").evaluate((field) => field === document.activeElement), true);
   assert.equal(await clipboard(), "Use Bao to open example.com and tell me the page title.", "an empty task copies nothing");
 
@@ -143,8 +158,10 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   await page.waitForTimeout(200);
   assert.equal(await page.getByLabel("Or write your own").inputValue(), "Check my order status on amazon.com");
   await copyTask.click();
-  await status.getByText("Copied. Paste it in your agent.").waitFor();
+  await shown.getByText("Copied. Paste it in your agent.").waitFor();
   assert.equal(await clipboard(), "Use Bao to check my order status on amazon.com.");
+  assert.equal(await shown.count(), 1);
+  assert.ok((await span(shown)).top >= (await span(ownBox)).bottom, "the note is under your own box");
   await page.getByLabel("Or write your own").fill("use Bao to find my last Uber receipt!");
   await copyTask.click();
   await waitFor(async () => await clipboard() === "Use Bao to find my last Uber receipt!");
