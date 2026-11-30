@@ -1,10 +1,10 @@
 name: Mac release
 
 # Builds the prebuilt Bao.app (Apple silicon, Node inside) that the bao-browser installer installs.
-# A published GitHub release gets Bao-<version>-darwin-arm64.zip, release.json, and the
-# installer as bao-browser.tgz attached. installer/install.sh reads release.json from
+# A published GitHub release gets Bao.dmg (the download page's file), Bao-<version>-darwin-arm64.zip,
+# release.json, and the installer as bao-browser.tgz attached. installer/install.sh reads release.json from
 # releases/latest and runs that versioned tarball. npx on the releases/latest URL caches the first fetch.
-# A manual run uploads the zip and release.json as a workflow artifact. Pull requests never run it.
+# A manual run uploads the dmg, the zip and release.json as a workflow artifact. Pull requests never run it.
 on:
   release:
     types: [published]
@@ -79,6 +79,15 @@ jobs:
         env:
           BASE: ${{ steps.release.outputs.base }}
         run: bash desktop/packaging/macos/make-release-asset.sh desktop/packaging/macos/dist/Bao.app "$RUNNER_TEMP/release" "$BASE"
+      - name: Make and notarize Bao.dmg
+        # From the stapled app, so a Mac with no network still opens the app inside.
+        env:
+          BAO_NOTARY_KEY_P8: ${{ secrets.BAO_NOTARY_KEY_P8 }}
+          BAO_NOTARY_KEY_ID: ${{ secrets.BAO_NOTARY_KEY_ID }}
+          BAO_NOTARY_ISSUER_ID: ${{ secrets.BAO_NOTARY_ISSUER_ID }}
+        run: |
+          bash desktop/packaging/macos/make-dmg.sh desktop/packaging/macos/dist/Bao.app "$RUNNER_TEMP/release/Bao.dmg"
+          bash desktop/packaging/macos/notarize-app.sh "$RUNNER_TEMP/release/Bao.dmg"
       - name: Pack the installer
         if: github.event_name == 'release'
         run: |
@@ -92,17 +101,18 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           assets=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
-          if grep -Eqx 'Bao-.*-darwin-arm64\.zip|release\.json|bao-browser\.tgz' <<< "$assets"; then
-            echo "::error::Release $TAG already has Bao-<version>-darwin-arm64.zip, release.json, or bao-browser.tgz. A published bao-browser pins the zip, so publish a new release instead."
+          if grep -Eqx 'Bao\.dmg|Bao-.*-darwin-arm64\.zip|release\.json|bao-browser\.tgz' <<< "$assets"; then
+            echo "::error::Release $TAG already has Bao.dmg, Bao-<version>-darwin-arm64.zip, release.json, or bao-browser.tgz. A published bao-browser pins the zip, so publish a new release instead."
             exit 1
           fi
-          gh release upload "$TAG" "$RUNNER_TEMP"/release/Bao-*-darwin-arm64.zip "$RUNNER_TEMP/release/release.json" "$RUNNER_TEMP/release/bao-browser.tgz" --repo "$REPO"
+          gh release upload "$TAG" "$RUNNER_TEMP/release/Bao.dmg" "$RUNNER_TEMP"/release/Bao-*-darwin-arm64.zip "$RUNNER_TEMP/release/release.json" "$RUNNER_TEMP/release/bao-browser.tgz" --repo "$REPO"
       - name: Upload the build
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: bao-mac-${{ github.sha }}
           path: |
+            ${{ runner.temp }}/release/Bao.dmg
             ${{ runner.temp }}/release/Bao-*-darwin-arm64.zip
             ${{ runner.temp }}/release/release.json
           if-no-files-found: error
