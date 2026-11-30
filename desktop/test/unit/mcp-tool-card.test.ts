@@ -54,6 +54,25 @@ test("browser card keeps exact native refs for the model and the target frame fo
   } finally { await f.close(); }
 });
 
+test("a scroll card keeps the native output and adds Bao's measured distance after it, the same number as the sentence", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-tool-card-"));
+  try {
+    const recording = new AgentBrowserRun(home);
+    const done = [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }];
+    const scroll = async (args: string[], scrolled: { x: number; y: number }) => {
+      const step = recording.begin("scroll", args);
+      await recording.complete(step, done, home, async () => png, undefined, false, { scrolled });
+      const reply = browserToolResult("scroll", done, { runId: recording.id, step });
+      return [reply._meta.baoToolCard.caption, ...reply.content.slice(0, 3).map((block) => block.text)];
+    };
+    assert.deepEqual(await scroll(["down", "5000", "--selector", "[role=main]"], { x: 0, y: 0 }), [
+      'Nothing moved: scrolling down left "[role=main]" where it was.', 'Nothing moved: scrolling down left "[role=main]" where it was.', "✓ Done\n", "Bao measured the scroll: nothing moved."]);
+    assert.deepEqual(await scroll(["down", "5000"], { x: 0, y: 1240 }), [
+      "Scrolled down 1,240 px of the 5,000 asked; it can go no further.", "Scrolled down 1,240 px of the 5,000 asked; it can go no further.", "✓ Done\n",
+      "Bao measured the scroll: 1,240 px down of the 5,000 asked; it can go no further."]);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
 test("capture cards fetch only their own frame through the bounded app reader", async () => {
   const f = await recorded();
   try {

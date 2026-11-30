@@ -2,6 +2,7 @@
 
 import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from "../cdp-live/owner-wait";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
+import { scrollArgs, type ScrollMove } from "./scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
 import { handedBack, HANDED_BACK } from "../../../shared/takeover-overlay";
 
@@ -48,6 +49,8 @@ export interface StepFacts {
   current?: boolean;
   /** When the step ended. Defaults to now. */
   at?: number;
+  /** How far a scroll moved the page or element, as Bao measured it. Absent when Bao could not read the page. */
+  scrolled?: ScrollMove;
 }
 
 interface SnapshotLine {
@@ -251,6 +254,39 @@ function fileNames(command: string, args: readonly string[]): string | undefined
   return fileOperands(args).files.map(fileName).join(", ") || undefined;
 }
 
+const px = (value: number) => value.toLocaleString("en-US");
+
+/** The one distance a scroll's sentence and Bao's line both give: what Bao measured on the asked axis, never the amount asked. */
+function scrollMove(args: readonly string[], scrolled: ScrollMove): { direction: string; selector?: string; went: string; distance: number; short?: number } {
+  const { direction, amount, selector } = scrollArgs(args);
+  const vertical = direction !== "left" && direction !== "right";
+  const delta = Math.round(vertical ? scrolled.y : scrolled.x);
+  const went = vertical ? delta < 0 ? "up" : "down" : delta < 0 ? "left" : "right";
+  const distance = Math.abs(delta);
+  return { direction, ...(selector ? { selector } : {}), went, distance, ...(distance > 0 && went === direction && distance < amount ? { short: amount } : {}) };
+}
+
+/** Bao's own line after a scroll's native output, which stays as agent-browser printed it. */
+export function scrollLine(args: readonly string[], scrolled: ScrollMove | undefined): string {
+  if (!scrolled) return "Bao could not measure how far the scroll moved.";
+  const move = scrollMove(args, scrolled);
+  if (move.distance === 0) return "Bao measured the scroll: nothing moved.";
+  return `Bao measured the scroll: ${px(move.distance)} px ${move.went}${move.short ? ` of the ${px(move.short)} asked; it can go no further` : ""}.`;
+}
+
+/** A scroll that hit the end or named an element that cannot scroll says so. */
+function describeScroll(facts: StepFacts, done: (parts: SummaryPart[], extra?: string) => StepSummary): StepSummary {
+  const on = facts.page?.title ? ` on "${facts.page.title}"` : "";
+  if (!facts.scrolled) return done([`Scrolled ${scrollArgs(facts.args).direction}`], `${on}. Bao could not measure how far it moved.`);
+  const move = scrollMove(facts.args, facts.scrolled);
+  if (move.distance === 0) {
+    const what: SummaryPart[] = move.selector ? elementParts(elementFor(move.selector, facts.snapshot), move.selector) : ["the page"];
+    return done([`Nothing moved: scrolling ${move.direction} left `, ...what, " where it was"]);
+  }
+  if (move.short) return done([`Scrolled ${move.went} ${px(move.distance)} px of the ${px(move.short)} asked`], `${on}; it can go no further.`);
+  return done([`Scrolled ${move.went} ${px(move.distance)} px`], `${on}.`);
+}
+
 /** Describe a finished pass-through step. Facts come from native output and Chrome's own page metadata. */
 export function describeStep(facts: StepFacts): StepSummary {
   const { command, args, results } = facts;
@@ -320,10 +356,7 @@ export function describeStep(facts: StepFacts): StepSummary {
     case "click": return done(["Clicked ", ...elementParts(element, args[0])], moved(facts), { mark: "Clicked" });
     case "fill": return done(["Typed ", { value: args[1] ?? "" }, " into ", ...elementParts(element, args[0])], moved(facts), { mark: "Typed here" });
     case "press": return done([`Pressed ${args[0] || "a key"}`], moved(facts));
-    case "scroll": {
-      const [direction, amount] = args;
-      return done([`Scrolled ${direction || "the page"}${amount && /^\d+$/.test(amount) ? ` ${amount} px` : ""}`], page?.title ? ` on "${page.title}".` : ".");
-    }
+    case "scroll": return describeScroll(facts, done);
     case "tab": {
       if (args[0] === "list" || args.length === 0) return done(["Listed the browser tabs"]);
       if (args[0] === "new") return done(["Opened a new tab"]);

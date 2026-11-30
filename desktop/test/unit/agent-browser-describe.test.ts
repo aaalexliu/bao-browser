@@ -134,7 +134,6 @@ test("each command gets a plain sentence, and failures keep the native error", (
     "after Bao's login-import retry the sentence names the page Chrome is on, not the first open's sign-in page");
   assert.equal(text("fill", ["@e2", "coix seed"]), 'Typed "coix seed" into "Search subscriptions" (search box).');
   assert.equal(text("press", ["Escape"]), "Pressed Escape.");
-  assert.equal(text("scroll", ["down", "700"]), 'Scrolled down 700 px on "Manage Your Deliveries".');
   assert.equal(text("snapshot", ["-i"], list), 'Read the page "Manage Your Deliveries" (https://shop.example/subscriptions): 7 buttons, 1 field.');
   assert.equal(text("close", []), "Closed the Bao browser window.");
   const failed = describeStep({ command: "click", args: ["@e32"], results: [{ stdout: "", stderr: "✗ Unknown ref: e32\n", exitCode: 1 }], snapshot: items, page });
@@ -142,6 +141,18 @@ test("each command gets a plain sentence, and failures keep the native error", (
   assert.equal(failed.error, "✗ Unknown ref: e32");
   assert.equal(describeStep({ command: "snapshot", args: [], results: [], error: "start agent-browser with open before sending commands" }).text,
     "Could not read the page.");
+});
+
+test("a scroll sentence gives the distance Bao measured, not the amount asked", () => {
+  const scroll = (args: string[], scrolled?: { x: number; y: number }) => describeStep({ command: "scroll", args, results: ok("✓ Done\n"), snapshot: list, page, ...(scrolled ? { scrolled } : {}) });
+  assert.equal(scroll(["down", "5000"], { x: 0, y: 1240 }).text, 'Scrolled down 1,240 px of the 5,000 asked on "Manage Your Deliveries"; it can go no further.');
+  assert.deepEqual(scroll(["down", "5000"], { x: 0, y: 1240 }).parts, ["Scrolled down 1,240 px of the 5,000 asked"], "the card says the measured distance too");
+  assert.equal(scroll(["down", "700"], { x: 0, y: 700 }).text, 'Scrolled down 700 px on "Manage Your Deliveries".');
+  assert.equal(scroll([], { x: 0, y: 300 }).text, 'Scrolled down 300 px on "Manage Your Deliveries".', "agent-browser scrolls down 300 px by default");
+  assert.equal(scroll(["right", "200", "-s", "#table"], { x: 200, y: 0 }).text, 'Scrolled right 200 px on "Manage Your Deliveries".');
+  assert.equal(scroll(["down", "6000", "--selector", "[role=main]"], { x: 0, y: 0 }).text, 'Nothing moved: scrolling down left "[role=main]" where it was.');
+  assert.equal(scroll(["up", "400"], { x: 0, y: 0.3 }).text, "Nothing moved: scrolling up left the page where it was.");
+  assert.equal(scroll(["down", "5000"]).text, 'Scrolled down on "Manage Your Deliveries". Bao could not measure how far it moved.');
 });
 
 test("an upload or download names its files, skips global flags, and a failure keeps the native error", () => {

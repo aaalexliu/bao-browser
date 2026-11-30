@@ -14,6 +14,7 @@ import { handedBack } from "../../../shared/takeover-overlay";
 import { describeStep, landmarkKeys, ownerReply, TASK_TAB_CLOSED, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import type { FileFact, FileTransfer } from "./agent-browser-files";
+import type { ScrollMove } from "./scroll-measure";
 import type { BrowserPick } from "./browser-pick";
 import type { SignInImport } from "./bao-profile";
 import { startCdpVideo, type CdpVideo } from "./cdp-video";
@@ -41,6 +42,8 @@ export interface StepContext {
   moved?: string;
   /** The files an upload or download moved, and how. */
   transfer?: FileTransfer;
+  /** How far a scroll moved the page or element, as Bao measured it. */
+  scrolled?: ScrollMove;
 }
 
 export interface RecordedAgentBrowserCommand {
@@ -63,6 +66,8 @@ export interface RecordedAgentBrowserCommand {
   summary?: StepSummary;
   /** The files an upload or download moved: full paths, sizes, SHA-256, and how Bao moved them. */
   transfer?: FileTransfer;
+  /** How far a scroll moved the page or element, as Bao measured it. */
+  scrolled?: ScrollMove;
   /** The agent's optional sentence on why this step, at most 500 characters. */
   why?: string;
   native: {
@@ -195,6 +200,7 @@ export class AgentBrowserRun {
     step.endedAt = Date.now();
     step.native.results = results;
     if (context.transfer) step.transfer = context.transfer;
+    if (context.scrolled) step.scrolled = context.scrolled;
     const snap = step.native.command === "snapshot"
       ? results.map((result) => snapshotText(result.stdout)).find((text) => text.includes("[ref=")) || results.find((result) => result.stderr.includes("[ref="))?.stderr
       : undefined;
@@ -213,6 +219,7 @@ export class AgentBrowserRun {
     const summary = describeStep({
       command: step.native.command, args: step.native.args, results, error: step.native.error,
       snapshot: this.snapshot, seen: this.seenOn(context.page?.url), page: context.page, previousPage: context.previousPage, owner: context.owner, current: context.current, at: step.endedAt,
+      ...(step.scrolled ? { scrolled: step.scrolled } : {}),
     });
     step.summary = context.moved ? { ...summary, parts: [`${context.moved} `, ...summary.parts], text: `${context.moved} ${summary.text}` } : summary;
     if (step.native.command === "open" && !step.native.isError && !results.some(handedBack)) this.landmarks.clear();
