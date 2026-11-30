@@ -15,8 +15,7 @@ function counts(file, value) {
         if (!Number.isSafeInteger(entry.count) || entry.count < 1) {
           throw new Error(`Invalid suppression count: ${path}: ${rule}`);
         }
-        // A test keeps its count when it moves or splits between the unit and replay lanes.
-        const key = JSON.stringify([path.replace(/^desktop\/test\/(?:unit|replay)\//, "desktop/test/<lane>/"), rule]);
+        const key = JSON.stringify([path, rule]);
         result.set(key, (result.get(key) || 0) + entry.count);
       }
     }
