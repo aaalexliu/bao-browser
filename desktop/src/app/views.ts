@@ -1376,7 +1376,8 @@ function receiptPlanHtml(run: RunSummary, past: RunSummary | null | undefined): 
   const link = past
     ? `<a href="/?run=${esc(encodeURIComponent(past.id))}">${esc(pastName)}</a>`
     : esc(pastName);
-  const when = past && typeof past.at === "number" ? ` from ${esc(formatWhen(past.at))}` : "";
+  // The clock alone: "that run from 6 min ago · Nov 30 at 8:55 PM" reads as two times.
+  const when = past && typeof past.at === "number" ? `, from ${esc(formatClock(past.at))},` : "";
   const before = past ? runTotals(past) : undefined;
   const now = runTotals(run);
   const compare = before
