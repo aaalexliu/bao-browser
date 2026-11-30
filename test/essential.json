@@ -13,15 +13,7 @@
       "desktop/test/unit/running-chrome-background.test.ts",
       "desktop/test/unit/running-chrome.test.ts",
       "desktop/test/unit/takeover-snapshot.test.ts"
-    ],
-    "ffmpeg": true
-  },
-  "video-host": {
-    "reason": "Safety: a host signal stops a pass-through session within its cap and the run still points at a playable video. Split from experian so each group stays well under the 4-minute job limit when a lockfile change misses the package cache.",
-    "tests": [
-      "desktop/test/unit/video-host-stop.test.ts"
-    ],
-    "ffmpeg": true
+    ]
   },
   "isolation": {
     "reason": "Safety: native permissions, the test guard for the owner's Chrome port, daily-profile refusal, signed helper identity, in-app updates only between Developer ID releases, staged secret owner, and camera/microphone denial.",
@@ -90,12 +82,11 @@
     ]
   },
   "core": {
-    "reason": "Coverage: the app shell, its first-open welcome tour with its Connect page, its Update pill, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
+    "reason": "Coverage: the app shell, its first-open welcome tour with its Connect page, its Update pill, Runs rows and the run viewer, page classes, and bounded test-runner safety cases.",
     "tests": [
       "desktop/test/unit/artifact-dir.test.ts",
       "desktop/test/unit/connect-agents.test.ts",
       "desktop/test/unit/cdp-live.test.ts",
-      "desktop/test/unit/cdp-video-privacy.test.ts",
       "desktop/test/unit/desktop-runner.test.ts",
       "desktop/test/unit/helper-pid-keys.test.ts",
       "desktop/test/unit/page-class.test.ts",
@@ -106,7 +97,6 @@
       "desktop/test/unit/viewer-depth.test.ts",
       "desktop/test/unit/update-pill.test.ts",
       "desktop/test/unit/welcome-tour.test.ts"
-    ],
-    "ffmpeg": true
+    ]
   }
 }

@@ -1296,7 +1296,6 @@ export class AgentBrowserProxy {
       const session: Session = {
         ...browser, ...wired, browser: openedChoice(browser.pick), missed, executable, abort, recording, snapshots: new Map(),
       };
-      if (session.kind === "current" && !session.relay) await recording.recordTab(session.chrome.cdp, session.targetId);
       settle(session);
       return session;
     } catch (error) {
@@ -1843,7 +1842,6 @@ export class AgentBrowserProxy {
     this.requestClose(session);
     session.outcome = { outcome: "failed", reason: "Bao's task tab was closed" };
     if (this.waitOf(session) !== "off") {
-      await session.recording.endVideoCapture();
       this.setWait(session, "off");
       session.recording.ownerWaiting(false);
     }
@@ -1878,7 +1876,6 @@ export class AgentBrowserProxy {
       // Native tab titles can be URL-derived labels. Read the real title from Chrome, not that label.
       cdp = await this.connectSession(session, { timeoutMs: CDP_PROGRESS_CEILING_MS, signal });
       const { targetInfo } = await cdp.sendUntilProgress<{ targetInfo: { url: string; title: string } }>("Target.getTargetInfo", { targetId: active.targetId }, undefined, { signal });
-      if (session.kind === "current" && !session.relay) await session.recording.recordTab(cdp, active.targetId);
       session.page = { url: targetInfo.url, title: targetInfo.title };
       if (!ownerWall(session.page) && httpPage(session.page.url)) session.beforeWall = session.page;
       if (moved) await this.followAgentTab(session);
@@ -2508,7 +2505,6 @@ export class AgentBrowserProxy {
     this.endedByNewer.add(session.recording.id);
     if (this.waitOf(session) !== "off") {
       this.staleWait = this.waitEndedLine(session, "a new open starts a new task");
-      await session.recording.endVideoCapture();
       session.recording.ownerWaiting(false);
     }
     session.outcome = { outcome: "failed", reason: NEWER_TASK_REASON };
@@ -2776,7 +2772,6 @@ export class AgentBrowserProxy {
     session.abort.abort();
     await session.commandDone;
     await this.flushHar(session);
-    await session.recording.endVideoCapture();
     await session.recording.finish(session.outcome);
     try {
       try { await this.stopDaemon(session.stateDir); }
@@ -2810,7 +2805,6 @@ export class AgentBrowserProxy {
       }
       await rm(session.stateDir, { recursive: true, force: true });
     } finally {
-      await session.recording.encodeVideo();
     }
   }
 

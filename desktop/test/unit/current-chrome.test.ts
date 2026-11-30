@@ -505,7 +505,7 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
     assert.equal((await proxy.execute("open", [], "current", false, undefined, {}, proxy.activeRunId))[0]!.exitCode, 0);
     await assert.rejects(proxy.execute("open", [], "copy", false, undefined, {}, proxy.activeRunId), /close the current session before choosing a different browser/);
     assert.deepEqual(sent.filter(call => call.method === "Target.createTarget").map(call => call.params),
-      [{ url: "chrome://version", background: true, hidden: true }, { url: "about:blank", background: true }], "a hidden chrome://version tab names the default profile");
+      [{ url: "chrome://version", background: true, hidden: true }, { url: "about:blank", background: true, newWindow: true }], "a hidden chrome://version tab names the default profile");
     assert.ok(sent.some(call => call.method === "Emulation.setFocusEmulationEnabled" && call.params?.enabled === true));
     const binding = JSON.parse(await readFile(path.join(await readFile(stateMarker, "utf8"), "bao.target"), "utf8")) as { targetId: string };
     const afterOpen = await cdp.send<typeof before>("Target.getTargets");
@@ -585,7 +585,7 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
     close() { state.closed = true; disconnected(); },
     async send(method: string, params: Record<string, unknown> = {}, sessionId?: string) {
       if (method === "Target.createTarget") {
-        assert.deepEqual(params, { url: "about:blank", background: true });
+        assert.deepEqual(params, { url: "about:blank", background: true, newWindow: true });
         state.tabs++;
         return { targetId: "task" };
       }

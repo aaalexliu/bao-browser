@@ -106,7 +106,7 @@ At the Mac, this already works ([agent-browser-engine.md](agent-browser-engine.m
 
 - Bao spots a wall from the tab's address, title, or an in-page dialog, and halts the run with **needs you**.
 - The tab shows a pill such as "Sign in to nytimes.com, then click Done". Alex signs in by hand in that tab.
-- While Alex holds the tab, Bao reads only the tab's address and title. It takes no snapshot and no screenshot, and the tab video pauses. The model sees nothing he types.
+- While Alex holds the tab, Bao reads only the tab's address and title. It takes no snapshot and no screenshot. The model sees nothing he types.
 - The agent calls `wait_for_owner` until the page moves on.
 - Push approvals already work from afar, because the phone app and the Mac page talk to the site, not to each other.
 

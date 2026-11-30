@@ -3,9 +3,8 @@ import { getRun } from "./catalog";
 import { frameRpc, takeRpcChunk } from "./frame";
 import { Library, type RunPlan, type StoredRun } from "../v1/store";
 import { AGENT_BROWSER_COMMANDS, AgentBrowserProxy, otherTaskClosed, type AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
-import { abandonVideoOnHostStop, noteStepOutput, type RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
+import { noteStepOutput, type RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import { fileFacts, fullPath } from "../engines/agent-browser-files";
-import { sweepClaimedVideoFrames } from "../engines/video-handoff";
 import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, PROFILE_DESCRIPTION, browserChoice, type BrowserChoice } from "../browser-choice";
 import { supportsViewer, UI_EXTENSION, VIEWER_MIME, VIEWER_RESOURCE, VIEWER_URI, viewerResource } from "./viewer";
 import { callViewerTool, isViewerTool, LIST_RUNS_TOOL, stepThumbnailsTool, VIEWER_TOOLS } from "./viewer-tools";
@@ -133,7 +132,6 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   const identity = resolveLibraryIdentity(args);
   const home = identity.active.path;
   process.env.BAO_HOME = home;
-  sweepClaimedVideoFrames(home);
   let ending = false;
   const library = new Library(home);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: env.BAO_AGENT_BROWSER_PROFILE_ROOT, settingsProfile: () => library.settings().chromeProfile,
@@ -179,7 +177,6 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   // End proxy ownership immediately; queued catalog work can outlast cleanup.
   // After stdin closes, catalog work finishes and saves with no cap.
   // SIGTERM, SIGINT, and SIGHUP cap that wait at 15 s, even mid-run.
-  // A tab video still encoding at that cap keeps running after exit and attaches when it finishes.
   const end = (): void => {
     if (ending) return;
     ending = true;
@@ -194,15 +191,7 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
       });
   };
   const stop = (): void => {
-    // Tests set BAO_HOST_STOP_MS. A normal session leaves it unset and keeps the 15 second cap.
-    const rawCap = process.env.BAO_HOST_STOP_MS;
-    const parsedCap = rawCap === undefined ? 15_000 : Number(rawCap);
-    const cap = Number.isSafeInteger(parsedCap) && parsedCap >= 0 ? parsedCap : 15_000;
-    setTimeout(() => {
-      try { abandonVideoOnHostStop(); }
-      catch (error) { process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`); }
-      process.exit(0);
-    }, cap).unref();
+    setTimeout(() => process.exit(0), 15_000).unref();
     end();
   };
   const versionPoll = setInterval(() => {
