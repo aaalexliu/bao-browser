@@ -298,6 +298,7 @@ export function startUpdater(opts: UpdaterOptions): Updater {
     check,
     windowShown() {
       if (!app || checking || now() - lastCheck < FRONT_CHECK_GAP_MS) return false;
+      log("the window came to the front; checking for a newer release");
       void check();
       return true;
     },
