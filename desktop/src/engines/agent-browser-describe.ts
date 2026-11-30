@@ -2,7 +2,7 @@
 
 import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from "../cdp-live/owner-wait";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
-import type { ScrollMove } from "./scroll-measure";
+import { scrollArgs, type ScrollMove } from "./scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
 import { handedBack, HANDED_BACK } from "../../../shared/takeover-overlay";
 
@@ -252,18 +252,6 @@ function moved(facts: StepFacts): string {
 function fileNames(command: string, args: readonly string[]): string | undefined {
   if (command !== "upload" && command !== "download") return undefined;
   return fileOperands(args).files.map(fileName).join(", ") || undefined;
-}
-
-/** A scroll's direction, amount and --selector, with agent-browser's defaults: down 300 px over the page. */
-function scrollArgs(args: readonly string[]): { direction: string; amount: number; selector?: string } {
-  const positional: string[] = [];
-  let selector: string | undefined;
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]!;
-    if (arg === "--selector" || arg === "-s") selector = args[++index];
-    else if (!arg.startsWith("-")) positional.push(arg);
-  }
-  return { direction: positional[0] ?? "down", amount: positional[1] === undefined ? 300 : Number(positional[1]), ...(selector ? { selector } : {}) };
 }
 
 const px = (value: number) => value.toLocaleString("en-US");

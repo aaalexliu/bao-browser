@@ -42,7 +42,7 @@ import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./agent-browser-transfer";
 import { errorText, readPage, type PageCapture } from "./step-page";
-import { measureScroll, type ScrollMove } from "./scroll-measure";
+import { measureScroll, scrollArgs, type ScrollMove } from "./scroll-measure";
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait_for_owner", "close"] as const;
 export type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
@@ -1011,7 +1011,7 @@ export class AgentBrowserProxy {
         const result = command === "close" && (session.kind === "current" || session.chrome.isClosed())
           ? { stdout: session.kind === "current" ? "Disconnected from the owner's own Chrome. Only Bao's task tabs close; the owner's tabs and windows stay open." : "", stderr: "", exitCode: 0 }
           : files ? await this.transfer(session, command as FileCommand, files).then((done) => { context.transfer = done.transfer; return done.result; })
-            : command === "scroll" ? await this.measuredScroll(session, () => this.runNative(session, "scroll", nativeArgs)).then((done) => {
+            : command === "scroll" ? await this.measuredScroll(session, nativeArgs, () => this.runNative(session, "scroll", nativeArgs)).then((done) => {
               if (done.scrolled) context.scrolled = done.scrolled;
               return done.result;
             })
@@ -2135,13 +2135,19 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Runs the agent's scroll while Bao holds the agent's tab on its own CDP socket, so the step can say how far the page moved. */
-  private async measuredScroll(session: Session, run: () => Promise<AgentBrowserCommandResult>): Promise<{ result: AgentBrowserCommandResult; scrolled?: ScrollMove }> {
+  /**
+   * Runs the agent's scroll while Bao holds the agent's tab on its own CDP socket, so the step can say how far the page moved.
+   * For a selector or ref, agent-browser's own box for it tells Bao which element to measure.
+   */
+  private async measuredScroll(session: Session, args: string[], run: () => Promise<AgentBrowserCommandResult>): Promise<{ result: AgentBrowserCommandResult; scrolled?: ScrollMove }> {
     let cdp: CdpSocket | undefined;
     let attached: string | undefined;
+    let target: ShotBox | undefined;
     try {
       const targetId = session.agentTarget;
-      if (targetId) {
+      const { selector } = scrollArgs(args);
+      target = selector ? await this.box(session, selector) : undefined;
+      if (targetId && (!selector || target)) {
         cdp = await this.connectSession(session, { signal: session.abort.signal, timeoutMs: SCROLL_READ_MS });
         attached = (await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, SCROLL_READ_MS)).sessionId;
       }
@@ -2156,7 +2162,7 @@ export class AgentBrowserProxy {
       const socket = cdp;
       const sessionId = attached;
       if (!socket || !sessionId) return { result: await run() };
-      return await measureScroll(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, SCROLL_READ_MS), run);
+      return await measureScroll(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, SCROLL_READ_MS), run, target);
     } finally {
       if (session.kind === "copy") cdp?.close();
       else if (attached) await cdp?.send("Target.detachFromTarget", { sessionId: attached }, undefined, 2000).catch(() => undefined);
