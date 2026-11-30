@@ -181,7 +181,7 @@ function render(focusDetail = true): void {
   const runsScroll = document.getElementById("runs")?.scrollTop || 0;
   const runsPlace = shellScreens[shellScreen(screen)].place === "runs";
   const touring = screen === "runs" && Boolean(tourPage) && !initialConnectionError;
-  const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : "" : "";
+  const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.id ? `#${focused.id}` : focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : "" : "";
   document.getElementById("app")!.dataset.tour = String(touring);
   document.getElementById("app")!.dataset.runsDetail = screen === "run" || screen === "live" ? "true" : "false";
   document.getElementById("content")!.classList.toggle("runs-content", runsPlace);
