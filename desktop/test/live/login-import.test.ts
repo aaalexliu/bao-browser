@@ -1,4 +1,3 @@
-import { testWorkflow } from "../support/workflow";
 // The test Chromium, synthetic profile only. The cookie values and storage values
 // below are fixtures. Assertions must not include them in failure text.
 
@@ -14,7 +13,6 @@ import { startApp } from "../../src/app/server";
 import { launchOwnedChrome, pinTestBrowser } from "../../src/launch";
 import { encryptCookieValue, LINUX_ITERATIONS, LINUX_PEANUTS, plaintextForCookie } from "../../src/login-import/crypto";
 import { indexedDbIdentifier } from "../../src/login-import/storage";
-import type { WorkflowV2 } from "../../src/v1/schema";
 import { testArtifacts } from "../artifacts";
 import { cookieKeys, scaledMs } from "../runtime";
 import { assertNoValue, chromeExpiry, tempDir, TINY_PNG, writeCookieDb, writeLocalState } from "../unit/login-import-fixture";
@@ -39,7 +37,7 @@ async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
   await page.waitForFunction((next) => document.documentElement.dataset.theme === next, theme);
 }
 
-test("import cookies, localStorage, and IndexedDB, then block a dead session", { timeout: scaledMs(180_000) }, async () => {
+test("import cookies, localStorage, and IndexedDB", { timeout: scaledMs(180_000) }, async () => {
   mkdirSync(ARTIFACTS, { recursive: true });
   for (const stale of ["login-picker.png", "login-signed-in.png", "login-signed-out-bot.png", "login-keychain-missed.png"]) {
     rmSync(path.join(ARTIFACTS, stale), { force: true });
@@ -160,7 +158,6 @@ test("import cookies, localStorage, and IndexedDB, then block a dead session", {
     await ui.waitForFunction(() => (document.querySelector("#saved-logins")?.textContent || "").includes("No sites yet"));
 
     await assertRestored(baoProfile, origin, port);
-    await assertNeedsSignIn(app.port, app.library, origin);
   } finally {
     await browser.close().catch(() => undefined);
     await app.close();
@@ -235,7 +232,7 @@ test("a session cookie survives relaunching bao's Chrome", { timeout: scaledMs(1
   }
 });
 
-test("import a public demo login, then block the run after the cookie is cleared", { timeout: scaledMs(180_000) }, async () => {
+test("import a public demo login", { timeout: scaledMs(180_000) }, async () => {
   const userData = tempDir("bao-public-chrome-");
   const home = tempDir("bao-public-home-");
   const baoProfile = path.join(home, "chrome-profile");
@@ -274,54 +271,7 @@ test("import a public demo login, then block the run after the cookie is cleared
     if (signedIn.includes("SuperSecretPassword")) throw new Error("the demo password was shown");
     await ui.screenshot({ path: path.join(ARTIFACTS, "login-signed-in-light.png"), fullPage: true });
 
-    await clearBaoCookies(baoProfile);
-    const workflow: WorkflowV2 = testWorkflow({
-      schema: "bao.workflow/v4",
-      id: "wf-public",
-      name: "Public gate",
-      startUrl: probe,
-      inputs: [],
-      steps: [{
-        id: "s1",
-        index: 0,
-        timeoutMs: 1000,
-        caption: { text: "Go" },
-        action: "click",
-        target: {
-          locators: [{ kind: "testid", value: "missing" }, { kind: "css", value: "[data-testid=\"missing\"]" }],
-          hint: { role: "button", surface: "dom" },
-        },
-      }],
-      createdAt: 1,
-    });
-    app.library.save(workflow);
-    await ui.click("#rail button[data-place=workflows]");
-    await ui.getByRole("button", { name: "Record", exact: true }).click();
-    await ui.getByRole("button", { name: "Back to Workflows", exact: true }).click();
-    await ui.locator(`[data-open-workflow="${workflow.id}"]`).click();
-    await ui.locator(`#main [data-screen=replay][data-workflow="${workflow.id}"]`).click();
-    await ui.waitForSelector("#wf");
-    await ui.selectOption("#wf", workflow.id);
-    await ui.click("#run");
-    await ui.waitForFunction(() => (document.querySelector("#run-status")?.textContent || "").includes("Needs sign-in"), undefined, { timeout: scaledMs(60_000) });
-    const gate = await ui.locator("#live").innerText();
-    if (!gate.includes("Needs sign-in")) throw new Error("the pre-run gate did not block");
-    if (!gate.includes("The session is not live")) throw new Error("needs sign-in copy was missing");
-    if (gate.includes("SuperSecretPassword")) throw new Error("the demo password was shown");
-    await ui.screenshot({ path: path.join(ARTIFACTS, "login-needs-sign-in-light.png"), fullPage: true });
-    process.env.BAO_SIGNIN_SHOT = path.join(ARTIFACTS, "login-sign-in-window.png");
-    const opened = ui.waitForResponse((res) => res.url().includes("/api/login-import/sign-in"));
-    await ui.click("#run-sign-in");
-    const signRes = await opened;
-    const signBody = await signRes.json() as { opened?: boolean; url?: string; error?: string };
-    if (!signRes.ok() || signBody.opened !== true) throw new Error("sign-in did not open Bao's Chrome");
-    if (signBody.url !== probe) throw new Error("sign-in did not open the probe URL");
-    if (!existsSync(process.env.BAO_SIGNIN_SHOT)) throw new Error("sign-in window shot was not written");
-    if (readFileSync(process.env.BAO_SIGNIN_SHOT).length < 5000) throw new Error("sign-in window shot was empty");
-    const after = await ui.locator("body").innerText();
-    if (after.includes("SuperSecretPassword")) throw new Error("the demo password was shown");
   } finally {
-    delete process.env.BAO_SIGNIN_SHOT;
     await browser.close().catch(() => undefined);
     await app.close();
   }
@@ -444,15 +394,6 @@ async function signIntoDemo(userData: string): Promise<void> {
     const body = await page.locator("body").innerText();
     if (!body.includes("You logged into a secure area")) throw new Error("public demo login did not reach the secure area");
     if (!page.url().includes("/secure")) throw new Error("public demo login did not stay on the secure page");
-  } finally {
-    await ctx.close();
-  }
-}
-
-async function clearBaoCookies(baoProfile: string): Promise<void> {
-  const ctx = await launchOwnedChrome({ userDataDir: baoProfile, headless: true });
-  try {
-    await ctx.clearCookies();
   } finally {
     await ctx.close();
   }
@@ -629,55 +570,6 @@ async function assertRestored(baoProfile: string, origin: string, port: number):
   } finally {
     await ctx.close();
   }
-}
-
-async function assertNeedsSignIn(port: number, library: { save(doc: WorkflowV2): void }, origin: string): Promise<void> {
-  const saved = await fetch(`http://127.0.0.1:${port}/api/login-sites`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      origin,
-      probeUrl: `${origin}/home`,
-      signedInSelector: "",
-      signedInText: "",
-      botCookies: "skip",
-      origins: [],
-    }),
-  });
-  if (!saved.ok) throw new Error("could not save the site probe");
-  const workflow: WorkflowV2 = testWorkflow({
-    schema: "bao.workflow/v4",
-    id: "wf-gate",
-    name: "Gated",
-    startUrl: `${origin}/home`,
-    inputs: [],
-    steps: [{
-      id: "s1",
-      index: 0,
-      timeoutMs: 1000,
-      caption: { text: "Go" },
-      action: "click",
-      target: {
-        locators: [{ kind: "testid", value: "missing" }, { kind: "css", value: "[data-testid=\"missing\"]" }],
-        hint: { role: "button", surface: "dom" },
-      },
-    }],
-    createdAt: 1,
-  });
-  library.save(workflow);
-  const res = await fetch(`http://127.0.0.1:${port}/api/replay`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: workflow.id, args: {} }),
-  });
-  const body = await res.json() as { status?: string; steps?: unknown[]; message?: string };
-  if (body.status !== "needs-sign-in") throw new Error("a dead session started the run");
-  if (!Array.isArray(body.steps) || body.steps.length !== 0) throw new Error("a dead session recorded steps");
-  if (body.message !== "Needs sign-in. The session is not live, so Bao did not start the run. Sign in once in Bao's window.") {
-    throw new Error("needs sign-in copy changed");
-  }
-  assertNoValue(JSON.stringify(body), SESSION);
-  assertNoValue(JSON.stringify(body), DEVICE);
 }
 
 function assertNoStealth(userDataDir: string): void {

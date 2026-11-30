@@ -1,4 +1,3 @@
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
@@ -499,20 +498,10 @@ test("settings chooser persists a whole-run choice and rejects paths and unknown
   try {
     const profiles = await fetch(`${base}/api/chrome-profiles`).then((response) => response.json()) as { profiles: { email: string }[] };
     assert.equal(profiles.profiles[0].email, "a@example.test");
-    assert.equal(app.library.settings().pageEngine ?? "old", "old");
-    assert.equal((await put({ pageEngine: "agent-browser" })).status, 400);
     assert.equal((await put({ chromeProfile: "../outside" })).status, 400);
-    assert.equal((await put({ pageEngine: "unknown" })).status, 400);
-    assert.equal((await put({ pageEngine: "agent-browser", chromeProfile: "Default" })).status, 200);
-    assert.equal(app.library.settings().pageEngine, "agent-browser");
-    for (const driver of [undefined, "extension"] as const) {
-      app.library.save(testWorkflow({ schema: "bao.workflow/v4", id: `wf-${driver}`, name: "Fixture", driver, startUrl: "https://example.test/", createdAt: 1, inputs: [], steps: [{ id: "s0", index: 0, timeoutMs: 1000, caption: { text: "Enter" }, action: "key", key: "Enter" }] }));
-      for (const guide of [false, true]) {
-        const response = await fetch(`${base}/api/replay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: `wf-${driver}`, guide }) });
-        assert.equal(response.status, 409);
-        assert.equal((await response.json() as { error: string }).error, "pass-through sessions do not support saved workflow replay");
-      }
-    }
+    assert.equal((await put({ chromeProfile: "Unknown" })).status, 400);
+    assert.equal((await put({ chromeProfile: "Default" })).status, 200);
+    assert.equal(app.library.settings().chromeProfile, "Default");
     assert.equal(app.library.settings().keepAgentBrowserOpen ?? false, false);
     assert.equal((await put({ keepAgentBrowserOpen: true })).status, 200);
     assert.equal(app.library.settings().keepAgentBrowserOpen, true);
@@ -520,19 +509,10 @@ test("settings chooser persists a whole-run choice and rejects paths and unknown
     assert.equal((await put({ keepAgentBrowserOpen: false })).status, 200);
     assert.equal(app.library.settings().keepAgentBrowserOpen, false);
     assert.equal(app.library.settings().chromeProfile, "Default");
-    assert.equal(app.library.settings().chromeProfileExtensions?.Default ?? false, false);
-    assert.equal((await put({ chromeProfileExtensions: { Default: true } })).status, 200);
-    assert.equal((await put({ chromeProfile: "Profile 1", chromeProfileExtensions: { "Profile 1": false } })).status, 200);
-    assert.deepEqual(app.library.settings().chromeProfileExtensions, { Default: true, "Profile 1": false });
-    assert.equal((await put({ chromeProfile: "Default" })).status, 200);
-    assert.equal(app.library.settings().chromeProfileExtensions?.Default, true);
-    assert.equal((await put({ chromeProfileExtensions: { Default: "yes" } })).status, 400);
-    assert.equal((await put({ chromeProfileExtensions: { "../outside": true } })).status, 400);
-    assert.equal((await put({ chromeProfileExtensions: [] })).status, 400);
-    assert.equal((await put({ chromeProfileExtensions: null })).status, 400);
+    assert.equal((await put({ chromeProfile: "Profile 1" })).status, 200);
+    assert.equal(app.library.settings().chromeProfile, "Profile 1");
+    assert.equal((await put({ pageEngine: "agent-browser" })).status, 400, "the retired page engine choice is not a setting");
     assert.equal((await fetch(`${base}/api/chrome-profiles`, { headers: { origin: "https://other.example.test" } })).status, 403);
-    assert.equal((await put({ pageEngine: "old" })).status, 200);
-    assert.equal(app.library.settings().pageEngine, "old");
   } finally { await app.close(); await f.close(); }
 });
 
@@ -559,7 +539,6 @@ test("only the copied Chrome child gets the passwd HOME; Bao's isolated HOME sta
       await assert.rejects(open({ ...f, directory: "Default" }), /observed child environment/);
       assert.ok(observed);
       assert.equal(observed.HOME, userInfo().homedir);
-      assert.equal(observed.BAO_HEAL_CURSOR_ACCOUNT, process.env.BAO_HEAL_CURSOR_ACCOUNT);
       assert.equal(process.env.HOME, parentHome);
     }
   } finally { await f.close(); }
@@ -768,7 +747,7 @@ test("keepOpen joins a copied-profile close instead of retaining a directory bei
   let close: Promise<void> | undefined;
   let keep: Promise<void> | undefined;
   try {
-    opened = await openCopiedChromeForProxy({ ...f, directory: "Default", restoreTabs: false });
+    opened = await openCopiedChromeForProxy({ ...f, directory: "Default" });
     close = opened.close();
     await closing;
     keep = opened.keepOpen();
@@ -782,7 +761,7 @@ test("keepOpen joins a copied-profile close instead of retaining a directory bei
     await assert.rejects(stat(userDataDir), /ENOENT/);
     await opened.keepOpen();
     await assert.rejects(stat(userDataDir), /ENOENT/, "keepOpen after close must not recreate the directory");
-    opened = await openCopiedChromeForProxy({ ...f, directory: "Default", restoreTabs: false });
+    opened = await openCopiedChromeForProxy({ ...f, directory: "Default" });
     keep = opened.keepOpen();
     close = opened.close();
     await Promise.all([keep, close]);

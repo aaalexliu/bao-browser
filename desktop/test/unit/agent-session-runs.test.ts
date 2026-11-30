@@ -1,16 +1,14 @@
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { runAttention, runReceipt, runsList, runViewer, runWorkflowName, type RunSummary } from "../../src/app/views";
+import { runAttention, runReceipt, runsList, runName, runViewer, type RunSummary } from "../../src/app/views";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
 import { inspectRunView } from "../../src/mcp/run-view";
 import { TOOLS } from "../../src/mcp/server";
 import { testChromium } from "../../src/test-browser";
-import type { WorkflowV2 } from "../../src/v1/schema";
 import { Library } from "../../src/v1/store";
 import { scaledMs } from "../runtime";
 
@@ -22,7 +20,6 @@ function session(partial: Partial<RunSummary> & Pick<RunSummary, "id" | "status"
     workflowId: "agent-browser",
     kind: "capture",
     pageEngine: "agent-browser",
-    heals: [],
     ...partial,
   };
 }
@@ -50,12 +47,12 @@ test("finish_task stores a trimmed task name and ignores a blank one", async () 
 test("agent session names fall back from task to first site to Browser session", () => {
   const open = (url: string) => ({ id: "command-1", status: "passed" as const, native: { command: "open", args: [url] } });
   const later = { id: "command-2", status: "passed" as const, native: { command: "open", args: ["https://example.com"] } };
-  assert.equal(runWorkflowName(session({ id: "task", status: "failed", task: " Add milk ", steps: [open("https://github.com/bao")] }), []), "Add milk");
-  assert.equal(runWorkflowName(session({ id: "host", status: "failed", steps: [open("https://github.com/aaalexliu/bao-browser"), later] }), []), "github.com");
-  assert.equal(runWorkflowName(session({ id: "bare", status: "passed", steps: [open("github.com/foo")] }), []), "github.com");
-  assert.equal(runWorkflowName(session({ id: "blank", status: "passed", task: "  ", steps: [open("about:blank")] }), []), "Browser session");
-  assert.equal(runWorkflowName(session({ id: "none", status: "passed", steps: [] }), []), "Browser session");
-  assert.equal(runWorkflowName({ id: "replay", workflowId: "bill", status: "failed" }, [{ id: "bill", name: "Download the bill", steps: 1 }]), "Download the bill");
+  assert.equal(runName(session({ id: "task", status: "failed", task: " Add milk ", steps: [open("https://github.com/bao")] })), "Add milk");
+  assert.equal(runName(session({ id: "host", status: "failed", steps: [open("https://github.com/aaalexliu/bao-browser"), later] })), "github.com");
+  assert.equal(runName(session({ id: "bare", status: "passed", steps: [open("github.com/foo")] })), "github.com");
+  assert.equal(runName(session({ id: "blank", status: "passed", task: "  ", steps: [open("about:blank")] })), "Browser session");
+  assert.equal(runName(session({ id: "none", status: "passed", steps: [] })), "Browser session");
+  assert.equal(runName({ id: "replay", workflowId: "bill", status: "failed" }), "Saved workflow run");
 });
 
 test("ended agent sessions show their reason and stay out of Needs you", () => {
@@ -83,7 +80,7 @@ test("ended agent sessions show their reason and stay out of Needs you", () => {
     { id: "bill", workflowId: "bill", status: "failed", at: now - 500, failure: { index: 0, reason: "The Download PDF button is gone." } },
   ];
   assert.deepEqual(runAttention(runs).map((item) => item.run.id), ["signin", "bill"]);
-  const html = runsList(runs, [{ id: "bill", name: "Download the bill", steps: 1 }], "", now);
+  const html = runsList(runs, "", now);
   assert.match(html, /ul aria-label="Needs you"[\s\S]*data-open-run="signin"/);
   assert.match(html, /ul aria-label="Needs you"[\s\S]*data-open-run="bill"/);
   assert.doesNotMatch(html.split('aria-label="Today"')[0] || "", /data-open-run="milk"|data-open-run="github"|data-open-run="idle"/);
@@ -101,13 +98,12 @@ test("ended agent sessions show their reason and stay out of Needs you", () => {
   assert.doesNotMatch(html, /finish_task|wait_for_owner/);
   const receipt = runReceipt({
     view: "receipt",
-    run: { id: "github", workflowId: "agent-browser", name: "Browser capture", status: "failed", at: now, kind: "capture", stepCount: 1, modelCalls: null, healCount: 0 },
+    run: { id: "github", workflowId: "agent-browser", name: "Browser capture", status: "failed", at: now, kind: "capture", stepCount: 1, modelCalls: null },
     reason: "session_closed",
     handoff: { status: "failed", ask: closed, reason: "session_closed", deadline: undefined },
     steps: [],
     stepOffset: 0,
     nextStepOffset: null,
-    workflow: null,
   }, "github.com", runs[1]!);
   assert.match(receipt, /<h2>github.com<\/h2>/);
   assert.match(receipt, new RegExp(closed.replace(/[.]/g, "\\.")));
@@ -202,7 +198,7 @@ test("an ended agent session receipt names its steps in words and marks the cut-
     assert.match(oldIdle, /<strong>Read the page<\/strong><span class="receipt-status">not reached</);
     const oldClosed = receiptFor("old-closed");
     assert.match(oldClosed, new RegExp(closed.replace(/[.]/g, "\\.")));
-    const rows = runsList([read("old-idle"), read("old-closed")], [], "", 3);
+    const rows = runsList([read("old-idle"), read("old-closed")], "", 3);
     assert.match(rows, new RegExp(`data-open-run="old-idle"[\\s\\S]*?${idle.replace(/[.]/g, "\\.")}`));
     assert.match(rows, new RegExp(`data-open-run="old-closed"[\\s\\S]*?${closed.replace(/[.]/g, "\\.")}`));
     const spokenReceipt = (html: string) => html.split('<h3 id="receipt-step-heading"')[0] || html;
@@ -222,7 +218,7 @@ test("an ended agent session receipt names its steps in words and marks the cut-
     }, { name: "agent-browser", recordedOnly: true, steps: legacySteps });
     assert.match(evidence, /Step 1 Click Add to cart failed: The browser could not do this step\./);
     assert.doesNotMatch(evidence, /Native agent-browser command failed/);
-    const dropped = runsList([legacy], [], "", 5);
+    const dropped = runsList([legacy], "", 5);
     assert.match(dropped, /The agent disconnected\./);
     assert.doesNotMatch(dropped, /agent-browser client disconnected/);
     const droppedEvidence = runViewer(legacy, { name: "agent-browser", recordedOnly: true, steps: legacy.steps! });
@@ -247,13 +243,12 @@ test("a waiting agent session receipt shows the sign-in ask and not a stop sente
   });
   const receipt = runReceipt({
     view: "receipt",
-    run: { id: "signin", workflowId: "agent-browser", name: "Browser capture", status: "needs_human", at: 1, kind: "capture", stepCount: 1, modelCalls: null, healCount: 0 },
+    run: { id: "signin", workflowId: "agent-browser", name: "Browser capture", status: "needs_human", at: 1, kind: "capture", stepCount: 1, modelCalls: null },
     reason: "owner_signin",
     handoff: { status: "needs_human", ask: signInAsk, reason: "owner_signin", deadline: undefined },
     steps: [],
     stepOffset: 0,
     nextStepOffset: null,
-    workflow: null,
   }, "instacart.com", run);
   assert.match(receipt, /<aside class="receipt-handoff"><h3>Needs you<\/h3>/);
   assert.match(receipt, /Bao is waiting for you to sign in or clear the check in its browser window\. The agent will continue here\./);
@@ -268,20 +263,8 @@ test("Runs names agent sessions, shows the failure reason, and leaves ended sess
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   page.setDefaultTimeout(8_000);
-  const workflow: WorkflowV2 = testWorkflow({
-    schema: "bao.workflow/v4", id: "bill", createdAt: 1, name: "Download the bill", startUrl: "/fixture", inputs: [],
-    steps: [{
-      id: "open",
-      index: 0,
-      timeoutMs: 1000,
-      caption: { text: "Open account" },
-      action: "click",
-      target: { locators: [{ kind: "role", role: "button", name: "Open account" }] },
-    }],
-  });
   const now = Date.now();
   try {
-    app.library.save(workflow);
     app.library.saveRun({
       id: "bill", workflowId: "bill", kind: "replay", status: "failed", at: now - 500, heals: [],
       steps: [{ id: "open", status: "failed", label: "Open account" }],

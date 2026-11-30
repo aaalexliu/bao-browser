@@ -129,7 +129,7 @@ if (!fs.existsSync(${JSON.stringify(teardown)}) && args.includes(${JSON.stringif
   if (drivePage) await writeFile(path.join(root, "drive-page.js"), DRIVE_PAGE);
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: root, BAO_HOME: home,
-    BAO_HEAL_CURSOR_ACCOUNT: "0", BAO_REPLAY: "1", BAO_TEST_BROWSER: pinTestBrowser(), PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH,
+    BAO_TEST_BROWSER: pinTestBrowser(), PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH,
     BAO_AGENT_BROWSER: executable, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot,
     ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY } : {}),
     ...(process.env.XAUTHORITY ? { XAUTHORITY: process.env.XAUTHORITY } : {}),
@@ -418,7 +418,7 @@ for (const keepOpen of [false, true]) {
   test(`finish_task finalizes without close or disconnect, honors keep-open=${keepOpen}, and accepts another task`, { timeout: scaledMs(60_000) }, async (t) => {
     const f = await fixture();
     t.after(() => f.close());
-    f.library.updateSettings({ keepAgentBrowserOpen: keepOpen, heal: "never" });
+    f.library.updateSettings({ keepAgentBrowserOpen: keepOpen });
     const c = f.start();
     const initialized = await c.request("initialize") as Result & { instructions: string };
     assert.match(initialized.instructions, /finish_task.*before your final answer/);

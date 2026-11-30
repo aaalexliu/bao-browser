@@ -10,7 +10,7 @@ Install the locked dependencies with `npm ci`, then run `npx playwright install 
 
 Both desktop runners stop before starting tests if the installed Playwright version differs from `package-lock.json`. The error names both versions and tells you to run `npm ci`.
 
-The runner drops model keys, `CI`, and every inherited name that starts with `BAO` except `BAO_TEST_TIME_SCALE`. It sets headless mode, the lane name, replay video off, `BAO_HEAL_CURSOR_ACCOUNT=0`, and `BAO_REPLAY=1`, so every test runs with the [Replay switch](../../docs/bao.md#replay-switch) on. `desktop/test/unit/replay-switch.test.ts` drops that name to check the switch-off app and MCP server. `BAO_TEST_TIME_SCALE` defaults to 1 and stretches fixed test timeouts and waits through `scaledMs`. It pins `BAO_TEST_BROWSER` to Playwright's Chromium and stops if that binary is missing. `swapTestHome` in `desktop/src/playwright-cache.js` sets `PLAYWRIGHT_BROWSERS_PATH` from the passwd home's cache before it changes `HOME`. An explicit path is kept. `laneChildEnv` and `testChromium.launch` use that helper, so a temp `HOME` does not hide the browsers.
+The runner drops model keys, `CI`, and every inherited name that starts with `BAO` except `BAO_TEST_TIME_SCALE`. It sets headless mode and the lane name. `BAO_TEST_TIME_SCALE` defaults to 1 and stretches fixed test timeouts and waits through `scaledMs`. It pins `BAO_TEST_BROWSER` to Playwright's Chromium and stops if that binary is missing. `swapTestHome` in `desktop/src/playwright-cache.js` sets `PLAYWRIGHT_BROWSERS_PATH` from the passwd home's cache before it changes `HOME`. An explicit path is kept. `laneChildEnv` and `testChromium.launch` use that helper, so a temp `HOME` does not hide the browsers.
 
 `laneChildEnv` adds `--require desktop/test/connection-guard.cjs` to `NODE_OPTIONS`, so every node process a runner starts loads the guard. The guard refuses a connection to loopback port 9222, where the owner's Chrome listens for remote debugging, and a child started with a 9222 address (`9222`, `:9222`, `=9222`, or `--remote-debugging-port` followed by `9222`). `spawn`, `spawnSync`, `execFileSync`, and `execSync` take the same check. A node child whose caller cleared `NODE_OPTIONS` still loads the guard, because the spawn hook adds `--require` and does not put the preload back into `NODE_OPTIONS`. The guard also refuses a read, open, listing, stat, or copy of any path under the real home's Chrome folders, not only `DevToolsActivePort`. A headed browser spawn fails unless `BAO_LANE=live` or `BAO_LIVE_TESTS=1`. A refusal prints the call stack and fails the test process, even when the code under test swallows the error. Fake Chrome endpoints take their port from `trapPort()` in `desktop/test/support/trap-port.ts`, never 9222; a connection to that port fails the test process too. A focused run must take its env from `laneChildEnv` so the guard loads.
 
@@ -30,8 +30,6 @@ Use `desktop/test/helpers/driver.ts` for `bao mcp` subprocesses. `baoDriver<Resu
 
 `snapshotRefs(snapshot, label)` returns bare refs such as `e1` from `[ref=e1]` or `[level=1, ref=e1]`. It keeps duplicate labels in snapshot order. Pass `@${ref}` as the click or fill argument. Take another snapshot after a page or daemon change; old refs may no longer name the same element.
 
-Use `testWorkflow` in `desktop/test/support/workflow.ts` for saved-workflow fixtures. It sets the current schema and numbers steps by their array position, including after filtering. Keep each action's required fields in its typed step object. Tests for refused keys and removed tools should still send raw invalid input, not use a builder that repairs it.
-
 ## Pass-through fixtures
 
 [Native executable and tests](../../docs/agent-browser-engine.md#native-executable-and-tests) lists the focused pass-through suites, including session-end coverage. `agent-browser-owner-wait.test.ts` covers metadata-only private waiting, same-session resumption, and owner-window close. `mcp.test.ts` checks the exact [standard MCP tool surface](../../docs/bao.md#mcp) and refuses removed tools.
@@ -46,7 +44,7 @@ Use `testWorkflow` in `desktop/test/support/workflow.ts` for saved-workflow fixt
 
 `desktop/test/live/agent-browser-proxy.test.ts` separately checks raw native output parity, stored screenshots, partial/final runs, and cleanup. Set `AGENT_BROWSER_PROXY_ARTIFACTS` to keep evidence. Its installed-Chrome proof requires the separate explicit `AGENT_BROWSER_PROXY_INSTALLED_CHROME=1` opt-in and still uses a synthetic source profile and `chrome://` pages. Do not use that opt-in for ordinary fixture work. [Native executable and tests](../../docs/agent-browser-engine.md#native-executable-and-tests) describes staging.
 
-The old guarded live-driver recording, mode, replay, and private Instacart evaluator fixtures have been removed. [CI selection](../../docs/ci-test-selection.md) records their last measured times and behaviors. A saved file that is not [schema v4](../../docs/workflow-schema.md) is not loaded.
+The old guarded live-driver recording, mode, replay, and private Instacart evaluator fixtures have been removed. [CI selection](../../docs/ci-test-selection.md) records their last measured times and behaviors.
 
 ## Public and live files
 
@@ -58,13 +56,7 @@ npx tsc -p tsconfig.desktop.json && node desktop/test/run-live.mjs
 
 Name compiled files after the runner to select them; an unknown name fails. The live runner applies the same sanitized test environment, adds `BAO_LIVE_TESTS=1`, and pins Playwright Chromium. Direct live files call `pinTestBrowser()` too.
 
-`npm run test:desktop:integration` runs `browser.test.js`, then `drift.test.js`. Keep those local browser fixtures sequential: in parallel, one Chrome can load the other fixture's pages.
-
-`desktop/test/live/files-dates-public.test.ts` runs only with `BAO_LIVE_TESTS=1`. Probes skip 403, 429, 404, 410, 5xx, or status 0. A find or expect miss stays a product failure. A `5xx` reason on a page that probed 200 stays a failure unless its own `/api/` request recorded that status. A network failure on a reachable page stays a failure unless it came from another origin. There is no retry.
-
 The login-import live test decrypts only cookies written by the test browser. `cookieKeys` in `runtime.ts` uses the mock keychain's fixed key on macOS and the Linux `peanuts` key elsewhere. IndexedDB copy tests disable `IdbSqliteBackingStore,IdbSqliteOnDiskRollout` because import supports the LevelDB layout, not Chromium's SQLite field trial.
-
-Browser evals pin the test browser too: `bao eval drivers`, `bao eval heldout`, `bao eval heldout capture`, and `bao eval nightly`. `bao eval heldout --judge` starts no browser. The separate `BAO_MCP_LIVE=1` pixel evaluator pins its browser; it is not the removed live-driver tool set.
 
 A Linux fixture pass does not prove macOS keychain relaunch. Product Chrome launches omit mock-keychain/password-store flags and default to headed on macOS. While `BAO_HEADED=0`, or while `BAO_TEST_BROWSER` is set and `BAO_HEADED` is not `1`, an owned launch stays headless even if the caller asked for a window, unless the process is in the live lane. A test that builds a fresh env for `bao mcp` therefore stays headless. A headed browser spawn outside that lane still fails. Tests must not remove the browser pin or use installed Chrome without an explicit authorization. Shutdown logs report browser close, child exit, and killed profile PIDs.
 
@@ -74,8 +66,8 @@ Test browsers use `--deny-permission-prompts` and `--use-fake-device-for-media-s
 
 `desktop/src/test-browser.js` shares these flags across desktop tests, extension fixtures, public probes, and asset scripts. Use `testChromium.launch` and `testChromium.launchPersistentContext` for Playwright contexts. Those methods also omit Playwright's default `--enable-features=CDPScreenshotNewSurface`, so a headless page screenshot waits for the page to redraw. `ignoreDefaultArgs: true` keeps Playwright's defaults, including that switch. Spread `TEST_MEDIA_ARGS` only into a manual spawn; that spread does not omit the switch. The CommonJS module works in build tools and compiled desktop code. `allowJs` copies it into desktop output; `// @ts-check` checks it.
 
-Owned replay, eval, and copied-profile launches add those flags only with `BAO_TEST_BROWSER`. Product launches without the pin keep their media settings.
+Owned and copied-profile launches add those flags only with `BAO_TEST_BROWSER`. Product launches without the pin keep their media settings.
 
-`desktop/test/unit/test-media.test.ts` checks audio, video, both together, permission queries, devices, new tabs, separate contexts, two origins, replay video, and a manual spawn. The `testChromium` cases also check that the command line omits `CDPScreenshotNewSurface`. Every media request must fail with `NotAllowedError`. `BAO_MEDIA_HEADED=1` asks for a visible window. That launch is refused unless the process is in the live lane. `BAO_MEDIA_PUBLIC=1` also opens CreepJS and sannysoft; the required suite skips public hosts. Both switches apply to a direct compiled test run, since the lane runners strip inherited `BAO` names. Keep HOME temporary, model keys unset, and `BAO_HEAL_CURSOR_ACCOUNT=0`.
+`desktop/test/unit/test-media.test.ts` checks audio, video, both together, permission queries, devices, new tabs, separate contexts, two origins, and a manual spawn. The `testChromium` cases also check that the command line omits `CDPScreenshotNewSurface`. Every media request must fail with `NotAllowedError`. `BAO_MEDIA_HEADED=1` asks for a visible window. That launch is refused unless the process is in the live lane. `BAO_MEDIA_PUBLIC=1` also opens CreepJS and sannysoft; the required suite skips public hosts. Both switches apply to a direct compiled test run, since the lane runners strip inherited `BAO` names. Keep HOME temporary and model keys unset.
 
 On macOS, a `tccd` Camera or Microphone check with `preflight=yes` only reads status. A request with `preflight=no` from Chrome for Testing is a failure. Do not load an unguarded browser to recreate an OS prompt. Fake UI plus fake devices has still caused real microphone requests; the deny-prompt pair prevents them.

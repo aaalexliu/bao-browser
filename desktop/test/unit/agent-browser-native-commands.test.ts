@@ -102,7 +102,7 @@ async function fixture() {
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: root, BAO_HOME: path.join(root, "library"), BAO_HEAL_CURSOR_ACCOUNT: "0",
+    PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: root, BAO_HOME: path.join(root, "library"),
     BAO_AGENT_BROWSER: binary, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot, BAO_TEST_BROWSER: process.env.BAO_TEST_BROWSER,
   };
   return {

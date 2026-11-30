@@ -1,229 +1,26 @@
-# Bao spike log
+# Bao notes
 
-Earlier desktop notes are in [v1.md](v1.md) and the fixture drift report is [drift-linux.md](drift-linux.md). This file is the log for spikes after that. These are historical results, not current setup instructions. The old live driver, policy modes, and their replay/evaluation commands have since been retired. Use [Agent quickstart](agent-quickstart.md) for the current pass-through.
+These are historical decisions and current reference notes. Use [Agent quickstart](agent-quickstart.md) for the current pass-through. Saved-workflow replay, heal, Record and the replay drivers were removed; their spike log is in this file at the tag `replay-final` (see [Replay removed](replay-removed.md)).
 
-Goal: You just want your personal agent to use your own computer, because all the bot-blocking on cloud VMs is so annoying. Cloud-VM agents get bot-walled and payment-blocked, so bao drives the user's real Chrome and real session (#117 installed-Chrome launch, #116 extension driver) instead of a streamed VM. See Riley Brown, [the VM is overrated](https://x.com/rileybrown/status/2113773696863064377).
-
-## 2026-10-23 — Extension driver
-
-A workflow can run on `driver: extension` or `driver: playwright`. Absent stays Playwright, so an old workflow is unchanged. `validateWorkflow` rejects any other driver string. How to load it is [extension.md](extension.md).
-
-The extension uses Chrome native messaging. [Extension setup and behavior](extension.md) owns the host manifest, Chrome host grants, replay window, and cross-origin secret-fill rules.
-
-The spike used a throwaway Chrome for Testing profile and public pages. It did not open a real Chrome profile.
-
-### What passed
-
-The unpacked extension loaded, the native host completed hello, and a click on Chrome's Allow button granted 14 origins. `navigator.webdriver` was false. On bot.sannysoft, WebDriver was "missing (passed)" for a human navigation and for the extension in that same profile. A local page importing BotD from `https://openfpcdn.io/botd/v2` (the fingerprintjs GitHub Pages demo returns 404) printed `bot: false kind: none` for both. CreepJS reported webdriver false for both.
-
-`https://nowsecure.nl/` cleared to "NOWSECURE BY NODRIVER" for the human navigation and for the extension. Across 10 runs the challenge counts were human 0/10, extension 0/10, Playwright 10/10 on the Turnstile. The widget was not clicked. `https://bluefish.impvdemo.com/abp/` challenged none of the three (0/10). That URL is an Imperva demo form, not a wall.
-
-A content-script `element.click()` is `isTrusted: false`. The same click through `Input.dispatchMouseEvent`, and typing through `Input.insertText`, are `isTrusted: true`. With the debugger attached, `navigator.webdriver` stayed false and the viewport did not shrink (`innerHeight` delta 0). This Chrome for Testing build did not paint a "started debugging this browser" bar. The toolbar badge still says REC or RUN. The debugger detaches when the action finishes.
-
-automationexercise replayed 2/2 on the extension and passed on Playwright, with zero model calls: ACCOUNT CREATED, the contact-form success line, the uploaded file name, and ACCOUNT DELETED. Books to Scrape replayed 2/2 and passed on Playwright: 11 Travel rows and 26 Historical Fiction rows, each scored against a books CSV. The polymer shop replayed 2/2 and passed on Playwright, with zero model calls: the YouTube Organic Cotton shirt at $29.50, paused at Place Order (`pausedKind: confirm`).
-
-A native `<select>` is set from the page and held on that option, because the shop writes the quantity back to 1 when the product data arrives. A click waits for an in-flight XHR on that tab. The shop cart is stored in the page, so a replay zeros that storage after the page loads and loads once more; otherwise the recorded cart is added a second time.
-
-### What stayed out
-
-Spoofing `navigator` or the TLS handshake is out of scope, and so is clicking a challenge widget. That proof used window shots because `captureVisibleTab` failed. The current step-picture path is in [the extension driver guide](extension.md#what-it-can-touch).
-
-## 2026-10-21 — Real-app drift and multi-locator
-
-Recorded three public login-free pages and two stock Linux apps into schema-v2 workflows, then replayed them with no model. A second pass tried every stored locator before the repair tiers. Profiles and app homes were throwaway directories. Nothing here is a person's real session.
-
-Targets: English Wikipedia search (Spanish portal for language), Python 3 docs search (Spanish docs for language), the-internet dynamic loading, GNOME Calculator 7+5=, gedit typing into a throwaway `note.txt`. A fourth page, the-internet add/remove elements, is the stale-name repair and the live heal, not a visual mutation of the site.
-
-### What passed
-
-Multi-locator web rates are in [drift-real.md](drift-real.md). Primary-only rates are in [drift-real-before.md](drift-real-before.md). Desktop rates are in [drift-real-desktop.md](drift-real-desktop.md).
-
-Web, multi-locator, scored steps: move 6/6, resize 4/5, scale 6/6, theme-dark 6/6, theme-light 6/6, font 6/6, lang 5/5, slow 6/6. Dynamic loading has no second language here, so that row is n/a. The one resize failure is Wikipedia. Python docs search and dynamic loading passed resize.
-
-Desktop, both locator modes: calculator and gedit passed baseline, move, resize, 2x scale, Adwaita-dark, Adwaita, and a 1.5 DPI font scale. Language is n/a because only `en_US.utf8` is installed. Network throttle is n/a because these apps do not load a page. Calculator's equals step needed the expect wait on scale, both themes, and the font scale. The label `12` showed up after the click.
-
-Language is where a later locator changes the result. Primary tries the role name only. Spanish renames the fields (`Search Wikipedia` / `Search` versus `Buscar en Wikipedia` / `Búsqueda`) and leaves the id or the `name` attribute.
-
-| workflow | change | primary | multi | what fixed the multi pass |
-| --- | --- | --- | --- | --- |
-| wikipedia-search | lang | 0/1 | 2/2 | css `#searchInput`, then the expect wait |
-| python-search | lang | 0/1 | 3/3 | css on the click and the type, then the expect wait |
-| internet-add | stale-label | 1/1 | 1/1 | label repair both times, not a later locator |
-
-The stale step's recorded name is `Add Element now`. The live button is `Add Element`. Detail: `Add Element ~ Add Element (1.00)`.
-
-GNOME Calculator's button and its inner label share a name. Role is 20 points, under the 25 point margin, so the scorer ties them. Digit replay then takes the one node whose role is `button`. That is not a second stored locator. gedit's only locator is role `text` with an empty name, the unnamed document. Multi-locator did not change either desktop result.
-
-### What failed
-
-Wikipedia resize to 880×560 failed closed on both locator modes in this run. Vector hides `#searchInput` below about 1120px (the box is 0×0) and shows a search link instead. Locators skip a collapsed box. The label repair does too, so it does not fill the invisible input. The step fails in locate, attribute `role`, fixed by none. The Enter step is n/a because replay stopped. The next section fixes that with a reveal repair. Move keeps a 1280×720 viewport and only relocates the window, and that passed.
-
-The Wikipedia workflow is fill plus Enter. A click on `#searchInput` opens the typeahead and the node the click found is not the node the next step has to type into.
-
-gedit's interpreted value postcondition asks for the buffer in `values`. The AT-SPI driver does not put the buffer there, so that postcondition is dropped. The check is the dirty-tab label `*note.txt`.
-
-### Heal
-
-The heal workflow's locators all say `Submit freeze` / `#missing-add`. Repairs refused. `cursorHeal` wrote `heal-request.json` and `heal-shot.png` and waited. The response identity is the only button in that failure DOM, text `Add Element`. No `BAO_HEAL_FIXTURE`, no canned provider. The audit model is `cursor` version `live`. The patched step passed its expect (`Delete`). It stayed provisional through theme-dark and resize, then two replays, then promoted. The trail is [heal-real-trail.jsonl](heal-real-trail.jsonl).
-
-### Puppeteer replay export
-
-`toPuppeteerReplay` writes Chrome DevTools Recorder JSON. Role plus name becomes `aria/<name>`. Anchor locators are omitted. Click steps set `offsetX` and `offsetY` to 1 because `@puppeteer/replay` 4.0.2 forwards a missing offset as `undefined`, and Puppeteer 25 then waits until timeout. A one-click export of a local fixture ran under `@puppeteer/replay` 4.0.2 with `puppeteer-core` against Playwright's Chromium. The page text was `Go` then `clicked`. The file is [puppeteer-replay-proof.json](puppeteer-replay-proof.json). Those packages are not added to this repo.
-
-### Proof
-
-Unit and property tests: 76 passed. `tsc -p tsconfig.desktop.json --noEmit` was clean after the last edit.
-
-Screen recordings from this run:
-
-- `/opt/cursor/artifacts/python-search-theme-resize.mp4` — Python docs search, dark theme, viewport 880×560. The process printed `WEB passed` and the URL `https://docs.python.org/3/search.html?q=json`.
-- `/opt/cursor/artifacts/calculator-move-scale.mp4` — Calculator launched at `GDK_SCALE=2`, window moved, then 7+5=. The process printed `CALC passed`.
-- `/opt/cursor/artifacts/stale-label-repair-trail.mp4` — Add Element recovered by the label repair, with the trail entry on screen. The process printed `repair: label` and `Add Element ~ Add Element (1.00)`.
-
-The heal screenshot is `/opt/cursor/artifacts/heal-shot-add-element.png`. The repair and heal trails are also under `/opt/cursor/artifacts/`.
-
-## 2026-10-21 — Reveal, phase checks, read-back receipts, trajectory diff
-
-Same public pages and the same two Linux apps. Throwaway profiles and a throwaway gedit file. No account login.
-
-### What passed
-
-Wikipedia at 880×560 passes in both locator modes. Vector still collapses `#searchInput` to a 0×0 box. Replay treats that box, or a node marked hidden, as unusable. It clicks a recorded `reveal` locator when the step has one, otherwise the one visible Search or Buscar link or button in the search landmark, and logs `repair: reveal`. It then tries every stored locator, because the field that opens is not the collapsed node (role `input` becomes `combobox`). The text locator hits the visible field. Fill plus Enter reaches `https://en.wikipedia.org/wiki/Ada_Lovelace`.
-
-The resize row is 6 passed, 0 failed, 0 n/a. Both Wikipedia steps pass. The previous row was 4 passed, 1 failed, 1 n/a.
-
-Nothing else in the suite moved. Multi-locator web: move 6/6, scale 6/6, theme-dark 6/6, theme-light 6/6, font 6/6, lang 5/5 (dynamic loading n/a), slow 6/6, stale-label 1/1. Primary language is still 0/1 on Wikipedia and Python; multi still uses the css locator. Desktop calculator and gedit stay 100% on baseline, move, resize, scale, both themes, and font. Language and network throttle stay n/a.
-
-A step can carry `waitFor`, `expect`, and `gone`. A miss is reported as `wait_for`, `find`, `action`, or `expect`, plus the reason. `gone` fails in `expect`. The drift failure table has a phase column. The run viewer puts that phase on the step row.
-
-A step or the workflow can declare a `readBack`. The run appends a receipt: expected, what was read, pass or fail, and a sha256 over the canonical body including the previous hash. The file is append-only JSONL. A `file` source reads only a path under the temp directory, supplied at runtime, never stored on the step. The local fixture form types a note, clicks Save note, and re-reads the saved text. gedit types into a throwaway `note.txt`, sends Ctrl+S, and re-reads the file (`bao note`). The credit-freeze example's Apply step re-reads `Status: Frozen` on the local `/freeze` page. That is the shape a later "verify freeze status after Apply" step uses. It is not a credit bureau and no account was opened.
-
-Replay writes a trajectory per step: target identity, action, postcondition, and a timing bucket (under 1s, under 10s, under 60s, 60s or more). The drift reports diff that against the recording in plain sentences. A diff does not change the pass rate. On Wikipedia resize the type step aimed at `input#searchInput` in the recording and at `combobox[name=search]` on replay, and Enter moved from under 1s to under 10s. Calculator and gedit baseline matched.
-
-### What failed
-
-No scored drift step failed in this run.
-
-### Proof
-
-Unit and property tests: 86 passed. `tsc -p tsconfig.desktop.json --noEmit` was clean after the last edit.
-
-```
-BAO_BROWSER=/usr/bin/google-chrome BAO_REAL_PART=web node desktop/dist/desktop/src/v1/real-drift.js
-BAO_REAL_PART=desktop node desktop/dist/desktop/src/v1/real-drift.js
-```
-
-Reports: [drift-real.md](drift-real.md), [drift-real-before.md](drift-real-before.md), [drift-real-desktop.md](drift-real-desktop.md).
-
-- `/opt/cursor/artifacts/wikipedia-880-reveal-repair.mp4` — Wikipedia at 880×560. The search toggle opens, the article is Ada Lovelace, and the trail shows `repair: reveal` / `recorded role Search`.
-- `/opt/cursor/artifacts/run-viewer-receipt.png` — fixture note replay. Receipt pass, expected Ada Lovelace, read Ada Lovelace.
-- `/opt/cursor/artifacts/run-viewer-phase-failure.png` — a `wait_for` miss on a banner the fixture never shows.
-
-## 2026-10-21 — Logged-out replay and a masked password
-
-Local fixture only. `GET /freeze` redirects to `/login` when the `bao_freeze` cookie is missing or expired. The login page asks for a username, then a `type=password` field. `?verify=1` adds a "Verify it's you" code stage. The cookie is a random token. The password is not stored. Profiles were throwaway directories. No real site, account, or credential.
-
-The credit-freeze workflow's precondition is `{ kind: "url", match: "/freeze", phase: "auth" }`. A replay that lands on `/login` fails that check in phase `auth`. It does not call a model, including when a heal provider is available. Cheap repairs still run for locate misses. Auth is not one of those.
-
-The login step has two paths. With no secret, replay shows the same confirm-style banner, title "Sign in on the site window", and waits. With the password supplied on the upfront secret input, replay fills the masked field and does not show that banner. Either way it continues on `/freeze`, clicks Frozen, re-reads `Status: none`, and pauses on the confirm step. The workflow has no Apply click; its confirm identity reserves that control for the person. See [workflow step semantics](workflow-schema.md#steps) for handoff and resume.
-
-That spike excluded passwords from saved files. Current capture, password replay, and screenshot and snapshot retention follow the [saved-evidence rules](permissions.md#secret-text-in-saved-files).
-
-### What passed
-
-`tsc -p tsconfig.desktop.json --noEmit` was clean. Desktop unit tests: 98 passed, 0 failed, including the fast-check property that replays a logged-out workflow and scans the written workflow, run, trail, receipts, and log. The headed fixture runs below also scanned the library directory and the PNGs. Match count was 0.
-
-- `/opt/cursor/artifacts/auth-logged-out-human-handoff.mp4` — logged-out replay. The banner "Sign in on the site window" is up, a scripted human signs in on the fixture, the password field is bullets, replay resumes, and it stops on "Press Apply on the site window." Status stays `Status: none`.
-- `/opt/cursor/artifacts/auth-logged-out-secret-fill.mp4` — the same replay with the secret typed into the upfront password field (bullets). The site field is bullets. No sign-in banner. Stops at the confirm banner. Apply is not pressed.
-- `/opt/cursor/artifacts/auth-logged-out-artifact-grep.mp4` — artifact grep of the stills, both videos, and the two library directories. `matches: 0`. The needle is not printed.
-- `/opt/cursor/artifacts/auth-logged-out/a-login-banner.png` — the sign-in banner next to the fixture login page.
-- `/opt/cursor/artifacts/auth-logged-out/a-password-masked.png` — human path, password stage, bullets.
-- `/opt/cursor/artifacts/auth-logged-out/a-confirm-stop.png` — paused confirm, receipt pass, `Status: none`.
-- `/opt/cursor/artifacts/auth-logged-out/b-form-masked.png` — upfront secret field, bullets.
-- `/opt/cursor/artifacts/auth-logged-out/b-site-masked-hold.png` — site password field, bullets, during the fill hold.
-- `/opt/cursor/artifacts/auth-logged-out/b-secret-field-masked.png` — PNG taken while the field was covered. Black bar and dots. The file bytes do not contain the secret.
-- `/opt/cursor/artifacts/auth-logged-out/b-confirm-stop.png` — secret path stopped at confirm.
-- `/opt/cursor/artifacts/auth-logged-out/c-grep.png` — the grep page, matches 0.
-
-### What failed
-
-On parent commit `346ac1b`, `desktop/test/live/browser.test.ts` ("capture login, upload, and drop, then replay with two input sets") clicked Log in with an empty heal list. Swapping the identity to `missing-login` left the stored locators on `testid` `login`, the css selector, and the role name `Log in`. Replay tries those locators before identity, so the fixture healer never ran. The test now rewrites every stored locator on that step — testid, css, role name, text, xpath, and anchor — to a control that is not on the page. The broken replay fails in phase `find` with no heal. With `BAO_HEAL_FIXTURE=1` the same workflow passes, the heal model is `bao-heal-fixture`, and the postcondition passes.
-
-The replay form used to rebuild on each state change and drop a password that had been typed but not submitted. It now puts those typed values back, including the secret field. The local Library now retains password values for replay. See [Secret text in saved files](permissions.md#secret-text-in-saved-files).
+Goal: You just want your personal agent to use your own computer, because all the bot-blocking on cloud VMs is so annoying. Cloud-VM agents get bot-walled and payment-blocked, so bao drives the user's real Chrome and real session (#117 installed-Chrome launch) instead of a streamed VM. See Riley Brown, [the VM is overrated](https://x.com/rileybrown/status/2113773696863064377).
 
 ## Decisions
 
 ### 2026-10-22 — Look like a normal browser
 
-[Select the driver](extension.md#select-the-driver) owns product browser selection. [Desktop tests](../desktop/test/README.md#camera-and-microphone-isolation) owns test-browser selection and media isolation for tests, evals, spikes, and proof tools. Bao does not look up `google-chrome` on `PATH`. A wrapper there can inject `--no-sandbox` and port 9222.
+[Agent browser engine](agent-browser-engine.md) owns product browser selection. [Desktop tests](../desktop/test/README.md#camera-and-microphone-isolation) owns test-browser selection and media isolation for tests. Bao does not look up `google-chrome` on `PATH`. A wrapper there can inject `--no-sandbox` and port 9222.
 
-Playwright's `launchPersistentContext` was putting `--no-sandbox` on the command line whenever `chromiumSandbox` was left unset, plus `--disable-extensions`, a debugging pipe, a mock keychain, SwiftShader, and a long `--disable-features` list. That launch reports `navigator.webdriver === true`, and on a Mac the window shows the unsupported-flag infobar for `--no-sandbox`. A Chrome process started with the profile and a private port keeps `navigator.webdriver === false` after the attach, including after `Runtime.evaluate`. The port is never 9222, and the profile is never the daily Chrome. `page.video()` does not exist on a CDP attach, so `BAO_RUN_VIDEO=1` is the one path that still uses Playwright's launcher. The Mac window recorder does not need it.
+Playwright's `launchPersistentContext` was putting `--no-sandbox` on the command line whenever `chromiumSandbox` was left unset, plus `--disable-extensions`, a debugging pipe, a mock keychain, SwiftShader, and a long `--disable-features` list. That launch reports `navigator.webdriver === true`, and on a Mac the window shows the unsupported-flag infobar for `--no-sandbox`. A Chrome process started with the profile and a private port keeps `navigator.webdriver === false` after the attach, including after `Runtime.evaluate`. The port is never 9222, and the profile is never the daily Chrome.
 
 The Mac app is headed unless `BAO_HEADED=0`. `--no-sandbox` is never added on macOS, including when `BAO_CHROME_NO_SANDBOX=1` or `CI` is set. Linux adds `--no-sandbox` and `--disable-dev-shm-usage` only when `BAO_CHROME_NO_SANDBOX=1` or `CI` is `1` / `true`. The sandbox starts on a normal Linux desktop.
 
-Ordinary browser capture and replay share one directory, `<home>/chrome-profile`; the [copied-profile trial](agent-browser-engine.md#pick-an-engine-and-profile) has its own lifecycle. Stopping a capture does not delete it. A cookie set while capturing is still there for the next replay. Hermetic tests, evals, and a replay that was not given that directory still get a throwaway profile. The launch does not pass `--restore-last-session`. Saved tabs are removed before Chrome starts, the window is parked on `about:blank`, and the first capture or replay navigation is the one Bao issues.
+The app's own Bao profile is one directory, `<home>/chrome-profile`, which login import writes into; the [copied-profile trial](agent-browser-engine.md#pick-a-chrome-profile) has its own lifecycle. Hermetic tests still get a throwaway profile. The launch does not pass `--restore-last-session`. Saved tabs are removed before Chrome starts, the window is parked on `about:blank`, and the first navigation is the one Bao issues.
 
-Bao does not spoof a fingerprint, patch `navigator`, or solve a check. It also does not pass the switches that advertise automation. A check that is still on the page stays the existing pause: complete the check in the Bao window, then click Done. Replay continues in the same profile.
-
-### 2026-10-22 — Read a failure before healing it
-
-Compared with Playwright trace viewer, mabl, Momentic, and Skyvern, the run viewer was a filmstrip of equal frames and a single failure card. It now keeps a per-step identity score table, the step's accessibility and DOM snapshot, and the console and network lines captured on that browser. Filmstrip width follows the step, and gaps longer than a second are left out. The failure card opens the step that stopped.
-
-Healing is no longer one switch for the whole workflow. A step can be auto, ask, or never, so a confirm step stays with the person. A provisional locator promotes after a drift suite and N later real runs (default 3, set in Settings). A miss is classed before any model call: a real change may be healed, a temporary blocker or an outage is not. Auto-heal also opens a circuit when three runs of that workflow fail within ten minutes. The "you need to act" wait defaults to 120 minutes and is the same bar, notification, and badge.
-
-### 2026-10-22 — Heal on the Cursor account
-
-The healer used to swap files with a Cursor session (`BAO_HEAL_CURSOR=1` writes `heal-request.json` and waits for `heal-response.json`). That still works. It is the fallback, not the first try.
-
-**Use the Cursor CLI print mode when `agent login` has already been done.** `agent status --format json` is the check. Logged out, CLI 2026.10.19-6bbf2c4 prints `{ "status": "unauthenticated", "isAuthenticated": false }` and exits 0. Logged in, the same command prints `status: "authenticated"` and `isAuthenticated: true` (CLI source `src/commands/status.ts`). A partial login (`hasAccessToken` without a refresh token) is not a session. bao treats only `isAuthenticated: true` as able to heal.
-
-The call is `agent --print --mode ask --trust --sandbox enabled --output-format stream-json --workspace <empty temp dir>`. The prompt is written to stdin. The CLI reads stdin only when the argument prompt is empty and stdin is not a terminal (`src/commands/build-prompt.ts`). bao does not put the prompt on the command line, and it never passes `--api-key` or reads `CURSOR_API_KEY`. If the user already exported that variable for the CLI, the process inherits it. The stream-json init event then says `apiKeySource: "env"`. A stored login is `login`. Passing `--api-key` would be `flag`; bao refuses that result. When both a stored login and a key are present, the CLI keeps the login (`src/commands/chat.ts` skips the key once the stored session is authenticated).
-
-The heal record's provider is `cursor`. The name is the model on the init event (or `cursor-agent` when the event has none). The version is `login` or `env`. The file fallback stays `cursor` / `live`.
-
-Billing follows the Cursor plan. Cursor's CLI docs say headless print mode is a normal agent request, and a Cursor staff reply on 2025-08-10 said IDE and CLI share the same plan pricing. This machine was not logged in, so no request was sent. `agent --print` here exited 1 with `Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY`.
-
-**Do not use MCP sampling.** Cursor's MCP docs list tools, prompts, resources, roots, elicitation, and apps. Sampling is not in that list. A conformance run dated 2026-06-28 (Cursor 0.47) reports `sampling/createMessage` unimplemented. The MCP spec deprecated sampling in protocol `2026-07-28`. A bao MCP server that asked would get no answer, including when Cursor launched it.
-
-**Do not use the Cursor HTTP APIs for this.** The documented APIs are admin, analytics, Cloud Agents, and the TypeScript SDK. Cloud Agents and the SDK run an agent over a workspace. They authenticate with `CURSOR_API_KEY` or a browser login that mints a key. They are not a one-shot identity patch, and they ask for a key bao would have to store. The CLI login does not.
-
-`BAO_HEAL_CURSOR_ACCOUNT=0` skips the CLI. With no vendor key, no login, and without `BAO_HEAL_CURSOR`, healing stays off.
+Bao does not spoof a fingerprint, patch `navigator`, or solve a check. It also does not pass the switches that advertise automation. A check that is still on the page stays the existing pause: complete the check in the Bao window, then click Done.
 
 ### 2026-10-22 — Clocks use the machine zone
 
-The desktop window uses one formatter (`desktop/src/v1/time.ts`). A shown time is the machine's zone with the short zone name, for example `Oct 22, 12:50 AM EDT`. A time from the last day also leads with how long ago (`23 min ago · Oct 22, 12:50 AM EDT`) on rows that have the room: Heals, the runs list, saved logins, and the workflow's last run. The recent-runs header is the zoned clock, and the hover adds the relative phrase. Stored instants, HAR times, and cookie expirations stay ISO. A unit test renders those pages and fails if an ISO `Z` timestamp, a `YYYY-MM-DD` date, or a clock with no zone is left in the HTML.
-
-### 2026-10-22 — Act prompts survive a restart
-
-[Bao desktop v1](v1.md#you-need-to-act) owns handoff controls, prompt persistence, and timeout behavior.
-
-### 2026-10-22 — Locator history and a banner that stays off the workflow
-
-Locator versions live on the workflow versions, in the one Versions panel. A version holds the recorded locator, a heal, a revert, or a rollback: the local time with its zone, the source run, the score, and which attributes changed. Restore saves that version as a new draft and does not edit the older versions. When a click misses because a cookie banner, a modal, or a spinner is in the way, replay dismisses or waits for this run only, at most three times, and the run viewer says `recovered:` plus the reason. The workflow file is not changed. A CAPTCHA, a 5xx response, and a signed-out page stay failures and are not sent to a model.
-
-### 2026-10-22 — Trace-style run viewer
-
-Step-picture formats, framing, and missing-picture behavior are in [Bao desktop v1](v1.md#install-and-run). Clicking a step seeks the replay video, and moving through the video highlights the step at that time. The recording is served with byte ranges so the player can land on that timestamp. Before and After switch the selected picture. The local Run page shows stored inputs as `name: value`, including password and OTP values. Replay can use a saved password default, but it never reuses an OTP from a prior run. Supply a fresh code at runtime. A failed step has a side panel: the phase, then each locator that was tried and the score it got.
-
-### 2026-10-22 — Try a step, input tokens, and per-site trust
-
-Workflow step controls and input editing are described in [Bao desktop v1](v1.md#install-and-run). Settings no longer adds per-site trust choices. Requested clicks and typing run directly. An explicit human confirm step still waits for the person.
-
-### 2026-10-22 — Re-run, skipped idle, and a per-step heal limit
-
-A past run can be started again from the run viewer. Re-run with this run's inputs fills the form from that run, including saved passwords. OTP still asks for a fresh code. Debug from this step starts at the selected step. Idle longer than 3 seconds is collapsed on the filmstrip and in the replay video, with a marker such as `skipped 12s`. When the same step heals itself on 3 consecutive runs, auto-heal stops for that step, the step is marked needs review, and the act bar says so.
-
-## 2026-10-22 — One checkout for the signed app
-
-The integration branch (pull request 58) is the tree a Mac build should use. It already contains the desktop window, and this pass landed the rest of the open desktop work on that same branch:
-
-- Step-picture behavior is in [Bao desktop v1](v1.md#install-and-run).
-- Recent runs are a grid: steps down the side, the last runs across, newest on the right. Each column header is the machine-local clock with its zone (`Oct 22, 12:50 AM EDT`). Hover a cell for the run id, and for a run from the last day, how long ago. [Bao desktop v1](v1.md#you-need-to-act) describes the current login handoff.
-- The current optional Mac helper behavior is in [Bao desktop v1](v1.md#install-and-run); grant requirements are in [permissions](permissions.md).
-- Chrome login import from pull request 57. One site at a time, after a click: cookies, localStorage, and IndexedDB into Bao's own Chrome. Session cookies survive a clean exit. A saved site is probed before a run, and a dead session stops as needs sign-in instead of failing a later step.
-- Sync, the marketplace, and the MCP catalog from pull request 59. See [MCP](#mcp) for the current local tool catalog. The Mac Accessibility driver is `bao mcp-ax`. Sync, the marketplace and the `web/` registry were later removed; see [Replay removed](replay-removed.md).
-
-`docs/mac-build.md` is the path from a fresh macOS account to the signed `Bao.app`. `docs/mac-test.md` is the pass on an installed app. Pull request 58 landed on `v1/desktop` as a merge commit. Pull request 57 followed it. Pull request 59 is rebased on `v1/desktop` and stays open for that merge. Replay → Re-run with past inputs can reuse saved inputs, including passwords. OTP still asks for a fresh code. `BAO_CHROME_NO_SANDBOX=1` adds `--no-sandbox` and `--disable-dev-shm-usage` on Linux only. It does nothing on macOS.
+The desktop window uses one formatter (`desktop/src/v1/time.ts`). A shown time is the machine's zone with the short zone name, for example `Oct 22, 12:50 AM EDT`. A time from the last day also leads with how long ago (`23 min ago · Oct 22, 12:50 AM EDT`) on rows that have the room: the runs list and saved logins. Stored instants, HAR times, and cookie expirations stay ISO. A unit test renders those pages and fails if an ISO `Z` timestamp, a `YYYY-MM-DD` date, or a clock with no zone is left in the HTML.
 
 # Importing one site's login
 
@@ -237,7 +34,7 @@ The profile picker lists every profile in that Chrome's `Local State`: name, ema
 
 Three stores, all limited to the clicked site:
 
-- **Cookies.** The profile's cookie SQLite (`Network/Cookies`, or the legacy `Cookies` file). A cookie matches when it is host-only for that host, or a domain cookie for that host or a parent that is not a public suffix. Expired cookies are counted and left behind. Bao sets the ones it keeps one at a time with `Network.setCookie`, so one rejected `__Host-` or `SameSite=None` row does not drop the session cookie next to it. A cookie with no expiry is a session cookie. Chrome deletes those on a clean exit unless the profile is set to continue where you left off. Bao sets that on its own profile: `session.restore_on_startup` is 1. The launch does not pass `--restore-last-session`, because a restored tab navigates on its own and can interrupt the first replay. Before each launch Bao deletes the saved tab files (`Sessions`, `Current Session`, `Current Tabs`, `Last Session`, and `Last Tabs`) so Chrome has no tab to reopen. The window starts on `about:blank`, and capture or replay then navigates to its own URL. A session cookie still stays in Bao's profile when Bao's Chrome exits, and the next launch sends it. Bao does not mark the profile as crashed, and it does not read the person's Chrome again to fill a cookie back in. If the cookie is gone at run time, the pre-run probe returns needs sign-in.
+- **Cookies.** The profile's cookie SQLite (`Network/Cookies`, or the legacy `Cookies` file). A cookie matches when it is host-only for that host, or a domain cookie for that host or a parent that is not a public suffix. Expired cookies are counted and left behind. Bao sets the ones it keeps one at a time with `Network.setCookie`, so one rejected `__Host-` or `SameSite=None` row does not drop the session cookie next to it. A cookie with no expiry is a session cookie. Chrome deletes those on a clean exit unless the profile is set to continue where you left off. Bao sets that on its own profile: `session.restore_on_startup` is 1. The launch does not pass `--restore-last-session`, because a restored tab navigates on its own and can interrupt the first navigation. Before each launch Bao deletes the saved tab files (`Sessions`, `Current Session`, `Current Tabs`, `Last Session`, and `Last Tabs`) so Chrome has no tab to reopen. The window starts on `about:blank`, and the caller then navigates to its own URL. A session cookie still stays in Bao's profile when Bao's Chrome exits, and the next launch sends it. Bao does not mark the profile as crashed, and it does not read the person's Chrome again to fill a cookie back in. If the cookie is gone, Re-check on the Logins screen reports needs sign-in.
 - **localStorage.** Chrome keeps every origin in one LevelDB, `Local Storage/leveldb`. The map key is `_`, the origin, a NUL, and the item key. The value is tagged Latin-1 or UTF-16. `VERSION` and `META` rows are not site data. Chromium 156 and later keep the store in one SQLite file, `LocalStorage`, with `maps` joined to `map_entries`; stable Chrome 158 still writes LevelDB. When that file is present, Bao reads it too. A first-party `storage_key` is the origin and a slash; Bao skips partitioned keys. A value with `value_compression_type` 1 is zstd-compressed, and Bao skips any other type. Bao then writes the items into its own Chrome one at a time with `DOMStorage.setDOMStorageItem`. One rejected item does not drop the rest.
 - **IndexedDB.** Chrome stores this as one directory per origin, named `scheme_host_port.indexeddb.leveldb` (and `.indexeddb.blob` when Chrome has one). The default port is `0`. Bao copies only the directories for the clicked origin, and for extra origins the person listed on the **same host**. It skips `LOCK` files. There is no CDP call that writes IndexedDB, so the copy happens before Bao's Chrome starts.
 
@@ -247,9 +44,9 @@ The result line is `Imported N. Signed in: yes.` or `Imported N. Signed in: no.`
 
 ## Login import stays site-scoped
 
-Copying a whole Chrome profile would bring every site's cookies, storage, history, and passwords. A site-login import authorizes only one site's origins, not that broader read. The source profile stays where Chrome left it. Bao reads the cookie database and the storage for those origins, then writes them into a profile Bao owns. The separate [agent-browser profile chooser](agent-browser-engine.md#pick-an-engine-and-profile) owns whole-profile copy consent and lifecycle; an import click does not authorize it.
+Copying a whole Chrome profile would bring every site's cookies, storage, history, and passwords. A site-login import authorizes only one site's origins, not that broader read. The source profile stays where Chrome left it. Bao reads the cookie database and the storage for those origins, then writes them into a profile Bao owns. The separate [agent-browser profile chooser](agent-browser-engine.md#pick-a-chrome-profile) owns whole-profile copy consent and lifecycle; an import click does not authorize it.
 
-That owned profile is not the daily Chrome, and it is not started with remote-debugging port 9222. Capture and replay use this same profile, so a session imported earlier is still there for the next run.
+That owned profile is not the daily Chrome, and it is not started with remote-debugging port 9222. An agent run with `browser: "bao"` uses its own Bao agent profile; see [Agent browser engine](agent-browser-engine.md).
 
 ## CDP getCookies on the person's Chrome
 
@@ -257,19 +54,15 @@ That owned profile is not the daily Chrome, and it is not started with remote-de
 
 Playwright `storageState` is a different tool. It is a JSON snapshot of cookies and localStorage from a browser context the caller already controls. It does not read the person's Chrome, and it does not include IndexedDB. It is the right shape for a test fixture. It is not an import.
 
-Browserbase Contexts persist a whole browser profile and reuse it on a later session. A site-login import does not grant that access. It reads localStorage and IndexedDB for the clicked origins and checks the session again before a run, without retaining the entire source profile.
+Browserbase Contexts persist a whole browser profile and reuse it on a later session. A site-login import does not grant that access. It reads localStorage and IndexedDB for the clicked origins, without retaining the entire source profile.
 
 ## Signed in, and still signed in
 
 After the cookies and localStorage are in place, Bao loads the probe URL in its own Chrome. The signed-in decision waits until that page has been open for at least 5 seconds and the network is idle. It is not taken at DOMContentLoaded, so a client redirect that follows the first paint still counts. With no selector and no text, signed in means the final URL is not a login URL (`login`, `sign-in`, and the same words with an underscore or an extra hyphen). A site can instead name a selector, a text fragment, or both. Those are combined, and the login URL is then ignored. The probe URL should be a page that redirects to login when the session is dead. If the probe URL is itself the login page, Bao treats a healthy session as signed out.
 
-The import click saves the site. From then on, a workflow whose start URL is that origin is checked before it runs. Bao opens the probe in its own Chrome. If the probe is signed out, or the probe page does not load, the run stops. The status is `needs-sign-in`, the step list is empty, and replay does not start. The message is:
+The import click saves the site.
 
-> Needs sign-in. The session is not live, so Bao did not start the run. Sign in once in Bao's window.
-
-A workflow for an origin that was never saved is not checked. Bao runs it as before.
-
-Saved sites appear in Settings → Logins and on the Logins screen, opened with Import a login… or the command list. The Logins screen shows the last probe time and whether that probe was live or needs sign-in. Re-check loads the probe in Bao's Chrome only. It does not read the person's profile. Remove… asks for confirmation before dropping the saved site, so later runs of that origin are not gated. It does not delete cookies already in Bao's profile.
+Saved sites appear in Settings → Logins and on the Logins screen, opened with Import a login… or the command list. The Logins screen shows the last probe time and whether that probe was live or needs sign-in. Re-check loads the probe in Bao's Chrome only. It does not read the person's profile. Remove… asks for confirmation before dropping the saved site. It does not delete cookies already in Bao's profile.
 
 ## Sites that tie the session down
 
@@ -341,26 +134,7 @@ If the prompt is missed, dismissed, or the item is absent, Bao does not decrypt,
 
 A dismissed prompt starts with `The keychain prompt was dismissed.` A missing item is titled `Chrome Safe Storage is not in the keychain` and says Bao looked for that item and did not decrypt any cookies. The secret itself is not shown, logged, or written into the result.
 
-# Run Bao workflows
-
-Bao keeps a workflow as [schema v4](workflow-schema.md) JSON on the Mac that recorded it. A heal or an edit is a new version. The Versions panel lists each one in local time, with the machine's zone label. Restore saves that version as a draft. Replay keeps using the live file until the draft is promoted. Sync, the `web/` registry and the marketplace were removed; see [Replay removed](replay-removed.md).
-
-## Share a workflow
-
-On the workflow page, mark which inputs are asked on import. Share copies the `bao://workflow/<id>` link and exports the workflow file or its guide. Export stays disabled, with a reason, when the workflow has no steps. Only inputs the author marks `askOnImport` become import questions, through `importQuestions` in `desktop/src/app/import-sheet.ts`. Names, emails, phone numbers, addresses, and file paths remain in the copy. Nothing is saved until the author's required questions are answered.
-
-Local import answers become defaults in the recipient's private Library, including password and email answers. File inputs still use the file picker and do not keep an absolute path as a default.
-
-Each workflow has two links. `bao://workflow/<id>` opens that workflow. `bao://import/<id>` opens the import sheet and does not save until the questions are answered. `bao://run/<id>?inputs=<json>` opens the local run form with matching inputs filled in, including secret inputs. File inputs are skipped. A fresh OTP supplied explicitly in the link or at runtime is allowed; saved defaults and prior runs never supply it. A run link can contain a password, so treat the link as sensitive.
-
-```bash
-npm run bao -- open bao://workflow/<id>
-npm run bao -- open bao://import/<id>
-```
-
-Replay → Re-run with past inputs can reuse saved passwords from the last run. The local Library keeps those values. OTP still asks for a fresh code.
-
-## MCP
+# MCP
 
 The operational steps for the default `bao mcp` server are in [Agent quickstart](agent-quickstart.md).
 
@@ -372,79 +146,8 @@ The operational steps for the default `bao mcp` server are in [Agent quickstart]
 | `list_runs` | Five recently updated stored runs per page, with run id, name, time, status, and `nextOffset` for paging. Pass a listed id to `get_run` to read its outcome. |
 | `agent_browser` | The step result in [Direct MCP commands](agent-browser-engine.md#direct-mcp-commands), which also owns browser choices. The session records commands and [pass-through evidence](agent-browser-engine.md#evidence) in Runs. It does not block final clicks. |
 
-### Replay switch
-
-Saved-workflow replay is off until you turn on **Settings → Replay → Replay saved workflows**. The choice is `replay` in the Library's `settings.json`. It stays on this Mac.
-
-While it is off:
-
-- The app has two places, Runs and Settings. Workflows, Record, the heal review, the command palette's workflow entries, and a run's re-run buttons do not show. Settings leaves out Runs and heals and AI help, and its Technical details leave out the extension's Chrome sites.
-- The app answers 403 with `Replay is off. Turn on Replay in Bao Settings to use saved workflows.` to a request that starts a replay or a recording, imports a workflow, or opens a workflow link. A `bao://receipt/<run id>` link still opens.
-
-`BAO_REPLAY=1` turns Replay on for a Library that has saved no choice. The test runners set it; see [Desktop tests](../desktop/test/README.md).
-
 Use Bao's tools to find runs, not folder browsing. Catalog success and error replies replace the old `libraries` array with `library.active.path`, the one selected Library, and `library.inactive`, other roots with recognized data. Each inactive root has its path, `state: "not_used_or_searched"`, data-file counts in `contents`, and `lastUpdated`, the latest data-file mtime in ISO 8601 (or null if no file could be inspected). Paths under the user's home use `~`. Bao resolves this identity at MCP startup; an explicit `--home` or `BAO_HOME` leaves `inactive` empty. Bao does not search, merge, migrate, or delete inactive roots. Catalog errors return `isError: true` with `{ error, library }` in their text content. Native `agent_browser` output stays unchanged, apart from a snapshot that asks for `find` or `diff`.
 
 `get_run` takes `run_id` and reads `runs/<run_id>.json` in the selected library. Lookup does not rewrite the file. The app's Runs view lists stored records in `runs/` and skips unreadable or invalid run records.
 
-For a stored-only run, `status` keeps the saved spelling, using the envelope's status when present. `outcome` maps `passed`, `ok`, and `completed` to `ok`; `needs-sign-in` to `needs_signin`; and `paused`, `running`, and `idle` to `needs_human`. `needs_signin`, `needs_approval`, and `needs_human` keep their names. `recording` maps to `recording`; `failed`, `timed-out`, `timeout`, and `stopped` map to `failed`. Unrecognized statuses, including an empty string, return `unknown` with the raw `status`, not an error. On an `ok` outcome, `step` is the saved envelope step, else the stored failure step, else the last step with an id, or absent when the run has no steps. A recording capture points `step` at the stopped step and includes no reason or ask. Any other outcome uses the envelope step, else the stored failure step, else the stopped step. An `ok` outcome's reason is the envelope reason, else the stored failure reason, and not a failed step's reason. Any other non-recording outcome uses the envelope reason, then the stored failure, then the stopped step. A recording run includes no reason. Ask comes from the envelope, and for an outcome other than `ok` falls back to that reason. Outputs and step statuses are retained, but these receipts have empty `readBack` strings. Capture receipts also keep each command's label, target, native command, arguments, and exit code. When set, they also keep `afterShot` (the page picture file), `afterShotError` (why that picture is missing), and `shotNote` (the fallback note). `native.screenshots` stays native screenshot copies only. Native stdout and stderr each include only their first 1,000 characters, with `stdoutTruncated`, `stdoutLength`, `stderrTruncated`, and `stderrLength` recording truncation and original lengths. A capture's `link` is `bao://receipt/<runId>`, which opens that exact run in Bao's Runs view without a saved workflow. `nativeOutputNote` points to that link for full output. Saved-workflow receipts and workflow links stay unchanged. `pageClass` is included only when the final saved page classification is `bot_wall` or `login_wall`. A capture whose opening call named a Chrome profile also returns `profileChoice`. [Choose the Chrome profile](agent-browser-engine.md#choose-the-chrome-profile) owns that field.
-
-# Bao MCP drivers
-
-This section is the eval server. The default agent server is described in [MCP](#mcp). Steps for that server are in [Agent quickstart](agent-quickstart.md).
-
-`BAO_MCP_LIVE=1` runs `desktop/src/eval/live-mcp.ts`. The process creates a temporary profile, launches the test browser with a mock keychain, and opens `BAO_FIXTURE_URL`. The test browser is `BAO_TEST_BROWSER`, else Playwright's Chromium. The process refuses a `BAO_TEST_BROWSER` that is one of the standard installed Google Chrome paths, `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` or `/opt/google/chrome/chrome`, including through a link. That browser ends with the process. It is the stdio server a driver talks to in `bao eval drivers`. The live tool table below belongs to this evaluator.
-
-## Live tools
-
-| Tool | Arguments | What the driver gets back | Trail |
-| --- | --- | --- | --- |
-| `screenshot` | none | PNG | read, with a snapshot |
-| `snapshot` | none | JSON boxes (`id`, `role`, `name`, layout `x` `y` `w` `h`, visible intersection `vx` `vy` `vw` `vh`) and a PNG | read, with a snapshot |
-| `click` | `x` and `y` in viewport CSS pixels, origin top left. Optional `ref` | `OK`, or `STOP login`, or `STOP confirm` | act, with a snapshot |
-| `type` | `text` | `OK`, or `STOP login` when the focused field is a password | act, with a snapshot |
-| `key` | `key`, a Playwright key name | `OK` | act, with a snapshot |
-| `scroll` | `x`, `y`, `dx`, `dy` | `OK` | act, with a snapshot |
-| `upload` | `id` DOM id, `path` local file | `OK` | act, with a snapshot. The line stores the basename, not `path` |
-
-`ref` is the element's DOM `id`. It is not a macOS AX identifier and not a Linux AT-SPI name. If `ref` is set, bao ignores `x` and `y`, clicks the center of that element, and records that center as provenance.
-
-A password `type` is not performed. A `click` on an element with `data-bao-gate="login"` or `data-bao-gate="confirm"`, or a button whose text is `Log in`, `Sign in`, or `Confirm`, is not performed. The trail line has `gate` and `performed: false`. A login stop also records a sign-in click when the driver does not click Log in. That click stays in the derived workflow, and its postcondition is the Welcome line. Replay performs the step with the inputs supplied for that run.
-
-A file input is a file parameter whether the driver called `upload`, dropped a file, or typed a path. The absolute path is not written into `trail.jsonl`. `eval drivers` retries an HTTP 429 once after a 45 second backoff. If the driver still exits without finishing, the cell is `infra` and the run directory still has a partial trail. That cell is not a bao replay failure.
-
-Every read and every act stores `snapshot.sha256` and `snapshot.path`. The file is a PNG. `latencyMs` is the time inside the tool call, including the snapshot.
-
-## Without live mode
-
-With `BAO_MCP_LIVE` unset, `bao mcp` is the agent server in [MCP](#mcp). The pixel tools above are not listed.
-
-## What each driver can send
-
-Computer-use tool names are not this server. Claude's `left_click` and `coordinate` pair is the proxy adapter in `desktop/src/proxy/claude.ts`. Codex does not publish a pixel action schema. Neither shape is accepted by `bao mcp`.
-
-| Driver | How it would attach | Tool names it can call here | Screenshots | Coordinates | AX or AT-SPI ids |
-| --- | --- | --- | --- | --- | --- |
-| Claude CLI | MCP client pointed at `bao mcp`. This machine has no `claude` binary and no `ANTHROPIC_API_KEY`, so the eval did not start it | bao's tool names above, not `left_click` | PNG on `screenshot` and `snapshot`, if the CLI renders MCP image content | `click` `x`, `y` | not accepted. `ref` is a DOM id |
-| Claude Agent SDK | `@anthropic-ai/claude-agent-sdk` is not installed here | same as the CLI, if the SDK is configured as an MCP client | same | same | not accepted |
-| Codex CLI | MCP server in the Codex config. This machine has no `codex` binary and no `OPENAI_API_KEY` | bao's tool names, if Codex calls them. Codex has no pixel schema of its own | PNG only when Codex calls `screenshot` or `snapshot` and keeps the image | `click` `x`, `y` when it calls `click` | not accepted |
-| Cursor `cursor-agent` | MCP client. `cursor-agent` is not on `PATH` here | bao's tool names | PNG on `screenshot` and `snapshot` | `click` `x`, `y` | not accepted. `ref` is a DOM id |
-| Scripted client in `bao eval drivers` | spawns `bao mcp` and speaks the live tools. No model | all live tools | yes, and the trail snapshot is checked | yes. The client reads boxes from `snapshot` and sends the center | one `click` on the form task sends `ref` `noop`, a DOM id. No AX id |
-
-The viewport is the page. The browser tab strip is not in it. The tabs task is in-page tabs. The dialog task is a page element with `role="dialog"`, not an OS file dialog.
-
-## Commands
-
-```sh
-npm run bao -- eval drivers
-npm run bao -- eval agent-instacart --driver claude
-npm run bao -- eval intent
-npm run bao -- eval heldout capture --dir docs/eval/heldout/batch1
-npm run bao -- eval heldout --dir docs/eval/heldout/batch1 --out docs/eval/heldout/batch1.md
-```
-
-`eval drivers` writes `docs/eval/drivers.md`. `eval agent-instacart` writes `docs/eval/agent-instacart.md`; `desktop/test/README.md` describes it. `eval intent` writes `docs/eval/intent.md`. A missing CLI or a missing key is a `not run` cell. The command does not invent a pass.
-
-`eval intent` runs three condensers. `condense` is deterministic. The model condenser edits the raw trail. `hybrid` starts from that deterministic workflow: the model may drop a Help step, write intent text, and flag login or confirm. It cannot add a step, change an input, or clear a secret tag. A judge model scores the intent text and is calibrated on ten hand labels.
-
-`eval heldout` scores those same condensers on trails captured from public pages. `eval heldout capture` writes the trails and `truth.json` and does not condense them. `--tasks batch2` and `--tasks batch3` capture the later batches. Held-out replay tries role, text, test id, css, and xpath after an identity miss, and opens a collapsed target through a search toggle. `eval heldout --judge` lints intent text first, then scores whatever the lint passes with the same rubric.
+For a stored-only run, `status` keeps the saved spelling, using the envelope's status when present. `outcome` maps `passed`, `ok`, and `completed` to `ok`; `needs-sign-in` to `needs_signin`; and `paused`, `running`, and `idle` to `needs_human`. `needs_signin`, `needs_approval`, and `needs_human` keep their names. `recording` maps to `recording`; `failed`, `timed-out`, `timeout`, and `stopped` map to `failed`. Unrecognized statuses, including an empty string, return `unknown` with the raw `status`, not an error. On an `ok` outcome, `step` is the saved envelope step, else the stored failure step, else the last step with an id, or absent when the run has no steps. A recording capture points `step` at the stopped step and includes no reason or ask. Any other outcome uses the envelope step, else the stored failure step, else the stopped step. An `ok` outcome's reason is the envelope reason, else the stored failure reason, and not a failed step's reason. Any other non-recording outcome uses the envelope reason, then the stored failure, then the stopped step. A recording run includes no reason. Ask comes from the envelope, and for an outcome other than `ok` falls back to that reason. Step statuses are retained, but these receipts have empty `readBack` strings. Capture receipts also keep each command's label, target, native command, arguments, and exit code. When set, they also keep `afterShot` (the page picture file), `afterShotError` (why that picture is missing), and `shotNote` (the fallback note). `native.screenshots` stays native screenshot copies only. Native stdout and stderr each include only their first 1,000 characters, with `stdoutTruncated`, `stdoutLength`, `stderrTruncated`, and `stderrLength` recording truncation and original lengths. A run's `link` is `bao://receipt/<runId>`, which opens that exact run in Bao's Runs view. `nativeOutputNote` points to that link for full output. A run of a saved workflow, from before replay was removed, gets the same `bao://receipt/<runId>` link. `pageClass` is included only when the final saved page classification is `bot_wall` or `login_wall`. A capture whose opening call named a Chrome profile also returns `profileChoice`. [Choose the Chrome profile](agent-browser-engine.md#choose-the-chrome-profile) owns that field.

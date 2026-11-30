@@ -1,5 +1,4 @@
 import { resolveHome, serverPort } from "../home";
-import { pinTestBrowser } from "../launch";
 import { mcpMain } from "../mcp/server";
 import { mcpBaoMain } from "../proxy/mcp-bao";
 import { baoVersion } from "./bundle";
@@ -74,7 +73,7 @@ async function main(): Promise<void> {
   if (cmd === "open") {
     const link = positional(rest)[0] || "";
     if (!parseBaoLink(link)) {
-      throw new Error(link.trim().startsWith("bao://run/") ? "inputs must be JSON" : "usage: bao open bao://workflow/<id>");
+      throw new Error("usage: bao open bao://receipt/<run id>");
     }
     const port = Number(flag(rest, "--port") || process.env.BAO_PORT || serverPort(rest) || 0);
     if (!port) {
@@ -91,78 +90,7 @@ async function main(): Promise<void> {
     if (!res.ok || !body.ok) process.exitCode = 1;
     return;
   }
-  if (cmd === "replay") {
-    console.log("use the app replay screen, or POST /api/replay");
-    return;
-  }
-  // The browser evals start the test browser with a mock keychain, never the user's Chrome.
-  const judgeOnly = rest[0] === "heldout" && rest[1] !== "capture" && rest.includes("--judge");
-  if (cmd === "eval" && ["drivers", "heldout", "nightly"].includes(rest[0] || "") && !judgeOnly) pinTestBrowser();
-  if (cmd === "eval" && rest[0] === "drivers") {
-    const { evalDrivers } = await import("../eval/drivers");
-    const result = await evalDrivers(rest.slice(1));
-    process.stdout.write(result.markdown);
-    return;
-  }
-  if (cmd === "eval" && rest[0] === "intent") {
-    const { evalIntent } = await import("../eval/intent/run");
-    const result = await evalIntent(rest.slice(1));
-    process.stdout.write(result.markdown);
-    return;
-  }
-  if (cmd === "eval" && rest[0] === "heldout" && rest[1] === "capture") {
-    const { captureHeldout } = await import("../eval/heldout/capture");
-    const dir = flag(rest, "--dir") || "docs/eval/heldout/batch1";
-    const tasks = flag(rest, "--tasks");
-    if (tasks === "alerts") {
-      const { recordAlertsTrail } = await import("../eval/heldout/record-alerts");
-      await recordAlertsTrail(dir);
-      return;
-    }
-    if (tasks === "alerts-v2") {
-      const { recordAlertsV2 } = await import("../eval/heldout/record-alerts");
-      await recordAlertsV2(dir);
-      return;
-    }
-    const list = tasks === "batch6"
-      ? (await import("../eval/heldout/tasks6")).HELD_TASKS_6
-      : tasks === "batch5"
-      ? (await import("../eval/heldout/tasks5")).HELD_TASKS_5
-      : tasks === "batch4"
-      ? (await import("../eval/heldout/tasks4")).HELD_TASKS_4
-      : tasks === "batch3"
-      ? (await import("../eval/heldout/tasks3")).HELD_TASKS_3
-      : tasks === "batch2"
-        ? (await import("../eval/heldout/tasks2")).HELD_TASKS_2
-        : undefined;
-    await captureHeldout(dir, list);
-    return;
-  }
-  if (cmd === "eval" && rest[0] === "heldout") {
-    const { evalHeldout } = await import("../eval/heldout/run");
-    const result = await evalHeldout(rest.slice(1));
-    process.stdout.write(result.markdown);
-    return;
-  }
-  if (cmd === "eval" && rest[0] === "nightly") {
-    const { runNightly } = await import("../eval/nightly/run");
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const code = await runNightly({
-      out: flag(rest, "--out") || `docs/evals/nightly/runs/${stamp}`,
-      baseline: flag(rest, "--baseline") || "docs/evals/nightly/baseline",
-      saveBaseline: rest.includes("--save-baseline"),
-    });
-    process.exitCode = code;
-    return;
-  }
-  if (cmd === "eval" && rest[0] === "judge-agree") {
-    const { runJudgeAgree } = await import("../eval/judge-agree");
-    const result = await runJudgeAgree(flag(rest, "--sheet") || "docs/evals/judge-labels.md");
-    console.log(result.text);
-    process.exitCode = result.code;
-    return;
-  }
-  console.error("usage: bao --version | bao serve [--home dir] [--port n] | bao status [--home dir] | bao mcp [--home dir] | bao agent config claude|codex [--write] [--app /Applications/Bao.app] | bao mcp-ax | bao remote-debugging on|off | bao import-login --from chrome --domain <host> [--profile <name>] | bao open bao://workflow/<id> | bao open bao://import/<id> | bao open bao://run/<id>?inputs=<json> | bao eval drivers | bao eval intent | bao eval heldout capture --dir dir | bao eval heldout --dir dir --out file | bao eval heldout --judge | bao eval nightly [--save-baseline] | bao eval judge-agree");
+  console.error("usage: bao --version | bao serve [--home dir] [--port n] | bao status [--home dir] | bao mcp [--home dir] | bao agent config claude|codex [--write] [--app /Applications/Bao.app] | bao mcp-ax | bao remote-debugging on|off | bao import-login --from chrome --domain <host> [--profile <name>] | bao open bao://receipt/<run id>");
   process.exit(1);
 }
 

@@ -179,7 +179,7 @@ test("bao runs the compiled cli without compiling", () => {
 });
 
 test("live runner rejects a test name it did not compile", () => {
-  const result = spawnSync(process.execPath, [path.join(root, "desktop/test/run-live.mjs"), "browser.test.js", "nope.test.js"], {
+  const result = spawnSync(process.execPath, [path.join(root, "desktop/test/run-live.mjs"), "login-import.test.js", "nope.test.js"], {
     cwd: root,
     encoding: "utf8",
     timeout: scaledMs(20000),
@@ -187,7 +187,7 @@ test("live runner rejects a test name it did not compile", () => {
   const output = `${result.stdout}${result.stderr}`;
   assert.equal(result.status, 1, output);
   assert.match(output, /no compiled live test named: nope\.test\.js/);
-  assert.doesNotMatch(output, /browser\.test\.js/);
+  assert.doesNotMatch(output, /login-import\.test\.js/);
 });
 
 test("stager refuses the repo and the filesystem root", () => {

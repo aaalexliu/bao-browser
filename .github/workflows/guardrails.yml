@@ -30,7 +30,6 @@ jobs:
       matrix:
         shard: ["1/3", "2/3", "3/3"]
     env:
-      BAO_HEAL_CURSOR_ACCOUNT: "0"
       PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright
     steps:
       - uses: actions/checkout@v4

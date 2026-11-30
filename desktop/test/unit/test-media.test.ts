@@ -108,12 +108,12 @@ test("throwaway Playwright browser rejects media in implicit and explicit contex
   } finally { await browser.close(); }
 });
 
-for (const kind of ["extension", "owned", "video", "account"] as const) {
+for (const kind of ["extension", "owned", "account"] as const) {
   test(`${kind} test browser rejects camera and microphone`, { timeout: scaledMs(60_000) }, async () => {
     const profile = path.join(root, kind);
     const context = kind === "extension" ? await launchTestContext(profile, { headless, executablePath: pinTestBrowser() })
       : kind === "account" ? await launchAccountChrome({ userDataDir: profile, headless })
-      : await launchOwnedChrome({ userDataDir: profile, headless, videoDir: kind === "video" ? path.join(root, "clips") : undefined });
+      : await launchOwnedChrome({ userDataDir: profile, headless });
     try { await assertContextMedia(context, kind === "extension"); }
     finally { await context.close(); }
   });

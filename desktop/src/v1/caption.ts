@@ -1,6 +1,6 @@
 // Sentences and citations captured with a step. The citation is the element's own string.
 
-import type { AnchorLocator, CitationSource, Identity, StepCaption, TargetBox } from "./schema";
+import type { AnchorLocator, CitationSource, StepCaption, TargetBox } from "./schema";
 import { fileName, fileOperands } from "./file-operands";
 import { tabCommandAction, type TabCommandAction } from "./tab-command";
 
@@ -28,47 +28,6 @@ export function cite(fields: CiteFields): StepCaption["citation"] | undefined {
     || pick(fields.placeholder, "placeholder")
     || pick(fields.alt, "alt")
     || pick(fields.title, "title");
-}
-
-export function citeIdentity(node: Identity | undefined, extra?: CiteFields): StepCaption["citation"] | undefined {
-  if (!node && !extra) return undefined;
-  const fields = {
-    text: extra?.text ?? node?.text,
-    name: extra?.name ?? node?.name,
-    label: extra?.label ?? node?.label,
-    ariaLabel: extra?.ariaLabel ?? node?.ariaLabel,
-    placeholder: extra?.placeholder ?? node?.placeholder,
-    alt: extra?.alt,
-    title: extra?.title ?? node?.title,
-  };
-  if (node?.nameSource === "aria-label") {
-    fields.ariaLabel = node.ariaLabel || node.name;
-    fields.name = undefined;
-    fields.label = undefined;
-  } else if (node?.nameSource === "title") {
-    fields.title = node.title || node.name;
-    fields.name = undefined;
-    fields.label = undefined;
-  } else if (node?.nameSource === "label") {
-    fields.label = node.label || node.name;
-    fields.name = undefined;
-  } else if (node?.nameSource === "placeholder") {
-    fields.placeholder = node.placeholder || node.name;
-    fields.name = undefined;
-    fields.label = undefined;
-  }
-  if (node?.role === "listbox") fields.text = undefined;
-  const form = node?.role === "textbox" || node?.role === "searchbox" || node?.role === "combobox" || node?.role === "listbox" || node?.role === "spinbutton";
-  if (!form) return cite(fields);
-  return cite({
-    label: fields.label,
-    name: fields.name,
-    ariaLabel: fields.ariaLabel,
-    placeholder: fields.placeholder,
-    title: fields.title,
-    alt: fields.alt,
-    text: fields.text,
-  });
 }
 
 export function targetBox(rect: { x: number; y: number; width?: number; height?: number; w?: number; h?: number } | undefined, viewport: { width: number; height: number } | undefined): TargetBox | undefined {
@@ -128,12 +87,6 @@ export function clickSentence(name: string | undefined, role?: string, near?: { 
   const what = `the ${controlWord(role)}`;
   const anchor = near?.text?.replace(/\s+/g, " ").trim();
   return anchor && near ? `Click ${what} ${NEAR_WORDS[near.relation]} "${anchor}"` : `Click ${what}`;
-}
-
-export function typeSentence(field: string | undefined, secret = false): string {
-  if (secret) return "Type the password";
-  const shown = field?.replace(/\s+/g, " ").trim();
-  return shown ? `Type into ${shown}` : "Type";
 }
 
 export function openSentence(url: string | undefined): string {

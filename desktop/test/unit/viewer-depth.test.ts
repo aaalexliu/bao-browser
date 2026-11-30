@@ -1,17 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { testChromium as chromium } from "../../src/test-browser.js";
-import { BrowserDriver, clipBox } from "../../src/v1/browser-driver";
-import { consolePane, identityTable, networkPane, runViewer, snapshotPane, workflowDetail, type RunSummary } from "../../src/app/views";
+import { consolePane, identityTable, networkPane, runViewer, snapshotPane, type RunSummary } from "../../src/app/views";
 import { filmstripSpans, idleSkippedMs } from "../../src/v1/filmstrip";
-import { type Identity } from "../../src/v1/schema";
-import { scaledMs } from "../runtime";
-
-function ident(partial: Partial<Identity>): Identity {
-  return { surface: "dom", role: "button", path: [], ...partial };
-}
 
 test("the filmstrip drops idle gaps and sizes frames by the step", () => {
   const spans = filmstripSpans([
@@ -25,174 +15,6 @@ test("the filmstrip drops idle gaps and sizes frames by the step", () => {
     { id: "a", startedAt: 0, endedAt: 100 },
     { id: "b", startedAt: 5000, endedAt: 5100 },
   ]), 4900);
-});
-
-test("a step shot frames the control, not the result text, and outlines it", async () => {
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  try {
-    await page.setContent(`<!doctype html><body style="margin:0;font:16px sans-serif">
-      <p id="apply-status" style="margin:0;height:48px;line-height:48px">Applied</p>
-      <button id="apply-btn" data-testid="apply" style="position:absolute;left:900px;top:420px;width:120px;height:36px">Apply</button>
-      <label style="position:absolute;left:80px;top:200px">Note <input id="note" data-testid="note" value=""></label>
-      <label style="position:absolute;left:80px;top:280px">Password <input id="password" type="password" value=""></label>
-    </body>`);
-    const driver = new BrowserDriver(page);
-    const clip = await clipBox(page, {
-      action: "confirm",
-      identity: { surface: "dom", role: "button", name: "Apply", path: [] },
-      text: "Applied",
-    });
-    if (!clip) throw new Error("no clip");
-    assert.ok(clip.x <= 900 && clip.x + clip.width >= 1020, JSON.stringify(clip));
-    assert.ok(clip.y <= 420 && clip.y + clip.height >= 456, JSON.stringify(clip));
-    assert.ok(clip.width < 1280 && clip.height < 800);
-    const png = await driver.shot({
-      action: "confirm",
-      identity: { surface: "dom", role: "button", name: "Apply", path: [] },
-      text: "Applied",
-    });
-    if (!png) throw new Error("no shot");
-    const orange = await page.evaluate(async (b64) => {
-      const img = new Image();
-      img.src = "data:image/png;base64," + b64;
-      await img.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return 0;
-      ctx.drawImage(img, 0, 0);
-      const data = ctx.getImageData(0, 0, img.width, img.height).data;
-      let hits = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i] || 0;
-        const g = data[i + 1] || 0;
-        const b = data[i + 2] || 0;
-        if (r > 180 && r > g + 40 && b < 90) hits += 1;
-      }
-      return hits;
-    }, png.toString("base64"));
-    assert.ok(orange > 20, `outline pixels ${orange}`);
-    await page.fill("#note", "ada note");
-    await page.fill("#password", "SuperSecretPassword!");
-    const secretShot = await driver.shot({
-      action: "type",
-      identity: { surface: "dom", role: "textbox", id: "password", path: [] },
-    });
-    if (!secretShot) throw new Error("no secret shot");
-    assert.equal(secretShot.includes(Buffer.from("SuperSecretPassword!")), false);
-    const noteShot = await driver.shot({
-      action: "type",
-      identity: { surface: "dom", role: "textbox", id: "note", path: [] },
-    });
-    if (!noteShot) throw new Error("no note shot");
-    assert.ok(noteShot.length > 500);
-  } finally {
-    await browser.close();
-  }
-});
-
-test("step crops skip hidden controls and still scroll visible controls into view", { timeout: scaledMs(10000) }, async () => {
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    await page.setContent(`<!doctype html>
-      <button id="continue" data-testid="continue" hidden>Continue</button>
-      <button id="next" style="margin-top:2000px">Next</button>`);
-    const hidden = await clipBox(page, {
-      action: "click", identity: ident({ id: "continue", testId: "continue", name: "Continue" }),
-    });
-    assert.equal(hidden, undefined);
-    const visible = await clipBox(page, {
-      action: "click", identity: ident({ id: "continue", testId: "continue", name: "Next" }),
-    });
-    assert.ok(visible, "a hidden id must not prevent a visible name fallback");
-    const box = await page.locator("#next").boundingBox();
-    assert.ok(box && box.y >= 0 && box.y + box.height <= 720, "offscreen controls still scroll into view");
-    assert.ok(visible.y <= box.y && visible.y + visible.height >= box.y + box.height);
-  } finally {
-    await browser.close();
-  }
-});
-
-test("a fixture crop frames that step's control and leaves the neighbor out", async () => {
-  const html = readFileSync(path.join(process.cwd(), "desktop/src/app/public/fixture.html"), "utf8");
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  const overlaps = (
-    a: { x: number; y: number; width: number; height: number },
-    b: { x: number; y: number; width: number; height: number },
-  ) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-  try {
-    await page.setContent(html);
-    await page.fill("#username", "demo");
-    await page.fill("#password", "SuperSecretPassword!");
-    await page.fill("#note-input", "alpha note");
-    const box = (selector: string) => page.locator(selector).boundingBox();
-    const user = await clipBox(page, { action: "type", identity: ident({ role: "input", id: "username", nameAttr: "username" }) });
-    const dropped = await box("#dropped");
-    const userEl = await box("#username");
-    const pass = await clipBox(page, { action: "type", identity: ident({ role: "input", id: "password", nameAttr: "password" }) });
-    const login = await box("#login-btn");
-    const note = await clipBox(page, { action: "type", identity: ident({ role: "input", id: "note-input", nameAttr: "note", testId: "note" }) });
-    const apply = await box("#apply-btn");
-    if (!user || !pass || !note || !dropped || !login || !apply || !userEl) throw new Error("missing box");
-    assert.equal(overlaps(user, dropped), false, JSON.stringify({ user, dropped }));
-    assert.equal(overlaps(pass, login), false, JSON.stringify({ pass, login }));
-    assert.equal(overlaps(note, apply), false, JSON.stringify({ note, apply }));
-    assert.ok(user.x <= userEl.x && user.y <= userEl.y);
-    assert.ok(user.x + user.width >= userEl.x + userEl.width && user.y + user.height >= userEl.y + userEl.height);
-    const driver = new BrowserDriver(page);
-    const secretShot = await driver.shot({ action: "type", identity: ident({ role: "input", id: "password" }) });
-    if (!secretShot) throw new Error("no secret shot");
-    assert.equal(secretShot.includes(Buffer.from("SuperSecretPassword!")), false);
-    const outlined = await driver.shot({ action: "type", identity: ident({ role: "input", id: "username", nameAttr: "username" }) });
-    if (!outlined) throw new Error("no username shot");
-    const orange = await page.evaluate(async (b64) => {
-      const img = new Image();
-      img.src = "data:image/png;base64," + b64;
-      await img.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return 0;
-      ctx.drawImage(img, 0, 0);
-      const data = ctx.getImageData(0, 0, img.width, img.height).data;
-      let hits = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i] || 0;
-        const g = data[i + 1] || 0;
-        const b = data[i + 2] || 0;
-        if (r > 180 && r > g + 40 && b < 90) hits += 1;
-      }
-      return hits;
-    }, outlined.toString("base64"));
-    assert.ok(orange > 20, `outline pixels ${orange}`);
-  } finally {
-    await browser.close();
-  }
-});
-
-test("a step snapshot retains Chrome's accessibility tree and password control", async () => {
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
-  try {
-    await page.setContent(`<!doctype html><body>
-      <label>Password <input id="password" name="password" type="password" value="SuperSecretPassword!"></label>
-      <button id="file-submit" type="button">Upload file</button>
-    </body>`);
-    const driver = new BrowserDriver(page);
-    await driver.tree();
-    const shot = await driver.captureStep();
-    assert.match(shot.ax || "", /Upload file/);
-    assert.equal(shot.ax, await page.locator("body").ariaSnapshot());
-    assert.equal((shot.ax || "").toLowerCase().includes("password"), true);
-    assert.equal((shot.dom || []).some((node) => node.id === "password"), true);
-  } finally {
-    await browser.close();
-  }
 });
 
 test("the agent-browser viewer omits inspectors only for recorded-only runs in every run state", () => {
@@ -314,8 +136,6 @@ test("the run viewer links a failure to its step and shows the snapshot", () => 
   assert.match(html, /class="split with-failure"/);
   assert.match(html, /id="idle-note"/);
   assert.match(html, /data-skipped="4800"/);
-  assert.match(html, /id="triage"/);
-  assert.match(html, /temporary blocker/);
   assert.match(html, /testId=file-submit/);
   assert.match(html, /Upload file/);
   assert.match(consolePane([{ stepId: "c", type: "info", text: "bao fixture ready" }], "c"), /bao fixture ready/);
@@ -328,11 +148,4 @@ test("the run viewer links a failure to its step and shows the snapshot", () => 
   });
   assert.match(scores, />80</);
   assert.match(scores, /12/);
-  const cards = workflowDetail({
-    id: "wf",
-    name: "upload note",
-    steps: [{ id: "apply", action: "handoff", reason: "owner-press", caption: { text: "Apply" }, heal: "never" }],
-  });
-  assert.match(cards, /data-step-heal="apply"/);
-  assert.match(cards, /value="never" selected/);
 });

@@ -80,12 +80,6 @@ export interface ActResult {
   png?: Buffer;
 }
 
-/** One vendor's wire types in, that vendor's wire types out. */
-export interface VendorAdapter<Call, Output> {
-  readonly vendor: string;
-  handle(call: Call, executor: Executor): Promise<Output>;
-}
-
 export interface Executor {
   /** Present for a browser surface. Linux AT-SPI and macOS AX executors have no page. */
   readonly page?: Page;

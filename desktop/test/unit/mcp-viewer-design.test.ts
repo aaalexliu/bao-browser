@@ -35,10 +35,10 @@ async function mount(browser: Browser, hostContext: object = {}, serverTools = t
   return page;
 }
 
-const run = { id: "run-design", workflowId: "design", name: "Weekly report", at: 1, kind: "replay", status: "passed", stepCount: 1, modelCalls: 0, healCount: 0 };
+const run = { id: "run-design", workflowId: "design", name: "Weekly report", at: 1, kind: "replay", status: "passed", stepCount: 1, modelCalls: 0 };
 const finish = { outcome: "passed", reason: "", done: [], steps: 1, pageLoads: 0, reads: 0, clicks: 0, typed: 0, failedSteps: 0 };
 const step = { id: "project", index: 1, label: "Enter project name", status: "passed", picturesAllowed: true, command: "fill", parts: ["Typed ", { value: "Q3" }, " into ", { cite: "Project name" }], atMs: 4000, url: "https://reports.example/new", picture: null };
-const receipt = { view: "receipt", run, live: false, latest: null, finish, steps: [step], workflow: null, handoff: null, stepOffset: 0, nextStepOffset: null };
+const receipt = { view: "receipt", run, live: false, latest: null, finish, steps: [step], handoff: null, stepOffset: 0, nextStepOffset: null };
 /** Opens the step list on a one-step receipt and answers its first read. */
 async function openSteps(page: Page, count = 1): Promise<void> {
   await page.getByRole("button", { name: "See 1 step", exact: true }).click();

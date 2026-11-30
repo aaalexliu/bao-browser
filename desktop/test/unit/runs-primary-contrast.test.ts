@@ -15,7 +15,7 @@ function luminance(color: string): number {
   return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
 }
 
-test("Runs primary Keep and Import controls retain AA contrast in both themes", { timeout: scaledMs(30_000) }, async () => {
+test("the Runs primary Import control retains AA contrast in both themes", { timeout: scaledMs(30_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-primary-contrast-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
@@ -23,7 +23,6 @@ test("Runs primary Keep and Import controls retain AA contrast in both themes", 
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage();
   await page.addInitScript(() => localStorage.setItem("bao-theme", new URL(location.href).searchParams.get("theme") || "light"));
-  app.library.saveRun({ id: "contrast-run", workflowId: "contrast-workflow", status: "passed", at: 1, steps: [], heals: [{ id: "contrast-heal", proposedPatch: { identity: { surface: "dom", role: "button", name: "Continue" } } }] });
   await page.route("**/api/state", async (route) => {
     const response = await route.fetch();
     const state = await response.json() as Record<string, unknown>;
@@ -34,9 +33,7 @@ test("Runs primary Keep and Import controls retain AA contrast in both themes", 
       await page.goto(`http://127.0.0.1:${app.port}/?theme=${theme}`);
       await page.locator("#runs").waitFor();
       assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
-      await page.locator('#runs [data-heal="contrast-heal"]').click();
-      const controls = [page.locator("#import-yes"), page.locator("#heal-detail [data-keep]")];
-      for (const control of controls) {
+      for (const control of [page.locator("#import-yes")]) {
         await control.waitFor();
         assert.equal(await control.isEnabled(), true);
         const colors = await control.evaluate((node) => {

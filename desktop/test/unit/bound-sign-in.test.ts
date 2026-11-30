@@ -9,16 +9,13 @@ import { connectCdp } from "../../src/cdp-live/socket";
 import { baoAgentProfileDir, openBaoChromeForProxy } from "../../src/engines/bao-profile";
 import * as bao from "../../src/engines/bao-profile";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import { BOUND_REASON, boundSessionSites, boundSite, deleteCookieRows, googleSignInCookie } from "../../src/engines/bound-sign-in";
+import { boundSessionSites, boundSite, deleteCookieRows, googleSignInCookie } from "../../src/engines/bound-sign-in";
 import { boundLoginSite } from "../../src/login-import/import-login";
 import { signInLine } from "../../src/engines/browser-pick";
 import { encodeStorageBytes, indexedDbIdentifier } from "../../src/login-import/storage";
 import { copyChromeProfile } from "../../src/engines/chrome-profile-copy";
 import { startApp } from "../../src/app/server";
-import * as currentChrome from "../../src/cdp-live/current-chrome";
-import { testWorkflow } from "../support/workflow";
 import { setCookiesOneAtATime } from "../../src/login-import/set-cookies";
-import { openWorkflowBrowser, planWorkflowBrowser } from "../../src/engines/workflow-browser";
 import * as launches from "../../src/launch";
 import { withCookieDb } from "../../src/login-import/read";
 import { boundSessions, chromeProfiles } from "../support/chrome-profiles";
@@ -124,24 +121,6 @@ test("opening Bao's profile purges the Google sign-in and Times cookies it alrea
   }
 });
 
-test("a workflow run on a site that ties its sign-in to Chrome plans running Chrome, unless it moves files", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "bao-workflow-bound-"));
-  try {
-    const sourceRoot = await chromeProfiles(path.join(root, "source"));
-    const options = { home: path.join(root, "home"), sourceRoot, site: "https://www.nytimes.com/" };
-    for (const browser of ["bao", "copy"] as const) {
-      const plan = await planWorkflowBrowser({ ...options, browser });
-      assert.deepEqual({ route: plan.route, why: plan.why }, { route: "current", why: BOUND_REASON }, browser);
-      assert.equal((await planWorkflowBrowser({ ...options, browser, movesFiles: true })).route, browser);
-    }
-    assert.equal((await planWorkflowBrowser({ ...options, site: "https://news.example/", browser: "bao" })).route, "bao");
-    const fallback = await planWorkflowBrowser({ ...options, sourceRoot: path.join(root, "no-chrome"), browser: "current", why: "the default" });
-    assert.equal(fallback.route, "bao");
-    assert.equal(fallback.why, "fallback when running Chrome could not be used");
-    await assert.rejects(planWorkflowBrowser({ ...options, sourceRoot: path.join(root, "no-chrome"), browser: "current" }), /could not read Chrome's profiles/);
-  } finally { await rm(root, { recursive: true, force: true }); }
-});
-
 test("the shared cookie write never writes a Google sign-in, a Times cookie, or a device-bound site's cookie", async () => {
   const written: string[] = [];
   const cookies = JAR.map((row, id) => ({ id, hostKey: row.host, name: row.name, path: "/", secure: true, httpOnly: true, sameSite: 1,
@@ -243,48 +222,6 @@ test("the app's own Bao profile also drops the Google sign-in and Times cookies 
     try {
       assert.deepEqual((await next.cookies()).map((cookie) => `${cookie.domain} ${cookie.name}`).sort(), ["news.example session", "www.google.com NID"]);
     } finally { await next.close(); }
-  } finally { await rm(root, { recursive: true, force: true }); }
-});
-
-test("an app run of a Times page on the Bao profile tries running Chrome, then falls back to the app's own profile", { timeout: scaledMs(90_000) }, async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), "bao-app-bound-"));
-  const home = path.join(root, "home");
-  const baoProfile = path.join(home, "chrome-profile");
-  const sourceRoot = await chromeProfiles(path.join(root, "source"));
-  const tried: string[] = [];
-  t.mock.method(currentChrome, "openCurrentChrome", async (options: { root: string }) => { tried.push(options.root); throw new Error("no running Chrome in tests"); });
-  const launch = launches.launchOwnedChrome;
-  const launched: string[] = [];
-  // No test browser reaches the Times.
-  t.mock.method(launches, "launchOwnedChrome", (options: Parameters<typeof launch>[0]) => {
-    launched.push(options.userDataDir);
-    return launch({ ...options, headless: true, appendArgs: [...options.appendArgs ?? [], "--host-resolver-rules=MAP * ~NOTFOUND"] });
-  });
-  const app = await startApp({ home, baoProfile, chromeProfilesRoot: sourceRoot });
-  try {
-    app.library.save(testWorkflow({ id: "pizza", startUrl: "https://www.nytimes.com/2026/11/09/dining/best-pizza.html", steps: [] }));
-    await fetch(`http://127.0.0.1:${app.port}/api/replay`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "pizza", browser: "bao", args: {} }) });
-    assert.deepEqual(tried, [sourceRoot], "the Times page goes to running Chrome even with the Bao profile picked");
-    assert.deepEqual(launched, [baoProfile], "the fallback opens the app's own Bao profile, not the agent profile");
-  } finally {
-    await app.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("a bound site on a named route remembers that route, and the extension gate sends it through the extension", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "bao-bound-plan-"));
-  try {
-    const sourceRoot = await chromeProfiles(path.join(root, "source"));
-    const options = { home: path.join(root, "home"), sourceRoot, site: "https://www.nytimes.com/", browser: "bao" as const };
-    const plan = await planWorkflowBrowser(options);
-    assert.equal(plan.route, "current");
-    assert.equal("from" in plan ? plan.from : undefined, "bao");
-    const copy = await planWorkflowBrowser({ ...options, browser: "copy" });
-    assert.equal("from" in copy ? copy.from : undefined, "copy");
-    const extension = await planWorkflowBrowser({ ...options, extensionRoute: true });
-    assert.deepEqual({ route: extension.route, why: extension.why }, { route: "extension", why: BOUND_REASON });
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -415,16 +352,6 @@ test("a Bao profile open purges the owner list and the imported profile's device
     assert.deepEqual(seen.at(-1), ["bound.example", "other.example"], "the Settings profile joins the imported profile");
     await assert.rejects(open(agent("Profile 2"), "Profile 2"), /stop before Chrome/);
     assert.deepEqual(seen.at(-1), ["other.example"], "Settings Profile 2 does not purge Default when the import is that same profile");
-    await assert.rejects(openWorkflowBrowser({ browser: "bao", home, site: "https://news.example/", sourceRoot, profile: "Profile 2" }), /stop before Chrome/);
-    assert.deepEqual(seen.at(-1), ["bound.example", "other.example"]);
-    await assert.rejects(openWorkflowBrowser({
-      browser: "bao", home, site: "https://news.example/", sourceRoot, directory: "Profile 2", profile: "Default",
-    }), /stop before Chrome/);
-    assert.deepEqual(seen.at(-1), ["bound.example", "other.example"], "a workflow passes the Settings directory and the import profile");
-    await assert.rejects(openWorkflowBrowser({
-      browser: "bao", home, site: "https://news.example/", sourceRoot, directory: "Profile 2", profile: "Profile 2",
-    }), /stop before Chrome/);
-    assert.deepEqual(seen.at(-1), ["other.example"], "a workflow Settings pick of Profile 2 does not purge Default when the import is that same profile");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -465,7 +392,7 @@ test("the app passes the owner's device-bound sites into a lasting profile launc
     throw new Error("stop before Chrome");
   });
   const app = await startApp({ home, chromeUserData: userData, baoProfile: path.join(home, "chrome-profile") });
-  const ask = () => fetch(`http://127.0.0.1:${app.port}/api/site/query`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  const ask = () => fetch(`http://127.0.0.1:${app.port}/api/login-import/sign-in`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ site: "https://fine.example/", consent: true }) });
   try {
     assert.equal((await ask()).status, 500);
     assert.deepEqual(seen.at(-1)?.sort(), ["bound.example", "other.example"]);

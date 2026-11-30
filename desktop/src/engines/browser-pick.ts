@@ -47,14 +47,6 @@ export type BrowserPlan = { why: RouteWhy } & (
   | { route: "copy" | "current"; profile: ChosenProfile; from?: "bao" | "copy"; missed?: string } | { route: "extension" });
 
 /**
- * The route a run takes. A run that named no browser uses running Chrome, except a workflow that moves files, which running
- * Chrome cannot do yet: that run uses Bao's profile.
- */
-export function defaultRoute<B extends string>(browser: B, why: RouteWhy, movesFiles: boolean): { browser: B | "bao"; why: RouteWhy } {
-  return browser === "current" && why === "the default" && movesFiles ? { browser: "bao", why: FILES_IN_BAO } : { browser, why };
-}
-
-/**
  * A site that ties its sign-in to the owner's Chrome runs there, whatever route was named, unless the run moves files, which
  * running Chrome cannot do yet. `profileDir` is the Chrome profile whose device-bound sessions count.
  */
@@ -201,7 +193,7 @@ export function signInLine(report: SignInImport, profile: string): string {
 
 /** The call named no Chrome profile and Chrome has more than one, so Bao opens nothing and asks. */
 export class ChromeProfileQuestion extends Error {
-  /** Open tabs for the agent_browser list. Absent on the question run_workflow and the app reuse. */
+  /** Open tabs for the agent_browser list. Absent until the proxy adds them. */
   listing?: ProfileTabListing;
   /** Each profile's cookies for the site the open asks for. Absent where listing is, and when the open names no web page. */
   sites?: ProfileSiteListing;

@@ -34,10 +34,6 @@ function csvText(rows: string[][]): string {
   return rows.map((row) => row.map(esc).join(",")).join("\n") + "\n";
 }
 
-export function tableToCsv(columns: string[], rows: Record<string, string>[]): string {
-  return csvText([columns, ...rows.map((row) => columns.map((column) => row[column] ?? ""))]);
-}
-
 export function mapCsv(text: string, map: (value: string, column: string) => string): string {
   const rows = csvRows(text);
   const header = rows.findIndex((row) => row.some((cell) => cell.trim()));

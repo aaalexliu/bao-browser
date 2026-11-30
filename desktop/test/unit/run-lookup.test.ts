@@ -1,4 +1,3 @@
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,29 +7,22 @@ import test from "node:test";
 import { startApp } from "../../src/app/server";
 import { launchOwnedChrome } from "../../src/launch";
 import { getRun, type WorkflowOutcome } from "../../src/mcp/catalog";
-import { guideCrops } from "../../src/v1/guide";
 import { blankPng } from "../../src/v1/redacted-png";
-import type { WorkflowV2 } from "../../src/v1/schema";
 import { shotFile } from "../../src/v1/shots";
 import { Library, type StoredRun } from "../../src/v1/store";
 import { scaledMs } from "../runtime";
 import { openEvidence } from "../run-evidence";
 
 const cli = path.resolve(__dirname, "../../src/app/cli.js");
-const outputs = [{ name: "result", type: "table" as const, columns: [{ name: "value", type: "text" as const }], rows: [{ value: "Imported cloud run" }] }];
-const workflow: WorkflowV2 = testWorkflow({
-  schema: "bao.workflow/v4", id: "cloud", name: "Cloud", startUrl: "https://example.test/", createdAt: 1, inputs: [],
-  steps: [{ id: "note", index: 0, timeoutMs: 0, caption: { text: "Read cloud" }, action: "note", text: "Read cloud" }],
-});
 const stored: StoredRun = {
   schema: "bao.run/v4",
-  id: "run-imported", kind: "capture", workflowId: "cloud", status: "passed", at: 1234,
-  heals: [], steps: [{ id: "note", status: "passed" }], outputs, video: "run-imported.webm",
+  id: "run-imported", kind: "capture", workflowId: "agent-browser", task: "Cloud", status: "passed", at: 1234,
+  heals: [], steps: [{ id: "note", status: "passed" }], video: "run-imported.webm",
 };
 
 function mcp(home: string, user: string, id: string): WorkflowOutcome {
   const call = spawnSync(process.execPath, [cli, "mcp", "--home", home], {
-    env: { ...process.env, HOME: user, BAO_HOME: home, BAO_HEAL_CURSOR_ACCOUNT: "0" },
+    env: { ...process.env, HOME: user, BAO_HOME: home },
     input: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_run", arguments: { run_id: id } } })}\n`,
     encoding: "utf8", timeout: scaledMs(10_000),
   });
@@ -50,7 +42,6 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
       const library = new Library(path.join(root, "library"));
       mkdirSync(path.join(library.root, location), { recursive: true });
       writeFileSync(path.join(library.root, location, `${stored.id}.json`), JSON.stringify(record));
-      library.save(workflow);
       const shotDir = path.join(library.root, "shots", "runs", stored.id);
       mkdirSync(shotDir, { recursive: true });
       const crop = blankPng(8, 8);
@@ -61,23 +52,19 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
       const app = await startApp({ home: library.root, port: 0 });
       const base = `http://127.0.0.1:${app.port}`;
       const surfaces: Record<string, () => void | Promise<void>> = {
-        "guide run picture lookup": () => assert.deepEqual(guideCrops(library.root, workflow).get("note"), crop),
         "CLI MCP get_run": () => {
           const result = mcp(library.root, process.env.HOME!, stored.id);
           assert.equal(result.runId, stored.id);
           assert.equal(result.outcome, "ok");
-          assert.deepEqual(result.outputs, outputs);
         },
         "catalog getRun": () => {
           assert.equal(getRun(library, stored.id).runId, stored.id);
-          assert.deepEqual(getRun(library, stored.id).outputs, outputs);
         },
         "Library.readRun": () => {
           const result = library.readRun(stored.id);
           assert.equal(result.id, stored.id);
           assert.equal(result.status, "passed");
           assert.ok(result.at > 0);
-          assert.deepEqual(result.outputs, outputs);
         },
         "Library.listRuns": () => assert.deepEqual(library.listRuns().map((run) => run.id), [stored.id]),
         "Runs view and open by id": async () => {
@@ -106,22 +93,11 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
           const result = await response.json() as StoredRun;
           assert.equal(result.id, stored.id);
           assert.equal(result.status, "passed");
-          assert.deepEqual(result.outputs, outputs);
-        },
-        "CSV output API": async () => {
-          const response = await fetch(`${base}/api/runs/${stored.id}/outputs.csv`);
-          assert.equal(response.status, 200);
-          assert.match(await response.text(), /Imported cloud run/);
         },
         "video API": async () => {
           const response = await fetch(`${base}/api/runs/${stored.id}/video`);
           assert.equal(response.status, 200);
           assert.deepEqual(Buffer.from(await response.arrayBuffer()), video);
-        },
-        "JSON output API": async () => {
-          const response = await fetch(`${base}/api/runs/${stored.id}/outputs.json`);
-          assert.equal(response.status, 200);
-          assert.deepEqual(await response.json(), outputs);
         },
       };
       try {

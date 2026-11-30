@@ -13,7 +13,6 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { chooseChromeProfile, ChromeProfileQuestion, openOrFallBack, pickLine, RoutesFailed, signInLine, type BrowserPlan } from "../../src/engines/browser-pick";
 import { BOUND_REASON } from "../../src/engines/bound-sign-in";
 import { launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
-import { openWorkflowBrowser } from "../../src/engines/workflow-browser";
 import { chromeProfiles, type ProfileNames } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
 
@@ -226,7 +225,7 @@ async function listeningFixture(t: TestContext, args: string[], failVersion = fa
   return { root, keeper, homes, reported, accepted: gate.accepted };
 }
 
-test("a flag-free listening Chrome opens through each planner when the profile list cannot be read", { timeout: scaledMs(120_000) }, async (t) => {
+test("a flag-free listening Chrome opens through the agent planner when the profile list cannot be read", { timeout: scaledMs(120_000) }, async (t) => {
   const { root, keeper, homes, reported, accepted } = await listeningFixture(t, []);
   const directory = path.basename(reported);
   const other = directory === "Default" ? "Profile 1" : "Default";
@@ -235,21 +234,6 @@ test("a flag-free listening Chrome opens through each planner when the profile l
   assert.equal((await chooseChromeProfile(root, undefined, undefined, true)).directory, directory, "an unnamed open uses the profile the listening Chrome reports");
   await assert.rejects(chooseChromeProfile(root, { directory: other, by: "agent" }, undefined, true), ChromeFolderDenied);
   await assert.rejects(chooseChromeProfile(root, undefined), ChromeFolderDenied);
-
-  const before = new Set((await keeper.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets")).targetInfos.map((target) => target.targetId));
-  const workflow = await openWorkflowBrowser({ browser: "current", home: homes[0]!, site: "about:blank", sourceRoot: root });
-  try {
-    assert.equal(workflow.kind, "current");
-    if (workflow.kind !== "current" || workflow.pick?.route !== "current") throw new Error("the workflow planner did not choose Running Chrome");
-    assert.equal(workflow.pick.profile.directory, directory);
-    const opened = (await keeper.send<{ targetInfos: { targetId: string; type: string; url: string }[] }>("Target.getTargets")).targetInfos
-      .filter((target) => target.type === "page" && !before.has(target.targetId));
-    assert.equal(opened.some((target) => target.url.includes("chrome://inspect")), false);
-    assert.ok(opened.length >= 1, "the workflow planner opened a tab");
-    assert.ok((await pageProfile(keeper, opened[0]!.targetId)).endsWith(`${path.sep}${directory}`));
-  } finally { await workflow.close(); }
-
-  await assert.rejects(openWorkflowBrowser({ browser: "current", home: homes[0]!, site: "about:blank", sourceRoot: root, profile: other }), ChromeFolderDenied);
 
   const proxy = new AgentBrowserProxy({ home: homes[1]!, sourceRoot: root, executable: "/usr/bin/true" });
   const agentBefore = new Set((await keeper.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets")).targetInfos.map((target) => target.targetId));
@@ -266,33 +250,13 @@ test("a flag-free listening Chrome opens through each planner when the profile l
   assert.equal(accepted(), 1, "a second debugging connection was not allowed");
 });
 
-test("a listening Chrome opens through each planner when the whole folder cannot be listed", { timeout: scaledMs(120_000) }, async (t) => {
+test("a listening Chrome opens through the agent planner when the whole folder cannot be listed", { timeout: scaledMs(120_000) }, async (t) => {
   const { root, keeper, homes, reported, accepted } = await listeningFixture(t, []);
   const directory = path.basename(reported);
   const other = directory === "Default" ? "Profile 1" : "Default";
   await chmod(root, 0o111);
   assert.equal((await chooseChromeProfile(root, undefined, undefined, true)).directory, directory, "an unnamed open uses the profile the listening Chrome reports");
   await assert.rejects(chooseChromeProfile(root, { directory: other, by: "agent" }, undefined, true), ChromeFolderDenied);
-
-  const before = new Set((await keeper.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets")).targetInfos.map((target) => target.targetId));
-  const workflow = await openWorkflowBrowser({ browser: "current", home: homes[0]!, site: "about:blank", sourceRoot: root });
-  try {
-    assert.equal(workflow.kind, "current");
-    if (workflow.kind !== "current" || workflow.pick?.route !== "current") throw new Error("the workflow planner did not choose Running Chrome");
-    assert.equal(workflow.pick.profile.directory, directory);
-    const opened = (await keeper.send<{ targetInfos: { targetId: string; type: string; url: string }[] }>("Target.getTargets")).targetInfos
-      .filter((target) => target.type === "page" && !before.has(target.targetId));
-    assert.equal(opened.some((target) => target.url.includes("chrome://inspect")), false);
-    assert.ok(opened.length >= 1, "the workflow planner opened a tab");
-    assert.ok((await pageProfile(keeper, opened[0]!.targetId)).endsWith(`${path.sep}${directory}`));
-  } finally { await workflow.close(); }
-
-  const fallback = await openWorkflowBrowser({ browser: "current", why: "the default", home: homes[0]!, site: "about:blank", sourceRoot: root });
-  try {
-    assert.equal(fallback.kind, "current");
-    if (fallback.kind !== "current" || fallback.pick?.route !== "current") throw new Error("the default workflow fell back before asking the listening Chrome");
-    assert.equal(fallback.pick.profile.directory, directory);
-  } finally { await fallback.close(); }
 
   const proxy = new AgentBrowserProxy({ home: homes[1]!, sourceRoot: root, executable: "/usr/bin/true" });
   const agentBefore = new Set((await keeper.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets")).targetInfos.map((target) => target.targetId));
@@ -314,7 +278,6 @@ test("a failed profile report stops Running Chrome and does not guess Default", 
   const before = new Set((await keeper.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets")).targetInfos.map((target) => target.targetId));
   await chmod(root, 0o111);
   await assert.rejects(chooseChromeProfile(root, undefined, undefined, true), ChromeFolderDenied);
-  await assert.rejects(openWorkflowBrowser({ browser: "current", home: homes[0]!, site: "about:blank", sourceRoot: root }), ChromeFolderDenied);
   const proxy = new AgentBrowserProxy({ home: homes[1]!, sourceRoot: root, executable: "/usr/bin/true" });
   await assert.rejects(proxy.execute("open", ["about:blank"], "current"), ChromeFolderDenied);
   await proxy.end();

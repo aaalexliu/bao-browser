@@ -229,7 +229,7 @@ test("an explicit --home or BAO_HOME wins over legacy libraries that hold data",
     assert.equal("libraries" in called.payload, false);
     assert.deepEqual(called.payload.library, { active: { path: dirs.flagged }, inactive: [] });
     assert.equal(called.stderr, "");
-    assert.equal(existsSync(path.join(dirs.flagged, "workflows")), true);
+    assert.equal(existsSync(path.join(dirs.flagged, "runs")), true);
     assert.equal(readFileSync(path.join(old, "workflows", "keep.json"), "utf8"), workflowJson("keep"));
   }
 });
@@ -248,7 +248,7 @@ test("bao open with an explicit home does not reach a server named by a legacy l
   const port = (server.address() as AddressInfo).port;
   writeFileSync(path.join(legacy, "server.json"), `${JSON.stringify({ port })}\n`);
   try {
-    const opened = await runCli(["open", "bao://workflow/abc"], childEnv(dirs.user, { BAO_HOME: dirs.fromEnv, BAO_PORT: undefined }), dirs.cwdA, "darwin");
+    const opened = await runCli(["open", "bao://receipt/run-abc"], childEnv(dirs.user, { BAO_HOME: dirs.fromEnv, BAO_PORT: undefined }), dirs.cwdA, "darwin");
     assert.equal(opened.code, 1);
     assert.match(opened.stderr, /start Bao first/);
     assert.equal(hits.n, 0);
@@ -275,8 +275,8 @@ test("bao mcp passes --home through without putting the directory on the tool re
   assert.equal("home" in called.payload, false);
   assert.deepEqual(called.payload.runs, []);
   assert.equal(existsSync(path.join(dirs.cwdA, ".bao-mcp")), false);
-  assert.equal(existsSync(path.join(dirs.fromEnv, "workflows")), false);
-  assert.equal(existsSync(path.join(dirs.flagged, "workflows")), true);
+  assert.equal(existsSync(path.join(dirs.fromEnv, "runs")), false);
+  assert.equal(existsSync(path.join(dirs.flagged, "runs")), true);
 
   for (const platform of ["linux", "darwin"] as const) {
     const homeDirs = layout();
@@ -285,7 +285,7 @@ test("bao mcp passes --home through without putting the directory on the tool re
     const right = await mcpCall(homeDirs.cwdB, [], childEnv(homeDirs.user), "list_runs", {}, platform);
     assert.equal("home" in left.payload, false);
     assert.equal("home" in right.payload, false);
-    assert.equal(existsSync(path.join(expected, "workflows")), true);
+    assert.equal(existsSync(path.join(expected, "runs")), true);
     assert.equal(existsSync(path.join(homeDirs.cwdA, ".bao-mcp")), false);
     assert.equal(existsSync(path.join(homeDirs.cwdB, ".bao-mcp")), false);
   }
@@ -397,7 +397,7 @@ test("darwin status keeps ~/.local/share/bao/workflows/keep.json and warns", asy
     notices: [`bao: no workflows in ${fresh}; using ${legacy}`],
   });
   assert.equal(status.stderr.trim(), `bao: no workflows in ${fresh}; using ${legacy}`);
-  assert.equal(existsSync(path.join(fresh, "workflows")), false);
+  assert.equal(existsSync(path.join(fresh, "runs")), false);
   assert.equal(existsSync(path.join(fresh, "runs")), false);
   assert.equal(existsSync(path.join(fresh, "shots")), false);
   assert.equal(existsSync(path.join(fresh, "trails")), false);
@@ -418,7 +418,7 @@ test("darwin bao open reads server.json from the legacy library", async () => {
   const port = (server.address() as AddressInfo).port;
   writeFileSync(path.join(legacy, "server.json"), `${JSON.stringify({ port })}\n`);
   try {
-    const opened = await runCli(["open", "bao://workflow/keep"], childEnv(dirs.user), dirs.cwdA, true);
+    const opened = await runCli(["open", "bao://receipt/run-keep"], childEnv(dirs.user), dirs.cwdA, true);
     assert.equal(opened.code, 0, opened.stderr);
     assert.equal(opened.stderr.includes("start Bao first"), false);
     assert.deepEqual(JSON.parse(opened.stdout), { ok: true });
@@ -442,7 +442,7 @@ test("darwin bao open finds server.json that exists only under the legacy direct
   const port = (server.address() as AddressInfo).port;
   writeFileSync(path.join(legacy, "server.json"), `${JSON.stringify({ port })}\n`);
   try {
-    const opened = await runCli(["open", "bao://workflow/keep"], childEnv(dirs.user), dirs.cwdA, true);
+    const opened = await runCli(["open", "bao://receipt/run-keep"], childEnv(dirs.user), dirs.cwdA, true);
     assert.equal(opened.code, 0, opened.stderr);
     assert.equal(opened.stderr.includes("start Bao first"), false);
     assert.equal(opened.stderr.includes(`using ${legacy}`), true);
@@ -547,7 +547,7 @@ test("Library identity follows resolver precedence and summarizes every inactive
   for (const explicit of [{ args: ["--home", dirs.flagged] }, { env: { BAO_HOME: dirs.flagged } }]) {
     assert.deepEqual(resolveLibraryIdentity({ ...options, ...explicit }), { active: { path: dirs.flagged }, inactive: [] });
   }
-  assert.equal(existsSync(path.join(dirs.flagged, "workflows")), false);
+  assert.equal(existsSync(path.join(dirs.flagged, "runs")), false);
 });
 
 test("Library identity excludes empty roots and does not create an empty active root", (t) => {
@@ -562,7 +562,7 @@ test("Library identity excludes empty roots and does not create an empty active 
   assert.equal(existsSync(identity.active.path), false);
 });
 
-test("the window lists a workflow kept from the legacy library", async () => {
+test("the window uses the legacy library that holds a workflow", async () => {
   const dirs = layout();
   const legacy = path.join(dirs.user, ".local", "share", "bao");
   plantWorkflow(legacy, "keep");
@@ -573,9 +573,9 @@ test("the window lists a workflow kept from the legacy library", async () => {
   const home = resolveHome({ env: { HOME: dirs.user }, platform: "darwin", userHome: dirs.user, cwd: dirs.cwdA, warn: () => {} });
   const app = await startApp({ home, port: 0 });
   try {
-    const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { workflows?: { id: string }[] };
-    assert.ok(state.workflows?.some((item) => item.id === "keep"));
-    assert.equal(existsSync(path.join(dirs.user, "Library", "Application Support", "bao", "workflows")), false);
+    const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { home?: string };
+    assert.equal(state.home, legacy);
+    assert.equal(existsSync(path.join(dirs.user, "Library", "Application Support", "bao", "runs")), false);
   } finally {
     await app.close();
     process.env.HOME = previousHome;
@@ -636,9 +636,9 @@ test("the window does not look past the home it was given", async () => {
   delete process.env.BAO_HOME;
   const app = await startApp({ home, port: 0 });
   try {
-    const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { librarySplits?: string[]; workflows?: { id: string }[] };
+    const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { librarySplits?: string[]; home?: string };
     assert.deepEqual(state.librarySplits, []);
-    assert.deepEqual(state.workflows?.map((item) => item.id), ["mine"]);
+    assert.equal(state.home, home);
     assert.equal(existsSync(path.join(home, "shown-notices.json")), false);
   } finally {
     await app.close();
@@ -809,7 +809,7 @@ test("darwin bao open reads a legacy server.json and does not ask to start Bao",
   const port = (server.address() as AddressInfo).port;
   writeFileSync(path.join(legacy, "server.json"), `${JSON.stringify({ port })}\n`);
   try {
-    const opened = await runCli(["open", "bao://workflow/abc"], childEnv(dirs.user), dirs.cwdA, "darwin");
+    const opened = await runCli(["open", "bao://receipt/run-abc"], childEnv(dirs.user), dirs.cwdA, "darwin");
     assert.equal(opened.stderr.includes("start Bao first"), false, opened.stderr);
     assert.equal(opened.code, 0, opened.stderr);
     assert.equal(hits.n, 1);
@@ -912,9 +912,8 @@ test("the window names the library directory it is using", async () => {
   const app = await startApp({ home, port: 0, extensionHost: false, chromeProfilesRoot: path.join(dirs.root, "profiles") });
   let browser: Awaited<ReturnType<typeof testChromium.launch>> | undefined;
   try {
-    const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { home?: string; workflows?: { id: string }[] };
+    const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { home?: string };
     assert.equal(state.home, home);
-    assert.ok(state.workflows?.some((item) => item.id === "keep"));
     browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${app.port}/`);

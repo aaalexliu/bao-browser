@@ -4,4 +4,4 @@ Exec=bao
 Icon=bao
 Type=Application
 Categories=Utility;
-Comment=Record a workflow and replay it locally
+Comment=Watch and review the browser tasks an agent runs with Bao

@@ -1,12 +1,6 @@
 {
   "desktop/src/app/client.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     }
   },
@@ -14,24 +8,6 @@
     "@typescript-eslint/no-misused-promises": {
       "count": 1
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    }
-  },
-  "desktop/src/eval/mcp-client.ts": {
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    }
-  },
-  "desktop/src/proof/realworld.ts": {
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "desktop/src/v1/replay.ts": {
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     }
@@ -71,38 +47,14 @@
       "count": 2
     }
   },
-  "desktop/test/unit/ui-app.test.ts": {
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    }
-  },
-  "desktop/test/unit/ui-views.test.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
-  "extension/src/allow.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
-    }
-  },
   "extension/src/background.ts": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
       "count": 1
     }
   },
   "extension/src/popup.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
+      "count": 1
     }
   }
 }

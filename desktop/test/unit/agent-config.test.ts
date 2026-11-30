@@ -122,7 +122,7 @@ test("bao replaces only the keys it owns and keeps the user's keys and tool appr
     "]",
     "tool_timeout_sec = 60",
     "default_tools_approval_mode = \"prompt\"",
-    "tools.run_workflow.approval_mode = \"approve\"",
+    "tools.get_run.approval_mode = \"approve\"",
     "",
     "[mcp_servers.bao.env]",
     "BAO_HOME = \"/old\"",
@@ -150,7 +150,7 @@ test("bao replaces only the keys it owns and keeps the user's keys and tool appr
     `tool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}`,
     "default_tools_approval_mode = \"approve\"",
     "startup_timeout_sec = 20",
-    "tools.run_workflow.approval_mode = \"approve\"",
+    "tools.get_run.approval_mode = \"approve\"",
     "",
     "# approvals Codex saved",
     "[mcp_servers.bao.tools.live_click]",
@@ -347,7 +347,7 @@ test("Claude settings get the bao allow rule and keep everything else", () => {
   // Key order, other rules, deny and ask rules, and the file's indent all stay.
   const mine = {
     model: "sonnet",
-    permissions: { allow: ["Bash(git status)", "mcp__bao__live_click"], deny: ["WebFetch", "mcp__bao__run_workflow"], ask: ["mcp__other"] },
+    permissions: { allow: ["Bash(git status)", "mcp__bao__live_click"], deny: ["WebFetch", "mcp__bao__get_run"], ask: ["mcp__other"] },
     env: { A: "1" },
   };
   const tabbed = `${JSON.stringify(mine, null, "\t")}\n`;

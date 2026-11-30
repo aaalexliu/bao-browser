@@ -1,10 +1,22 @@
-import { execFile, spawn } from "node:child_process";
-import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFile, spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { CdpSocket } from "../cdp-live/socket";
-import { ffmpegBin } from "../v1/replay-video";
 import { handoffPaths, type VideoHandoffResult, type VideoHandoffSpec } from "./video-handoff";
+
+/** ffmpeg from FFMPEG, PATH, or Homebrew. */
+export function ffmpegBin(): string | undefined {
+  const fromEnv = process.env.FFMPEG;
+  if (fromEnv && existsSync(fromEnv)) return fromEnv;
+  const found = spawnSync("/usr/bin/which", ["ffmpeg"], { encoding: "utf8" });
+  const line = (found.stdout || "").trim();
+  if (found.status === 0 && line) return line;
+  for (const candidate of ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
 
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 512 * 1024 * 1024;

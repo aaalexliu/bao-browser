@@ -392,7 +392,6 @@ test("capture receipts preserve recording, owner handoff, and finished outcomes 
     assert.equal(view.finish.steps, 1);
     f.recording.noteTask("Weekly groceries");
     assert.equal(inspectRunView(library, { run_id: f.recording.id }).run.name, "Weekly groceries", "a task named on open names the run while it records");
-    assert.equal(view.workflow, null);
     assert.equal(view.steps[0]?.picturesAllowed, true);
     assert.equal(listRunViews(library, {}).runs[0]?.status, "recording");
     f.recording.ownerWaiting(true);
@@ -593,7 +592,7 @@ test("the host resource renders a step card from result metadata, keeps it on a 
   const next = (await hostRequests(page, 3))[2]!;
   await hostDeliver(page, { jsonrpc: "2.0", id: next.id, result: { _meta: { baoViewer: { view: "receipt", run: { id: "run-exact", name: "Buy blueberries", status: "recording", stepCount: 5, at: 1, modelCalls: null },
     live: true, latest: { index: 5, status: "passed", parts: card.parts }, finish: { outcome: "recording", reason: "", done: [], steps: 5, pageLoads: 1, reads: 1, clicks: 1, typed: 0, failedSteps: 0 },
-    steps: [], workflow: null, handoff: null, stepOffset: 0, nextStepOffset: null } } } });
+    steps: [], handoff: null, stepOffset: 0, nextStepOffset: null } } } });
   await page.getByRole("heading", { name: "Buy blueberries" }).waitFor();
   assert.equal(await page.locator(".browser-caption").textContent(), "Clicked Add blueberries (button)", "View run keeps the task and the latest step on top");
   assert.equal(await page.locator(".browser-mark").count(), 0);

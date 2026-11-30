@@ -380,7 +380,7 @@ test("the receipt shows why, a run.har download, and a step section only where a
     ],
   } as unknown as RunSummary;
   const view = { run: { at: 0, stepCount: 3, modelCalls: null }, steps: [] } as unknown as ReturnType<typeof inspectRunView>;
-  const html = runReceipt(view, "Statements", run, undefined, { index: await runRecordIndex(home, RUN), open: new Set(["command-2"]) });
+  const html = runReceipt(view, "Statements", run, { index: await runRecordIndex(home, RUN), open: new Set(["command-2"]) });
   assert.match(html, new RegExp(`<a href="/api/runs/${RUN}/run.har" download="${RUN}.har">Download run.har</a>`));
   assert.match(html, /<strong>Why:<\/strong> Load the October statement\./);
   assert.equal(html.match(/The HAR leaves out cookies, request initiators, redirect targets, and multipart form bodies; each upload step lists its files' paths and SHA-256 instead\. Not recorded: the accessibility tree before a step, and a stable selector or frame for a step's target\./g)?.length, 1);
@@ -393,7 +393,7 @@ test("the receipt shows why, a run.har download, and a step section only where a
 test("the run.har size counts a megabyte as a million bytes, as Finder does", () => {
   const run = { id: RUN, workflowId: "agent-browser", kind: "capture", status: "passed", at: 0, steps: [] } as unknown as RunSummary;
   const view = { run: { at: 0, stepCount: 0, modelCalls: null }, steps: [] } as unknown as ReturnType<typeof inspectRunView>;
-  const size = (harBytes: number) => / <span class="record-quiet">([^.]+(?:\.\d)?[^.]*)\. To open it/.exec(runReceipt(view, "Statements", run, undefined, { index: { harBytes, steps: [] }, open: new Set() }))?.[1];
+  const size = (harBytes: number) => / <span class="record-quiet">([^.]+(?:\.\d)?[^.]*)\. To open it/.exec(runReceipt(view, "Statements", run, { index: { harBytes, steps: [] }, open: new Set() }))?.[1];
   assert.equal(size(13_529_262), "13.5 MB");
   assert.equal(size(999), "999 bytes");
   assert.equal(size(1_000), "1 KB");

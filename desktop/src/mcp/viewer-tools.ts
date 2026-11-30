@@ -16,7 +16,7 @@ export const LIST_RUNS_TOOL = {
 export const VIEWER_TOOLS = [
   {
     name: "inspect_run", description: "Read a bounded run receipt and its workflow steps, twenty steps a page, oldest or newest first. No pictures, raw snapshots, inputs, or resume tokens.",
-    inputSchema: { type: "object", properties: { run_id: id, step_offset: page, step_order: { type: "string", enum: ["oldest", "newest"] }, workflow_offset: page }, required: ["run_id"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { run_id: id, step_offset: page, step_order: { type: "string", enum: ["oldest", "newest"] } }, required: ["run_id"], additionalProperties: false },
     annotations, _meta: appOnly,
   },
   {

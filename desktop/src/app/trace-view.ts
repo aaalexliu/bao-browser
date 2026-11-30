@@ -5,7 +5,7 @@ import type { HarEntry } from "../engines/step-har";
 import { duration, failed, mapHtml, pageHtml } from "./step-record-html";
 import type { Phase, RequestRow, RunRecordIndex, StepRecordView } from "./step-record-view";
 import type { StepView } from "./view-types";
-import { byteSize, htmlEsc as esc, imageRef, receiptBrowsers, receiptClock, receiptFiles, runKind, runWorkflowName, shownArgs, statusLabel, type RunSummary } from "./views";
+import { byteSize, htmlEsc as esc, imageRef, receiptBrowsers, receiptClock, receiptFiles, runKind, runName, shownArgs, statusLabel, type RunSummary } from "./views";
 
 export type TraceStep = StepView & { why?: string; transfer?: FileTransfer };
 export type TraceRun = Omit<RunSummary, "steps"> & { steps?: TraceStep[] };
@@ -108,7 +108,7 @@ export function traceShell(run: TraceRun, index: RunRecordIndex): string {
   const kind = runKind(run);
   return `<header id="bar">
       <a class="back" href="/?run=${encodeURIComponent(run.id)}">‹ Run</a>
-      <h1>${esc(runWorkflowName(run, []))}</h1>
+      <h1>${esc(runName(run))}</h1>
       <span class="status ${esc(kind)}">${esc(statusLabel(kind))}</span>
     </header>
     ${timeline(run)}

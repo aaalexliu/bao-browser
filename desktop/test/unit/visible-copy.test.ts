@@ -1,24 +1,9 @@
-import { testWorkflow } from "../support/workflow";
 // Product pages never show this machine's listen address.
-// Replay still opens the real URL. The capture bar has no Dock icon.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import test from "node:test";
 import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
-import {
-  actBar,
-  libraryTable,
-  networkPane,
-  notices,
-  runViewer,
-  teachHome,
-  workflowDetail,
-} from "../../src/app/views";
-import { guideHtml } from "../../src/v1/guide";
-import { makeAsk } from "../../src/v1/human-ask";
-import type { WorkflowV2 } from "../../src/v1/schema";
+import { networkPane, runViewer } from "../../src/app/views";
 import { controlKey, expandControlKey, loopbackPlace, visibleCopy } from "../../src/v1/visible-copy";
 
 const LISTEN = "http://127.0.0.1:4787/fixture";
@@ -68,60 +53,7 @@ test("rendered product pages never contain the listen address", () => {
     botCookies: "skip",
     origins: [],
   }];
-  const ask = makeAsk({
-    kind: "login",
-    workflowId: "wf",
-    workflowName: "Fixture",
-    stepId: "login",
-    stepIndex: 1,
-    stepCount: 2,
-    label: "Sign in",
-    site: "127.0.0.1:4787",
-    timeoutMs: 1000,
-    now: 1_000,
-  });
-  const doc: WorkflowV2 = testWorkflow({
-    schema: "bao.workflow/v4",
-    id: "wf",
-    name: "Fixture",
-    startUrl: LISTEN,
-    createdAt: 1,
-    inputs: [],
-    steps: [{
-      id: "open",
-      index: 0,
-      timeoutMs: 8000,
-      caption: { text: `Open ${LISTEN}` },
-      action: "navigate",
-      url: "https://example.test/",
-    }, {
-      id: "secure",
-      index: 1,
-      timeoutMs: 8000,
-      caption: { text: "Open http://localhost:4787/secure" },
-      action: "navigate",
-      url: "https://example.test/",
-    }, {
-      id: "bare",
-      index: 2,
-      timeoutMs: 8000,
-      caption: { text: "Open 127.0.0.1:61984/fixture" },
-      action: "open",
-      open: { target: "url", url: "https://example.test/" },
-    }],
-  });
   const pages: [string, string][] = [
-    ["library", libraryTable([{
-      id: "wf",
-      name: "Fixture",
-      steps: 2,
-      firstStep: { action: "navigate", label: `Open ${LISTEN}` },
-    }], [])],
-    ["detail", workflowDetail({
-      id: "wf",
-      name: "Fixture",
-      steps: doc.steps,
-    })],
     ["run", runViewer({
       id: "run-1",
       workflowId: "wf",
@@ -133,35 +65,14 @@ test("rendered product pages never contain the listen address", () => {
         reason: "Sign in to localhost in the Bao window",
       },
     }, { name: "Fixture", steps: [{ id: "open", label: `Open ${LISTEN}` }] })],
-    ["act", actBar({ activeAsk: ask }, 1_000)],
-    ["teach", teachHome([{ id: "wf", name: `Open ${LISTEN}` }])],
     ["network", networkPane([{ stepId: "open", method: "GET", url: LISTEN, status: 200 }], "open")],
     ["logins", loginsScreen(login)],
-    ["notice", notices([{ title: "You need to act", body: `Open ${LISTEN}` }])],
-    ["guide", guideHtml(doc, new Map())],
   ];
   for (const [where, html] of pages) assertNoListen(html, where);
-  assert.match(pages[0][1], /data-open-workflow="wf">Fixture</);
-  assert.match(pages[1][1], /\/secure/);
-  assert.equal(pages[1][1].includes("the fixture/fixture"), false);
-  assert.equal(pages[2][1].includes("the fixture/fixture"), false);
-  assert.match(pages[1][1], />Fixture</);
-  assert.match(pages[2][1], /step-label">Open the fixture</);
-  assert.match(pages[3][1], /Sign in to the fixture in the Bao window/);
-  assert.match(pages[5][1], /Fixture</);
-  assert.match(pages[6][1], /<strong>Fixture<\/strong>/);
-  assert.match(pages[6][1], /data-recheck="fixture4:4787"/);
+  assert.equal(pages[0][1].includes("the fixture/fixture"), false);
+  assert.match(pages[0][1], /step-label">Open the fixture</);
+  assert.match(pages[1][1], /Fixture</);
+  assert.match(pages[2][1], /<strong>Fixture<\/strong>/);
+  assert.match(pages[2][1], /data-recheck="fixture4:4787"/);
   assert.equal(visibleCopy(`Open ${LISTEN} — keep the note`), `Open the fixture — keep the note`);
-});
-
-test("the capture bar is an accessory", () => {
-  const root = path.join(process.cwd(), "desktop/packaging/macos");
-  const plist = readFileSync(path.join(root, "CaptureBar-Info.plist"), "utf8");
-  const bar = readFileSync(path.join(root, "capture-bar.m"), "utf8");
-  const ui = plist.indexOf("<key>LSUIElement</key>");
-  assert.ok(ui > 0);
-  assert.match(plist.slice(ui, ui + 40), /<true\/>/);
-  assert.match(bar, /NSApplicationActivationPolicyAccessory/);
-  assert.equal(bar.includes("NSApplicationActivationPolicyRegular"), false);
-  assert.equal(bar.includes("dockTile"), false);
 });

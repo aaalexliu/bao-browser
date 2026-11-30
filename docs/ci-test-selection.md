@@ -15,6 +15,8 @@ The 86 deleted files and their last measured times come from the last `replay-su
 | The extension driver | 2 | 3.0 s | `extension-driver` 0.2, `extension-shots` 2.8 |
 | Replay evals and proofs | 10 | 64.0 s | `alerts-v2` 0.0, `effect-replay-lint` 0.1, `eval-drivers` 0.0, `eval-intent` 0.1, `invalid-fixture` 0.0, `nightly-diff` 0.0, `proof-expect` 1.6, `revise-decision` 0.0, `saved-secrets-eval` 62.2, `url-oracle` 0.0 |
 
+The code removal then deleted the unit and live files that tested only replay code: unit `act-copy`, `ax-fixtures`, `heal-hermetic`, `network-capture`, `replay-video`, `site-evidence` (the `/api/site` and `/api/prompt` routes), `spike-workdir` (the deleted proxy spikes), `ui-app` and `viewer-links`; live `browser`, `calc`, `drift`, `files-dates-public`, `page-class` and `scrape`; and the helpers `support/workflow.ts` and `fixtures/replay-inputs.ts`. `replay-switch.test.ts` became `mcp-tools.test.ts`, which checks the MCP tool list with no switch.
+
 None of these files covers a kept feature. The unit lane's own tests of the first agent run, the receipt, Running Chrome and the Bao profile stay.
 
 The lane came from one measured full run of main at `ff9782af`, [run 44227928623](https://github.com/aaalexliu/bao-browser/actions/runs/44227928623): 222 unit files, 2,003 s of file time, 16 min 46 s on the clock with two workers. Tests of the first agent run took 1,049 s of that, and replay-only files 330 s.

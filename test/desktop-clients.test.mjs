@@ -11,7 +11,7 @@ const script = new URL('../scripts/test-desktop-clients.mjs', import.meta.url);
 test('CLI help and invalid arguments do not launch apps or need owner files', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'bao-client-test-'));
   try {
-    const env = { ...process.env, HOME: home, BAO_HEAL_CURSOR_ACCOUNT: '0' };
+    const env = { ...process.env, HOME: home };
     for (const key of Object.keys(env)) if (/_API_KEY$/.test(key)) delete env[key];
     const help = spawnSync(process.execPath, [script.pathname, '--help'], { env, encoding: 'utf8' });
     assert.equal(help.status, 0, help.stderr);

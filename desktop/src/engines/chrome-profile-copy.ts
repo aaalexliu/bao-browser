@@ -52,7 +52,6 @@ const SKIPPED_ENTRIES = new Set([
   "Device Bound Sessions", "Device Bound Sessions-journal",
 ]);
 const MAGIC = "bao-profile-copy-v1";
-const SAVED_TABS = new Set(["Sessions", "Current Session", "Current Tabs", "Last Session", "Last Tabs"]);
 
 export type ProfileLease =
   | { state: "claimed"; pid: number; token: string }
@@ -99,7 +98,7 @@ function copyColor(source: unknown): number {
 
 /** Read only the selected source. Each run gets a fresh copy, never a persistent clone. */
 export async function copyChromeProfile(options: {
-  sourceRoot: string; directory: string; home: string; restoreTabs?: boolean;
+  sourceRoot: string; directory: string; home: string;
 }): Promise<CopiedProfile> {
   let choices: ChromeProfileChoice[];
   try { choices = await listChromeProfiles(options.sourceRoot); }
@@ -190,7 +189,6 @@ export async function copyChromeProfile(options: {
       filter: async (file) => {
         const stat = await lstat(file);
         if (SKIPPED_ENTRIES.has(path.basename(file))) return false;
-        if (options.restoreTabs === false && path.dirname(file) === source && SAVED_TABS.has(path.basename(file))) return false;
         if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) throw new Error("profile copy refused a link or special file");
         if (stat.isFile()) bytes += stat.size;
         if (Date.now() - started > 300_000 || bytes > 20 * 1024 ** 3) throw new Error("profile copy exceeded its five-minute or 20 GiB limit");
@@ -298,7 +296,7 @@ export async function agentTab(portFile: string): Promise<string> {
  * shown in the window stays the one Chrome restored. With only startup pages, `targetId` is the startup tab.
  */
 export async function openCopiedChromeForProxy(options: {
-  sourceRoot: string; directory: string; home: string; detached?: boolean; restoreTabs?: boolean;
+  sourceRoot: string; directory: string; home: string; detached?: boolean;
 }): Promise<{ target: { kind: "bao"; portFile: string }; targetId?: string; pid?: number; close(): Promise<void>; keepOpen(): Promise<void>; isClosed(): boolean; closed: Promise<void>; bytes: number; copyMs: number }> {
   const copy = await copyChromeProfile(options);
   let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
@@ -312,7 +310,7 @@ export async function openCopiedChromeForProxy(options: {
       userDataDir: copy.userDataDir, headless: false, childHome: userInfo().homedir, loadExtensions: false, preserveRestoredTabs: true,
       background: sessions.some((name) => name.startsWith("Session_")) ? "restore" : "window", args: copy.launchArgs, detached: options.detached,
     });
-    const targetId = options.restoreTabs === false ? undefined : await agentTab(chrome.portFile);
+    const targetId = await agentTab(chrome.portFile);
     return {
       target: { kind: "bao", portFile: chrome.portFile }, targetId, pid: chrome.pid, closed: chrome.closed, close,
       isClosed: chrome.isClosed,

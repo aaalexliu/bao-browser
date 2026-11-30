@@ -48,7 +48,7 @@ The run's steps and the workflow's intent let a person understand the task witho
 A visible step names the action and the meaningful page element, such as clicking the Unfreeze button, not merely clicking ref 28.
 Workflow intent states the person's goal, not a list of tool calls or a generic generated title.
 Stable ids and refs remain under the hood for targeting and debugging; readable labels do not replace or silently rename them.
-The full JSON of any saved workflow remains available for inspection alongside its readable presentation.
+The full JSON of any saved run remains available for inspection alongside its readable presentation.
 Grounding: merged commits `672e2fc`, `dd835ae`, and `d5734bc`.
 
 ## Keep an honest, useful local record
@@ -57,7 +57,7 @@ The person can open Bao's Library to see what the agent did, including a session
 Bao shows what it is doing during a run and keeps a history of runs.
 Commands, results, screenshots, recordings, and failure reasons belong to the run they describe.
 The person can quickly understand what happened, what changed, and whether Bao did anything unexpected.
-Recording, completed capture, and successful replay are different claims, and missing evidence carries an explicit reason rather than an invented score, empty inspector, or false success.
+Recording and completed capture are different claims, and missing evidence carries an explicit reason rather than an invented score, empty inspector, or false success.
 A recording warning does not change the native action result; an unrecoverable failure such as a full disk aborts plainly instead of creating a special read-only command mode.
 An uncertain action does not become a silent second attempt, and a completed click does not by itself prove a durable site-side result.
 Grounding: merged commits `dd835ae`, `1b1f1cb`, `d5734bc`, and `3ca8f08`.
@@ -75,11 +75,11 @@ Grounding: merged commits `c2ccde1`, `159b5fa`, `ac659c8`, and `5c44166`.
 
 Bao's focus is the direct agent-browser connection, meaningful run steps, clear workflow intent, and inspectable saved data, with an MCP-first embedded client as a direction to explore.
 Easy starts, clear runs, light onboarding, and one trusted installation belong to that focus.
-Replay, Heals, and the separate Live interface are outside the current product scope; their presence in the repository does not make them product obligations.
+Saved-workflow replay and heals were removed ([Replay removed](docs/replay-removed.md)). The separate Live interface is outside the current product scope; its presence in the repository does not make it a product obligation.
 Bao is not a replacement coding agent, a cloud-browser farm, a general-purpose desktop-control requirement, or a mandatory approval system for the person's own agent.
 Bao does not own recurring-purchase budgets, substitution rules, or standing purchase authority, and off-device Library backup needs a concrete shared-workflow use rather than a hypothetical local-only need.
 The Mac is the primary installation target, not an identity boundary or a requirement to leave Codex or Claude desktop; Windows and Linux support must serve the same signed-in-browser and local-record contract.
 A command recording does not promise a replayable workflow, a profile copy does not promise every site's login, and local use does not require a shared-workflow threat model.
 
-A change aligns when it lets the agent complete real browser work with the chosen profile and few unrelated permission gates, while letting the person understand the steps, inspect saved workflow JSON, and trust the record's claims.
+A change aligns when it lets the agent complete real browser work with the chosen profile and few unrelated permission gates, while letting the person understand the steps, inspect saved run JSON, and trust the record's claims.
 A change should be resisted when it substitutes an empty or remote session for the person's context, blocks local commands to impose task judgment, or presents opaque refs, invented intent, or unsupported success as a useful record.

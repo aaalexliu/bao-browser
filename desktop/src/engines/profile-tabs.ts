@@ -212,7 +212,7 @@ function tabText(tab: ProfileTab): string {
   return tab.title ? `"${tab.title}" ${tab.host}` : tab.host;
 }
 
-/** The agent_browser sentence. run_workflow keeps ChromeProfileQuestion.message. */
+/** The agent_browser sentence. ChromeProfileQuestion.message is the plain question. */
 export function agentProfileText(root: string, profiles: { directory: string; name: string; email: string }[], settings: string | undefined, listing?: ProfileTabListing, sites?: ProfileSiteListing): string {
   const read = listing ?? { byDirectory: {}, unread: "remote debugging is off" };
   const hint = sites ? ` A profile with ${sites.site} cookies has used that site and may be signed in there.` : "";

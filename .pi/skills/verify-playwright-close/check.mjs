@@ -24,7 +24,6 @@ const env = {
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH
     ?? path.join(homedir(), "Library/Caches/ms-playwright"),
   HOME: mkdtempSync(path.join(evidence, "home-")),
-  BAO_HEAL_CURSOR_ACCOUNT: "0",
 };
 for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "CURSOR_API_KEY"]) {
   delete env[key];

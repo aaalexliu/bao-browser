@@ -179,7 +179,7 @@ test("an mcp start sweeps claimed frames and leaves the MP4", { timeout: scaledM
   await writeFile(path.join(home, "runs", `${runId}.json`), JSON.stringify({ id: runId, video: `${runId}.mp4` }));
   await writeFile(path.join(home, "runs", "run-live.json"), JSON.stringify({ id: "run-live" }));
   const cli = path.resolve(__dirname, "../../src/app/cli.js");
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, BAO_HEAL_CURSOR_ACCOUNT: "0" };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root };
   delete env.BAO_HOME;
   const child = spawn(process.execPath, [cli, "mcp", "--home", home], { env, stdio: ["pipe", "ignore", "pipe"] });
   let stderr = "";

@@ -1,4 +1,3 @@
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -6,18 +5,17 @@ import test from "node:test";
 import { startApp } from "../../src/app/server";
 import type { LiveSessionRecord } from "../../src/cdp-live/live-record";
 import { testChromium as chromium } from "../../src/test-browser.js";
-import type { WorkflowV2 } from "../../src/v1/schema";
 import { applyHermeticApp, scaledMs } from "../runtime";
 import { openEvidence } from "../run-evidence";
 
-test("historical sessions, Runs and Capture keep their content aligned in the app", { timeout: scaledMs(60_000) }, async () => {
+test("historical sessions and Runs keep their content aligned in the app", { timeout: scaledMs(60_000) }, async () => {
   const dirs = applyHermeticApp("ui-polish");
   const app = await startApp({ home: dirs.home, port: 0, chromeProfilesRoot: path.join(dirs.home, "profiles") });
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const base = `http://127.0.0.1:${app.port}`;
   try {
-    await page.goto(`${base}/fixture`);
+    await page.setContent("<h1>Member report</h1><p>View full credit report</p>");
     const png = await page.screenshot();
     const liveSteps = Array.from({ length: 41 }, (_, index) => ({ name: index === 0 ? "start" : `click-${index}`, status: "passed", ms: 100 }));
     const audit: LiveSessionRecord["audit"] = [
@@ -33,28 +31,9 @@ test("historical sessions, Runs and Capture keep their content aligned in the ap
     for (const name of ["shot-001.png", "shot-002.png"]) writeFileSync(path.join(sessionDir, "shots", name), png);
     writeFileSync(path.join(sessionDir, "session.json"), JSON.stringify({ id: "live", intent: "Read member report", status: "passed", host: "", updatedAt: 1, steps: liveSteps, audit, note: "" }));
     const label = 'Click "View full credit report"';
-    const workflow: WorkflowV2 = testWorkflow({
-      schema: "bao.workflow/v4", id: "wf-ui-polish", name: "Read member report", createdAt: 1,
-      startUrl: `${base}/fixture`, inputs: [],
-      steps: [{
-        id: "s1",
-        index: 0,
-        timeoutMs: 1000,
-        caption: { text: label, citation: { text: "View full credit report", source: "name" } },
-        action: "click",
-        target: {
-          locators: [
-            { kind: "role", role: "link", name: "View full credit report" },
-            { kind: "text", value: "View full credit report" },
-          ],
-          hint: { role: "link", surface: "dom" },
-        },
-      }],
-    });
-    app.library.save(workflow);
     const steps = [{ id: "s1", label, action: "click", status: "passed", startedAt: 1000, endedAt: 1100 }];
-    app.library.saveRun({ id: "run-ui-polish", workflowId: workflow.id, at: 1, status: "passed", steps, heals: [] });
-    app.library.saveRun({ id: "run-ui-paused", workflowId: workflow.id, at: 2, status: "paused", steps: [{ ...steps[0], status: "paused" }], heals: [], pageClasses: [
+    app.library.saveRun({ id: "run-ui-polish", workflowId: "wf-ui-polish", at: 1, status: "passed", steps, heals: [] });
+    app.library.saveRun({ id: "run-ui-paused", workflowId: "wf-ui-polish", at: 2, status: "paused", steps: [{ ...steps[0], status: "paused" }], heals: [], pageClasses: [
       { stepId: "s1", class: "changed", reason: "page changed", evidence: [] },
       { stepId: "s1", class: "changed", reason: "The upload control moved", evidence: [] },
       { stepId: "s1", class: "changed", reason: "page changed", evidence: [{ source: "dom", detail: "A new form appeared" }] },
@@ -131,13 +110,6 @@ test("historical sessions, Runs and Capture keep their content aligned in the ap
     assert.deepEqual(await page.locator("#page-class-list li").allTextContents(), [
       "page changed", "page changed The upload control moved", "page changed dom: A new form appeared",
     ], "hide only a repeated class label, not a distinct reason or evidence");
-    await page.getByRole('button', { name: 'Show sidebar', exact: true }).click();
-    await page.locator('#rail button[data-place="workflows"]').click();
-    await page.getByRole('button', { name: 'Record', exact: true }).click();
-    const mcp = page.locator(".card").filter({ has: page.getByRole("heading", { name: "Agent and MCP" }) });
-    assert.match(await mcp.innerText(), /agent_browser/);
-    assert.match(await mcp.innerText(), /Supported single-page tasks save replayable workflows when the session ends/);
-    assert.match(await mcp.innerText(), /Watch.*Runs/);
   } finally {
     await browser.close();
     await app.close();

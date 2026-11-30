@@ -34,7 +34,7 @@ Sort each PR merged since the last release tag (`gh api repos/aaalexliu/bao-brow
 - What a run records and shows: steps, pictures, video, downloads and uploads, `run.har`.
 - Install and update: the installer, signing, Mac permission setup.
 
-These are not user-facing: `docs/`, tests, CI, lint, refactors that keep behavior, agent skills under `.pi/` or `.agents/`, the version bump itself, and replay-only work (saved workflows, Record, heal, sync, the remote relay) while Settings > Replay is off by default, unless the PR says it also changes a first run. A PR that mixes both counts as user-facing. When the title and body do not settle it, read the PR's `src/` diff.
+These are not user-facing: `docs/`, tests, CI, lint, refactors that keep behavior, agent skills under `.pi/` or `.agents/`, the version bump itself, and the removal of saved-workflow replay ([Replay removed](replay-removed.md)), unless the PR says it also changes a first run. A PR that mixes both counts as user-facing. When the title and body do not settle it, read the PR's `src/` diff.
 
 Release when any of these holds:
 
@@ -109,7 +109,7 @@ identifier "dev.bao.oshelper" and anchor apple generic and certificate 1[field.1
 
 A quoted team id is accepted too. A self-signed certificate still has to match the leaf hash.
 
-Every executable is signed with the hardened runtime: `bao`, `bao-mcp`, `bao-cli`, `bao-front`, BaoCaptureBar, BaoWindowVideo, and agent-browser. Bao.app ships no browser; tasks run in the person's installed Google Chrome. The helper and the bundled Node already have it, and the build preserves both signatures. Before sealing Bao.app, `sign-runtime.sh` signs the staged native Node addons and libraries (including `classic-level`, `sharp`, and libvips) inside out, without `--deep`. `bao` gets the JIT entitlements a WebKit window needs (`allow-jit` and `allow-unsigned-executable-memory`) and nothing more. The launchers, capture apps, agent-browser, and staged native Node dependencies get no extra entitlements. A Developer ID signature also gets a timestamp, which notarization requires. A self-signed certificate cannot timestamp.
+Every executable is signed with the hardened runtime: `bao`, `bao-mcp`, `bao-cli`, `bao-front`, and agent-browser. Bao.app ships no browser; tasks run in the person's installed Google Chrome. The helper and the bundled Node already have it, and the build preserves both signatures. Before sealing Bao.app, `sign-runtime.sh` signs the staged native Node addons and libraries (including `classic-level`, `sharp`, and libvips) inside out, without `--deep`. `bao` gets the JIT entitlements a WebKit window needs (`allow-jit` and `allow-unsigned-executable-memory`) and nothing more. The launchers, agent-browser, and staged native Node dependencies get no extra entitlements. A Developer ID signature also gets a timestamp, which notarization requires. A self-signed certificate cannot timestamp.
 
 When `BAO_NOTARY_KEY_P8` (a base64 `.p8`), `BAO_NOTARY_KEY_ID`, and `BAO_NOTARY_ISSUER_ID` are all set, `notarize-app.sh` zips the app, runs `xcrun notarytool submit --wait` with that App Store Connect API key, then `xcrun stapler staple`, before `make-release-asset.sh`. If any notary secret is missing, that step skips and the release is not notarized. With all three set, it fails before contacting Apple when `BAO_SIGN_IDENTITY` is empty or `-`, or `BAO_APPLE_TEAM_ID` is missing. A release with no signing secret is still ad-hoc.
 

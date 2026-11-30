@@ -437,7 +437,7 @@ async function runScenario(axi, ui, client, scenario, output) {
 }
 
 function startInstalledMcp() {
-  const env = { ...process.env, BAO_HEAL_CURSOR_ACCOUNT: '0' };
+  const env = { ...process.env };
   for (const key of ['BAO_HOME', 'BAO_TEST_BROWSER', 'BAO_AGENT_BROWSER', 'BAO_AGENT_BROWSER_PROFILE_ROOT']) delete env[key];
   const child = spawn(installedMcp, [], { stdio: ['pipe', 'pipe', 'pipe'], env });
   let buf = '';

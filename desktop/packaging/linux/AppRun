@@ -1,5 +1,5 @@
 #!/bin/bash
-# Product window. The capture browser is a second Chrome with its own profile.
+# Product window.
 HERE="$(dirname "$(readlink -f "$0")")"
 export BAO_PUBLIC="${BAO_PUBLIC:-$HERE/usr/share/bao/public}"
 export BAO_HOME="${BAO_HOME:-$HOME/.local/share/bao}"

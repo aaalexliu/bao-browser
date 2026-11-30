@@ -4,9 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { openWorkflowBrowser } from "../../src/engines/workflow-browser";
 import { closeRetainedChrome, launchOwnedChrome, pidsForDataDir, pinTestBrowser } from "../../src/launch";
-import { chromeProfiles } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
 
 pinTestBrowser();
@@ -51,29 +49,5 @@ test("a disconnect followed by context.close runs one shutdown", { timeout: scal
     if (pidsForDataDir(userDataDir).length) await closeRetainedChrome(userDataDir);
     assert.deepEqual(pidsForDataDir(userDataDir), [], "test must leave no owned Chrome processes");
     await rm(userDataDir, { recursive: true, force: true });
-  }
-});
-
-test("a Playwright disconnect after keep-open leaves the retained Chrome up", { timeout: scaledMs(30_000) }, async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "bao-playwright-retain-"));
-  const sourceRoot = await chromeProfiles(path.join(root, "source"));
-  const session = await openWorkflowBrowser({ browser: "bao", home: root, site: "about:blank", sourceRoot });
-  assert.equal(session.kind, "owned");
-  try {
-    await session.keepOpen?.();
-    const browser = session.context.browser();
-    assert.ok(browser);
-    const disconnected = new Promise<void>((resolve) => browser.once("disconnected", () => resolve()));
-    await browser.close();
-    await disconnected;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    assert.ok(pidsForDataDir(session.profile).length > 0, "keep-open must survive a Playwright disconnect");
-    await session.close();
-    assert.deepEqual(pidsForDataDir(session.profile), []);
-  } finally {
-    await session.close().catch(() => undefined);
-    if (session.kind === "owned" && pidsForDataDir(session.profile).length) await closeRetainedChrome(session.profile);
-    assert.equal(session.kind === "owned" ? pidsForDataDir(session.profile).length : 0, 0, "test must leave no owned Chrome processes");
-    await rm(root, { recursive: true, force: true });
   }
 });

@@ -44,10 +44,10 @@
     ]
   },
   "browser": {
-    "reason": "Safety: short snapshot find and diff results, the MCP viewer, the owner's Chrome keeping the agent in its task tab and out of Chrome's own panels, and the Replay switch hiding every replay entry in the app and bao mcp until it is on.",
+    "reason": "Safety: short snapshot find and diff results, the MCP viewer, the owner's Chrome keeping the agent in its task tab and out of Chrome's own panels, and bao mcp listing only the run and browser tools.",
     "tests": [
       "desktop/test/unit/current-chrome-tabs.test.ts",
-      "desktop/test/unit/replay-switch.test.ts",
+      "desktop/test/unit/mcp-tools.test.ts",
       "desktop/test/unit/snapshot-view.test.ts",
       "desktop/test/unit/mcp-viewer-client.test.ts",
       "desktop/test/unit/mcp-viewer-design.test.ts",
@@ -93,7 +93,6 @@
     "reason": "Coverage: the app shell and its Update pill, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
     "tests": [
       "desktop/test/unit/artifact-dir.test.ts",
-      "desktop/test/unit/ax-fixtures.test.ts",
       "desktop/test/unit/cdp-live.test.ts",
       "desktop/test/unit/cdp-video-privacy.test.ts",
       "desktop/test/unit/desktop-runner.test.ts",
@@ -101,7 +100,6 @@
       "desktop/test/unit/page-class.test.ts",
       "desktop/test/unit/runs-row-navigation.test.ts",
       "desktop/test/unit/shell-navigation.test.ts",
-      "desktop/test/unit/spike-workdir.test.ts",
       "desktop/test/unit/state-poll.test.ts",
       "desktop/test/unit/ui-views.test.ts",
       "desktop/test/unit/viewer-depth.test.ts",

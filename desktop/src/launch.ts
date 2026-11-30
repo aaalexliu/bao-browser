@@ -1,9 +1,8 @@
 // Launch an owned browser. Never port 9222, never the daily profile.
-// Capture, replay, login import, and computer-use start the installed Google
-// Chrome and attach over a private debugging port. Playwright's launcher is
-// only used when a caller asks for page.video(). Both test lanes and the
-// browser evals set BAO_TEST_BROWSER, and then every launch starts that
-// browser with a mock keychain and camera and microphone denied in Chrome.
+// Login import, the Bao profile, and computer-use start the installed Google
+// Chrome and attach over a private debugging port. Both test lanes set
+// BAO_TEST_BROWSER, and then every launch starts that browser with a mock
+// keychain and camera and microphone denied in Chrome.
 
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -498,34 +497,6 @@ async function parkOnBlank(context: BrowserContext): Promise<void> {
   throw new Error(`Chrome did not settle on a blank page (${left.join(", ") || "no page"})`);
 }
 
-function navigationInterrupted(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  return /interrupted by another navigation|net::ERR_ABORTED/i.test(message);
-}
-
-/**
- * The first capture or replay navigation. The window is already on about:blank.
- * A navigation that is interrupted, or that never leaves the startup page, is
- * retried. A redirect away from that page is the site's own navigation.
- */
-export async function navigateOwned(page: Page, url: string, opts?: { waitUntil?: "commit" | "domcontentloaded" | "load" | "networkidle"; timeout?: number }): Promise<void> {
-  const waitUntil = opts?.waitUntil ?? "load";
-  const timeout = opts?.timeout ?? 30000;
-  let last = "not started";
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      await page.goto(url, { waitUntil, timeout });
-    } catch (err) {
-      last = err instanceof Error ? err.message.split("\n")[0] : String(err);
-      if (attempt === 2 || !navigationInterrupted(err)) throw err;
-      continue;
-    }
-    if (!startupUrl(page.url())) return;
-    last = page.url();
-  }
-  throw new Error(`Navigation to ${url} did not leave the startup page (${last})`);
-}
-
 type PlaywrightOwned =
   | { phase: "running" }
   | { phase: "closing"; completion: Promise<void> }
@@ -596,31 +567,16 @@ export async function launchAccountChrome(opts: {
   }
 }
 
-const AUTOMATION_SWITCHES = [
-  "--enable-automation",
-  "--disable-extensions",
-  "--disable-component-extensions-with-background-pages",
-  "--disable-default-apps",
-  "--use-mock-keychain",
-  "--password-store=basic",
-  "--no-sandbox",
-  "--enable-unsafe-swiftshader",
-  "--disable-blink-features=AutomationControlled",
-];
-
 /**
- * Capture and replay start the real Chrome binary and attach over a private
+ * Owned launches start the real Chrome binary and attach over a private
  * CDP port. Playwright's launchPersistentContext puts on --no-sandbox, a
  * debugging pipe, and a pile of --disable-* switches, and that launch reports
  * navigator.webdriver true. A normal process with only a debugging port keeps
  * webdriver false after connectOverCDP, including after Runtime.evaluate.
- * noDefaults skips viewport and media emulation. videoDir is the one path that
- * still uses Playwright's launcher, because page.video() does not exist on a
- * CDP attach. The Mac window recorder does not need it.
+ * noDefaults skips viewport and media emulation.
  */
 export async function launchOwnedChrome(opts: {
   userDataDir: string;
-  videoDir?: string;
   headless?: boolean;
   args?: string[];
   appendArgs?: string[];
@@ -636,7 +592,6 @@ export async function launchOwnedChrome(opts: {
   /** Accepted so older callers compile. The binary is resolveNormalChrome, not a channel lookup. */
   channel?: "chrome";
 }): Promise<BrowserContext> {
-  if (opts.videoDir) return launchOwnedChromeForVideo(opts);
   return launchNormalChrome(opts);
 }
 
@@ -992,42 +947,6 @@ export async function closeRetainedChrome(userDataDir: string): Promise<void> {
   while (remaining().length && Date.now() < deadline) await delay(50);
   const remainingPids = remaining();
   if (remainingPids.length) console.error(`bao reclaim processes still shutting down pids=${remainingPids.join(",")} killedPids=${killedPids.join(",")} profile=${userDataDir}`);
-}
-
-/** Playwright video only. The pipe and default switches come back with it. */
-async function launchOwnedChromeForVideo(opts: {
-  userDataDir: string;
-  childHome?: string;
-  loadExtensions?: boolean;
-  videoDir?: string;
-  headless?: boolean;
-  args?: string[];
-  appendArgs?: string[];
-  executablePath?: string;
-  deviceScaleFactor?: number;
-  boundSites?: readonly string[];
-}): Promise<BrowserContext> {
-  const keep = prepareOwnedProfile(opts.userDataDir, false, opts.boundSites);
-  const exe = opts.executablePath || resolveNormalChrome();
-  const ctx = await chromium.launchPersistentContext(opts.userDataDir, {
-    executablePath: exe,
-    env: opts.childHome === undefined ? undefined : { ...process.env, HOME: opts.childHome },
-    headless: ownedHeadless(opts.headless),
-    viewport: null,
-    deviceScaleFactor: opts.deviceScaleFactor,
-    chromiumSandbox: true,
-    ignoreDefaultArgs: testLaneBrowser() ? AUTOMATION_SWITCHES.filter((arg) => !isKeychainFlag(arg)) : AUTOMATION_SWITCHES,
-    recordVideo: opts.videoDir ? { dir: opts.videoDir, size: { width: 1280, height: 720 } } : undefined,
-    args: [...ownedLaunchArgs(opts.args, opts.appendArgs), ...keep, ...(opts.loadExtensions === false ? ["--disable-extensions"] : [])],
-  });
-  try {
-    assertOwnedProcess(ctx, opts.userDataDir);
-    await parkOnBlank(ctx);
-  } catch (err) {
-    await ctx.close().catch(() => undefined);
-    throw err;
-  }
-  return ctx;
 }
 
 export type OwnedVerdict =

@@ -33,7 +33,7 @@ printf '{"profile":{"info_cache":{"Default":{"name":"Proof"}}}}' > "$proof/profi
 printf '{}' > "$proof/profiles/Default/Preferences"
 cat > "$proof/bao-mcp.sh" <<EOF
 #!/bin/sh
-export BAO_HOME="$proof/bao-home" BAO_AGENT_BROWSER_PROFILE_ROOT="$proof/profiles" BAO_AGENT_BROWSER="$HOME/bao-dev/agent-browser/agent-browser" BAO_HEAL_CURSOR_ACCOUNT=0 BAO_HEADED=1
+export BAO_HOME="$proof/bao-home" BAO_AGENT_BROWSER_PROFILE_ROOT="$proof/profiles" BAO_AGENT_BROWSER="$HOME/bao-dev/agent-browser/agent-browser" BAO_HEADED=1
 tee -a "$proof/state/mcp-in.jsonl" | $node "$HOME/bao-dev/bao/src/app/cli.js" mcp | tee -a "$proof/state/mcp-out.jsonl"
 EOF
 chmod +x "$proof/bao-mcp.sh"

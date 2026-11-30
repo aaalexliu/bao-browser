@@ -14,7 +14,7 @@ test("official MCPB tooling validates and packs the install artifact", { timeout
   try {
     const output = path.join(home, "bao.mcpb");
     const built = spawnSync(process.execPath, [path.join(root, "desktop/packaging/build-mcpb.mjs"), output], {
-      cwd: home, env: { ...process.env, HOME: home, BAO_HEAL_CURSOR_ACCOUNT: "0" }, encoding: "utf8", timeout: scaledMs(25_000),
+      cwd: home, env: { ...process.env, HOME: home }, encoding: "utf8", timeout: scaledMs(25_000),
     });
     assert.equal(built.status, 0, built.stdout + built.stderr);
     assert.match(built.stdout, /Manifest schema validation passes/);
@@ -49,7 +49,7 @@ test("MCPB forwards stdio, hints the relay runtime and reports missing apps", ()
     writeFileSync(launcher, `#!${process.execPath}\nif (process.env.BAO_NODE !== process.execPath) process.exit(9);\nprocess.stdin.pipe(process.stdout);\nprocess.stderr.write("launcher fixture\\n");\n`);
     chmodSync(launcher, 0o700);
     const input = '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n';
-    const env = { ...process.env, HOME: home, BAO_HEAL_CURSOR_ACCOUNT: "0" };
+    const env = { ...process.env, HOME: home };
     const preload = path.join(home, "spawn.cjs");
     writeFileSync(preload, `const cp = require("node:child_process");
 const assert = require("node:assert/strict");

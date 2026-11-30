@@ -23,8 +23,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
-    env:
-      BAO_HEAL_CURSOR_ACCOUNT: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

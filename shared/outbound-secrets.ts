@@ -4,23 +4,20 @@ import { SENSITIVE_RE } from "./mask";
 import { mapCsv, parseTable, sanitizeName } from "./table";
 import { fixedSavedChoice, isSealedArtifact, secretSavedField, STRIPPED_SECRET } from "./saved-secrets";
 import { stepEnteredLiteral, stepInputName, stepSensitive, stepTarget, targetRole, type StepRead } from "./step-read";
-import type { WorkflowInput, WorkflowReceipt, WorkflowV2 } from "../desktop/src/v1/schema";
-import type { TrailEvent } from "../desktop/src/v1/interpret";
-import type { ReceiptBody } from "../desktop/src/v1/receipt";
 
 const ENTRY = new Set(["type", "input", "fill", "key", "keypress", "digits", "osType", "osSetValue", "osKey"]);
 const TOKENS = /^(?:(?:sk-|gh[pousr]_|github_pat_|xox[a-z]-|AKIA|GOCSPX-)[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})$/;
 
 type ValueFields = {
   step: readonly string[];
-  event: readonly (keyof (TrailEvent & { text?: string }))[];
-  effect: readonly (keyof TrailEvent)[];
-  dialog: readonly (keyof TrailEvent)[];
-  input: readonly (keyof WorkflowInput)[];
+  event: readonly string[];
+  effect: readonly string[];
+  dialog: readonly string[];
+  input: readonly string[];
   field: readonly "value"[];
   text: readonly "literal"[];
-  receipt: readonly (keyof ReceiptBody)[];
-  result: readonly (keyof WorkflowReceipt)[];
+  receipt: readonly string[];
+  result: readonly string[];
   runtime: readonly ("inputs" | "publicInputs" | "args" | "raw")[];
   table: readonly "rows"[];
   output: readonly "value"[];
@@ -94,7 +91,6 @@ export function redactSavedValue(value: string): string {
 }
 
 export interface SavedContext {
-  workflow?: Pick<WorkflowV2, "inputs" | "steps">;
   args?: Record<string, unknown> | Record<string, unknown>[];
   secrets?: readonly string[];
 }
@@ -107,7 +103,6 @@ export function scrubSaved<T>(value: T, context: SavedContext = {}): T {
   const slots = new WeakMap<object, Map<string, ValuePolicy>>();
   const argumentsFor = new WeakMap<object, Map<string, ValuePolicy>>();
   const steps = new WeakMap<object, StepScope>();
-  const copies = new Map<string, StepScope>();
   const workflows = new WeakSet<object>();
   const rootData = context.args === value || (Array.isArray(context.args) && context.args.some((args) => args === value));
   const remember = (item: unknown): void => {
@@ -129,7 +124,6 @@ export function scrubSaved<T>(value: T, context: SavedContext = {}): T {
     for (const { step, row, inputs } of bound) {
       const scope = { names, row, secret: secretNode(step) || declared.some((input) => input.type === "secret" && typeof input.name === "string" && inputs.has(input.name)) };
       steps.set(step, scope);
-      if (workflow === context.workflow && typeof step.id === "string") copies.set(step.id, scope);
     }
     const policies = new Map<string, ValuePolicy>();
     for (const input of declared) {
@@ -175,7 +169,6 @@ export function scrubSaved<T>(value: T, context: SavedContext = {}): T {
     collectData(item);
   };
   const collectArgs = (args: RecordValue): void => {
-    if (context.workflow) bind(context.workflow as unknown as RecordValue, args);
     if (!argumentsFor.has(args)) argumentsFor.set(args, new Map());
     collectData(args);
     for (const [name, item] of Object.entries(args)) evidence(item, argumentsFor.get(args)?.get(name) ?? {});
@@ -186,12 +179,12 @@ export function scrubSaved<T>(value: T, context: SavedContext = {}): T {
     if (Array.isArray(item)) { item.forEach(collect); return; }
     const node = record(item);
     if (isSealedArtifact(node)) return;
-    if ((node.schema === "bao.workflow/v4" || node === context.workflow) && Array.isArray(node.steps) && Array.isArray(node.inputs)) {
+    if (node.schema === "bao.workflow/v4" && Array.isArray(node.steps) && Array.isArray(node.inputs)) {
       workflows.add(node);
       bind(node);
     }
     const action = String(node.action || node.op || "");
-    const scope = steps.get(node) ?? (typeof node.action === "string" && typeof node.id === "string" ? copies.get(node.id) : undefined);
+    const scope = steps.get(node);
     const event = typeof node.op === "string";
     const entry = ENTRY.has(action) || ["select", "check"].includes(action);
     const structural = scope?.secret || secretNode(node);
@@ -246,7 +239,6 @@ export function scrubSaved<T>(value: T, context: SavedContext = {}): T {
     }
   };
   context.secrets?.forEach(remember);
-  if (context.workflow) collect(context.workflow);
   for (const args of Array.isArray(context.args) ? context.args : [context.args]) if (args) collectArgs(args);
   if (!rootData) collect(value);
   const scalar = (item: string | number, known = true): string | number => {

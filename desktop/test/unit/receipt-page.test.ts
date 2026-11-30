@@ -101,7 +101,6 @@ test("an open receipt stays in place when another run changes the state", { time
     await page.locator('[data-open-run="open"]').click();
     await page.locator("#run-receipt").waitFor();
     await statePolls(2);
-    assert.equal(await page.locator("#run-evidence #pass-grid thead time").count(), 1);
     // The pane may scroll less than 600 px; keep whatever position it takes.
     const scrolled = await page.evaluate(() => {
       document.getElementById("run-receipt")!.dataset.kept = "yes";
@@ -119,7 +118,6 @@ test("an open receipt stays in place when another run changes the state", { time
       page: document.getElementById("content")!.scrollTop,
       list: document.querySelector(".receipt-list")?.scrollTop,
     })), { kept: "yes", page: scrolled, list: 300 }, "a new run in the list does not rebuild the open receipt or move its scrolling");
-    assert.equal(await page.locator("#run-evidence #pass-grid thead time").count(), 2, "Detailed evidence still gains the new run in Recent runs");
 
     const open = app.library.readRun("open");
     app.library.saveRun({ ...open, status: "failed", failure: { reason: "The page stopped." } });

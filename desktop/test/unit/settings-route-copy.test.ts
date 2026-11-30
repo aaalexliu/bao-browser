@@ -36,5 +36,5 @@ test("Settings technical details names Running Chrome as the default route", asy
     "When no browser is named and Running Chrome cannot be used, for example without Device Control and Data Access, the run uses the Bao profile.",
   ].join(" ");
   assert.equal(text, expected, "a paragraph that calls every run a fresh copy, or that drops the copy lifecycle or the Bao profile fallback, would fail");
-  assert.equal(await page.locator("#page-engine-settings").locator("#agent-browser-route").count(), 1);
+  assert.equal(await page.locator("#chrome-profile-settings").locator("#agent-browser-route").count(), 1);
 });

@@ -41,15 +41,6 @@ export function askLine(task: string): string {
   return `${sentence}, then click Done`;
 }
 
-/** Keeps the ask, and names Done as the way to hand the tab back. */
-export function doneAsk(instruction: string): string {
-  const text = instruction.trim();
-  if (!text) return "Click Done";
-  const swapped = text.replace(/\bpress Continue\b/gi, "click Done");
-  if (swapped !== text || /\bclick Done\b/i.test(swapped)) return swapped;
-  return `${swapped.replace(/[.]+$/, "")}, then click Done`;
-}
-
 /** A result that skipped the command because the owner held the tab. Success bookkeeping must not treat it as done. */
 export function handedBack(result: { stdout: string; exitCode: number }): boolean {
   return result.exitCode === 0 && result.stdout.trim() === HANDED_BACK;

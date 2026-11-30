@@ -1,5 +1,4 @@
 import { LIST_TARGETS } from "../support/fake-agent-browser";
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
@@ -8,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, s
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { McpClient } from "../../src/eval/mcp-client";
+import { McpClient } from "../support/mcp-client";
 import type { LibraryIdentity } from "../../src/home";
 import { frameRpc } from "../../src/mcp/frame";
 import { pinTestBrowser } from "../../src/launch";
@@ -18,7 +17,6 @@ import { UI_EXTENSION, VIEWER_MIME, VIEWER_URI } from "../../src/mcp/viewer";
 import { VIEWER_TOOLS } from "../../src/mcp/viewer-tools";
 import type { BrowserToolCard } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";
-import type { WorkflowV2 } from "../../src/v1/schema";
 import { scaledMs } from "../runtime";
 
 interface HistoryPayload {
@@ -28,22 +26,28 @@ interface HistoryPayload {
 
 const names = ["get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
 const retired = ["live_session_start", "live_snapshot", "live_click", "live_type", "live_key", "live_select", "live_scroll", "live_navigate", "live_read", "live_screenshot", "live_tabs", "live_switch_tab", "live_stop"];
-const workflow: WorkflowV2 = testWorkflow({ schema: "bao.workflow/v4", id: "saved", name: "Saved workflow", createdAt: 1, startUrl: "https://example.test/", inputs: [], steps: [] });
+/** A workflow file a Library kept from before replay was removed. Bao no longer reads it. */
+function oldWorkflow(home: string, id = "saved"): string {
+  const file = path.join(home, "workflows", `${id}.json`);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ schema: "bao.workflow/v4", id, name: "Saved workflow", createdAt: 1, startUrl: "https://example.test/", inputs: [], steps: [] }));
+  return file;
+}
 
 async function fixture(run: (client: McpClient, library: Library) => Promise<void>): Promise<void> {
   const home = mkdtempSync(path.join(tmpdir(), "bao-mcp-test-"));
   const sourceRoot = path.join(home, "chrome-source");
   mkdirSync(path.join(sourceRoot, "Default"), { recursive: true });
   writeFileSync(path.join(sourceRoot, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Fixture" } } } }));
-  const client = McpClient.start({ ...process.env, HOME: home, BAO_HOME: home, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot, BAO_HEAL_CURSOR_ACCOUNT: "0" });
+  const client = McpClient.start({ ...process.env, HOME: home, BAO_HOME: home, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot });
   try { await run(client, new Library(home)); }
   finally { await client.close(); rmSync(home, { recursive: true, force: true }); }
 }
 
-test("MCP advertises only run and pass-through tools, even after saving a workflow", async () => {
+test("MCP advertises only run and pass-through tools, even with an old saved workflow in the Library", async () => {
   await fixture(async (client, library) => {
     assert.deepEqual(await client.handshake(), names);
-    library.save(workflow);
+    oldWorkflow(library.root);
     assert.deepEqual((await client.request("tools/list", {})).tools?.map((tool) => tool.name), names);
   });
 });
@@ -63,7 +67,7 @@ test("retired tools fail without contacting an app or starting Chrome", async ()
 test("closing stdin completes a queued catalog request with newline replies to header framing", async () => {
   const home = mkdtempSync(path.join(tmpdir(), "bao-mcp-framing-"));
   const child = spawn(process.execPath, [path.resolve(__dirname, "../../src/app/cli.js"), "mcp"], {
-    env: { ...process.env, HOME: home, BAO_HOME: home, BAO_HEAL_CURSOR_ACCOUNT: "0" },
+    env: { ...process.env, HOME: home, BAO_HOME: home },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let output = "";
@@ -123,7 +127,7 @@ function startMcp(prefix: string, cmd = "mcp", setup?: (user: string, home: stri
   setup?.(user, home);
   const child = spawn(process.execPath, bootstrap ? ["-e", bootstrap] : [cli, cmd], {
     cwd: root,
-    env: { ...process.env, HOME: user, BAO_HOME: automatic ? undefined : home, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot, BAO_HEAL_CURSOR_ACCOUNT: "0" },
+    env: { ...process.env, HOME: user, BAO_HOME: automatic ? undefined : home, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot },
     stdio: ["pipe", "pipe", "pipe"],
   });
   const messages: Reply[] = [];
@@ -206,7 +210,7 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
       const data = JSON.parse(history.result?.content?.[0]?.text || "null") as HistoryPayload;
       assert.deepEqual(data.library, { active: { path: client.home }, inactive: [] });
       assert.equal(data.runs.length, 1);
-      assert.deepEqual(data.runs[0], { id: run.id, workflowId: run.workflowId, name: "Download October receipt", status: "passed", at: run.at, kind: "capture", stepCount: 0, modelCalls: null, healCount: 0 });
+      assert.deepEqual(data.runs[0], { id: run.id, workflowId: run.workflowId, name: "Download October receipt", status: "passed", at: run.at, kind: "capture", stepCount: 0, modelCalls: null });
       const receipt = await client.request("tools/call", { name: "get_run", arguments: { run_id: data.runs[0].id } });
       assert.equal(receipt.result?.isError, false);
       assert.equal(receiptPayload(client.home, receipt).run_id, run.id);
@@ -222,12 +226,11 @@ test("catalog errors identify the active Library and unsearched legacy data for 
   const updatedAt = new Date("2026-10-28T12:00:00.000Z");
   let inactivePath = "";
   const mcp = startMcp("bao-mcp-error-identity-", "mcp", (user, home) => {
-    new Library(home).save(workflow);
+    oldWorkflow(home);
     inactivePath = path.join(path.dirname(user), ".bao-mcp");
-    const library = new Library(inactivePath);
-    library.save({ ...workflow, id: "inactive-only" });
+    const old = oldWorkflow(inactivePath, "inactive-only");
     inactivePath = realpathSync(inactivePath);
-    utimesSync(path.join(library.root, "workflows", "inactive-only.json"), updatedAt, updatedAt);
+    utimesSync(old, updatedAt, updatedAt);
   }, true);
   try {
     for (const capabilities of [{}, { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }]) {
@@ -312,10 +315,7 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     assert.match(resource.result?.contents?.[0]?.text || "", /^<!doctype html>/);
     assert.equal((await mcp.request("resources/read", { uri: "file:///etc/passwd" })).error?.code, -32002);
     const run = { id: "run-ui", workflowId: "wf-shelf", at: 1, steps: [], heals: [], status: "passed" };
-    for (const home of [mcp.home, legacy.home]) {
-      const library = new Library(home);
-      library.save(JSON.parse(shelfWorkflow) as WorkflowV2); library.saveRun(run);
-    }
+    for (const home of [mcp.home, legacy.home]) new Library(home).saveRun(run);
     const history = await mcp.request("tools/call", { name: "list_runs", arguments: {} });
     assert.equal(history.result?._meta?.baoViewer?.runs?.[0]?.id, run.id);
     assert.match(history.result?.content?.[0]?.text || "", /run-ui/);
@@ -333,33 +333,9 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     assert.equal(invalid.result?.isError, true);
     assert.doesNotMatch(invalid.result?.content?.[0]?.text || "", new RegExp(mcp.home));
     const startedAt = 1_700_000_000_000;
-    for (const [template, reason] of [
-      ["{{report.name}}", "ZXQLEFTZXQRIGHT.txt"],
-      ["report.csv", "open /Users/owner/private/report.csv"],
-    ] as const) {
-      const workflow: WorkflowV2 = testWorkflow({ ...JSON.parse(shelfWorkflow) as WorkflowV2,  inputs: [{ name: "password", type: "secret", label: "password", supply: "must" }], steps: [
-        {
-          id: "source",
-          index: 0,
-          timeoutMs: 1000,
-          caption: { text: "Source" },
-          action: "download",
-          download: { output: "report", name: "{{password}}.txt" },
-        },
-        {
-          id: "preview",
-          index: 1,
-          timeoutMs: 1000,
-          caption: { text: "Report" },
-          action: "download",
-          download: { output: "copy", name: template },
-        },
-      ] });
+    for (const reason of ["ZXQLEFTZXQRIGHT.txt", "open /Users/owner/private/report.csv"]) {
       for (const home of [mcp.home, legacy.home]) {
-        const library = new Library(home);
-        library.save(workflow);
-        utimesSync(path.join(home, "workflows", `${workflow.id}.json`), (startedAt - 10_000) / 1000, (startedAt - 10_000) / 1000);
-        library.saveRun({ ...run, at: startedAt + 1000, videoStartedAt: startedAt, status: "failed", steps: [{ id: "preview", status: "failed", startedAt, reason }], failure: { stepId: "preview", reason }, envelope: { status: "failed", step: "preview", reason, ask: reason } });
+        new Library(home).saveRun({ ...run, at: startedAt + 1000, videoStartedAt: startedAt, status: "failed", steps: [{ id: "preview", status: "failed", startedAt, reason }], failure: { stepId: "preview", reason }, envelope: { status: "failed", step: "preview", reason, ask: reason } });
       }
       const projected = await mcp.request("tools/call", { name: "get_run", arguments: { run_id: run.id } });
       const plain = await legacy.request("tools/call", { name: "get_run", arguments: { run_id: run.id } });
@@ -598,14 +574,3 @@ else process.stdout.write('native success');
     await new Promise<void>((resolve) => page.close(() => resolve()));
   }
 });
-
-const shelfWorkflow = `{
-  "schema": "bao.workflow/v4",
-  "id": "wf-shelf",
-  "name": "Shelf",
-  "startUrl": "https://example.test/",
-  "createdAt": 1,
-  "inputs": [],
-  "steps": []
-}
-`;

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { judgeSignedIn } from "../../src/login-import/probe";
-import { classifyPage, siteName, type PageSignals } from "../../src/v1/page-class";
+import { classifyPage, type PageSignals } from "../../src/v1/page-class";
 
 test("a vendor challenge is a bot wall and a plain 200 is not", () => {
   const cases: { vendor: string; signals: PageSignals }[] = [
@@ -113,7 +113,6 @@ test("a member url that settles on a login url is a login wall, with no http red
     selectorFound: true,
     bodyText: "Welcome back",
   }, { selector: "#account", text: "Welcome back" }).signedIn, true);
-  assert.equal(siteName("https://usa.experian.com/member"), "Experian");
 });
 
 test("cookie, newsletter, ad, and chat clutter name a close control", () => {
