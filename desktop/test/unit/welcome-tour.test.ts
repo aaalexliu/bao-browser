@@ -109,7 +109,27 @@ test("Settings > Show the welcome tour opens it again after it was finished", { 
   await page.getByRole("button", { name: "Show the welcome tour" }).click();
   await page.locator("#welcome-tour").waitFor();
   assert.equal(await tourTitle(page), "Welcome to Bao");
+  // The page title keeps focus through the next state poll, so a screen reader stays on the new page.
+  await page.waitForResponse("**/api/state");
+  await page.waitForTimeout(200);
   assert.equal(await page.locator("#tour-title").evaluate((title) => title === document.activeElement), true);
+  await page.locator('#welcome-tour [data-tour="next"]').click();
+  await page.waitForResponse("**/api/state");
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "How Bao works");
+});
+
+test("a sign-in import waiting for the owner stays in view above the tour", { timeout: scaledMs(60_000) }, async (t) => {
+  const { page, url } = await openApp(t, "bao-tour-import-");
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json() as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...state, pendingImport: { id: "tour-import", phase: "confirm", domain: "example.test", message: "Import the fixture sign-in." } } });
+  });
+  await page.goto(url);
+  await page.locator("#welcome-tour").waitFor();
+  assert.equal(await page.locator("#act-bar").isVisible(), true);
+  assert.match(await page.locator("#act-bar").innerText(), /import example\.test/);
 });
 
 async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
