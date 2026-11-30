@@ -85,17 +85,22 @@ type_into() { vx agent-desktop type --headed --interval-ms 15 "$1" "$2" > /dev/n
 # The Codex app. Its first start asks a few setup questions; skip them.
 app_button() { vx agent-desktop find --app ChatGPT --role "${2:-button}" --name "$1" --exact | jq -er '[.data.matches[] | select(.ref_id != null)][0].ref_id'; }
 composer() { vx agent-desktop find --app ChatGPT --role textfield | jq -er '.data.matches[0].ref_id'; }
-app_window() { vx agent-desktop list-windows --app ChatGPT | jq -er '[.data[]? | select(.title != "")][0].id'; }
+app_window() { vx agent-desktop list-windows --app ChatGPT | jq -er '[.data[]? | select(.title != "")] | max_by(.bounds.width * .bounds.height) | .id'; }
+# Shoots window $2 into $1.png. The app can redraw its window under a new id between the lookup and the shot, so try again.
+shoot() {
+  local window
+  for attempt in 1 2 3; do
+    window=$($2) && vx screencapture -x -o -l "${window#w-}" /tmp/shot.png && vx cat /tmp/shot.png > "$out/$1.png" && return 0
+    sleep 2
+  done
+  die "could not shoot $1"
+}
 # The chat follows new output only while it sits at the bottom, so scroll there first. The wheel works over the
 # chat's right margin, not over a card.
 app_shot() {
-  local window
   for _ in 1 2 3 4 5 6; do vx agent-desktop mouse-wheel --headed --x 1180 --y 900 --dy=-10 > /dev/null || true; done
   sleep 1
-  until_ok 30 app_window || die "found no Codex app window for $1"
-  window=$(app_window)
-  vx screencapture -x -o -l "${window#w-}" /tmp/shot.png
-  vx cat /tmp/shot.png > "$out/$1.png"
+  shoot "$1" app_window
 }
 # Types the message into the composer once it is empty, and checks it landed before sending: the composer keeps a
 # message typed while a turn still runs.
@@ -180,13 +185,7 @@ cli_send() {
   sleep 1
   vx agent-desktop press return --headed > /dev/null || true
 }
-cli_shot() {
-  local window
-  until_ok 30 terminal_window || die "found no Terminal window for $1"
-  window=$(terminal_window)
-  vx screencapture -x -o -l "${window#w-}" /tmp/shot.png
-  vx cat /tmp/shot.png > "$out/$1.png"
-}
+cli_shot() { shoot "$1" terminal_window; }
 sleep 10
 cli_send "Bao card proof, warm up"
 until_ok 120 logged 'text "Bao card proof"' || die "the Codex CLI did not reach the stand-in; see $out/state-cli/responses.log"
