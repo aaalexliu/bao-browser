@@ -9,7 +9,8 @@
 // After Claude sends back the result of turn k's last call, the gateway writes <state dir>/held-k and waits for
 // <state dir>/release-k before it answers, so the caller can screenshot what that turn drew while it is the
 // last thing in the chat. It logs each reply to <state dir>/gateway.log: `call k <tool> <input>` for each tool
-// call of turn k, and `text "..."` for the rest. Every call after the first names the run the last result named.
+// call of turn k, and `text "..."` for the rest. Before the reply to a person's message it logs `person ["..."]`, that
+// message's text blocks. Every call after the first names the run the last result named.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -65,6 +66,9 @@ function events(body, next) {
 }
 
 async function respond(res, body) {
+  // What the person sent, so a proof can check Claude got the message it typed.
+  const said = blocks(body.messages?.at(-1) ?? {}).filter((block) => block.type === "text").map((block) => block.text);
+  if (body.tools?.length && said.length) log(`person ${JSON.stringify(said)}`);
   const next = reply(body);
   const send = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
   if (body.stream) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
