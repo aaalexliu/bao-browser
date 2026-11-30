@@ -4,7 +4,7 @@
 #
 # Usage: vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- scripts/run-card-proof/steps.sh [out dir]
 #
-# The VM, Claude Desktop and gateway set-up are run.sh's; read it first. This script plays steps-plan.json,
+# The VM, Claude Desktop and gateway set-up are ../live-card-proof/run.sh's; read it first. This script plays steps-plan.json,
 # whose first turn makes 22 calls in a row. Build first with `npm run build:desktop`.
 set -euo pipefail
 
