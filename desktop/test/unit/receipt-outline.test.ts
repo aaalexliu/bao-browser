@@ -571,6 +571,18 @@ test("step rows follow the recorded command, including a failed fill and a typed
   assert.doesNotMatch(stepList(waited), /Opened /);
 });
 
+test("a step list words eval, get and wait as sentences, not the bare command an older run stored as its label", () => {
+  const lines = stepList(receipt({
+    status: "passed",
+    steps: [
+      step({ label: "eval", command: "eval", args: ["document.title"], title: "Hacker News", url: "https://news.ycombinator.com/" }),
+      step({ label: "get", command: "get", args: ["title"], title: "Hacker News", url: "https://news.ycombinator.com/" }),
+      step({ label: "wait", command: "wait", args: ["--text", "Saved"], title: "Hacker News", url: "https://news.ycombinator.com/" }),
+    ],
+  })).match(/receipt-step-line">[^<]*/g)?.map((line) => line.replace('receipt-step-line">', ""));
+  assert.deepEqual(lines, ["Ran a script on the page", "Read from the page", "Waited"]);
+});
+
 test("the step list words an unfinished step as the inspector does", () => {
   const listed = stepList(receipt({
     id: "stopped",
