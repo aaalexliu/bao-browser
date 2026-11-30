@@ -37,7 +37,14 @@ async function mount(browser: Browser, hostContext: object = {}, serverTools = t
 
 const run = { id: "run-design", workflowId: "design", name: "Weekly report", at: 1, kind: "replay", status: "passed", stepCount: 1, modelCalls: 0, healCount: 0 };
 const finish = { outcome: "passed", reason: "", done: [], steps: 1, pageLoads: 0, reads: 0, clicks: 0, typed: 0, failedSteps: 0 };
-const receipt = { view: "receipt", run, live: false, latest: null, finish, steps: [{ id: "project", index: 1, label: "Enter project name", status: "passed", picturesAllowed: true }], workflow: null, handoff: null, stepOffset: 0, nextStepOffset: null };
+const step = { id: "project", index: 1, label: "Enter project name", status: "passed", picturesAllowed: true, command: "fill", parts: ["Typed ", { value: "Q3" }, " into ", { cite: "Project name" }], atMs: 4000, url: "https://reports.example/new", picture: null };
+const receipt = { view: "receipt", run, live: false, latest: null, finish, steps: [step], workflow: null, handoff: null, stepOffset: 0, nextStepOffset: null };
+/** Opens the step list on a one-step receipt and answers its first read. */
+async function openSteps(page: Page, count = 1): Promise<void> {
+  await page.getByRole("button", { name: "See 1 step", exact: true }).click();
+  await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, count), result: { _meta: { baoViewer: receipt } } });
+  await page.locator(".step-row").waitFor();
+}
 const history = { view: "history", runs: [run], offset: 0, nextOffset: null, skipped: 0 };
 const view = (baoViewer: unknown) => ({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { _meta: { baoViewer } } });
 const context = (params: object) => ({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params });
@@ -71,7 +78,7 @@ test("viewer design survives long labels, host updates, errors and text resize",
         await page.evaluate(({ size, scale }) => { document.documentElement.style.fontSize = `${size}px`; document.body.style.zoom = String(scale); }, { size: fontSize, scale: zoom });
         for (const data of [{ ...history, runs: [{ ...run, name }] }, { ...receipt, run: { ...run, name }, steps: [{ ...receipt.steps[0], label: name }] }]) {
           await deliver(page, view(data));
-          const expand = page.getByRole("button", { name: "Inspect receipt", exact: true });
+          const expand = page.getByRole("button", { name: "See 1 step", exact: true });
           if ("steps" in data && await expand.count()) await expand.click();
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${fontSize}px root text`);
           for (const heading of await page.locator("h1,h2,h3").all()) {
@@ -87,14 +94,13 @@ test("viewer design survives long labels, host updates, errors and text resize",
     const page = await mount(browser);
     try {
       await deliver(page, view(receipt));
-      await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
-      await page.locator("summary").click();
-      await page.getByRole("button", { name: "Open step pictures", exact: true }).focus();
+      await openSteps(page);
+      await page.locator(".step-row").focus();
       await deliver(page, context({ theme: "dark", containerDimensions: { width: 360 } }));
-      assert.equal(await page.getByRole("button", { name: "Open step pictures", exact: true }).evaluate((node) => node === document.activeElement), true);
-      assert.equal(await page.locator("details").evaluate((node) => node instanceof HTMLDetailsElement && node.open), false);
-      await page.getByRole("button", { name: "Open step pictures", exact: true }).click();
-      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page), error: { message: "Read failed" } });
+      await deliver(page, context({ locale: "en-US" }));
+      assert.equal(await page.locator(".step-row").evaluate((node) => node === document.activeElement), true);
+      await page.getByRole("button", { name: "Oldest first", exact: true }).click();
+      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 2), error: { message: "Read failed" } });
       assert.equal(await page.getByRole("alert").textContent(), "Read failed");
       await deliver(page, context({ containerDimensions: { width: 560 } }));
       assert.equal(await page.getByRole("alert").textContent(), "Read failed");
@@ -121,25 +127,26 @@ test("viewer design survives long labels, host updates, errors and text resize",
     } finally { await page.close(); }
   });
 
-  await t.test("display-mode retries clear errors and keep Inspect receipt in the Tab order", async () => {
+  await t.test("display-mode retries clear errors and keep See all steps in the Tab order", async () => {
     const page = await mount(browser, { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] });
     try {
       await deliver(page, view(receipt));
-      await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
+      await page.getByRole("button", { name: "See 1 step", exact: true }).click();
       await deliver(page, { jsonrpc: "2.0", id: await lastCall(page), error: { message: "Mode request failed" } });
       assert.equal(await page.getByRole("alert").textContent(), "Mode request failed");
-      await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
+      await page.getByRole("button", { name: "See 1 step", exact: true }).click();
       assert.equal(await page.getByRole("alert").textContent(), "");
       await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 2), result: { mode: "fullscreen" } });
-      assert.equal(await page.getByRole("heading", { name: "Step results", exact: true }).count(), 1);
+      await deliver(page, context({ displayMode: "fullscreen" }));
+      assert.equal(await page.getByRole("region", { name: "Steps", exact: true }).count(), 1);
       await page.getByRole("button", { name: "Back to conversation", exact: true }).click();
-      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 3), result: { mode: "inline" } });
+      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 4), result: { mode: "inline" } });
       await deliver(page, context({ displayMode: "inline" }));
-      const inspect = page.getByRole("button", { name: "Inspect receipt", exact: true });
-      assert.equal(await inspect.evaluate((node) => node === document.activeElement), true, "focus returns to Inspect receipt");
+      const all = page.getByRole("button", { name: "See 1 step", exact: true });
+      assert.equal(await all.evaluate((node) => node === document.activeElement), true, "focus returns to See 1 step");
       await page.mouse.click(5, 5);
       await page.keyboard.press("Tab");
-      assert.equal(await inspect.evaluate((node) => node === document.activeElement), true, "Inspect receipt is the card's first stop");
+      assert.equal(await all.evaluate((node) => node === document.activeElement), true, "See 1 step is the card's first stop");
     } finally { await page.close(); }
   });
 
@@ -155,46 +162,31 @@ test("viewer design survives long labels, host updates, errors and text resize",
           : "This chat app cannot load more from Bao. Open Bao to see this run.");
         assert.equal(await page.locator("#error .muted").textContent(), "");
         await deliver(page, view(receipt));
-        await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
         assert.equal(await page.getByRole("alert").textContent(), "");
-        await page.getByRole("button", { name: "Open step pictures", exact: true }).click();
+        await page.getByRole("button", { name: "See 1 step", exact: true }).click();
         if (serverTools) await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 2), result: {} });
         assert.equal(await page.getByRole("alert").textContent(), serverTools
-          ? "This chat app did not pass on the pictures."
+          ? "This chat app did not pass on Bao's run. Open Bao to see it."
           : "This chat app cannot load more from Bao. Open Bao to see this run.");
         assert.equal(await page.locator("#error .muted").textContent(), "");
       } finally { await page.close(); }
     }
   });
 
-  await t.test("picture replies survive same-run updates without clearing newer errors", async () => {
-    const paged = { ...receipt, nextStepOffset: 20 };
-    for (const update of ["paging", "host"] as const) {
-      const page = await mount(browser);
-      try {
-        await deliver(page, view(paged));
-        await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
-        await page.getByRole("button", { name: "Open step pictures", exact: true }).click();
-        const failedPicture = await lastCall(page);
-        await deliver(page, view(paged));
-        await deliver(page, { jsonrpc: "2.0", id: failedPicture, error: { message: "Picture read failed" } });
-        assert.equal(await page.getByRole("alert").textContent(), "Picture read failed");
-        await page.getByRole("button", { name: "Open step pictures", exact: true }).click();
-        const picture = await lastCall(page, 2);
-        assert.equal(await page.getByRole("alert").textContent(), "");
-        if (update === "paging") {
-          await page.getByRole("button", { name: "Next steps", exact: true }).click();
-          await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 3), result: { _meta: { baoViewer: paged } } });
-        } else await deliver(page, view(paged));
-        await page.getByRole("button", { name: "Next steps", exact: true }).click();
-        await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, update === "paging" ? 4 : 3), error: { message: "Newer read failed" } });
-        await deliver(page, { jsonrpc: "2.0", id: picture, result: { _meta: { baoPictures: { runId: run.id, stepId: "project", pictures: [{ phase: "after", mimeType: "image/png", data: "iVBORw0KGgo=" }] } } } });
-        assert.equal(await page.locator("img").count(), 1);
-        assert.equal(await page.getByRole("alert").textContent(), "Newer read failed");
-        await deliver(page, view({ ...receipt, steps: [{ ...receipt.steps[0], picturesAllowed: false }] }));
-        assert.equal(await page.locator("img").count(), 0);
-      } finally { await page.close(); }
-    }
+  await t.test("a step list read the person has moved past changes nothing", async () => {
+    const page = await mount(browser);
+    try {
+      await deliver(page, view({ ...receipt, run: { ...run, stepCount: 2 } }));
+      await page.getByRole("button", { name: "See all 2 steps", exact: true }).click();
+      const newest = await lastCall(page);
+      await page.getByRole("button", { name: "Oldest first", exact: true }).click();
+      const rows = [{ ...step, id: "first", index: 1, parts: ["First"] }, { ...step, id: "second", index: 2, parts: ["Second"] }];
+      await deliver(page, { jsonrpc: "2.0", id: newest, result: { _meta: { baoViewer: { ...receipt, steps: [rows[1]] } } } });
+      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 2), result: { _meta: { baoViewer: { ...receipt, run: { ...run, stepCount: 2 }, steps: rows } } } });
+      await page.locator(".step-row").first().waitFor();
+      assert.deepEqual(await page.locator(".step-row .step-sentence").allTextContents(), ["First", "Second"], "the newest-first reply that came late is dropped");
+      assert.equal(await page.getByRole("alert").textContent(), "");
+    } finally { await page.close(); }
   });
 
   await t.test("fallback and host text pairs pass AA in both themes", async () => {
@@ -208,10 +200,10 @@ test("viewer design survives long labels, host updates, errors and text resize",
         const page = await mount(browser, { theme, styles: { variables } });
         try {
           await deliver(page, view(receipt));
-          await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
-          await page.getByRole("button", { name: "Open step pictures", exact: true }).click();
-          await deliver(page, { jsonrpc: "2.0", id: await lastCall(page), error: { message: "Read failed" } });
-          for (const selector of ["h1", ".browser-caption", ".muted", ".status", "button", "[role=alert]"]) {
+          await openSteps(page);
+          await page.getByRole("button", { name: "Oldest first", exact: true }).click();
+          await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 2), error: { message: "Read failed" } });
+          for (const selector of ["h1", ".browser-caption", ".muted", ".status", "button", "[role=alert]", ".step-row[aria-current] .step-meta", ".step-row[aria-current] .step-sentence"]) {
             const pair = await page.locator(selector).first().evaluate((node) => {
               const style = getComputedStyle(node);
               let parent: Element | null = node;
@@ -243,7 +235,7 @@ test("viewer design survives long labels, host updates, errors and text resize",
       assert.doesNotMatch(words, /\bBAO\b|overlay timeout|target picture/);
 
       await deliver(page, view({ ...receipt, run: { ...run, modelCalls: null } }));
-      await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
+      await openSteps(page, 2);
       const receiptWords = await page.locator("#root").innerText();
       assert.doesNotMatch(receiptWords, /\bBAO\b|Read-only|read-back|Model calls|run-design|Library/);
     } finally { await page.close(); }
@@ -268,7 +260,7 @@ test("viewer design survives long labels, host updates, errors and text resize",
     } finally { await page.close(); }
   });
 
-  await t.test("navigation renders receipts and picture reads ignore stale views", async () => {
+  await t.test("navigation renders receipts and step list reads ignore stale views", async () => {
     const page = await mount(browser);
     try {
       await deliver(page, view(history));
@@ -276,14 +268,10 @@ test("viewer design survives long labels, host updates, errors and text resize",
       await page.keyboard.press("Enter");
       await deliver(page, { jsonrpc: "2.0", id: await lastCall(page), result: { _meta: { baoViewer: receipt } } });
       assert.equal(await page.locator("h1").textContent(), run.name);
-      await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
-      await page.getByRole("button", { name: "Open step pictures", exact: true }).click();
-      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 2), result: { _meta: { baoPictures: { runId: run.id, stepId: "project", pictures: [] } } } });
-      assert.equal(await page.getByText("No pictures of this step.").count(), 1);
-      let count = 2;
-      for (const reply of [{ result: { _meta: { baoPictures: { runId: "run-other", stepId: "project", pictures: [] } } } }, { error: { message: "Stale picture read failed" } }]) {
-        await deliver(page, view({ ...receipt, run: { ...run, id: "run-other" } }));
-        await page.getByRole("button", { name: "Open step pictures", exact: true }).click();
+      let count = 1;
+      for (const reply of [{ result: { _meta: { baoViewer: receipt } } }, { error: { message: "Stale step read failed" } }]) {
+        await deliver(page, view(receipt));
+        await page.getByRole("button", { name: "See 1 step", exact: true }).click();
         const stale = await lastCall(page, ++count);
         await deliver(page, view(history));
         await page.getByRole("button", { name: "Inspect run", exact: true }).focus();
@@ -298,37 +286,42 @@ test("viewer design survives long labels, host updates, errors and text resize",
   const fullscreenHost = { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] };
   /** The height the viewer reports to the host, which sets the card's height in the chat. */
   const height = (page: Page) => page.evaluate(() => Math.ceil(document.documentElement.getBoundingClientRect().height));
-  const longReceipt = { ...receipt, run: { ...run, stepCount: 20 }, steps: Array.from({ length: 20 }, (_, index) => ({ ...receipt.steps[0], id: `step-${index}`, index: index + 1 })) };
+  const longReceipt = { ...receipt, run: { ...run, stepCount: 20 }, steps: Array.from({ length: 20 }, (_, index) => ({ ...step, id: `step-${index}`, index: 20 - index })) };
 
-  await t.test("closing full screen with the host's own control puts the receipt back to its short form", async () => {
+  await t.test("closing full screen with the host's own control puts the run card back to its short form", async () => {
     const page = await mount(browser, fullscreenHost);
     try {
       await deliver(page, view(longReceipt));
       const short = await height(page);
-      await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
+      await page.getByRole("button", { name: "See all 20 steps", exact: true }).click();
       await deliver(page, { jsonrpc: "2.0", id: await lastCall(page), result: { mode: "fullscreen" } });
       await deliver(page, context({ displayMode: "fullscreen" }));
-      assert.equal(await page.getByRole("heading", { name: "Step results", exact: true }).count(), 1);
+      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, 2), result: { _meta: { baoViewer: longReceipt } } });
+      const steps = page.getByRole("region", { name: "Steps", exact: true });
+      assert.equal(await steps.count(), 1);
+      assert.equal(await page.evaluate(() => document.documentElement.getBoundingClientRect().height), 900, "full screen fills the window");
+      assert.equal(await page.locator(".steps-items").evaluate((node) => node.scrollHeight > node.clientHeight), true, "the list scrolls on its own");
       // Claude Desktop's full-screen window has its own close button; the viewer only hears the new mode.
       await deliver(page, context({ displayMode: "inline" }));
-      assert.equal(await page.getByRole("heading", { name: "Step results", exact: true }).count(), 0);
-      assert.equal(await page.getByRole("button", { name: "Inspect receipt", exact: true }).count(), 1);
+      assert.equal(await steps.count(), 0);
+      assert.equal(await page.getByRole("button", { name: "See all 20 steps", exact: true }).count(), 1);
       assert.equal(await height(page), short);
     } finally { await page.close(); }
   });
 
-  await t.test("a host with no full screen shows the receipt inline at a capped height", async () => {
+  await t.test("a host with no full screen shows the step list inline in a 480 px box", async () => {
     const page = await mount(browser);
     try {
       await deliver(page, view(longReceipt));
       const short = await height(page);
-      await page.getByRole("button", { name: "Inspect receipt", exact: true }).click();
-      const receiptRegion = page.getByRole("region", { name: "Receipt", exact: true });
-      assert.equal(await receiptRegion.getByRole("heading", { name: "Step results", exact: true }).count(), 1);
-      assert.ok(await height(page) <= short + 540, `the open receipt, its 480px scroll box and Close receipt add ${await height(page) - short}px to the chat`);
-      assert.equal(await receiptRegion.evaluate((node) => node.scrollHeight > node.clientHeight), true, "the rest of the receipt scrolls inside the card");
-      await page.getByRole("button", { name: "Close receipt", exact: true }).click();
-      assert.equal(await page.getByRole("heading", { name: "Step results", exact: true }).count(), 0);
+      await page.getByRole("button", { name: "See all 20 steps", exact: true }).click();
+      await deliver(page, { jsonrpc: "2.0", id: await lastCall(page), result: { _meta: { baoViewer: longReceipt } } });
+      const steps = page.getByRole("region", { name: "Steps", exact: true });
+      assert.equal(await steps.evaluate((node) => node.getBoundingClientRect().height), 480);
+      assert.ok(await height(page) <= short + 540, `the open list, its 480px box and Close steps add ${await height(page) - short}px to the chat`);
+      assert.equal(await page.locator(".steps-items").evaluate((node) => node.scrollHeight > node.clientHeight), true, "the rest of the list scrolls inside the box");
+      await page.getByRole("button", { name: "Close steps", exact: true }).click();
+      assert.equal(await steps.count(), 0);
       assert.equal(await height(page), short);
     } finally { await page.close(); }
   });
