@@ -24,8 +24,8 @@ const finish = { outcome: "passed", reason: "", done: [] as string[], steps: 0, 
 
 function receipt(name: string) {
   return {
-    view: "receipt", run: { id: "run-fixture", workflowId: "fixture", name, at: 1, kind: "replay", status: "passed", stepCount: 0, modelCalls: 0, healCount: 0 },
-    live: false, latest: null, finish, steps: [], workflow: null, handoff: null, stepOffset: 0, nextStepOffset: null,
+    view: "receipt", run: { id: "run-fixture", workflowId: "fixture", name, at: 1, kind: "replay", status: "passed", stepCount: 0, modelCalls: 0 },
+    live: false, latest: null, finish, steps: [], handoff: null, stepOffset: 0, nextStepOffset: null,
   };
 }
 

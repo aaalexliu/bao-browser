@@ -1,4 +1,3 @@
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,31 +7,24 @@ import { startApp } from "../../src/app/server";
 import { shellPlaces, shellScreen, shellScreens, type Screen } from "../../src/app/shell-navigation";
 import { commandItems, rail, shellList, type ShellState } from "../../src/app/views";
 import { testChromium } from "../../src/test-browser";
-import type { WorkflowV2 } from "../../src/v1/schema";
 import { scaledMs } from "../runtime";
 
 const routes = [
-  ["runs", "runs", "Runs"], ["live", "runs", "Live session"], ["heals", "runs", "Heals"],
-  ["library", "workflows", "Library"], ["capture", "workflows", "Capture"],
-  ["teach", "workflows", "Teach"], ["replay", "workflows", "Run"],
-  ["settings", "settings", "Settings"], ["logins", "settings", "Logins"],
+  ["runs", "runs"], ["live", "runs"], ["settings", "settings"], ["logins", "settings"],
 ] as const;
 
-test("with Replay on, three places keep all nine screens and their detail routes reachable", () => {
-  assert.deepEqual(shellPlaces.map((place) => place.label), ["Runs", "Workflows", "Settings"]);
-  assert.equal(Object.keys(shellScreens).length, 9);
+test("two places keep all four screens and the run detail route reachable", () => {
+  assert.deepEqual(shellPlaces.map((place) => place.label), ["Runs", "Settings"]);
+  assert.equal(Object.keys(shellScreens).length, 4);
   for (const [screen, place] of routes) {
     assert.equal(shellScreens[screen].place, place);
-    assert.match(rail({ settings: { replay: true } }, screen), new RegExp(`data-place="${place}"[^>]*aria-current="page"`));
-    if (screen === "library") assert.equal(shellList(screen, {}), "");
-    else if (place === "runs") assert.doesNotMatch(shellList(screen, {}), /aria-label="Runs screens"/);
+    assert.match(rail({}, screen), new RegExp(`data-place="${place}"[^>]*aria-current="page"`));
+    assert.doesNotMatch(rail({}, screen), /data-place="workflows"/);
+    if (place === "runs") assert.doesNotMatch(shellList(screen, {}), /aria-label="Runs screens"/);
     else assert.match(shellList(screen, {}), new RegExp(`data-screen="${screen}"[^>]*aria-current="page"`));
-    assert.ok(commandItems([], true).some((item) => item.screen === screen));
+    assert.ok(commandItems().some((item) => item.screen === screen));
   }
-  for (const [screen, parent] of [["run", "runs"], ["workflow", "library"], ["import", "library"]] as const) {
-    assert.equal(shellScreen(screen), parent);
-  }
-  assert.match(shellList("heals", { runs: [{ id: "run", workflowId: "wf", status: "passed", heals: [{ id: "heal" }] }] }), /data-heal="heal" data-run="run"/);
+  assert.equal(shellScreen("run"), "runs");
 });
 
 test("native narrow headers reserve one clearance and keep controls clickable", { timeout: scaledMs(60_000) }, async () => {
@@ -54,50 +46,26 @@ test("native narrow headers reserve one clearance and keep controls clickable", 
           if (enabled) document.documentElement.dataset.baoNative = "true";
           else delete document.documentElement.dataset.baoNative;
         }, native);
-        for (const screen of ["runs", "library", "settings"] as const) {
+        for (const screen of ["runs", "settings"] as const) {
           if (screen !== "runs") {
             if (width <= 1060) await page.locator("#sidebar-toggle:visible").click();
             await page.locator(`#rail [data-screen=${screen}]`).click();
           }
-          if (screen === "library") {
-            await page.locator("#main .library-heading").waitFor();
-            assert.equal(await page.locator("#screen-list").isVisible(), false);
-            const geometry = await page.locator("#content").evaluate((content) => {
-              const header = content.querySelector(".library-heading")!;
-              const rect = header.getBoundingClientRect();
-              const box = content.getBoundingClientRect();
-              const controls = [...header.children].filter((node) => getComputedStyle(node).display !== "none");
-              return {
-                contentTop: box.top, contentLeft: box.left, contentRight: box.right,
-                headerTop: rect.top, headerHeight: rect.height,
-                contained: controls.every((node) => { const control = node.getBoundingClientRect(); return control.top >= rect.top && control.bottom <= rect.bottom && control.left >= rect.left && control.right <= rect.right; }),
-              };
-            });
-            assert.deepEqual(geometry, { contentTop: native && width <= 1060 ? 52 : 0, contentLeft: width <= 1060 ? 0 : 212, contentRight: width, headerTop: native && width <= 1060 ? 52 : 0, headerHeight: 52, contained: true }, `Library ${width}px native=${native}`);
-            for (const button of await page.locator("#main .library-heading button").all()) {
-              if (await button.isVisible()) await button.click({ trial: true });
-            }
-          } else {
-            const geometry = await page.locator("#screen-list").evaluate((list) => {
-              const header = list.querySelector(".pane-bar")!;
-              const rect = header.getBoundingClientRect();
-              const controls = [...header.children].filter((node) => getComputedStyle(node).display !== "none");
-              return {
-                top: rect.top, height: rect.height,
-                bodyTop: list.querySelector("#runs, nav")!.getBoundingClientRect().top,
-                contained: controls.every((node) => { const box = node.getBoundingClientRect(); return box.top >= rect.top && box.bottom <= rect.bottom; }),
-              };
-            });
-            assert.deepEqual(geometry, { top: native && width <= 1060 ? 52 : 0, height: 52, bodyTop: native && width <= 1060 ? 104 : 52, contained: true }, `${screen} ${width}px native=${native}`);
-            for (const button of await page.locator("#screen-list > .pane-bar button, #screen-list > nav button").all()) {
-              if (await button.isVisible()) await button.click({ trial: true });
-            }
+          const geometry = await page.locator("#screen-list").evaluate((list) => {
+            const header = list.querySelector(".pane-bar")!;
+            const rect = header.getBoundingClientRect();
+            const controls = [...header.children].filter((node) => getComputedStyle(node).display !== "none");
+            return {
+              top: rect.top, height: rect.height,
+              bodyTop: list.querySelector("#runs, nav")!.getBoundingClientRect().top,
+              contained: controls.every((node) => { const box = node.getBoundingClientRect(); return box.top >= rect.top && box.bottom <= rect.bottom; }),
+            };
+          });
+          assert.deepEqual(geometry, { top: native && width <= 1060 ? 52 : 0, height: 52, bodyTop: native && width <= 1060 ? 104 : 52, contained: true }, `${screen} ${width}px native=${native}`);
+          for (const button of await page.locator("#screen-list > .pane-bar button, #screen-list > nav button").all()) {
+            if (await button.isVisible()) await button.click({ trial: true });
           }
         }
-        if (width <= 1060) await page.locator("#sidebar-toggle:visible").click();
-        await page.locator("#rail [data-place=runs]").click();
-        await page.locator(".runs-record").click();
-        await page.locator("#start-url").waitFor();
       }
     }
   } finally {
@@ -113,27 +81,14 @@ test("the running app keeps navigation, details, keyboard focus and narrow layou
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  const workflow: WorkflowV2 = testWorkflow({
-    schema: "bao.workflow/v4", id: "wf-shell", name: "Read the local fixture", createdAt: 1,
-    startUrl: "/fixture", inputs: [], steps: [{
-      id: "open",
-      index: 0,
-      timeoutMs: 1000,
-      caption: { text: "Open fixture", citation: { text: "Open fixture", source: "name" } },
-      action: "click",
-      target: {
-        locators: [{ kind: "role", role: "button", name: "Open fixture" }, { kind: "text", value: "Open fixture" }],
-        hint: { role: "button", surface: "dom" },
-      },
-    }],
-  });
-  app.library.save(workflow);
-  app.library.saveRun({ id: "run-shell", workflowId: workflow.id, status: "passed", at: 1, steps: [], heals: [] });
+  const name = "Read the local fixture";
+  app.library.saveRun({ id: "run-shell", workflowId: "agent-browser", kind: "capture", task: name, status: "passed", at: 1, steps: [], heals: [] });
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const url = `http://127.0.0.1:${app.port}`;
   const accessibilityIssues: string[] = [];
+  const headings: Record<string, string> = { runs: name, live: "Live session", logins: "Logins" };
   async function checkTitle(expected: string): Promise<void> {
     const title = await page.title();
     if (title !== expected) accessibilityIssues.push(`Expected title "${expected}", got "${title}"`);
@@ -152,28 +107,15 @@ test("the running app keeps navigation, details, keyboard focus and narrow layou
     }
   }
   async function navigate(screen: Screen, place: string): Promise<void> {
-    if (await page.locator(".cap-back").isVisible()) await page.locator(".cap-back").click();
     const primary = page.locator(`#rail [data-place="${place}"]`);
     await primary.waitFor({ state: "attached" });
     if (!await primary.isVisible()) await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
     await primary.click();
     if (screen === "logins") await page.locator('#settings [data-screen="logins"]').click();
-    else if (place === "workflows" && screen !== "library") {
-      if (screen === "capture") {
-        await page.getByRole("button", { name: "Record", exact: true }).click();
-      } else {
-        await page.keyboard.press("ControlOrMeta+k");
-        await page.locator("#palette-input").fill(screen === "teach" ? "Teach" : "Replay");
-        await page.locator(`#palette-list [data-command="${screen}"]`).click();
-      }
-    } else if (screen === "live" || screen === "heals") {
+    else if (screen === "live") {
       await page.keyboard.press("ControlOrMeta+k");
-      await page.locator("#palette-input").fill(screen === "live" ? "Live" : "Heals");
-      await page.locator(`#palette-list [data-command="${screen}"]`).click();
-    }
-    if (screen === "capture") {
-      await page.waitForResponse((response) => response.url().endsWith("/api/state"));
-      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await page.locator("#palette-input").fill("Live");
+      await page.locator('#palette-list [data-command="live"]').click();
     }
     assert.equal(await page.locator("#main").evaluate((element) => element === document.activeElement), true, `${screen} at ${page.viewportSize()?.width}px focused ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`);
   }
@@ -181,90 +123,43 @@ test("the running app keeps navigation, details, keyboard focus and narrow layou
     await page.goto(url);
     await page.waitForSelector("#runs");
     await checkTitle("Bao");
-    assert.equal(await page.locator("#rail nav button").count(), 3);
+    assert.equal(await page.locator("#rail nav button").count(), 2);
     for (const width of [1200, 720, 320]) {
       await page.setViewportSize({ width, height: 800 });
       const listBounds = await page.locator("#screen-list").boundingBox();
       assert.equal(listBounds?.x, width === 1200 ? 212 : 0);
       assert.equal(listBounds?.width, width === 1200 ? 340 : width === 720 ? 296 : 320);
-      for (const [screen, place, heading] of routes) {
+      for (const [screen, place] of routes) {
         await navigate(screen, place);
-        if (screen === "settings") await page.locator("#set-runs").waitFor();
-        else await page.waitForFunction((text) => document.querySelector("#main h2")?.textContent?.startsWith(text), screen === "library" ? "Workflows" : screen === "runs" ? workflow.name : heading);
+        if (screen === "settings") await page.locator("#set-perm").waitFor();
+        else await page.waitForFunction((text) => document.querySelector("#main h2")?.textContent?.startsWith(text), headings[screen]);
         await checkTitle("Bao");
-        assert.equal(await page.locator("#screen-list [aria-current=page]").count(), place === "runs" || screen === "library" || screen === "settings" ? 0 : 1);
+        assert.equal(await page.locator("#screen-list [aria-current=page]").count(), place === "runs" || screen === "settings" ? 0 : 1);
         if (screen === "settings") {
-          assert.equal(await page.locator('#screen-list [data-settings-jump="runs"]').getAttribute("aria-current"), "true");
+          assert.equal(await page.locator('#screen-list [data-settings-jump="perm"]').getAttribute("aria-current"), "true");
           assert.equal(await page.locator("#screen-list [aria-current]").count(), 1);
-        } else if (place !== "runs" && screen !== "library") {
+        } else if (place !== "runs") {
           assert.equal(await page.locator(`#screen-list [data-screen="${screen}"]`).getAttribute("aria-current"), "page");
         }
         const bounds = await page.locator("#content").evaluate((element) => ({ width: element.clientWidth, scroll: element.scrollWidth }));
         assert.ok(bounds.scroll <= bounds.width + 1, `${screen} at ${width}px overflows: ${JSON.stringify(bounds)}`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        if (screen === "library") {
-          await page.getByRole("button", { name: "Search workflows", exact: true }).click();
-          assert.equal(await page.locator("#palette-open").evaluate((element) => {
-            const label = document.createRange();
-            label.selectNodeContents(element);
-            const lines = [...label.getClientRects()];
-            const button = element.getBoundingClientRect();
-            return lines.length === 1 && lines.every((line) => line.left >= button.left && line.right <= button.right && line.top >= button.top && line.bottom <= button.bottom);
-          }), true, `Library command shortcut spills outside its button at ${width}px`);
-          await page.locator("#palette-open").click();
-          assert.equal(await page.locator("#palette-input").evaluate((element) => element === document.activeElement), true);
-          await page.keyboard.press("Escape");
-        }
       }
     }
     await page.setViewportSize({ width: 1200, height: 800 });
-    for (const [theme, linkColor, inputBorder, surfaceColor] of [
-      ["light", "rgb(29, 29, 31)", "rgb(110, 110, 115)", "rgb(255, 255, 255)"],
-      ["dark", "rgb(242, 242, 247)", "rgb(161, 161, 166)", "rgb(30, 30, 30)"],
+    for (const [theme, linkColor, surfaceColor] of [
+      ["light", "rgb(29, 29, 31)", "rgb(255, 255, 255)"],
+      ["dark", "rgb(242, 242, 247)", "rgb(30, 30, 30)"],
     ] as const) {
       await page.evaluate((value) => localStorage.setItem("bao-theme", value), theme);
       await page.reload();
       await navigate("live", "runs");
       assert.equal(await page.locator("#runs [data-open-run=run-shell]").evaluate((element) => getComputedStyle(element).color), linkColor);
-      await navigate("library", "workflows");
-      const title = page.getByRole("button", { name: workflow.name, exact: true });
-      assert.ok((await title.boundingBox())!.height < 32);
-      assert.equal(await page.locator("#library-search").evaluate((element) => getComputedStyle(element).borderTopColor), inputBorder);
       assert.equal(await page.locator("#content").evaluate((element) => getComputedStyle(element).backgroundColor), surfaceColor);
       assert.equal(await page.locator("#rail").evaluate((element) => getComputedStyle(element).paddingTop), "52px");
     }
     await page.evaluate(() => localStorage.setItem("bao-theme", "light"));
     await page.reload();
-    await navigate("library", "workflows");
-    const search = page.locator("#library-search");
-    await page.getByRole("button", { name: "Search workflows", exact: true }).click();
-    await search.fill("Read");
-    const searchBeforePoll = await search.elementHandle();
-    let pendingHeal = false;
-    await page.route("**/api/state", async (route) => {
-      const response = await route.fetch();
-      const state = await response.json() as ShellState & { settings: Record<string, unknown> };
-      await route.fulfill({ json: { ...state, settings: { ...state.settings, promoteAfter: 99 }, runs: (state.runs || []).map((run) => run.id === "run-shell" && pendingHeal ? { ...run, heals: [{ id: "heal-shell" }] } : run) } });
-    });
-    await page.waitForFunction((element) => !element?.isConnected, searchBeforePoll);
-    assert.equal(await search.evaluate((element) => element === document.activeElement), true);
-    assert.equal(await search.inputValue(), "Read");
-    await checkTitle("Bao");
-    await page.getByRole("button", { name: workflow.name, exact: true }).focus();
-    await scrollContent();
-    await page.keyboard.press("Enter");
-    await page.waitForSelector("#workflow-detail");
-    await checkTitle("Bao");
-    await checkDetailFocus("Workflow detail");
-    await page.locator("#workflow-options > summary").click();
-    await page.locator("#workflow-edit summary").click();
-    await page.locator("#edit-json").focus();
-    pendingHeal = true;
-    await page.locator('#attention[data-count="1"]').waitFor();
-    assert.equal(await page.locator("#attention-label").innerText(), "Nothing running");
-    assert.equal(await page.locator("#edit-json").evaluate((element) => element === document.activeElement), true);
-    await checkTitle("Bao");
-    assert.equal(await page.locator("#rail [data-place=workflows]").getAttribute("aria-current"), "page");
     await navigate("runs", "runs");
     await page.locator('[data-open-run="run-shell"]').first().click();
     await page.locator("#run-receipt").waitFor();
@@ -275,7 +170,6 @@ test("the running app keeps navigation, details, keyboard focus and narrow layou
     await page.waitForSelector("#run-receipt");
     await checkTitle("Bao");
     await checkDetailFocus("Run detail");
-    await page.unroute("**/api/state");
     assert.deepEqual(accessibilityIssues, []);
     assert.equal(await page.locator("#rail [data-place=runs]").getAttribute("aria-current"), "page");
     await page.setViewportSize({ width: 720, height: 800 });
@@ -305,49 +199,18 @@ test("the running app keeps navigation, details, keyboard focus and narrow layou
     }
     await command("Logins");
     await page.getByText("https://saved.example", { exact: true }).waitFor();
-    const hostAccess = page.waitForRequest("**/api/extension/host-access");
+    const profiles = page.waitForRequest("**/api/chrome-profiles");
     await command("Settings");
-    await hostAccess;
-    for (const entry of ["palette", "screen-list", "workflow-command"] as const) {
-      await navigate("library", "workflows");
-      await page.locator(`[data-open-workflow="${workflow.id}"]`).click();
-      await page.locator('[data-run-from="open"]').click();
-      await page.getByText("Run from step 1. Earlier steps are not re-run.", { exact: true }).waitFor();
-      await navigate("runs", "runs");
-      if (entry === "palette") await command("Replay");
-      else if (entry === "workflow-command") {
-        await page.keyboard.press("ControlOrMeta+k");
-        await page.locator("#palette-input").fill(`Run ${workflow.name}`);
-        await page.locator(`#palette-list [data-command="run-${workflow.id}"]`).click();
-      } else await navigate("replay", "workflows");
-      assert.equal(await page.locator("#run-from-note").count(), 0);
-      await page.locator("#run").waitFor();
-    }
+    await profiles;
     await page.route("**/api/state", async (route) => {
       const response = await route.fetch();
-      const current = await response.json() as ShellState & { settings: Record<string, unknown> };
-      await route.fulfill({ json: { ...current, settings: { ...current.settings, pageEngine: "dom" }, helper: { label: "helper available", platform: "darwin", accessibility: false } } });
+      const current = await response.json() as ShellState;
+      await route.fulfill({ json: { ...current, helper: { label: "helper available", platform: "darwin", accessibility: false } } });
     });
     await page.goto(url);
     await page.locator("#runs").waitFor();
     assert.equal(await page.locator("#onboarding, #perm-dot").count(), 0);
-    await navigate("library", "workflows");
-    assert.equal(await page.locator("#onboarding, #perm-dot").count(), 0);
     await page.unroute("**/api/state");
-    for (const mode of ["record", "teach"] as const) {
-      await page.route("**/api/state", async (route) => {
-        const response = await route.fetch();
-        const current = await response.json() as ShellState & { settings: Record<string, unknown> };
-        await route.fulfill({ json: { ...current, recording: mode === "record", teach: mode === "teach" ? { phase: "live", cards: [], decisions: [] } : undefined } });
-      });
-      await page.goto(url);
-      const bar = page.locator(mode === "record" ? "#record-bar" : "#teach-bar");
-      await bar.waitFor();
-      for (const button of await bar.locator("button").all()) {
-        assert.equal((await button.boundingBox())!.height, 26);
-      }
-      await page.unroute("**/api/state");
-    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -364,11 +227,6 @@ test("the palette takes focus from the modal sidebar without a queued close stea
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  const workflow: WorkflowV2 = testWorkflow({
-    schema: "bao.workflow/v4", id: "wf-palette", name: "Local palette fixture", createdAt: 1,
-    startUrl: "/fixture", inputs: [], steps: [],
-  });
-  app.library.save(workflow);
   const page = await browser.newPage({ viewport: { width: 720, height: 800 } });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -397,10 +255,10 @@ test("the palette takes focus from the modal sidebar without a queued close stea
       assert.equal(focus.focused, true, `queued sidebar close left focus on ${focus.active}`);
     };
     const commands = [
-      ["Settings", "settings", "#set-runs", "main"],
-      [`Open ${workflow.name}`, `open-${workflow.id}`, "#workflow-detail", "main"],
-      [`Run ${workflow.name}`, `run-${workflow.id}`, "#run", "main"],
-      ["Toggle appearance", "theme", "#run", "BODY"],
+      ["Settings", "settings", "#set-perm", "main"],
+      ["Logins", "logins", "#login-site", "main"],
+      ["Live", "live", "#live-session", "main"],
+      ["Toggle appearance", "theme", "#live-session", "BODY"],
     ] as const;
     for (const width of [1060, 720]) {
       await page.setViewportSize({ width, height: 800 });

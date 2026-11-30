@@ -461,7 +461,6 @@ test("an installed bundle serves extension settings and imports synthetic localS
     },
   });
   assert.equal(staged.status, 0, staged.stderr || staged.stdout);
-  assert.equal(existsSync(path.join(dest, "extension/src/host-grant.js")), true);
   assert.equal(existsSync(path.join(dest, "extension/dist/manifest.json")), true);
   assert.equal(existsSync(path.join(dest, "extension/dist/background.js")), true);
   assert.equal(existsSync(path.join(dest, "bao/src/app/app.js")), true);
@@ -522,7 +521,7 @@ test("an installed bundle serves extension settings and imports synthetic localS
   `], {
     cwd: bao,
     encoding: "utf8",
-    env: { PATH: process.env.PATH, HOME: homeForHost, BAO_FAKE_HOME: path.join(homeForHost, "library"), BAO_HEAL_CURSOR_ACCOUNT: "0" },
+    env: { PATH: process.env.PATH, HOME: homeForHost, BAO_FAKE_HOME: path.join(homeForHost, "library") },
   });
   assert.equal(shared.status, 0, shared.stderr);
   assert.match(shared.stdout, /one shared saved-secret owner/);
@@ -582,7 +581,6 @@ test("an installed bundle serves extension settings and imports synthetic localS
     env: {
       PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH || ""}`,
       HOME: fakeHome,
-      BAO_HEAL_CURSOR_ACCOUNT: "0",
       BAO_HOME: dataHome,
     },
     stdio: ["ignore", "pipe", "pipe"],

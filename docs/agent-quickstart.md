@@ -36,7 +36,7 @@ Pre-approval skips only the agent's own prompt. Without pre-approval, Codex asks
 
 Agents drive Chrome through `agent_browser`. It accepts native commands and an argv array, and records commands and page evidence in Library Runs. See [Direct MCP commands](agent-browser-engine.md#direct-mcp-commands) for browser choices. The default is the owner's running Chrome: `browser: "current"` on the first `open`. The grant is in [Device Control and Data Access](permissions.md#device-control-and-data-access). It needs neither Automation nor Screen Recording. Without that grant, an open that named no browser uses the Bao profile and says why. Bao does not block final clicks. Raw evidence can contain credentials; this route does not redact them. See [What stays on this Mac](permissions.md#what-stays-on-this-mac).
 
-The older live tool surface and its workflow replay driver are retired. A saved file that is not [schema v4](workflow-schema.md) is not loaded.
+The older live tool surface is retired.
 
 ```sh
 npm run build:desktop
@@ -102,9 +102,9 @@ Leave `BAO_MCP_LIVE` unset for the [agent server](bao.md#mcp). The evaluator is 
 
 `./install-extension.sh` builds `extension/dist` and copies it to `~/.bao-browser/extension`. The extension id is `jcjcpblcjaakcmbgljdjkfgmmdfdbnfj`. Reload, the native-host manifest, and the popup check are in [extension.md](extension.md).
 
-## Retired workflows
+## Retired live driver
 
-The `cdp-live` workflow driver no longer runs. See [retirement behavior](cdp-live.md). For current Chrome commands, profile copies, recording, and cleanup, see [agent-browser pass-through](agent-browser-engine.md).
+The `cdp-live` driver no longer runs. See [retirement behavior](cdp-live.md). For current Chrome commands, profile copies, recording, and cleanup, see [agent-browser pass-through](agent-browser-engine.md).
 
 ## Checks
 

@@ -155,7 +155,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       if (userRequest !== undefined) { live(); return; }
       const list = listOf(view);
       if (list) { void refreshSteps(list).catch((err: Error) => error(err)).finally(() => live()); return; }
-      void show("inspect_run", { run_id: view.run.id, step_offset: view.stepOffset, workflow_offset: view.workflow?.offset ?? 0 }, true)
+      void show("inspect_run", { run_id: view.run.id, step_offset: view.stepOffset }, true)
         .catch((err: Error) => error(err));
     }, LIVE_MS);
   }
@@ -173,7 +173,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     }).catch(() => undefined);
   }
   async function inspect(runId: string): Promise<void> {
-    await show("inspect_run", { run_id: runId, step_offset: 0, workflow_offset: 0 });
+    await show("inspect_run", { run_id: runId, step_offset: 0 });
   }
   /** The step list, when it is open on the run shown. */
   function listOf(view: View | undefined): StepList | undefined {

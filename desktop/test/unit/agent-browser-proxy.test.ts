@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -771,7 +772,7 @@ test("proxy saves raw commands, native errors, timing, screenshots, partial runs
       if (step.native.command === "close") assert.match(step.afterShotError!, /Session closed/);
       else assert.deepEqual(await readFile(path.join(library.root, "shots", "runs", saved.id, step.afterShot!)), png);
     }
-    assert.equal(library.list().workflows.length, 0, "recording does not create a workflow");
+    assert.equal(existsSync(path.join(library.root, "workflows")), false, "recording does not create a workflow");
     await f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId);
     f.proxy.disconnect();
     await f.proxy.close();

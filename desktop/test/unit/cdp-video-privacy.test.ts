@@ -5,8 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { CdpSocket } from "../../src/cdp-live/socket";
-import { startCdpVideo } from "../../src/engines/cdp-video";
-import { ffmpegBin } from "../../src/v1/replay-video";
+import { ffmpegBin, startCdpVideo } from "../../src/engines/cdp-video";
 import { redactedPng } from "../../src/v1/redacted-png";
 import { scaledMs } from "../runtime";
 

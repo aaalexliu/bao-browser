@@ -8,20 +8,8 @@ import path from "node:path";
 import { FrameDecoder, MAX_FROM_CHROME_BYTES, encodeFrame } from "./frames";
 import { appHostScript, installNativeHost } from "./install-host";
 import type { RelayEvent } from "../../../shared/agent-tabs";
-import type { Gesture, HelloMessage } from "./protocol";
+import type { HelloMessage } from "./protocol";
 import { EXTENSION_ID } from "./protocol";
-
-export interface TrailHandler {
-  (event: Record<string, unknown>, gesture?: Gesture): void;
-}
-
-export interface RecordHandler {
-  (kind: "start" | "stop", url: string): void;
-}
-
-export interface HostAccessHandler {
-  (access: string): void;
-}
 
 export interface ExtensionLink {
   socketPath: string;
@@ -34,10 +22,6 @@ export interface ExtensionLink {
   onRelayEvent(handler: (event: RelayEvent) => void): void;
   /** Runs when the extension's native port drops or the link closes. */
   onDrop(handler: () => void): void;
-  onTrail(handler: TrailHandler): void;
-  onRecord(handler: RecordHandler): void;
-  onHostAccess(handler: HostAccessHandler): void;
-  command(op: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<unknown>;
   waitForHello(afterSerial: number, timeoutMs?: number): Promise<HelloMessage>;
   close(): Promise<void>;
 }
@@ -92,9 +76,6 @@ export async function startExtensionLink(opts: {
   let helloSerial = 0;
   const pending = new Map<string, Pending>();
   const helloWaiters: { after: number; resolve: (hello: HelloMessage) => void; timer: NodeJS.Timeout }[] = [];
-  let trail: TrailHandler = () => {};
-  let record: RecordHandler = () => {};
-  let hostAccess: HostAccessHandler = () => {};
   let relayEvent: (event: RelayEvent) => void = () => {};
   let dropped: () => void = () => {};
   let closed = false;
@@ -123,7 +104,7 @@ export async function startExtensionLink(opts: {
 
   const onFrame = (message: unknown) => {
     if (!message || typeof message !== "object") return;
-    const body = message as { type?: string; id?: string; ok?: boolean; value?: unknown; error?: string; event?: Record<string, unknown>; gesture?: Gesture; url?: string; access?: string; resumed?: boolean; extensionId?: string; version?: string; agentTabs?: boolean };
+    const body = message as { type?: string; id?: string; ok?: boolean; value?: unknown; error?: string; resumed?: boolean; extensionId?: string; version?: string; agentTabs?: boolean };
     if (body.type === "hello") {
       noteHello({
         type: "hello",
@@ -145,22 +126,6 @@ export async function startExtensionLink(opts: {
       pending.delete(body.id);
       if (body.ok) item.resolve(body.value);
       else item.reject(new Error(body.error || "extension command failed"));
-      return;
-    }
-    if (body.type === "trail" && body.event) {
-      trail(body.event, body.gesture);
-      return;
-    }
-    if (body.type === "record-start") {
-      record("start", String(body.url || ""));
-      return;
-    }
-    if (body.type === "record-stop") {
-      record("stop", String(body.url || ""));
-      return;
-    }
-    if (body.type === "host-access") {
-      hostAccess(String(body.access || ""));
       return;
     }
   };
@@ -253,33 +218,6 @@ export async function startExtensionLink(opts: {
     },
     onDrop(handler) {
       dropped = handler;
-    },
-    onTrail(handler) {
-      trail = handler;
-    },
-    onRecord(handler) {
-      record = handler;
-    },
-    onHostAccess(handler) {
-      hostAccess = handler;
-    },
-    command(op, params = {}, timeoutMs = 30000) {
-      if (!active || active.destroyed) return Promise.reject(new Error("extension is not connected"));
-      const id = `c${Date.now().toString(36)}-${++commandSeq}`;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error(`extension timed out on ${op}`));
-        }, timeoutMs);
-        pending.set(id, { resolve, reject, timer });
-        try {
-          active?.write(encodeFrame({ type: "cmd", id, op, ...params }));
-        } catch (err) {
-          clearTimeout(timer);
-          pending.delete(id);
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
     },
     waitForHello(afterSerial, timeoutMs = 15000) {
       if (hello && helloSerial > afterSerial) return Promise.resolve(hello);

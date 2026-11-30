@@ -15,7 +15,7 @@ const root = path.resolve(dist, "../..");
 function scratchEnv(scratch: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const home = path.join(scratch, "home");
   mkdirSync(home, { recursive: true });
-  return { ...process.env, ...env, HOME: home, BAO_HOME: path.join(scratch, "library"), BAO_HEAL_CURSOR_ACCOUNT: "0" };
+  return { ...process.env, ...env, HOME: home, BAO_HOME: path.join(scratch, "library") };
 }
 
 async function serverInfo(cli: string, scratch: string, env: NodeJS.ProcessEnv = {}): Promise<{ name: string; version: string }> {

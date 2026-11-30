@@ -10,7 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { launchOwnedChrome, navigateOwned, testLaneBrowser } from "../../src/launch";
+import { launchOwnedChrome, testLaneBrowser } from "../../src/launch";
 import { scaledMs } from "../runtime";
 
 function delay(ms: number): Promise<void> {
@@ -51,7 +51,7 @@ test("the first navigation after a fresh launch is not interrupted by a restored
     try {
       const page = first.pages()[0] || await first.newPage();
       assert.equal(page.url(), "about:blank");
-      await navigateOwned(page, `${origin}/old`);
+      await page.goto(`${origin}/old`);
       await page.evaluate(() => { document.cookie = "session=kept; path=/"; });
       assert.match(await page.evaluate(() => document.cookie), /session=kept/);
       assert.equal(new URL(page.url()).pathname, "/old");
@@ -75,7 +75,7 @@ test("the first navigation after a fresh launch is not interrupted by a restored
       } else {
         console.error(`startup argv check skipped: no process listing on ${process.platform}`);
       }
-      await navigateOwned(page, `${origin}/intended`);
+      await page.goto(`${origin}/intended`);
       await delay(600);
       assert.equal(new URL(page.url()).pathname, "/intended");
       assert.match(await page.locator("#cookie").innerText(), /session=kept/);

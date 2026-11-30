@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { controlState, doneAsk, handedBack, HANDED_BACK, holdCommand, staleHold, stepControl } from "../../../shared/takeover-overlay";
+import { controlState, handedBack, HANDED_BACK, holdCommand, staleHold, stepControl } from "../../../shared/takeover-overlay";
 
 test("an acting command while the owner holds the tab waits and does not run", async () => {
   let ran = false;
@@ -44,12 +44,6 @@ test("an acting find or an eval while the owner holds the tab waits, and a find 
   assert.deepEqual(await waited("get", ["text", "#saved"]), { ran: true, held: false });
   assert.equal(staleHold(true, false, "find", ["text", "Save", "click"]), "handback", "a find admitted before a take does not run after it");
   assert.equal(staleHold(true, false, "find", ["text", "Save", "text"]), "run");
-});
-
-test("done keeps the ask and names Done", () => {
-  assert.equal(doneAsk("Sign in in the Bao window, then press Continue."), "Sign in in the Bao window, then click Done.");
-  assert.equal(doneAsk("Finish the check on the page."), "Finish the check on the page, then click Done");
-  assert.equal(doneAsk("Sign in, then click Done"), "Sign in, then click Done");
 });
 
 test("a snapshot while the owner holds the tab is not an acting command", async () => {

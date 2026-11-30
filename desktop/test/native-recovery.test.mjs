@@ -54,7 +54,7 @@ test("reopen recovers a crashed window's server without killing other listeners"
     unrelated.listen(0, "127.0.0.1");
     await once(unrelated, "listening");
     const port = String(unrelated.address().port);
-    const env = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: home, BAO_PORT: port, BAO_NODE: process.execPath, BAO_HEAL_CURSOR_ACCOUNT: "0" };
+    const env = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: home, BAO_PORT: port, BAO_NODE: process.execPath };
     for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "CURSOR_API_KEY"]) delete env[name];
     const run = (extra = {}) => {
       const child = spawn(launcher, [], { env: { ...env, ...extra } });

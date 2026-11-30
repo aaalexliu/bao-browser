@@ -21,8 +21,6 @@ jobs:
       fail-fast: false
       matrix:
         gate: [types, lint, architecture]
-    env:
-      BAO_HEAL_CURSOR_ACCOUNT: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +57,6 @@ jobs:
       matrix:
         group: [experian, video-host, isolation, browser, browser-mcp, receipt, core]
     env:
-      BAO_HEAL_CURSOR_ACCOUNT: "0"
       PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright
     steps:
       - uses: actions/checkout@v4
@@ -96,7 +93,7 @@ jobs:
         id: compiled
         with:
           path: desktop/dist
-          key: desktop-emit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/guardrails-pr.yml', '.nvmrc', 'package.json', 'package-lock.json', 'tsconfig*.json', 'extension/tsconfig.json', 'desktop/src/**/*.ts', 'desktop/test/**/*.ts', 'shared/**/*.ts', 'extension/src/host-grant.ts') }}
+          key: desktop-emit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/guardrails-pr.yml', '.nvmrc', 'package.json', 'package-lock.json', 'tsconfig*.json', 'extension/tsconfig.json', 'desktop/src/**/*.ts', 'desktop/test/**/*.ts', 'shared/**/*.ts') }}
       - name: Emit desktop JavaScript
         if: steps.compiled.outputs.cache-hit != 'true'
         run: npm run build:desktop -- --noCheck

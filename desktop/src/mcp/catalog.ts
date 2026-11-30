@@ -4,7 +4,7 @@ import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-recor
 import type { FileFact } from "../engines/agent-browser-files";
 import { receiptLink } from "../app/deeplink";
 import { scrubSaved } from "../../../shared/outbound-secrets";
-import type { ReplayArgs, WorkflowReceipt, WorkflowV2 } from "../v1/schema";
+import type { WorkflowReceipt } from "../v1/schema";
 import type { Library } from "../v1/store";
 
 export type OutcomeName = "ok" | "needs_human" | "needs_signin" | "needs_approval" | "failed";
@@ -28,8 +28,6 @@ export interface WorkflowOutcome {
   /** Local-zone clock, or "No timeout". */
   deadline?: string | null;
   resume_token?: string;
-  /** Declared workflow outputs filled by this run. */
-  outputs?: import("../v1/data-steps").OutputValue[];
   /** Saved values this run used. A secret is "saved password", never the value. */
   savedValues?: string;
   pageLeftOpen?: boolean;
@@ -114,7 +112,7 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
       } : {}),
     }] : [];
   });
-  return publicOutcome(library, {
+  return scrubSaved({
     outcome,
     reason,
     runId: stored.id,
@@ -122,8 +120,7 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
     workflowId: stored.workflowId,
     receipts,
     stops: outcome !== "ok" && outcome !== "recording" && step ? [{ stepId: step, outcome, reason: reason || "" }] : [],
-    link: stored.kind === "capture" ? receiptLink(stored.id) : linkFor(stored.workflowId),
-    outputs: stored.outputs,
+    link: receiptLink(stored.id),
     ...(stored.savedValues ? { savedValues: stored.savedValues } : {}),
     ...(stored.profileChoice ? { profileChoice: stored.profileChoice } : {}),
     ...(stored.prompts ? { prompts: stored.prompts } : {}),
@@ -146,16 +143,5 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
         line: lastClass.line,
       },
     } : {}),
-  }, stored.inputs);
-}
-
-function publicOutcome<T extends Pick<WorkflowOutcome, "workflowId">>(library: Library, outcome: T, inputs?: ReplayArgs): T {
-  let workflow: WorkflowV2 | undefined;
-  try { workflow = library.read(outcome.workflowId); }
-  catch { workflow = undefined; }
-  return scrubSaved(outcome, { workflow, args: inputs });
-}
-
-function linkFor(id: string): string {
-  return `bao://workflow/${id}`;
+  }, { args: stored.inputs });
 }

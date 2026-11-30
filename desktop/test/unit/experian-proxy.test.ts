@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
-import { McpClient, type McpResult } from "../../src/eval/mcp-client";
+import { McpClient, type McpResult } from "../support/mcp-client";
 import { testChromium as chromium } from "../../src/test-browser.js";
 import { Library } from "../../src/v1/store";
 import { startExperianFixture } from "../experian/fixture";

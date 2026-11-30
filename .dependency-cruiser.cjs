@@ -24,12 +24,6 @@ module.exports = {
       from: { path: "^desktop/src/v1/" },
       to: { path: "^desktop/src/app/(views|view-types)\\.ts$" },
     },
-    {
-      name: "no-runtime-to-dev-tools",
-      severity: "error",
-      from: { path: "^desktop/src/", pathNot: "^desktop/src/(eval|proof)/" },
-      to: { path: "^desktop/src/(eval|proof)/" },
-    },
   ],
   options: {
     includeOnly: "^(desktop/src|extension/src|shared)/",

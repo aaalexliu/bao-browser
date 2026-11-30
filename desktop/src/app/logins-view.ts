@@ -96,10 +96,6 @@ export function loginsScreen(login: LoginForm): string {
   </section>`;
 }
 
-export function needsSignInHtml(message: string): string {
-  return `<div class="row fail" id="run-status"><strong>Needs sign-in</strong></div><p>${esc(message)}</p><button id="run-sign-in" type="button">Sign in once in Bao's window</button>`;
-}
-
 function chosenProfile(login: LoginForm): PublicProfile | null {
   const profiles = login.preview?.profiles || [];
   return profiles.find((profile) => profile.directory === login.selected) || profiles[0] || null;

@@ -59,11 +59,6 @@ cp -a "$APP/Contents/Resources/shared" "$SMOKE/shared"
 env -u NODE_PATH -u NODE_OPTIONS HOME="$SMOKE_HOME" node "$ROOT/desktop/packaging/require-staged.js" "$SMOKE/bao"
 rm -rf "$SMOKE"
 
-bash desktop/packaging/macos/build-capture-bar.sh
-cp -a "$ROOT/desktop/packaging/macos/dist/BaoCaptureBar.app" "$APP/Contents/Resources/BaoCaptureBar.app"
-bash desktop/packaging/macos/build-window-video.sh
-cp -a "$ROOT/desktop/packaging/macos/dist/BaoWindowVideo.app" "$APP/Contents/Resources/BaoWindowVideo.app"
-
 # A certificate keeps a Files & Folders grant across updates, so agents answer to macOS as Bao.
 # An ad-hoc grant lasts one build, so an ad-hoc build leaves agents with their own app. See bao-run-node.h.
 CERT_FLAG=""

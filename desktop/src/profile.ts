@@ -24,28 +24,6 @@ export function dailyChromeProfileRoots(): string[] {
   return homes.flatMap(chromeRoots);
 }
 
-/**
- * Where a non-demo run stores the profile.
- * 1. BAO_PROFILE_DIR
- * 2. macOS ~/Library/Application Support/Bao/chrome-profile
- * 3. Windows %APPDATA%/Bao/chrome-profile
- * 4. Linux $XDG_DATA_HOME/bao/chrome-profile (default ~/.local/share/bao/chrome-profile)
- */
-export function appOwnedProfileDir(): string {
-  const override = process.env.BAO_PROFILE_DIR;
-  if (override && override.trim()) return path.resolve(override);
-  const home = homedir();
-  if (process.platform === "darwin") {
-    return path.join(home, "Library", "Application Support", "Bao", "chrome-profile");
-  }
-  if (process.platform === "win32") {
-    const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
-    return path.join(appData, "Bao", "chrome-profile");
-  }
-  const xdg = process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
-  return path.join(xdg, "bao", "chrome-profile");
-}
-
 export function assertNotDailyChrome(dir: string): void {
   const resolved = path.resolve(dir);
   for (const root of dailyChromeProfileRoots()) {

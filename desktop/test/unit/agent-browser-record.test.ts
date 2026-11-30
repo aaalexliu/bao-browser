@@ -39,7 +39,7 @@ test("recorder keeps exact native values and requested image bytes without workf
       const artifact = step.native.screenshots[0]!;
       assert.deepEqual(await readFile(path.join(root, "shots", "runs", initial.id, artifact.file)), png);
     }
-    assert.deepEqual(library.list().workflows, []);
+    assert.equal(fs.existsSync(path.join(library.root, "workflows")), false);
     await recorder.finish();
     assert.deepEqual(library.readRun(initial.id), saved, "finalization is idempotent");
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -211,7 +211,7 @@ test("agent-browser recording failure summary shows the command and error once w
 
 test("recording-only run viewer uses saved steps and pictures without workflow-only actions", () => {
   const run: RunSummary = {
-    id: "run-native", workflowId: "agent-browser", kind: "capture", status: "failed", heals: [],
+    id: "run-native", workflowId: "agent-browser", kind: "capture", status: "failed",
     steps: [
       { id: "command-1", label: "click #missing", status: "failed", afterShot: "command-1-after.png" },
       { id: "command-2", label: "snapshot", status: "passed", afterShot: "command-2-after.png" },

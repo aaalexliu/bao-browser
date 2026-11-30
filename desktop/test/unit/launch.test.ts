@@ -585,7 +585,6 @@ test("stage-runtime compiles into a temp dir and leaves extension/dist alone", {
     const out = line.slice("STAGED_TSC ".length).trim();
     assert.equal(out.includes(`${path.sep}bao-tsc`), true, out);
     assert.equal(out.startsWith(process.cwd() + path.sep), false, out);
-    assert.equal(existsSync(path.join(dest, "extension/src/host-grant.js")), true);
     assert.equal(existsSync(path.join(dest, "extension/dist/manifest.json")), true);
     const user = path.join(parent, "user");
     mkdirSync(user);

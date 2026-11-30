@@ -62,16 +62,15 @@ such as `--test-name-pattern=login`.
 ## Run broader checks remotely
 
 `npm run check` checks types and runs desktop units. Prefer the opt-in remote Full suite to a full local
-pass on the shared Mac. Local browser integration uses
-`npm run test:desktop:integration`.
+pass on the shared Mac. Live browser checks run through
+`node desktop/test/run-live.mjs` after `npm run build:desktop`.
 
 [Desktop test guidance](../desktop/test/README.md) owns the hermetic/live lane
 rules, media isolation, concurrency, and stale-output checks. Tests use temp
 homes, Libraries, native-host config, and profiles. Never use the owner's Chrome
 profile or Library. `BAO_HOME` alone does not isolate native-messaging writes;
 set a temp `HOME` too. A temp `HOME` does not move Chrome's profile folder:
-`laneChildEnv` points `BAO_CHROME_USER_DATA` at a fixture. Keep model keys unset
-and `BAO_HEAL_CURSOR_ACCOUNT=0`.
+`laneChildEnv` points `BAO_CHROME_USER_DATA` at a fixture. Keep model keys unset.
 
 ## Verify the desktop extension and package
 

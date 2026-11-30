@@ -1,4 +1,4 @@
-// Bundle the extension and wrap the existing page recorder. No second recorder.
+// Bundle the extension: the relay service worker and the popup.
 
 import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,9 +12,7 @@ mkdirSync(dist, { recursive: true });
 await build({
   entryPoints: {
     background: path.join(here, "src/background.ts"),
-    content: path.join(here, "src/content.ts"),
     popup: path.join(here, "src/popup.ts"),
-    allow: path.join(here, "src/allow.ts"),
   },
   bundle: true,
   outdir: dist,
@@ -24,21 +22,8 @@ await build({
   logLevel: "info",
 });
 
-await build({
-  entryPoints: [path.join(here, "src/recorder-wrap.ts")],
-  bundle: true,
-  outfile: path.join(dist, "recorder-gen.cjs"),
-  format: "cjs",
-  platform: "node",
-  logLevel: "silent",
-});
-
-const { writeRecorder } = await import(path.join(dist, "recorder-gen.cjs"));
-writeRecorder(path.join(dist, "recorder.js"));
 copyFileSync(path.join(here, "manifest.json"), path.join(dist, "manifest.json"));
 copyFileSync(path.join(here, "src/popup.html"), path.join(dist, "popup.html"));
-copyFileSync(path.join(here, "src/allow.html"), path.join(dist, "allow.html"));
-copyFileSync(path.join(here, "src/dialogs.js"), path.join(dist, "dialogs.js"));
 
 const manifest = JSON.parse(readFileSync(path.join(dist, "manifest.json"), "utf8"));
 if (manifest.content_scripts || (manifest.host_permissions || []).length) {

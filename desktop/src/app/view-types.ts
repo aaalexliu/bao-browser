@@ -1,4 +1,4 @@
-// Fields the run viewer and heal review render. Replay fills them.
+// Fields the run viewer renders for a step and its failure.
 
 export interface AttrCompare {
   attr: string;

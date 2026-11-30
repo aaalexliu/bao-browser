@@ -25,7 +25,7 @@ npx playwright install chromium
 npm run build:desktop
 # Run one group from test/essential.json, with an isolated HOME:
 ( export HOME="$(mktemp -d)"; trap 'rm -rf "$HOME"' EXIT
-  BAO_HEAL_CURSOR_ACCOUNT=0 node scripts/test-essential.mjs <group> )
+  node scripts/test-essential.mjs <group> )
 # Opt in to the full remote check when the change needs it:
 gh-axi pr edit <number> --add-label full-suite
 ```
@@ -116,8 +116,7 @@ import product runtime code. Both graph passes include shared files, including
 those no product imports yet. The retired root extension's masking and workflow contracts now live in
 `shared/mask.ts` and `shared/types.ts`, because desktop code still imports them.
 
-The gate also blocks replay/domain imports of app views and view types, and
-shipped desktop imports of eval/proof modules. The current mixed `v1/` directory
+The gate also blocks `desktop/src/v1/` imports of app views and view types. The current mixed `v1/` directory
 is not treated as a pure domain layer. A full services/adapters split remains
 future work.
 

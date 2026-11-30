@@ -4,8 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { resolveCaptureUrl } from "../../src/app/capture-url";
-import { fixtureStartValue, productWindowTitle, teachHome } from "../../src/app/views";
+import { productWindowTitle } from "../../src/app/views";
 import { scaledMs } from "../runtime";
 
 function macCompileSkip(): string | false {
@@ -57,7 +56,7 @@ test("the native URL handler excludes imports and forwards receipt, workflow and
       "-framework", "Foundation", "-framework", "AppKit", "-framework", "WebKit", "-framework", "UserNotifications",
       path.join(MACOS, "bao-open-links-test.m"), path.join(MACOS, "bao-notify.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
-    const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root, BAO_HEAL_CURSOR_ACCOUNT: "0" };
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root };
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "CURSOR_API_KEY"]) delete env[key];
     const out = execFileSync(bin, { env, encoding: "utf8", timeout: scaledMs(20_000) });
     assert.equal(out, "ok native URL import exclusion and receipt, workflow, run forwarding\n");
@@ -75,7 +74,7 @@ test("the native window keeps navigation, reopen, editing, downloads and server 
       "-framework", "Foundation", "-framework", "AppKit", "-framework", "WebKit", "-framework", "UserNotifications",
       path.join(MACOS, "bao-window-test.m"), path.join(MACOS, "bao-notify.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
-    const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root, BAO_HEAL_CURSOR_ACCOUNT: "0" };
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root };
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "CURSOR_API_KEY"]) delete env[key];
     const out = execFileSync(bin, [path.join(process.cwd(), "desktop/src/app/public/index.html")], { env, encoding: "utf8", timeout: scaledMs(20_000) });
     assert.match(out, /^ok native window policy, reopen, menus, downloads and server cleanup\n$/);
@@ -116,7 +115,7 @@ test("a second permission window open brings the first one forward instead of op
     path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
   ], { stdio: "inherit", timeout: scaledMs(60_000) });
   // TMPDIR moves the window's lock file into this test's folder, away from a real Bao window.
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, TMPDIR: `${root}/`, BAO_HEAL_CURSOR_ACCOUNT: "0" };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, TMPDIR: `${root}/` };
   const lock = path.join(root, "dev.bao.permissions.lock");
   const start = (): { child: ChildProcess; output: () => string } => {
     const child = spawn(bin, [], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -213,26 +212,14 @@ test("bao-mcp built into a Bao.app answers MCP from the app's library, not the a
   }
 });
 
-test("the product window title is Bao and the capture field hides the listen address", () => {
+test("the product window title is Bao", () => {
   assert.equal(productWindowTitle(), "Bao");
-  assert.equal(fixtureStartValue(), "/fixture");
-  assert.equal(fixtureStartValue().includes("127.0.0.1"), false);
-  assert.equal(teachHome([]).includes("127.0.0.1"), false);
-  assert.match(teachHome([]), /value="\/fixture"/);
   const client = readFileSync(path.join(process.cwd(), "desktop/src/app/client.ts"), "utf8");
   assert.match(client, /productWindowTitle\(\)/);
   assert.equal(client.includes("location.origin"), false);
   const html = readFileSync(path.join(process.cwd(), "desktop/src/app/public/index.html"), "utf8");
   assert.match(html, /<title>Bao<\/title>/);
   assert.match(html, /select\s*\{\s*min-height:\s*32px;/);
-});
-
-test("a path capture target stays on this app", () => {
-  assert.equal(resolveCaptureUrl("/fixture", 4787), "http://127.0.0.1:4787/fixture");
-  assert.equal(resolveCaptureUrl("", 4787), "http://127.0.0.1:4787/fixture");
-  assert.equal(resolveCaptureUrl("  /secure", 9), "http://127.0.0.1:9/secure");
-  assert.equal(resolveCaptureUrl("https://example.com/in", 4787), "https://example.com/in");
-  assert.equal(resolveCaptureUrl("//evil.example/fixture", 4787), "//evil.example/fixture");
 });
 
 test("the Mac test card does not send anyone to the listen address", () => {

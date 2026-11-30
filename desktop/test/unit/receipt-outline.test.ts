@@ -51,13 +51,11 @@ function receipt(run: OutlineRun): string {
       kind: "capture",
       stepCount: run.steps?.length || 0,
       modelCalls: null,
-      healCount: 0,
     },
     reason: run.envelope?.reason,
     steps: [],
     stepOffset: 0,
     nextStepOffset: null,
-    workflow: null,
   } as unknown as ReturnType<typeof inspectRunView>, "Receipt", run as never);
 }
 
@@ -112,11 +110,11 @@ for (const [args, expected, wrong] of [
 
 test("recorded run icons stay neutral unless a step failed", () => {
   const run: RunSummary = { id: "tabs", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "passed" };
-  const neutral = runsList([{ ...run, steps: [{ id: "list", status: "passed" }] }], []);
+  const neutral = runsList([{ ...run, steps: [{ id: "list", status: "passed" }] }]);
   assert.ok(neutral.includes(`<span class="run-glyph recorded" aria-hidden="true">${runStatusGlyph("recorded")}</span>`));
   assert.notEqual(runStatusGlyph("recorded"), runStatusGlyph("passed"));
   for (const selected of ["", "tabs"]) {
-    const failed = runsList([{ ...run, steps: [{ id: "close", status: "failed" }, { id: "list", status: "passed" }] }], [], selected);
+    const failed = runsList([{ ...run, steps: [{ id: "close", status: "failed" }, { id: "list", status: "passed" }] }], selected);
     assert.ok(failed.includes(`<span class="run-glyph failed" aria-hidden="true">${runStatusGlyph("failed")}</span>`));
     assert.match(failed, /Recorded as passed/);
     assert.match(failed, /1 failed/);
@@ -396,17 +394,13 @@ test("a task-tab fallback is captioned as the other tab", () => {
   assert.match(titled, /Last recorded page: Review a task tab\./);
 });
 
-test("a replay inspector keeps the label and read-back past the first page", () => {
+test("an inspector keeps the label and read-back past the first page", () => {
   const steps = Array.from({ length: 21 }, (_, index) => ({
     id: `step-${index + 1}`,
+    label: index === 20 ? "Open the last report" : `Open report ${index + 1}`,
     status: "passed" as const,
     startedAt: 1_000 + index,
     endedAt: 1_200 + index,
-  }));
-  const workflowSteps = steps.map((item, index) => ({
-    id: item.id,
-    action: "click",
-    caption: { text: index === 20 ? "Open the last report" : `Open report ${index + 1}` },
   }));
   const html = runReceipt({
     view: "receipt",
@@ -419,12 +413,10 @@ test("a replay inspector keeps the label and read-back past the first page", () 
       kind: "replay",
       stepCount: 21,
       modelCalls: null,
-      healCount: 0,
     },
     steps: steps.slice(0, 20).map((item) => ({ id: item.id, index: Number(item.id.slice(5)), label: "Step", status: "passed", durationMs: 200, picturesAllowed: true })),
     stepOffset: 0,
     nextStepOffset: 20,
-    workflow: null,
   } as unknown as ReturnType<typeof inspectRunView>, "Bill", {
     id: "replay-long",
     workflowId: "bill",
@@ -433,13 +425,13 @@ test("a replay inspector keeps the label and read-back past the first page", () 
     at: 1_000,
     steps,
     receipts: [{ stepId: "step-21", source: "heading", expected: "Done", actual: "Done", pass: true }],
-  }, workflowSteps);
+  });
   assert.match(html, /<strong>Open the last report<\/strong>/);
   assert.match(html, /Read back from the page, heading: expected &quot;Done&quot;, saw &quot;Done&quot;\. It matches\./);
   assert.doesNotMatch(html, /submitted\. matches\./);
   assert.match(html, /data-search="[^"]*Open the last report/);
   assert.doesNotMatch(html, /Next steps|Previous steps/);
-  assert.match(stepList(html), /<li data-step="21"><div class="receipt-step"><span class="receipt-step-number">21<\/span><span class="receipt-step-line">Open the last report<\/span>/, "the step list names a replay step as its workflow does");
+  assert.match(stepList(html), /<li data-step="21"><div class="receipt-step"><span class="receipt-step-number">21<\/span><span class="receipt-step-line">Open the last report<\/span>/, "the step list names a step by its recorded label");
   assert.doesNotMatch(stepList(html), /Recorded step|receipt-chapter-title/);
 });
 
@@ -511,7 +503,7 @@ test("a short replay does not say it took 0 s, and agent words are labeled", () 
       envelope: { status: "passed", reason: "Set first_name on the form." },
       steps: [{ id: "step-1", status: "passed", startedAt: 3_000, endedAt: 4_000 }],
     },
-  ], []);
+  ]);
   assert.match(html, /under 1 s/);
   assert.doesNotMatch(html, /0 s/);
   assert.match(html, /class="run-state recorded">Recorded as passed<\/span> <span class="run-state failed">1 failed<\/span>/);
@@ -684,8 +676,8 @@ test("what got done lists each file the record holds once, apart from the agent'
   ], "a screenshot with no path of the agent's own, and a failed download, are not files the run made");
 
   const html = runReceipt(
-    { view: "receipt", run: { id: "files-run", workflowId: "agent-browser", name: "Receipt", status: "passed", at: 1_000, kind: "capture", stepCount: 5, modelCalls: null, healCount: 0 }, reason: undefined, steps: [], stepOffset: 0, nextStepOffset: null, workflow: null } as unknown as ReturnType<typeof inspectRunView>,
-    "Receipt", run as never, undefined, undefined, { onDisk: [true, true, true, false] },
+    { view: "receipt", run: { id: "files-run", workflowId: "agent-browser", name: "Receipt", status: "passed", at: 1_000, kind: "capture", stepCount: 5, modelCalls: null }, reason: undefined, steps: [], stepOffset: 0, nextStepOffset: null } as unknown as ReturnType<typeof inspectRunView>,
+    "Receipt", run as never, undefined, { onDisk: [true, true, true, false] },
   );
   const done = html.match(/<section class="receipt-done"[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(done, /4 files in the record/);

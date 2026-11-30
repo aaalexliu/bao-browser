@@ -65,18 +65,6 @@ export interface PageClassDecision {
   dismiss?: CloseControl;
 }
 
-export interface PageClassRecord {
-  stepId: string;
-  at: number;
-  class: PageClassName;
-  reason: string;
-  vendor?: string;
-  evidence: PageEvidence[];
-  /** Plain line shown when the run stops for a person. */
-  line?: string;
-  dismiss?: CloseControl;
-}
-
 /** Same paths the login probe treats as a login URL. */
 const LOGIN_PATH = /(?:^|\/)(login|log-in|signin|sign-in|sign_in|log_in)(?:\.html?)?(?:\/|$)/i;
 
@@ -85,7 +73,6 @@ const SIGNED_OUT = /signed out|session expired|you are not signed in/i;
 const CLOSE_TEXT = /^(accept|accept all|agree|allow|allow all|got it|ok|okay|dismiss|close|not now|no thanks|maybe later|no, thanks|skip|×|✕|✗)$/i;
 const CAPTCHA_CONTROL = /captcha|recaptcha|hcaptcha|turnstile|not a robot|verify you are human/i;
 
-const DROP_LABEL = new Set(["www", "m", "app", "member", "login", "usa", "us", "secure", "portal", "my", "id", "auth", "account", "go"]);
 
 export function isLoginUrl(url: string): boolean {
   try {
@@ -97,39 +84,6 @@ export function isLoginUrl(url: string): boolean {
   }
 }
 
-/** A short site name. usa.experian.com is Experian. */
-export function siteName(urlOrHost: string): string {
-  let host = urlOrHost.trim();
-  try {
-    host = new URL(urlOrHost).hostname;
-  } catch {
-    host = urlOrHost.replace(/^https?:\/\//, "").split("/")[0] || urlOrHost;
-  }
-  host = host.toLowerCase().replace(/\.$/, "");
-  if (!host || host === "localhost" || /^\d+(\.\d+){3}$/.test(host) || host.endsWith(".localhost")) return "This page";
-  const labels = host.split(".").filter(Boolean);
-  const suffix2 = new Set(["co.uk", "com.au", "co.jp", "com.br", "co.nz"]);
-  const cut = labels.length >= 3 && suffix2.has(labels.slice(-2).join(".")) ? 2 : 1;
-  const name = labels.slice(0, Math.max(1, labels.length - cut));
-  while (name.length > 1 && DROP_LABEL.has(name[0] || "")) name.shift();
-  const raw = name[0] || labels[0] || host;
-  return raw.split(/[-_]+/).filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
-}
-
-export function recordingExpectsLogin(steps: readonly { action?: string; reason?: string; sensitive?: boolean; target?: { hint?: { role?: string; label?: string; nameAttr?: string }; locators?: readonly object[] } }[]): { password: boolean; login: boolean } {
-  const password = steps.some((step) => step.sensitive === true || isPasswordIdentity(passwordNode(step)));
-  const login = steps.some((step) => step.action === "handoff" && step.reason === "sign-in");
-  return { password, login };
-}
-
-function passwordNode(step: { target?: { hint?: { role?: string; label?: string; nameAttr?: string }; locators?: readonly object[] } }): PageNode | undefined {
-  const hint = step.target?.hint;
-  const locators = (step.target?.locators ?? []) as { role?: string; name?: string }[];
-  const named = locators.find((item) => item.name);
-  const role = locators.find((item) => item.role)?.role || hint?.role;
-  if (!hint && !named && !role) return undefined;
-  return { role: role || "unknown", name: named?.name, label: hint?.label, nameAttr: hint?.nameAttr };
-}
 
 export function isPasswordIdentity(node: PageNode | undefined): boolean {
   if (!node) return false;
@@ -410,90 +364,4 @@ export interface PageMarkerDump {
   widgets: { src?: string; w: number; h: number }[];
   hasPassword: boolean;
   closes: CloseControl[];
-}
-
-/** Runs in the page. No Node imports. Playwright serializes this function. */
-export function readPageMarkers(): PageMarkerDump {
-  const norm = (value: string) => value.replace(/\s+/g, " ").trim();
-  const closeText = /^(accept|accept all|agree|allow|allow all|got it|ok|okay|dismiss|close|not now|no thanks|maybe later|no, thanks|skip|×|✕|✗)$/i;
-  const captchaControl = /captcha|recaptcha|hcaptcha|turnstile|not a robot|verify you are human/i;
-  const iframeSrcs: string[] = [];
-  const widgets: { src?: string; w: number; h: number }[] = [];
-  document.querySelectorAll("iframe, frame").forEach((el) => {
-    const src = el.getAttribute("src") || "";
-    if (!src) return;
-    iframeSrcs.push(src.slice(0, 300));
-    const style = getComputedStyle(el);
-    const rect = el.getBoundingClientRect();
-    const hidden = style.display === "none" || style.visibility === "hidden" || el.getAttribute("aria-hidden") === "true";
-    if (!hidden && rect.width >= 40 && rect.height >= 40) widgets.push({ src: src.slice(0, 300), w: Math.round(rect.width), h: Math.round(rect.height) });
-  });
-  const markers: string[] = [];
-  const interesting = /recaptcha|hcaptcha|turnstile|cf-|challenge|captcha|incapsula|imperva|datadome|px-captcha|g-recaptcha|h-captcha|akamai|modal|dialog|cookie|intercom|consent/i;
-  document.querySelectorAll("[id], [class], [data-testid], [data-sitekey]").forEach((el) => {
-    const blob = `${el.id} ${el.getAttribute("class") || ""} ${el.getAttribute("data-testid") || ""} ${el.hasAttribute("data-sitekey") ? "data-sitekey" : ""}`.replace(/\s+/g, " ").trim();
-    if (blob && interesting.test(blob)) markers.push(blob.slice(0, 180));
-  });
-  const body = norm(document.body?.innerText || "").slice(0, 1200);
-  const closes: CloseControl[] = [];
-  document.querySelectorAll("button, a, [role=button], p, span").forEach((el) => {
-    if (closes.length >= 8) return;
-    const own = el.childElementCount === 0 ? norm(el.textContent || "") : "";
-    const label = norm(el.getAttribute("aria-label") || own).slice(0, 40);
-    if (!label || !closeText.test(label)) return;
-    if (captchaControl.test(label)) return;
-    const testId = el.getAttribute("data-testid") || undefined;
-    closes.push({ text: label, testId, role: el.getAttribute("role") || el.tagName.toLowerCase(), name: el.getAttribute("aria-label") || undefined });
-  });
-  return {
-    url: location.href,
-    title: document.title,
-    texts: body ? [body] : [],
-    iframeSrcs: iframeSrcs.slice(0, 40),
-    markers: markers.slice(0, 40),
-    widgets: widgets.slice(0, 12),
-    hasPassword: !!document.querySelector("input[type=password]"),
-    closes,
-  };
-}
-
-/**
- * Clicks a known close control in the page. Refuses captcha and challenge
- * controls. Returns whether something was clicked.
- */
-/** A full-page ad vignette is not the recorded control. Small ad slots stay. */
-export function dismissCoveringAds(): void {
-  if (location.hash === "#google_vignette") {
-    history.replaceState(null, "", location.pathname + location.search);
-  }
-  document.querySelectorAll("ins.adsbygoogle, iframe, [data-vignette-loaded], .google-auto-placed").forEach((el) => {
-    const box = el.getBoundingClientRect();
-    const id = el.id || "";
-    const src = el instanceof HTMLIFrameElement ? el.src : "";
-    const title = el.getAttribute("title") || "";
-    const vignette = el.hasAttribute("data-vignette-loaded")
-      || el.classList.contains("adsbygoogle")
-      || el.classList.contains("google-auto-placed")
-      || /vignette|aswift|googlesyndication|doubleclick|googleads/i.test(`${id} ${src} ${title}`);
-    if (!vignette && (el.tagName !== "IFRAME" || box.width * box.height < 400 * 240)) return;
-    if (!vignette && el.tagName === "IFRAME" && title !== "Advertisement") return;
-    el.remove();
-  });
-}
-
-export function clickKnownClose(): boolean {
-  const norm = (value: string) => value.replace(/\s+/g, " ").trim();
-  const closeText = /^(accept|accept all|agree|allow|allow all|got it|ok|okay|dismiss|close|not now|no thanks|maybe later|no, thanks|skip|×|✕|✗)$/i;
-  const captchaControl = /captcha|recaptcha|hcaptcha|turnstile|not a robot|verify you are human/i;
-  const nodes = document.querySelectorAll("button, a, [role=button], p, span");
-  for (const el of nodes) {
-    const own = el.childElementCount === 0 ? norm(el.textContent || "") : "";
-    const label = norm(el.getAttribute("aria-label") || own).slice(0, 40);
-    if (!label || !closeText.test(label) || captchaControl.test(label)) continue;
-    const box = el.getBoundingClientRect();
-    if (box.width < 1 || box.height < 1) continue;
-    if (el instanceof HTMLElement) el.click();
-    return true;
-  }
-  return false;
 }

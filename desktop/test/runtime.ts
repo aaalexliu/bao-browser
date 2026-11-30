@@ -46,11 +46,7 @@ function laneEnv(lane: TestLane, parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   }
   for (const key of SECRET_KEYS) delete env[key];
   delete env.CI;
-  env.BAO_HEAL_CURSOR_ACCOUNT = "0";
   env.BAO_LANE = lane;
-  env.BAO_REPLAY_VIDEO = "0";
-  // The suite runs with the Replay switch on. A test of the switch saves its own choice in settings.json, or drops this name.
-  env.BAO_REPLAY = "1";
   env.BAO_HEADED = "0";
   env.BAO_TEST_RUN_ID = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
   if (lane === "live") env.BAO_LIVE_TESTS = "1";
@@ -252,7 +248,6 @@ export function applyHermeticApp(name: string, env: NodeJS.ProcessEnv = process.
   env.BAO_CHROME_USER_DATA = dirs.chromeUserData;
   env.BAO_AGENT_BROWSER_PROFILE_ROOT = dirs.chromeUserData;
   env.BAO_HEADED = "0";
-  env.BAO_HEAL_CURSOR_ACCOUNT = "0";
   delete env.BAO_OS_HELPER;
   delete env.BAO_EXTENSION_HOST;
   delete env.BAO_CURSOR_AGENT;

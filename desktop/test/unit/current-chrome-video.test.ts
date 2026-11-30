@@ -16,7 +16,7 @@ import { abandonVideoOnHostStop, AgentBrowserRun } from "../../src/engines/agent
 import * as cdpVideo from "../../src/engines/cdp-video";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { Library } from "../../src/v1/store";
-import { ffmpegBin } from "../../src/v1/replay-video";
+import { ffmpegBin } from "../../src/engines/cdp-video";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
 

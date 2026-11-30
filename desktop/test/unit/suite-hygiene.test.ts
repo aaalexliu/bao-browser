@@ -74,10 +74,8 @@ test("hermetic env drops inherited launch settings and pins the test browser", (
   assert.equal(env.BAO_BROWSER_EVIL, undefined);
   assert.equal(env.CI, undefined);
   assert.equal(ownedChromeLaunchArgs([], env, "linux").includes("--no-sandbox"), false);
-  assert.equal(env.BAO_REPLAY_VIDEO, "0");
   assert.equal(env.BAO_RUN_VIDEO, undefined);
   assert.equal(env.BAO_HOME, undefined);
-  assert.equal(env.BAO_HEAL_CURSOR_ACCOUNT, "0");
   assert.equal(env.BAO_LANE, "hermetic");
   assert.equal(env.BAO_TEST_MOCK_KEYCHAIN, undefined);
   assert.deepEqual(ownedChromeLaunchArgs([], env, "darwin").slice(-4), [
@@ -233,7 +231,7 @@ test("inherited BAO names and CI do not reach the launched Chrome", { timeout: s
     BAO_INVITE_SECRET: "canary-invite-secret",
     BAO_PUBLIC: "canary-public",
     BAO_HEAL_DIR: "canary-heal-dir",
-    BAO_REPLAY_HOLD_MS: "canary-hold",
+    BAO_HOLD_MS: "canary-hold",
     BAO_SECRET_SHOT: "canary-secret-shot",
     BAO_FIXTURE_URL: "canary-fixture-url",
     BAO_SYNC_SERVER: "canary-sync",
@@ -256,16 +254,11 @@ test("inherited BAO names and CI do not reach the launched Chrome", { timeout: s
     "BAO_AGENT_BROWSER_PROFILE_ROOT",
     "BAO_CHROME_USER_DATA",
     "BAO_HEADED",
-    "BAO_HEAL_CURSOR_ACCOUNT",
     "BAO_LANE",
-    "BAO_REPLAY",
-    "BAO_REPLAY_VIDEO",
     "BAO_TEST_BROWSER",
     "BAO_TEST_RUN_ID",
   ]);
   assert.equal(env.BAO_HEADED, "0");
-  assert.equal(env.BAO_HEAL_CURSOR_ACCOUNT, "0");
-  assert.equal(env.BAO_REPLAY_VIDEO, "0");
   assert.equal(env.BAO_LANE, "hermetic");
   assert.equal(env.BAO_TEST_BROWSER, pin);
   assert.notEqual(env.BAO_TEST_RUN_ID, "parent-run-canary");
@@ -307,10 +300,7 @@ test("inherited BAO names and CI do not reach the launched Chrome", { timeout: s
       "BAO_AGENT_BROWSER_PROFILE_ROOT",
       "BAO_CHROME_USER_DATA",
       "BAO_HEADED",
-      "BAO_HEAL_CURSOR_ACCOUNT",
       "BAO_LANE",
-      "BAO_REPLAY",
-      "BAO_REPLAY_VIDEO",
       "BAO_TEST_BROWSER",
       "BAO_TEST_RUN_ID",
     ]);

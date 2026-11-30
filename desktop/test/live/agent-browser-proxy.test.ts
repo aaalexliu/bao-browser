@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -89,7 +90,7 @@ function blocks(result: Result, native: number) {
 
 function envFor(root: string, sourceRoot: string): NodeJS.ProcessEnv {
   return {
-    PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: root, BAO_HOME: path.join(root, "library"), BAO_HEAL_CURSOR_ACCOUNT: "0",
+    PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: root, BAO_HOME: path.join(root, "library"),
     BAO_AGENT_BROWSER: binary, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot,
     ...(!installed ? { BAO_TEST_BROWSER: pinTestBrowser() } : {}),
     ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY } : {}),
@@ -167,7 +168,7 @@ async function parity(commandsFor: (url: string, root: string) => Command[], art
     }
     await assert.rejects(access(proxyCopy), /ENOENT/);
     const library = new Library(home);
-    assert.equal(library.list().workflows.length, 0, "scrolling keeps this session capture-only");
+    assert.equal(existsSync(path.join(library.root, "workflows")), false, "scrolling keeps this session capture-only");
     const saved = library.listRuns();
     assert.equal(saved.length, 1);
     assert.equal(saved[0]!.status, "passed");
@@ -279,7 +280,7 @@ test("relative, implicit and JPEG native screenshots survive MCP close, disconne
       } finally { await client.close(); }
     }
     assert.equal(library.listRuns().length, 3);
-    assert.equal(library.list().workflows.length, 0);
+    assert.equal(existsSync(path.join(library.root, "workflows")), false);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await rmdir(copies(home)).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });

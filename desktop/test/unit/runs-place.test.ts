@@ -1,15 +1,12 @@
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { rail, runAttention, runsList, runWaitLeft, shellAttentionCount, shellList } from "../../src/app/views";
+import { rail, runAttention, runsList, shellAttentionCount, shellList } from "../../src/app/views";
 import { testChromium } from "../../src/test-browser";
-import type { WorkflowV2 } from "../../src/v1/schema";
 import type { inspectRunView } from "../../src/mcp/run-view";
-import { makeAsk } from "../../src/v1/human-ask";
 import { ROUTE_LABELS, type BrowserPick } from "../../src/engines/browser-pick";
 import { scaledMs } from "../runtime";
 import { openEvidence, openReceiptDetails } from "../run-evidence";
@@ -92,30 +89,17 @@ test("Runs receipts name the saved browser and reason without guessing for older
   }
 });
 
-test("Runs shows stored step reasons after workflow edits or deletion in both themes", { timeout: scaledMs(30_000) }, async () => {
+test("Runs shows stored step reasons for a run whose workflow Bao no longer reads, in both themes", { timeout: scaledMs(30_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-runs-evidence-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage();
-  const workflow: WorkflowV2 = testWorkflow({
-    schema: "bao.workflow/v4", id: "edited", createdAt: 1, name: "Review report", startUrl: "/fixture", inputs: [],
-    steps: [{
-      id: "review",
-      index: 0,
-      timeoutMs: 1000,
-      caption: { text: "Review report" },
-      action: "click",
-      target: { locators: [{ kind: "role", role: "button", name: "Review report" }] },
-    }],
-  });
   try {
-    app.library.save(workflow);
-    app.library.saveRun({ id: "historical", workflowId: workflow.id, status: "paused", at: Date.now() - 1000, heals: [],
+    app.library.saveRun({ id: "historical", workflowId: "edited", status: "paused", at: Date.now() - 1000, heals: [],
       steps: [{ id: "review", status: "paused", reason: "The saved report needs review." }],
       envelope: { status: "needs_human", step: "review", ask: "Review the report total.", reason: "Waiting for your review." } });
-    app.library.rename(workflow.id, "Review report after editing");
     for (const theme of ["light", "dark"]) {
       await page.goto(`http://127.0.0.1:${app.port}/`);
       await page.evaluate((value) => localStorage.setItem("bao-theme", value), theme);
@@ -128,32 +112,21 @@ test("Runs shows stored step reasons after workflow edits or deletion in both th
       assert.match(await page.locator("#run-receipt").innerText(), /Waiting for your review/);
       assert.doesNotMatch(await page.locator("#run-receipt").innerText(), /Details are hidden/);
     }
-    app.library.remove(workflow.id);
-    await page.reload();
-    await page.locator('[data-open-run="historical"]').first().click();
-    await page.locator("#run-receipt").waitFor();
-    await openReceiptDetails(page);
-    assert.match(await page.locator(".receipt-steps").innerText(), /The saved report needs review/);
   } finally {
     await browser.close(); await app.close();
     if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
     await rm(home, { recursive: true, force: true });
   }
 });
-const reviewRuns = [1, 2, 3].map((at) => ({
-  id: `review-${at}`, workflowId: "wf", status: "passed", at,
-  heals: [{ id: `heal-${at}`, failedStep: { id: "step", action: "click", caption: { text: "Read account" } } }],
-  decisions: [{ ts: at, healId: `heal-${at}`, decision: "keep" as const }],
-}));
 
-test("Runs counts waiting runs, undecided heals and failures without changing records", () => {
+test("Runs counts waiting runs and failures without changing records", () => {
   const runs = [
-    { id: "waiting", workflowId: "wf", status: "paused", heals: [] },
-    { id: "healed", workflowId: "wf", status: "passed", heals: [{ id: "keep" }, { id: "decided" }], decisions: [{ ts: 1, healId: "decided", decision: "keep" as const }] },
-    { id: "failed", workflowId: "wf", status: "failed", heals: [] },
+    { id: "waiting", workflowId: "wf", status: "paused" },
+    { id: "passed", workflowId: "wf", status: "passed" },
+    { id: "failed", workflowId: "wf", status: "failed" },
   ];
   const saved = JSON.stringify(runs);
-  assert.deepEqual(runAttention(runs).map((item) => item.label), ["Needs you", "Heal to keep", "Failed"]);
+  assert.deepEqual(runAttention(runs).map((item) => item.label), ["Needs you", "Failed"]);
   assert.equal(JSON.stringify(runs), saved);
 });
 
@@ -162,74 +135,56 @@ test("Runs rows use filled glyphs, stop reasons and elapsed time without invente
     { id: "pass", workflowId: "wf", status: "passed", steps: [{ id: "step", status: "passed", startedAt: 1000, endedAt: 42000 }] },
     { id: "fail", workflowId: "wf", status: "failed", failure: { index: 4, reason: "The Download PDF button is gone." } },
     { id: "unknown", workflowId: "wf", status: "passed" },
-  ], [{ id: "wf", name: "Download bill", steps: 7 }]);
+  ]);
   assert.match(html, /<circle cx="7" cy="7" r="7"/);
   assert.match(html, />Recorded as passed<\/span> · 41 s/);
   assert.doesNotMatch(html, /class="run-state passed"/);
   assert.doesNotMatch(html, /class="run-glyph passed"/);
   assert.match(html, /Stopped at step 5\./);
-  assert.match(html, /Stopped at step 5 of 7/);
   assert.match(html, /The Download PDF button is gone/);
   assert.doesNotMatch(html, /model calls|0 s/);
-  const side = rail({ settings: { replay: true }, runs: [{ id: "fail", workflowId: "wf", status: "failed" }], damagedWorkflows: [{ file: "damaged-workflow.json", reason: "Invalid workflow" }], helper: { label: "helper available", platform: "darwin", accessibility: false, screenCapture: false } });
+  const side = rail({ runs: [{ id: "fail", workflowId: "wf", status: "failed" }], helper: { label: "helper available", platform: "darwin", accessibility: false, screenCapture: false } });
   assert.match(side, /data-count="1"/);
   assert.match(side, /Nothing running/);
-  assert.match(side, /One workflow can’t open/);
   assert.doesNotMatch(side, /Optional Mac permissions not granted/);
 });
 
-test("active asks share attention counts, open Live and use numeric deadlines only", () => {
+test("a stored wait shows its deadline and an ended wait shows its reason", () => {
   const now = Date.UTC(2026, 10, 6, 12);
-  const ask = { ...makeAsk({ kind: "confirm", workflowId: "wf", workflowName: "Reserve", stepId: "s", stepIndex: 1, stepCount: 1, label: "Reserve", timeoutMs: 120_000, now }), runId: "active" };
-  const runs = [{ id: "failed", workflowId: "wf", status: "failed" }];
-  assert.equal(runAttention(runs, ask).length, 2);
-  assert.match(rail({ runs, activeAsk: ask }), /data-count="2"/);
-  const projected = runsList(runs, [], "", now, ask);
-  assert.match(projected, /data-open-run="active" data-screen="live" aria-label="Reserve"/);
-  assert.match(projected, /2 min left/);
-  assert.match(rail({ replaying: true }), />Running</);
-  assert.match(rail({ recording: true }), />Recording</);
   const waiting = { id: "active", workflowId: "wf", status: "paused", at: now, envelope: { status: "needs_human", ask: "Press Reserve", deadline: "Nov 6, 12:30 PM UTC" } };
-  assert.equal(runAttention([waiting], ask).length, 1);
-  assert.equal(runAttention([], { ...ask, runId: undefined }).length, 1);
-  assert.match(runsList([waiting], [], "", now, ask), /2 min left/);
-  const stored = runsList([waiting], [], "", now);
+  assert.equal(runAttention([waiting]).length, 1);
+  const stored = runsList([waiting], "", now);
   assert.match(stored, /Waits until Nov 6, 12:30 PM UTC/);
   assert.doesNotMatch(stored, /min left|data-run-deadline|datetime=/);
   assert.match(stored, /<time[^>]*>\d{1,2}:\d{2} [AP]M (?:[A-Z]{2,5}|GMT[+-][\d:]+)</);
-  assert.match(runsList([waiting], [], "", now, { ...ask, runId: "other" }), /Nov 6, 12:30 PM UTC/);
-  assert.equal(runWaitLeft(now + 120_000, now + 60_000), "1 min left");
-  assert.equal(runWaitLeft(now, now + 60_000), "0 min left");
   for (const status of ["timed-out", "stopped", "failed"]) {
-    const ended = runsList([{ ...waiting, status, envelope: { ...waiting.envelope, status, reason: "Owner wait ended." } }], [], "", now);
+    const ended = runsList([{ ...waiting, status, envelope: { ...waiting.envelope, status, reason: "Owner wait ended." } }], "", now);
     assert.match(ended, /Owner wait ended\./);
     assert.doesNotMatch(ended, /Press Reserve|Nov 6, 12:30 PM UTC|data-run-deadline/);
   }
 });
 
-test("attention separates waiting runs from items and keeps import and step reviews", () => {
+test("attention separates waiting runs from items and keeps imports", () => {
   const runs = [
-    { id: "wait", workflowId: "wf", status: "paused", heals: [{ id: "repair" }] },
+    { id: "wait", workflowId: "wf", status: "paused" },
     { id: "failed", workflowId: "wf", status: "failed" },
-    ...reviewRuns,
   ];
   const state = { runs, pendingImport: { phase: "confirm" } };
-  assert.equal(shellAttentionCount(state), 5);
+  assert.equal(shellAttentionCount(state), 3);
   for (const phase of ["confirm", "pick", "running", "error"]) {
     assert.equal(shellAttentionCount({ pendingImport: { phase } }), 1, phase);
     assert.match(rail({ pendingImport: { phase } }), /Sign-in needs you/);
   }
   for (const phase of ["cancelled", "done"]) assert.equal(shellAttentionCount({ pendingImport: { phase } }), 0, phase);
   const side = rail(state);
-  assert.match(side, /data-count="5" aria-label="5 need you"/);
-  assert.match(side, /1 run is waiting for you · Sign-in needs you · 1 step needs review/);
-  assert.doesNotMatch(side, /5 runs/);
-  assert.match(shellList("runs", state), /aria-label="5 items">5</);
-  assert.doesNotMatch(shellList("runs", state), /5 need you/);
-  const list = runsList(runs, [], "", Date.now(), undefined, "confirm");
-  assert.match(list, /aria-label="5 items">5</);
+  assert.match(side, /data-count="3" aria-label="3 need you"/);
+  assert.match(side, /1 run is waiting for you · Sign-in needs you/);
+  assert.doesNotMatch(side, /3 runs/);
+  assert.match(shellList("runs", state), /aria-label="3 items">3</);
+  assert.doesNotMatch(shellList("runs", state), /3 need you/);
+  const list = runsList(runs, "", Date.now(), "confirm");
+  assert.match(list, /aria-label="3 items">3</);
   assert.match(list, /Sign-in needs you/);
-  assert.match(list, /Step needs review after 3 heals/);
   assert.match(shellList("runs", {}), />No runs yet</);
   assert.match(rail({}), /aria-label="No runs yet"/);
   assert.match(shellList("runs", { runs: [runs[1]!] }), /aria-label="1 items">1</);
@@ -237,8 +192,8 @@ test("attention separates waiting runs from items and keeps import and step revi
   assert.match(shellList("runs", { runs: [{ id: "done", workflowId: "wf", status: "passed" }] }), />Nothing needs you\.</);
 });
 
-test("footer follows replay start and end when no other state changes", { timeout: scaledMs(30_000) }, async () => {
-  const home = await mkdtemp(path.join(tmpdir(), "bao-runs-replay-footer-"));
+test("the footer and Dock badge follow a pending import", { timeout: scaledMs(30_000) }, async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-runs-footer-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
@@ -248,36 +203,26 @@ test("footer follows replay start and end when no other state changes", { timeou
     page.setDefaultTimeout(8_000);
     const url = `http://127.0.0.1:${app.port}`;
     const state = await (await fetch(`${url}/api/state`)).json() as Record<string, unknown>;
-    let replaying = false;
     let extra: Record<string, unknown> = {};
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "setAppBadge", { value: async (count: number) => { document.documentElement.dataset.badge = String(count); } });
     });
-    await page.route("**/api/state", (route) => route.fulfill({ json: { ...state, ...extra, replaying } }));
+    await page.route("**/api/state", (route) => route.fulfill({ json: { ...state, ...extra } }));
     await page.goto(url);
     await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Nothing running");
-    replaying = true;
-    await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Running");
     assert.equal(await page.locator("#attention").getAttribute("data-count"), "0");
-    replaying = false;
-    await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Nothing running");
-    assert.equal(await page.locator("#attention").getAttribute("data-count"), "0");
-    for (const run of reviewRuns) app.library.saveRun({ ...run, steps: [] });
-    extra = { runs: reviewRuns, pendingImport: { id: "consent", phase: "confirm", domain: "example.com", message: "Review the import" } };
-    await page.waitForFunction(() => document.querySelector("#attention")?.getAttribute("data-count") === "2");
-    assert.equal(await page.locator("#attention-label").innerText(), "Sign-in needs you · 1 step needs review");
-    assert.equal(await page.locator("#needs-you-heading .run-count").innerText(), "2");
-    assert.equal(await page.locator("html").getAttribute("data-badge"), "2");
+    extra = { pendingImport: { id: "consent", phase: "confirm", domain: "example.com", message: "Review the import" } };
+    await page.waitForFunction(() => document.querySelector("#attention")?.getAttribute("data-count") === "1");
+    assert.equal(await page.locator("#attention-label").innerText(), "Sign-in needs you");
+    assert.equal(await page.locator("#needs-you-heading .run-count").innerText(), "1");
+    assert.equal(await page.locator("html").getAttribute("data-badge"), "1");
     for (const width of [1280, 720, 320]) {
       await page.setViewportSize({ width, height: 820 });
       const names = await page.locator('#runs ul[aria-label="Needs you"] .run-name').evaluateAll((nodes) => nodes.map((node) => {
         const glyph = node.parentElement!.querySelector(".run-glyph")!;
         return { text: node.textContent, fits: node.scrollWidth <= node.clientWidth, beside: node.getBoundingClientRect().left >= glyph.getBoundingClientRect().right };
       }));
-      assert.deepEqual(names, [
-        { text: "Sign-in needs you", fits: true, beside: true },
-        { text: "Read account", fits: true, beside: true },
-      ], `attention names fit beside glyphs at ${width}px`);
+      assert.deepEqual(names, [{ text: "Sign-in needs you", fits: true, beside: true }], `attention names fit beside glyphs at ${width}px`);
     }
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.locator(".rail-foot").click();
@@ -308,7 +253,7 @@ test("Runs first load opens the top Needs-you run, else newest, without replacin
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), "BODY", "first load does not draw a keyboard focus ring around the receipt");
     assert.equal(await page.locator("#attention-label").innerText(), "1 run is waiting for you");
     assert.equal(await page.locator("#needs-you-heading .run-count").innerText(), "1");
-    await page.locator('#rail [data-place=workflows]').click();
+    await page.locator('#rail [data-place=settings]').click();
     await page.locator('#rail [data-place=runs]').click();
     await page.locator('#run-receipt').waitFor();
     assert.equal(await page.locator('#runs [aria-current=true]').getAttribute("data-open-run"), "waiting");
@@ -325,9 +270,6 @@ test("Runs first load opens the top Needs-you run, else newest, without replacin
     assert.equal(await page.locator('#sidebar-dialog').evaluate((dialog) => (dialog as HTMLDialogElement).open), false);
     assert.equal(await page.locator('#runs [aria-current=true]').getAttribute("data-open-run"), "another");
     await page.waitForFunction(() => document.activeElement?.id === "main");
-    await page.locator('.runs-record').click();
-    await page.locator('#start').waitFor();
-    assert.equal(await page.locator('#runs-welcome').count(), 0);
     for (const id of ["waiting", "another"]) {
       const run = app.library.readRun(id);
       app.library.saveRun({ ...run, status: "passed", envelope: undefined });
@@ -396,21 +338,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" });
-  const workflow: WorkflowV2 = testWorkflow({
-    schema: "bao.workflow/v4", id: "wf-runs", createdAt: 1, name: "Download the electricity bill and save the PDF to the monthly household records folder", startUrl: "/fixture", inputs: [],
-    steps: [{
-      id: "open",
-      index: 0,
-      timeoutMs: 1000,
-      caption: { text: "Open account", citation: { text: "Open account", source: "name" } },
-      action: "click",
-      target: {
-        locators: [{ kind: "role", role: "button", name: "Open account" }, { kind: "text", value: "Open account" }],
-        hint: { role: "button", surface: "dom" },
-      },
-    }],
-  });
-  app.library.save(workflow);
+  const workflow = { id: "wf-runs", name: "Saved workflow run" };
   const now = +new Date(2026, 10, 6, 12);
   await page.clock.setFixedTime(new Date(now));
   const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
@@ -430,18 +358,15 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await page.locator("#runs-welcome").waitFor();
     assert.equal(await page.locator("#needs-you-heading .run-count").innerText(), "0");
-    await page.getByRole("button", { name: "Open Workflows", exact: true }).click();
-    await page.locator("#library").waitFor();
     app.library.saveRun({ id: "raw-old", workflowId: workflow.id, status: "passed", at: +older, steps: [], heals: [], modelCalls: 0 });
     app.library.saveRun({ id: "raw-yesterday", workflowId: workflow.id, status: "passed", at: +yesterday, steps: [], heals: [] });
     app.library.saveRun({ id: "raw-failed", workflowId: workflow.id, status: "failed", at: now - 1, steps: [{ id: "open", label: "Open account", status: "failed" }], heals: [], failure: { reason: "The Download PDF button is gone." } });
     app.library.saveRun({ id: "raw-paused", workflowId: workflow.id, status: "paused", at: now, steps: [], heals: [], envelope: { status: "needs_human", ask: "Press Reserve in the Bao window." } });
-    app.library.saveRun({ id: "raw-heal", workflowId: workflow.id, status: "passed", at: now - 2, steps: [], heals: [{ id: "proposal" }], modelCalls: 1 });
     app.library.saveRun({ id: "raw-browser", workflowId: "agent-browser", kind: "capture", status: "passed", at: now - 3, steps: Array.from({ length: 21 }, (_, index) => ({ id: `command-${index}`, label: "Read fixture", status: "passed" })), heals: [] });
     await page.locator("#rail [data-place=runs]").click();
-    await page.locator("#needs-you-heading .run-count").filter({ hasText: "3" }).waitFor();
+    await page.locator("#needs-you-heading .run-count").filter({ hasText: "2" }).waitFor();
     const history = page.locator('#runs section[aria-label="Today"]');
-    assert.deepEqual(await history.locator("button").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-open-run"))), ["raw-paused", "raw-failed", "raw-heal", "raw-browser"]);
+    assert.deepEqual(await history.locator("button").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-open-run"))), ["raw-paused", "raw-failed", "raw-browser"]);
     assert.equal(await page.locator('#runs section[aria-label="Yesterday"]').count(), 1);
     assert.doesNotMatch(await page.locator("#runs").innerText(), /raw-/);
     assert.doesNotMatch(await history.locator("[data-open-run=raw-failed]").innerText(), /model calls/);
@@ -449,11 +374,11 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     assert.equal(await page.locator('#runs ul[aria-label="Needs you"] [data-open-run=raw-paused]').count(), 1);
     assert.match(await page.locator("#runs [data-open-run=raw-old]").innerText(), /Recorded as passed/);
     assert.doesNotMatch(await page.locator("#runs [data-open-run=raw-old]").innerText(), /\bPassed\b/);
-    assert.equal(await history.getByRole("button", { name: workflow.name, exact: true }).count(), 3);
+    assert.equal(await history.getByRole("button", { name: workflow.name, exact: true }).count(), 2);
     const row = history.locator("[data-open-run=raw-failed]");
     await row.focus();
-    app.library.appendDecision("raw-heal", { ts: now, healId: "proposal", decision: "keep" });
-    await page.waitForFunction(() => document.querySelector("#needs-you-heading .run-count")?.textContent === "2");
+    app.library.saveRun({ id: "raw-later", workflowId: "agent-browser", kind: "capture", status: "passed", at: now - 2, steps: [], heals: [] });
+    await page.locator("#runs [data-open-run=raw-later]").waitFor();
     assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement)?.dataset.openRun), "raw-failed", "polling keeps focus on the same workflow row");
     assert.equal(await page.evaluate(() => document.activeElement?.closest("section")?.getAttribute("aria-label")), "Today", "polling does not move a history-row focus to its pinned copy");
     await page.keyboard.press("Enter");
@@ -495,39 +420,6 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     await page.waitForResponse((response) => response.url() === `${url}/api/state`);
     assert.equal(await page.locator("#run-evidence").getAttribute("data-retained"), "yes", "command evidence does not rebuild the open viewer");
     assert.equal(await page.locator("#run-evidence").getAttribute("open"), "");
-    await page.locator(".runs-record").click();
-    await page.waitForResponse((response) => response.url() === `${url}/api/state`);
-    await page.waitForResponse((response) => response.url() === `${url}/api/state`);
-    await page.locator("#start-url").fill("/fixture?draft=keep");
-    const draftInput = await page.locator("#start-url").elementHandle();
-    assert.ok(draftInput);
-    const inProgress = app.library.readRun("raw-browser");
-    const command = { id: "command-22", label: "Read fixture", status: "pending", startedAt: now + 2000 };
-    app.library.saveRun({ ...inProgress, steps: [...inProgress.steps, command] });
-    await page.waitForResponse((response) => response.url() === `${url}/api/state`);
-    await page.waitForResponse((response) => response.url() === `${url}/api/state`);
-    assert.equal(await page.locator("#start-url").inputValue(), "/fixture?draft=keep", "command start preserves the Capture draft");
-    assert.equal(await page.locator("#start-url").evaluate((node, original) => node === original, draftInput), true, "command start retains the input element");
-    app.library.saveRun({ ...inProgress, steps: [...inProgress.steps, { ...command, status: "passed", endedAt: now + 2100 }] });
-    await page.waitForResponse((response) => response.url() === `${url}/api/state`);
-    await page.waitForResponse((response) => response.url() === `${url}/api/state`);
-    assert.equal(await page.locator("#start-url").inputValue(), "/fixture?draft=keep", "command completion preserves the Capture draft");
-    assert.equal(await page.locator("#start-url").evaluate((node, original) => node === original, draftInput), true, "command completion retains the input element");
-    await page.route("**/api/replay", (route) => route.fulfill({ json: { id: "raw-failed" } }));
-    await page.getByRole("button", { name: "Back to Workflows", exact: true }).click();
-    await page.locator(`[data-open-workflow="${workflow.id}"]`).click();
-    await page.locator(`#main [data-screen=replay][data-workflow="${workflow.id}"]`).click();
-    await page.locator("#wf").selectOption(workflow.id);
-    await page.locator("#run").click();
-    await page.locator("#run-receipt").waitFor();
-    assert.equal(await page.locator(".receipt-steps").getAttribute("start"), "1", "a replay result cannot inherit another run's receipt page");
-    assert.equal(await page.locator("#run-evidence").getAttribute("open"), null, "ordinary replay opens receipt-first");
-    await openEvidence(page);
-    await page.locator("#debug-step").click();
-    await page.locator("#run").click();
-    await page.locator("#run-receipt").waitFor();
-    assert.equal(await page.locator("#run-viewer").isVisible(), true, "debug results expose the selected step without an extra click");
-    assert.equal(await page.locator(".receipt-steps").getAttribute("start"), "1");
     failReceipt = true;
     await row.click();
     await page.getByRole("heading", { name: "Can’t open this receipt" }).waitFor();
@@ -560,9 +452,9 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "a 1280×860 window at 200% must reflow within its 640×430 CSS viewport");
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.keyboard.press("Meta+k");
-    await page.locator("#palette-input").fill("Heals");
-    await page.locator('#palette-list [data-command="heals"]').click();
-    await page.locator("#heal-inbox").waitFor();
+    await page.locator("#palette-input").fill("Logins");
+    await page.locator('#palette-list [data-command="logins"]').click();
+    await page.locator("#login-site").waitFor();
     await page.keyboard.press("Meta+k");
     await page.locator("#palette-input").fill("Live");
     await page.locator('#palette-list [data-command="live"]').click();

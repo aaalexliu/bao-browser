@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
-import { actBar, consolePane, healDetail, healInbox, importCard, networkPane, passGrid, runsList, trailPane } from "../../src/app/views";
-import { driftMarkdown } from "../../src/v1/drift";
-import { makeAsk } from "../../src/v1/human-ask";
+import { consolePane, importCard, networkPane, runsList } from "../../src/app/views";
 
 const AT = Date.parse("2026-10-22T04:50:16.442Z");
 const NOW = Date.parse("2026-10-22T05:13:00.000Z");
@@ -26,17 +24,6 @@ test("clock times use the machine zone and a recent row says how long ago", () =
 });
 
 test("rendered pages have no ISO timestamp and no clock without a zone", () => {
-  const ask = makeAsk({
-    kind: "login",
-    workflowId: "wf",
-    workflowName: "Fixture login",
-    stepId: "s1",
-    stepIndex: 1,
-    stepCount: 2,
-    label: "Click login",
-    timeoutMs: 120 * 60 * 1000,
-    now: NOW,
-  });
   const login = emptyLogin();
   login.saved = [{
     origin: "https://example.com",
@@ -48,46 +35,11 @@ test("rendered pages have no ISO timestamp and no clock without a zone", () => {
     lastProbeAt: AT,
   }];
   const pages = [
-    passGrid([
-      { id: "run-old", workflowId: "wf", status: "passed", at: Date.parse("2026-10-22T04:41:51.000Z"), steps: [{ id: "s1", status: "passed" }] },
-      { id: "run-new", workflowId: "wf", status: "passed", at: AT, steps: [{ id: "s1", status: "passed" }], heals: [{ id: "h1", failedStep: { id: "s1" } }] },
-    ], [{ id: "s1", caption: { text: "Click login" } }]),
-    healInbox([{
-      id: "run-new",
-      workflowId: "wf",
-      status: "passed",
-      at: AT,
-      decisions: [],
-      heals: [{ id: "h1", ts: AT, workflowId: "wf", intent: "Click missing control", failedStep: { id: "s1", caption: { text: "Click login" } } }],
-    }], [{ id: "wf", name: "Fixture login", steps: 1 }]),
-    healDetail({
-      id: "run-new",
-      workflowId: "wf",
-      status: "passed",
-      decisions: [{ ts: AT, healId: "h1", decision: "keep" }],
-      heals: [],
-    }, {
-      id: "h1",
-      ts: AT,
-      intent: "Click missing control",
-      mode: "auto",
-      failedStep: { id: "s1", caption: { text: "Click login" } },
-      model: { name: "bao-heal-fixture", version: "1" },
-    }),
-    trailPane([{ ts: AT, kind: "repair", op: "reveal", id: "s1" }]),
-    runsList([{ id: "run-new", workflowId: "wf", status: "passed", at: AT, steps: [], heals: [] }], [{ id: "wf", name: "Fixture login", steps: 1 }]),
-    actBar({ activeAsk: ask }, NOW),
+    runsList([{ id: "run-new", workflowId: "wf", status: "passed", at: AT, steps: [] }], "", NOW),
     importCard({ phase: "done", audit: { domain: "example.com", count: 1, at: AT } }),
     loginsScreen(login),
     consolePane([{ stepId: "s1", type: "info", text: "ready", ts: AT }], "s1"),
     networkPane([{ stepId: "s1", method: "GET", url: "http://127.0.0.1/fixture", status: 200, ts: AT }], "s1"),
-    driftMarkdown({
-      generatedAt: "2026-10-22T04:50:16.442Z",
-      rows: [],
-      summary: [],
-      steps: [],
-      workflows: [],
-    }),
   ].join("\n");
 
   assertNoRawTimes(pages);

@@ -3,7 +3,7 @@
 Bao lets an agent drive Chrome through the `agent_browser` pass-through MCP tool.
 See [Direct MCP commands](docs/agent-browser-engine.md#direct-mcp-commands) for commands and limits.
 
-Replaying a saved workflow is off until you turn on Replay in Settings; see [Replay switch](docs/bao.md#replay-switch). The older live tools and their replay driver are retired. A saved file that is not the [current workflow schema](docs/workflow-schema.md) is not loaded. Bao does not block final clicks.
+Every agent run records its commands, results and page pictures in Runs, where the receipt and the trace view open it again. Saved-workflow replay was removed; see [Replay removed](docs/replay-removed.md). Bao does not block final clicks.
 
 ## Install
 
@@ -53,7 +53,6 @@ npx playwright install chromium
 | Check static gates | `npm run check:static`; see [guardrails](docs/guardrails.md) |
 | Run desktop tests | `npm run test:desktop:unit` (`npm run test:v1` is an alias) |
 | Run aggregate | `npm run check` checks types and runs desktop units |
-| Run local browser integration | `npm run test:desktop:integration` |
 | Build Mac app | `npm run package:mac`; see [Mac build](docs/mac-build.md) |
 | Check Mac app | Follow [Mac acceptance](docs/mac-test.md) |
 
@@ -62,7 +61,7 @@ npx playwright install chromium
 
 A checkout `bao serve` writes a Chrome native-messaging manifest under `HOME`.
 `BAO_HOME` alone does not isolate that write. Tests must use a temp `HOME`, Bao
-home, and browser profile, with model keys unset and `BAO_HEAL_CURSOR_ACCOUNT=0`.
+home, and browser profile, with model keys unset.
 Do not use a daily Chrome profile or the installed Library for tests.
 
 ## MCP

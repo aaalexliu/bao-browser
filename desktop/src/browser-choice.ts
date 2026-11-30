@@ -17,21 +17,6 @@ export const BROWSER_OPTIONS = {
   },
 } as const satisfies Record<BrowserChoice, { label: string; description: string }>;
 
-export const APP_BROWSER_OPTIONS = {
-  bao: {
-    label: BROWSER_OPTIONS.bao.label,
-    description: "Uses Bao's own Chrome profile with your Login sites. Keeps sign-ins and site data between app runs. Separate from the Bao agent profile; sign-ins do not carry between them because they use different keychains.",
-  },
-  copy: {
-    label: BROWSER_OPTIONS.copy.label,
-    description: "Uses a new copy of the Chrome profile picked in Settings, or of the only one, with its sign-ins and site data. Each run starts fresh. The window stays open after the run; the next copy run closes and deletes it. Opening some sites can be slow or time out. No Mac permissions needed.",
-  },
-  current: {
-    label: BROWSER_OPTIONS.current.label,
-    description: "Uses your own Google Chrome over remote debugging, with the sign-ins you already have, in a new tab in a window of the Chrome profile picked in Settings, or of the only one. If Chrome is not open, Bao starts it, unless macOS cannot start apps; then restart the Mac. Needs Bao's Device Control and Data Access grant, not Automation or Screen Recording. The run's tab closes when the run ends unless Keep window open is on; Bao leaves Chrome open.",
-  },
-} as const;
-
 /** Why some sites open in the owner's running Chrome, in plain words. */
 export const BOUND_SITES_DESCRIPTION = "Google (google.com, its country sites, and youtube.com), nytimes.com, and any site your Chrome profile holds a device-bound session for open in your running Chrome, even when browser=bao or browser=copy is named, because these sites tie their sign-in to your Chrome: a copied Google sign-in signs you out everywhere, and the Times counts each copy as one more device. When Bao cannot use running Chrome, an open that named no browser opens these sites in Bao's own profile with no sign-in import, unless macOS cannot start apps; then restart the Mac. An open that named browser=bao opens that profile and imports the other sites; an open that named browser=copy opens the copy. The browser lines name both routes when both fail. Bao never copies their sign-in cookies into its profile or a copy.";
 

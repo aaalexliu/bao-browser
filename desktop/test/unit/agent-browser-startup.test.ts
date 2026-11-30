@@ -17,7 +17,7 @@ launches.pinTestBrowser();
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
-test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keeps every restored tab, and saves the task as a workflow", { skip: !binary, timeout: scaledMs(120_000) }, async (t) => {
+test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keeps every restored tab", { skip: !binary, timeout: scaledMs(120_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-restored-start-"));
   const sourceRoot = path.join(root, "source");
   const loads: string[] = [];
@@ -80,10 +80,10 @@ test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keep
   }
 });
 
-// The 20-tab case can pass when the real daemon starts under 5 s. The first native call is HAR start, and it stays unbounded while the daemon has not started. A limit under 6 s on that call, like the old 5 s tab read, kills the sleep and fails this test. The workflow tab read runs after that start.
+// The 20-tab case can pass when the real daemon starts under 5 s. The first native call is HAR start, and it stays unbounded while the daemon has not started. A limit under 6 s on that call, like the old 5 s tab read, kills the sleep and fails this test. The tab read runs after that start.
 const SLOW_NATIVE_MS = 6_000;
 
-test("a copy capture still saves as a workflow when the first native call sleeps past 5 seconds", { timeout: scaledMs(60_000) }, async (t) => {
+test("a copy capture still finishes when the first native call sleeps past 5 seconds", { timeout: scaledMs(60_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-slow-native-"));
   const sourceRoot = path.join(root, "source");
   const home = path.join(root, "home");
@@ -200,7 +200,7 @@ main().catch((error) => { console.error(error); process.exitCode = 1; });
     const recorded = (await readFile(calls, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { command: string; args: string[]; first: boolean; sleptMs: number });
     const first = recorded.find((call) => call.first);
     assert.ok(first, "the fake native executable ran");
-    assert.deepEqual([first.command, first.args[0], first.args.includes("--json")], ["network", "har", false], "the unbounded first native call starts HAR, then the workflow tab read runs");
+    assert.deepEqual([first.command, first.args[0], first.args.includes("--json")], ["network", "har", false], "the unbounded first native call starts HAR, then the tab read runs");
     assert.ok(first.sleptMs >= 5_000, `first native call slept ${first.sleptMs} ms`);
   } finally {
     proxy.disconnect();

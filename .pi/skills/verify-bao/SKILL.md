@@ -1,17 +1,17 @@
 ---
 name: verify-bao
-description: Verify Bao's pass-through Chrome control, command recording, Runs, and Library on isolated local fixtures without daily profiles, model accounts, or native permission grants.
+description: Verify Bao's pass-through Chrome control, command recording, and Runs on isolated local fixtures without daily profiles, model accounts, or native permission grants.
 ---
 
 # Verify Bao
 
-Read [the feature map](features/README.md) and choose the affected entry points. The former live-driver baseline helper has been removed with that driver. Do not use historical saved workflows as current recording/replay proof.
+Read [the feature map](features/README.md) and choose the affected entry points. The former live-driver baseline helper has been removed with that driver. Saved-workflow replay was removed; see `docs/replay-removed.md`.
 
 ## Safety boundary
 
 Use a disposable checkout, temporary HOME and Bao home, a synthetic Chrome source profile, and pinned Playwright Chromium. `BAO_HOME` alone does not isolate native-host writes. Never use the installed or daily Chrome, real profiles, real Library, real sites, model accounts, or shared browser discovery for a fixture test.
 
-Unset vendor API keys and inherited `BAO*` settings. Set `BAO_HEAL_CURSOR_ACCOUNT=0`. Set `BAO_TEST_BROWSER` to Playwright's pinned binary before changing HOME, or preserve the browser-cache path explicitly. The proxy requires `BAO_AGENT_BROWSER_PROFILE_ROOT` to name the synthetic source when a test browser is set.
+Unset vendor API keys and inherited `BAO*` settings. Set `BAO_TEST_BROWSER` to Playwright's pinned binary before changing HOME, or preserve the browser-cache path explicitly. The proxy requires `BAO_AGENT_BROWSER_PROFILE_ROOT` to name the synthetic source when a test browser is set.
 
 Do not request Screen Recording, Accessibility, Automation, keychain access, Apple Events JavaScript, helper builds, or TCC changes to make a test pass. Page screenshots use CDP. A permission banner is not a reason to grant anything.
 
@@ -23,17 +23,17 @@ Run the affected test files with `npm run test:focused -- <file> ...`, such as `
 - Browser startup: `agent-browser-startup.test.js`.
 - Session teardown: `agent-browser-proxy-close.test.js`.
 - Owner handoff: `agent-browser-owner-wait.test.js`.
-- Retired workflow refusal: `unit/mcp.test.js` and `catalog.test.js`.
+- Tool list: `mcp-tools.test.js`.
 
 For real native CLI forwarding on a local fixture, stage the pinned executable with `desktop/packaging/stage-agent-browser.mjs` into a temporary directory. Run `desktop/test/live/agent-browser-proxy.test.js` with `AGENT_BROWSER_PROXY_BINARY` set to that file and `AGENT_BROWSER_PROXY_ARTIFACTS` set outside the checkout. The fixture supplies its own source profile and temp homes. Do not set `AGENT_BROWSER_PROXY_INSTALLED_CHROME` for ordinary fixture work.
 
 ## Running-app UI proof
 
-Start only the test-owned app, using `startApp` with an explicit temp home and no extension host, or `bao serve` with a temporary HOME too. Keep native replay video off. Read `/api/state` to confirm the temp Library, expected records, and server identity before driving it.
+Start only the test-owned app, using `startApp` with an explicit temp home and no extension host, or `bao serve` with a temporary HOME too. Read `/api/state` to confirm the temp Library, expected records, and server identity before driving it.
 
 Use `chrome-devtools-axi` with a unique session, its own temporary UI profile, and the pinned Chromium executable. Never enable automatic connection or reuse a shared browser bridge. Read `snapshot` before each screenshot and open the saved image. Sidebar buttons can redraw; use stable selectors with `chrome-devtools-axi run` when a fresh ref would expire.
 
-Capture before and after on the running app. Check stored command/run effects through an independent read. State whether a workflow came from real recording, import, or a planted historical fixture; a planted workflow proves display/refusal only. Raw pass-through command arguments, native output, and screenshots can contain credentials. Do not claim they are redacted.
+Capture before and after on the running app. Check stored command/run effects through an independent read. State whether a run came from real recording or a planted historical fixture; a planted run proves display only. Raw pass-through command arguments, native output, and screenshots can contain credentials. Do not claim they are redacted.
 
 After proof, close only the named test-owned MCP, UI bridge, browsers, and app. Verify their PIDs and profile owners are gone and the app URL no longer answers. Remove only this run's temp homes and profiles; keep evidence. Do not kill by process name or sweep directories by prefix.
 
@@ -45,7 +45,7 @@ Package a dev Bao into a `.noindex` `BAO_DIST` as [the Mac build guide](../../..
 
 ```sh
 mkdir -p "$TMP_HOME/Library/Application Support/bao"
-open -n --env HOME="$TMP_HOME" --env BAO_PORT=4797 --env BAO_HEAL_CURSOR_ACCOUNT=0 -a "$BAO_DIST/Bao.app"
+open -n --env HOME="$TMP_HOME" --env BAO_PORT=4797 -a "$BAO_DIST/Bao.app"
 until curl -s -o /dev/null http://127.0.0.1:4797/; do sleep 0.5; done
 BAO_PID=$(pgrep -f "^$BAO_DIST/Bao.app/Contents/MacOS/bao$")
 ```
@@ -109,7 +109,7 @@ Use this only when the owner asks for the final check on his own account. Claude
    Once the VM answers `tart exec`, `/tmp/KEY-vm` holds its name and the `sleep`'s pid; `<vm>` below is that name. While it waits for a slot, `/tmp/KEY-vm.log` says who holds them. The `sleep` ends the session after two hours, so a lead that dies holds the VM no longer than that.
 
 2. Copy Claude in from the host. The claude.ai download returns 403 inside the VM. `tar -C /Applications -cf - Claude.app | tart exec -i <vm> tar -C /Applications -xf -` takes seconds. Run `xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"` in the VM, or Gatekeeper stops Bao's first Chrome launch.
-3. Put the branch's Bao in the VM. Copy the VM's own `/Applications/Bao.app/Contents/Resources` to `~/bao-dev`, then lay the branch's `npm run build:desktop` output over it: `desktop/dist/desktop/src` onto `~/bao-dev/bao/src` and `desktop/dist/shared` onto `~/bao-dev/shared`, with `tar | tart exec -i`. Write `~/Library/Application Support/Claude/claude_desktop_config.json` in the VM with a `bao` entry that runs `/opt/homebrew/bin/node ~/bao-dev/bao/src/app/cli.js mcp`, with `BAO_HOME` and `BAO_AGENT_BROWSER_PROFILE_ROOT` set to throwaway folders, `BAO_AGENT_BROWSER` set to `~/bao-dev/agent-browser/agent-browser`, `BAO_HEAL_CURSOR_ACCOUNT=0` and `BAO_HEADED=1`. Without `BAO_HEADED=1`, every card says "Page screenshot unavailable: cdp timeout Page.captureScreenshot".
+3. Put the branch's Bao in the VM. Copy the VM's own `/Applications/Bao.app/Contents/Resources` to `~/bao-dev`, then lay the branch's `npm run build:desktop` output over it: `desktop/dist/desktop/src` onto `~/bao-dev/bao/src` and `desktop/dist/shared` onto `~/bao-dev/shared`, with `tar | tart exec -i`. Write `~/Library/Application Support/Claude/claude_desktop_config.json` in the VM with a `bao` entry that runs `/opt/homebrew/bin/node ~/bao-dev/bao/src/app/cli.js mcp`, with `BAO_HOME` and `BAO_AGENT_BROWSER_PROFILE_ROOT` set to throwaway folders, `BAO_AGENT_BROWSER` set to `~/bao-dev/agent-browser/agent-browser` and `BAO_HEADED=1`. Without `BAO_HEADED=1`, every card says "Page screenshot unavailable: cdp timeout Page.captureScreenshot".
 4. Sign in. Copying the host's sign-in fails: Claude's "Claude Safe Storage" keychain key raises a prompt that nobody can answer at a locked screen. In the VM, choose Continue with email and send the link to the owner's address. Ask the owner to paste the link, without opening it, within about 10 minutes; links expire after about 15. Run `open '<link>'` in the VM. Safari asks to open Claude, and only a click through the tree reaches that Allow button: `agent-desktop find --app Safari --role button --name Allow --exact`, then `agent-desktop click <ref>`. If Claude shows "Couldn't verify your browser", quit Claude, click Safari's **Open app** button through the tree, and click Allow again.
 5. Run the task. Claude's chat is mostly missing from the tree, so use `agent-desktop mouse-click --headed --xy` from screenshots. The left of the two buttons at the top of the sidebar switches from Code to Chat. To type, run `pbcopy < prompt.txt` in the VM, then `agent-desktop press cmd+v --headed` and `press return --headed`. Tell the model to pass `browser: "bao"` on `open` only; Bao refuses `browser` on a later command. Each `agent_browser` result should show a card under "bao · agent_browser".
 6. Shoot it. In the VM, `screencapture -x /tmp/v.png && sips -Z 1440 /tmp/v.png --out /tmp/vs.png`, then copy it out with `tart exec <vm> cat /tmp/vs.png > out.png`. The wheel does not scroll the chat over a card, so scroll with `mouse-wheel --headed --x 450 --y 400 --dy 6` over the left margin, or click the round down-arrow button. After a Claude restart, the cards fold into "Used Bao"; click it to open them. Hover a macOS notification and click its close button when it covers a card's status.
@@ -117,4 +117,4 @@ Use this only when the owner asks for the final check on his own account. Claude
 
 ## Choose remote checks
 
-Every PR runs static gates and `test/essential.json`. Add `full-suite` for shared engine, lifecycle, recording/replay, storage, packaging, or test-infrastructure changes that the essential set does not cover. State the choice and reason in the PR body. Prefer the opt-in remote check over a whole local suite on the shared Mac. See [guardrails](../../../docs/guardrails.md).
+Every PR runs static gates and `test/essential.json`. Add `full-suite` for shared engine, lifecycle, recording, storage, packaging, or test-infrastructure changes that the essential set does not cover. State the choice and reason in the PR body. Prefer the opt-in remote check over a whole local suite on the shared Mac. See [guardrails](../../../docs/guardrails.md).

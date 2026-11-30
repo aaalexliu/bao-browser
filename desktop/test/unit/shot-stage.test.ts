@@ -1,4 +1,3 @@
-import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -8,7 +7,7 @@ import { startApp } from "../../src/app/server";
 import { applyHermeticApp, scaledMs } from "../runtime";
 import { openEvidence } from "../run-evidence";
 
-test("Library step frame fits the captured viewport without letterboxing or cropping", { timeout: scaledMs(30_000) }, async () => {
+test("a run's step frame fits the captured viewport without letterboxing or cropping", { timeout: scaledMs(30_000) }, async () => {
   const previousHome = process.env.BAO_HOME;
   const dirs = applyHermeticApp("shot-stage");
   const app = await startApp({ home: dirs.home });
@@ -24,7 +23,7 @@ test("Library step frame fits the captured viewport without letterboxing or crop
       ["after.png", { width: 320, height: 720 }],
     ] as const) {
       await page.setViewportSize(viewport);
-      await page.goto(`http://127.0.0.1:${app.port}/fixture`);
+      await page.setContent("<h1>Fixture page</h1><p>A page to picture at this width.</p>");
       await page.screenshot({ path: path.join(shots, name) });
     }
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -33,37 +32,7 @@ test("Library step frame fits the captured viewport without letterboxing or crop
     const jpeg = await fetch(`http://127.0.0.1:${app.port}/api/runs/${runId}/shots/after.jpg`);
     assert.equal(jpeg.status, 200);
     assert.equal(jpeg.headers.get("content-type"), "image/jpeg");
-    app.library.save(testWorkflow({ schema: "bao.workflow/v4", id: "wf-shot-stage", name: "Step screenshot fixture",
-      startUrl: `http://127.0.0.1:${app.port}/fixture`, inputs: [], createdAt: 1,
-      steps: [
-        {
-          id: "shot",
-          index: 0,
-          timeoutMs: 1000,
-          caption: { text: "Fixture page" },
-          action: "note",
-          text: "Fixture page",
-        },
-        { id: "crop", index: 1, timeoutMs: 1000, caption: { text: "Target crop" }, action: "note", text: "Target crop" },
-        {
-          id: "jpeg",
-          index: 2,
-          timeoutMs: 1000,
-          caption: { text: "Extension page" },
-          action: "note",
-          text: "Extension page",
-        },
-        { id: "missing", index: 3, timeoutMs: 1000, caption: { text: "No shot" }, action: "note", text: "No shot" },
-        {
-          id: "gone",
-          index: 4,
-          timeoutMs: 1000,
-          caption: { text: "Deleted picture" },
-          action: "note",
-          text: "Deleted picture",
-        },
-      ] }));
-    app.library.saveRun({ id: runId, workflowId: "wf-shot-stage", at: 1, status: "passed", modelCalls: 0, heals: [],
+    app.library.saveRun({ id: runId, workflowId: "wf-shot-stage", task: "Step screenshot fixture", at: 1, status: "passed", modelCalls: 0, heals: [],
       steps: [
         { id: "shot", status: "passed", beforeShot: "before.png", afterShot: "after.png" },
         { id: "crop", status: "passed", afterShot: "crop.png" },

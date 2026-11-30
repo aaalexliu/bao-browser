@@ -1,22 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actBar, commandItems, consolePane, healInbox, htmlEsc, importErrorCard, libraryTable, notices, plainFailure, promotionLine, rail, recordBar, runsList, type RunSummary, runViewer, stopHeadline, teachReview, trailPane, tryResult } from "../../src/app/views";
+import { attentionCount, commandItems, consolePane, htmlEsc, importErrorCard, plainFailure, rail, runsList, type RunSummary, runViewer, stopHeadline } from "../../src/app/views";
 import { importErrorView } from "../../src/app/import-error";
-import { actSurfaceText, attentionCount, formatWait, makeAsk } from "../../src/v1/human-ask";
 import { liveSessionView } from "../../src/app/live-view";
 import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
 import { ownerStopMessage, ownerStopText } from "../../src/v1/stop-copy";
 import { testChromium } from "../../src/test-browser.js";
-import { notifyOs } from "../../src/v1/browser-driver";
-import { EventEmitter } from "node:events";
-import { viewFromLookup } from "../../src/v1/run-trace";
-import { paddedClip } from "../../src/v1/shots";
-import { ensureTrailTimes } from "../../src/v1/trail-time";
-import type { Identity } from "../../src/v1/schema";
-
-function id(partial: Partial<Identity>): Identity {
-  return { surface: "dom", role: "button", path: [], ...partial };
-}
 
 const stopCodes = [
   "login_wall", "experian_commit", "stop_before_confirm", "bot_wall", "stop-path", "new_target", "credential_field", "focus_moved",
@@ -44,10 +33,8 @@ test("every stop code stays out of every owner renderer without changing the rec
         note: code, steps: [{ name: code, status: "needs_human", ms: 1 }],
         audit: [{ action: "click", label: code, path: "/member", isTrusted: true, ms: 1, at: 1, shot: "", via: "cdp" as const }],
       };
-      const ask = { ...makeAsk({ kind: "wall", workflowId: "wf", workflowName: "Read credit", stepId: "step", stepIndex: 1, stepCount: 1, label: "Read credit", timeoutMs: 0 }), instruction: code };
-      const workflows = [{ id: "wf", name: "Read credit", steps: 1 }];
       const workflow = { name: "Read credit", steps: [{ id: "step", label: "Review credit" }] };
-      const original = JSON.stringify({ run, session, ask });
+      const original = JSON.stringify({ run, session });
       const login = { ...emptyLogin(), report: { imported: 0, signedIn: false, headline: "Sign in needed", skippedBot: 0, skippedExpired: 0, rejected: [{ name: "Session", host: "credit.test", reason: code }], failed: [{ name: "Session", host: "credit.test", reason: code }], message: "Continue in Chrome.", offerSignIn: false, signInUrl: "", keychain: null, probed: false, localStorageItems: 0, indexedDbOrigins: 0 } };
       const renderers = {
         live: liveSessionView(session),
@@ -55,18 +42,10 @@ test("every stop code stays out of every owner renderer without changing the rec
         replay: runViewer({ ...run, envelope: { ...run.envelope!, ask: undefined } }, workflow),
         stopped: runViewer({ ...run, envelope: { ...run.envelope!, status: "stopped" } }, workflow),
         timeout: runViewer({ ...run, envelope: { ...run.envelope!, status: "timed-out" } }, workflow),
-        library: libraryTable(workflows, [run]),
-        runs: runsList([run], workflows),
-        trace: trailPane([{ kind: "handoff", reason: code, text: code }]) + consolePane([{ text: code }]),
-        heals: healInbox([run], workflows),
-        teach: teachReview({ review: { workflow: { name: "Read credit", inputs: [], steps: [] }, raw: [{ op: "click", reason: code }], summary: { line: "Review this take", dropped: [{ id: "event", reason: code }] } } }),
-        notification: notices([{ title: code, body: code }]),
-        act: actBar({ activeAsk: ask }),
-        systemNotification: htmlEsc(actSurfaceText(ask)),
+        runs: runsList([run]),
+        trace: consolePane([{ text: code }]),
         headline: htmlEsc(stopHeadline({ stepNumber: 1, label: "Read credit", reason: code })),
         failure: htmlEsc(plainFailure({ phase: "action", reason: code })),
-        promotion: promotionLine({ status: "reverted", reason: code }),
-        match: tryResult({ matched: false, reason: code }),
         login: loginsScreen(login),
       };
       await page.setContent(Object.entries(renderers).map(([name, html]) => `<article data-screen-case="${name}">${html}</article>`).join(""));
@@ -79,9 +58,9 @@ test("every stop code stays out of every owner renderer without changing the rec
           assert.equal(raw, false, `${name} must not show the timeout code as a reason`);
         } else assert.equal(text.includes(code), false, `${code}: ${name}: ${text}`);
         assert.doesNotMatch(text, /allowCommit|--allow-commit/);
-        if (name === "library" || name === "runs") assert.match(text, /needs you/i);
+        if (name === "runs") assert.match(text, /needs you/i);
       }
-      assert.equal(JSON.stringify({ run, session, ask }), original, "rendering must retain the protocol tokens");
+      assert.equal(JSON.stringify({ run, session }), original, "rendering must retain the protocol tokens");
       assert.equal(run.steps![0]!.reason, code);
       assert.equal(run.failure!.reason, code);
     }
@@ -112,101 +91,20 @@ test("owner stop copy retains approved asks and hides technical opt-in instructi
   assert.ok(plainFailure({ reason: "login_wall", instruction: useful }).includes(useful));
 });
 
-test("OS notification delivery uses the same stop copy", { skip: process.platform !== "darwin" }, async (t) => {
-  const net: typeof import("node:net") = require("node:net");
-  const original = process.env.BAO_NOTIFY_SOCK;
-  const sent: { title: string; body: string; tooltip: string }[] = [];
-  t.mock.method(net, "createConnection", () => {
-    const socket = Object.assign(new EventEmitter(), {
-      end() {}, destroy() {},
-      write(value: string) {
-        sent.push(JSON.parse(value));
-        socket.emit("data", Buffer.from('{"ok":true,"delivered":true}\n'));
-      },
-    });
-    queueMicrotask(() => socket.emit("connect"));
-    return socket as unknown as import("node:net").Socket;
-  });
-  process.env.BAO_NOTIFY_SOCK = "fixture-notifier";
-  try {
-    for (const code of stopCodes) {
-      assert.equal((await notifyOs(code, code, code)).delivered, true);
-      const posted = sent.at(-1)!;
-      assert.deepEqual(posted, { cmd: "act", title: ownerStopText(code), body: ownerStopText(code), tooltip: ownerStopText(code) });
-      assert.equal(JSON.stringify(posted).includes(code), false);
-    }
-  } finally {
-    if (original == null) delete process.env.BAO_NOTIFY_SOCK;
-    else process.env.BAO_NOTIFY_SOCK = original;
-  }
-});
-
-test("confirm act bar names the button and has no approve control", () => {
-  const ask = makeAsk({
-    kind: "confirm",
-    workflowId: "wf",
-    workflowName: "experian: unfreeze",
-    stepId: "apply",
-    stepIndex: 5,
-    stepCount: 6,
-    label: 'you press "Apply"',
-    button: "Apply",
-    timeoutMs: 125000,
-    now: 1_000,
-  });
-  const html = actBar({ activeAsk: ask }, 1_000);
-  assert.match(html, /You need to act · experian: unfreeze · step 5 of 6/);
-  assert.match(html, /Press Apply on the site in the Bao window/);
-  assert.match(html, /Waiting 2:05 · times out /);
-  assert.match(html, /run stops, nothing applied/);
-  assert.equal(html.includes("act-continue"), false);
-  assert.equal(html.includes(">Approve<"), false);
-  assert.equal(html.includes("Keep"), false);
-  assert.match(formatWait(1_000, ask.deadline, "run stops, nothing applied"), /nothing applied/);
-});
-
-test("login act bar offers continue and does not press the site button", () => {
-  const ask = makeAsk({
-    kind: "login",
-    workflowId: "wf",
-    workflowName: "experian: unfreeze",
-    stepId: "login",
-    stepIndex: 2,
-    stepCount: 6,
-    label: "sign in",
-    timeoutMs: 90000,
-    now: 0,
-  });
-  const html = actBar({ activeAsk: ask }, 0);
-  assert.match(html, /Sign in to the site in the Bao window/);
-  assert.match(html, /I'm signed in, continue/);
-  assert.equal(html.includes(">Approve<"), false);
-  assert.equal(html.includes("Press Apply"), false);
-  assert.match(html, /still signed out/);
-});
-
-test("sidebar count covers Needs-you runs, active asks and imports", () => {
+test("sidebar count covers Needs-you runs and imports", () => {
   const html = rail({
-    settings: { replay: true },
-    recording: true,
     helper: { label: "helper off" },
-    model: { label: "no model" },
-    activeAsk: makeAsk({
-      kind: "confirm", workflowId: "w", workflowName: "w", stepId: "s", stepIndex: 1, stepCount: 1, label: "Apply", button: "Apply", timeoutMs: 1000, now: 0,
-    }),
     pendingImport: { phase: "confirm", domain: "example.com" },
-    runs: [{ id: "r", workflowId: "w", status: "passed", heals: [{ id: "h1" }], decisions: [] }],
+    runs: [{ id: "r", workflowId: "w", status: "paused" }, { id: "done", workflowId: "w", status: "passed" }],
   });
-  assert.match(html, /data-screen="library"/);
-  assert.match(html, /data-place="workflows"/);
   assert.match(html, /data-screen="runs"/);
   assert.match(html, /data-place="runs"/);
   assert.match(html, /data-screen="settings"/);
-  assert.equal(html.includes("data-screen=\"trail\""), false);
-  assert.match(html, /id="attention" data-count="3"/);
+  assert.doesNotMatch(html, /data-place="workflows"|data-screen="library"/);
+  assert.match(html, /id="attention" data-count="2"/);
   assert.match(html, /id="attention-label">1 run is waiting for you · Sign-in needs you</);
-  assert.doesNotMatch(html, /recording|helper off|no model/);
-  assert.equal(attentionCount({ ask: { kind: "confirm" }, importPhase: "confirm", pendingHeals: 1 }), 3);
+  assert.doesNotMatch(html, /helper off/);
+  assert.equal(attentionCount({ importPhase: "confirm", runs: 1 }), 2);
 });
 
 test("import errors render code, cause, and hint from the structured fields", () => {
@@ -230,12 +128,6 @@ test("import errors render code, cause, and hint from the structured fields", ()
 });
 
 test("run viewer shows the stop, one segment per step, and zero model calls", () => {
-  const query = id({ name: "Upload", id: "file-submit" });
-  const nodes = [
-    id({ text: "Upload file", id: "file-submit" }),
-    id({ text: "Upload", id: "other-upload" }),
-  ];
-  const view = viewFromLookup(query, nodes);
   const refused = runViewer({
     id: "run-14",
     workflowId: "wf",
@@ -244,10 +136,10 @@ test("run viewer shows the stop, one segment per step, and zero model calls", ()
     steps: [
       { id: "a", status: "passed", startedAt: 1000, endedAt: 1400 },
       { id: "b", status: "passed", startedAt: 1400, endedAt: 2500 },
-      { id: "c", status: "failed", startedAt: 2500, endedAt: 3000, identity: view, reason: "tie" },
+      { id: "c", status: "failed", startedAt: 2500, endedAt: 3000, reason: "tie" },
       { id: "d", status: "pending" },
     ],
-    failure: { stepId: "c", index: 2, intent: "click Upload", reason: "tie", brokenAttr: "roleName", identity: view },
+    failure: { stepId: "c", index: 2, intent: "click Upload", reason: "tie" },
   }, {
     name: "upload note",
     steps: [
@@ -261,7 +153,6 @@ test("run viewer shows the stop, one segment per step, and zero model calls", ()
   assert.match(refused, /Nothing after step 2 ran/);
   assert.equal(refused.includes("Nothing after step 0"), false);
   assert.match(refused, /Step 3, click Upload/);
-  assert.match(refused, /name (&quot;|")Upload(&quot;|") → (&quot;|")Upload file(&quot;|")/);
   assert.equal((refused.match(/class="seg /g) || []).length, 4);
   assert.match(refused, /data-steps="4"/);
   assert.match(refused, /id="model-calls">0 model calls/);
@@ -278,12 +169,7 @@ test("run viewer shows the stop, one segment per step, and zero model calls", ()
   assert.match(passed, /passed/);
 });
 
-test("the record bar follows live state without Mac permission onboarding", () => {
-  const bar = recordBar({ recording: true, capturePaused: true, recordingSince: 10 });
-  assert.match(bar, /id="rec-timer"/);
-  assert.match(bar, /id="rec-stop"/);
-  assert.match(bar, /Mark step/);
-  assert.match(bar, />Resume</);
+test("the sidebar has no Mac permission onboarding", () => {
   const side = rail({
     helper: { label: "helper available", platform: "darwin", accessibility: false, screenCapture: false },
   });
@@ -294,37 +180,5 @@ test("the record bar follows live state without Mac permission onboarding", () =
   assert.match(quiet, /Nothing running/);
   assert.equal(quiet.includes("not granted yet"), false);
   assert.equal(quiet.includes("perm-dot"), false);
-  assert.ok(commandItems([{ id: "wf", name: "fixture apply" }], true).some((item) => item.label === "Run fixture apply" && item.screen === "replay"));
-});
-
-test("a target clip is the element rect, padded and centered, and stays inside the viewport", () => {
-  const clip = paddedClip({ x: 400, y: 300, width: 80, height: 28 }, { width: 1280, height: 800 });
-  assert.equal(clip.width, 96);
-  assert.equal(clip.height, 44);
-  assert.equal(clip.x, 392);
-  assert.equal(clip.y, 292);
-  assert.ok(clip.x <= 400 && clip.x + clip.width >= 480);
-  assert.ok(clip.y <= 300 && clip.y + clip.height >= 328);
-  const neighbor = paddedClip({ x: 32, y: 200, width: 448, height: 40 }, { width: 1280, height: 720 });
-  assert.ok(neighbor.y + neighbor.height <= 250, JSON.stringify(neighbor));
-  assert.ok(neighbor.y <= 200);
-  const bar = paddedClip({ x: 0, y: 40, width: 1280, height: 36 }, { width: 1280, height: 800 });
-  assert.equal(bar.x, 0);
-  assert.equal(bar.width, 1280);
-  assert.ok(bar.y <= 40 && bar.y + bar.height >= 76);
-  const edge = paddedClip({ x: 1210, y: 20, width: 60, height: 24 }, { width: 1280, height: 800 });
-  assert.ok(edge.x <= 1210);
-  assert.ok(edge.x + edge.width >= 1270);
-  assert.ok(edge.x >= 0 && edge.x + edge.width <= 1280);
-});
-
-test("a trail with a missing timestamp gets one", () => {
-  const timed = ensureTrailTimes([{ id: "a", ts: 10 }, { id: "b" }, { id: "c", ts: 0 }]);
-  assert.equal(timed.filled, 2);
-  assert.equal(timed.events[0]?.ts, 10);
-  assert.equal(timed.events[1]?.ts, 11);
-  assert.equal(timed.events[2]?.ts, 12);
-  const same = ensureTrailTimes([{ id: "a", ts: 4 }]);
-  assert.equal(same.filled, 0);
-  assert.equal(same.events[0]?.ts, 4);
+  assert.deepEqual(commandItems().map((item) => item.label), ["Runs", "Live", "Settings", "Logins", "Toggle appearance"]);
 });

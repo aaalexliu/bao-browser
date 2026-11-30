@@ -3,12 +3,10 @@
 
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { readdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 
-export const CALC_BUNDLE = "com.apple.calculator";
-export const EDIT_BUNDLE = "com.apple.TextEdit";
 export const HELPER = process.env.BAO_OS_MACOS
   || path.resolve("desktop/os-helper-macos/BaoOSHelper.app");
 
@@ -107,16 +105,6 @@ export async function quitOwned(pid: number | null, processName: string): Promis
   }
 }
 
-/** A rectangle in screen points. This is not a full-screen grab. */
-export async function captureRegion(x: number, y: number, w: number, h: number, out: string): Promise<void> {
-  const rx = Math.max(0, Math.round(x));
-  const ry = Math.max(0, Math.round(y));
-  const rw = Math.max(40, Math.min(220, Math.round(w)));
-  const rh = Math.max(40, Math.min(160, Math.round(h)));
-  const shot = await exec(BIN.screencapture, ["-R", `${rx},${ry},${rw},${rh}`, "-o", "-x", out]);
-  if (shot.code !== 0) throw new Error(shot.stderr || "region capture failed");
-}
-
 export async function namesIn(dir: string): Promise<Set<string>> {
   if (process.env.BAO_SKIP_AUTOSAVE === "1") return new Set();
   try {
@@ -136,30 +124,3 @@ export const TEXTEDIT_AUTOSAVE = path.join(
   homedir(),
   "Library/Containers/com.apple.TextEdit/Data/Library/Autosave Information",
 );
-
-/** Delete only new Untitled autosave files this run created. */
-export async function cleanupNewAutosave(before: Set<string>): Promise<string[]> {
-  const now = await namesIn(TEXTEDIT_AUTOSAVE);
-  const removed: string[] = [];
-  for (const name of now) {
-    if (before.has(name)) continue;
-    if (!/untitled/i.test(name)) continue;
-    await rm(path.join(TEXTEDIT_AUTOSAVE, name), { recursive: true, force: true });
-    removed.push(name);
-  }
-  return removed;
-}
-
-export async function ensureArtifacts(): Promise<void> {
-  await mkdir(artifactsDir(), { recursive: true });
-}
-
-export async function writeJson(name: string, value: unknown): Promise<string> {
-  const file = path.join(artifactsDir(), name);
-  await writeFile(file, JSON.stringify(value, null, 2));
-  return file;
-}
-
-export function workDir(): string {
-  return path.join(tmpdir(), `bao-mac-spike-${process.pid}`);
-}

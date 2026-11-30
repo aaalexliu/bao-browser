@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Linux AppImage. Uses the system Chrome for the window and for replay.
+# Linux AppImage. Uses the system Chrome for the window and for agent runs.
 # Does not bundle Chromium. Run from the repo root.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"

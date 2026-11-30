@@ -112,7 +112,7 @@ test("CLI serve and the MCP client bind short sockets from a deep TMPDIR", { tim
   deepTmpdir(t, deep);
   const home = path.join(deep, "home");
   const mcpSock = path.join(root, "mcp.sock");
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, BAO_HOME: home, TMPDIR: deep, BAO_HEAL_CURSOR_ACCOUNT: "0", BAO_MCP_SOCK: mcpSock };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, BAO_HOME: home, TMPDIR: deep, BAO_MCP_SOCK: mcpSock };
   const cli = path.resolve(__dirname, "../../src/app/cli.js");
   const app = spawn(process.execPath, [cli, "serve", "--home", home, "--port", "0"], { env, detached: true });
   let client: ChildProcess | undefined;
@@ -142,7 +142,7 @@ test("a long BAO_MCP_SOCK override exits with the byte-length error", { timeout:
   const mcpSock = path.join(root, "x".repeat(120));
   assert.ok(Buffer.byteLength(mcpSock) > 103);
   const client = spawn(process.execPath, [path.resolve(__dirname, "../../src/mcp/client.js"), "serve"], {
-    env: { ...process.env, HOME: root, BAO_HOME: root, BAO_HEAL_CURSOR_ACCOUNT: "0", BAO_MCP_SOCK: mcpSock },
+    env: { ...process.env, HOME: root, BAO_HOME: root, BAO_MCP_SOCK: mcpSock },
   });
   let errors = "";
   client.stderr?.on("data", chunk => { errors += String(chunk); });

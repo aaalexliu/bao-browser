@@ -14,17 +14,15 @@ trap cleanup_out EXIT
 node extension/build.mjs "$OUT/extension-dist"
 echo "STAGED_TSC $OUT"
 
-test -s "$OUT/extension/src/host-grant.js"
 test -s "$OUT/extension-dist/manifest.json"
 test -s "$OUT/shared/saved-secrets.js"
 
-rm -rf "$DEST/bao" "$DEST/extension" "$DEST/src" "$DEST/web" "$DEST/shared"
-mkdir -p "$DEST/bao" "$DEST/extension/src" "$DEST/shared"
+rm -rf "$DEST/bao" "$DEST/extension" "$DEST/src" "$DEST/shared"
+mkdir -p "$DEST/bao" "$DEST/shared"
 cp -a "$OUT/desktop/src" "$DEST/bao/src"
 # tsc does not copy .cjs. home.js loads library-home.cjs, and the launcher runs print-home.cjs.
 cp -a desktop/src/library-home.cjs desktop/src/print-home.cjs "$DEST/bao/src/"
 cp -a desktop/src/app/public "$DEST/bao/public"
-cp -a "$OUT/extension/src/host-grant.js" "$DEST/extension/src/host-grant.js"
 cp -a "$OUT/shared/." "$DEST/shared/"
 mkdir -p "$DEST/extension/dist"
 cp -a "$OUT/extension-dist/." "$DEST/extension/dist/"

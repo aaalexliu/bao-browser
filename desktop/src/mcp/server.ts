@@ -125,11 +125,6 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   const home = identity.active.path;
   process.env.BAO_HOME = home;
   sweepClaimedVideoFrames(home);
-  if (process.env.BAO_MCP_LIVE === "1") {
-    const { liveMcpMain } = await import("../eval/live-mcp");
-    await liveMcpMain();
-    return;
-  }
   let ending = false;
   const library = new Library(home);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: env.BAO_AGENT_BROWSER_PROFILE_ROOT, settingsProfile: () => library.settings().chromeProfile,
@@ -475,7 +470,6 @@ function fileList(value: unknown): string[] {
   }
   return [...new Set(files)];
 }
-
 
 function send(msg: unknown): void {
   process.stdout.write(frameRpc(msg, "json"));

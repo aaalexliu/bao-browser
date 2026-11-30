@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { activePolling, createStatePoller } from "../../src/app/state-poll";
-import type { ShellState } from "../../src/app/views";
 
 async function advance(t: TestContext, ms: number): Promise<void> {
   t.mock.timers.tick(ms);
@@ -78,87 +77,6 @@ test("window requests start fast polling before server state changes and stay fa
   assert.equal(calls, 7, "failed requests release their fast-poll count");
   await advance(t, 1);
   assert.equal(calls, 8);
-});
-
-for (const kind of ["login", "confirm", "wall"] as const) {
-  test(`orphan ${kind} asks poll at the idle rate while genuine waits stay fast`, async (t) => {
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    const startedAt = Date.now();
-    const timeoutMs = kind === "wall" ? 0 : 7200000;
-    const state: ShellState = {
-      replaying: false,
-      activeAsk: {
-        kind, workflowId: "wf", workflowName: "Fixture", stepId: "step", stepIndex: 1, stepCount: 1,
-        label: "Waiting", site: "localhost", windowName: "Bao", instruction: "Waiting for you", startedAt,
-        deadline: timeoutMs ? startedAt + timeoutMs : null, timeoutMs,
-      },
-    };
-    let calls = 0;
-    const poller = createStatePoller({
-      poll: async () => { calls += 1; },
-      active: () => activePolling(state),
-      visible: () => true,
-    });
-    await poller.refresh();
-    await advance(t, 999);
-    assert.equal(calls, 1, "an ask without a waiting run must not keep fast polling alive");
-    await advance(t, 1);
-    assert.equal(calls, 2);
-
-    state.replaying = true;
-    await poller.refresh();
-    await advance(t, 99);
-    assert.equal(calls, 3);
-    await advance(t, 1);
-    assert.equal(calls, 4, "a replay waiting for the person still polls at 100 ms");
-
-    state.replaying = false;
-    state.remote = { phase: "running" };
-    await poller.refresh();
-    await advance(t, 99);
-    assert.equal(calls, 5);
-    await advance(t, 1);
-    assert.equal(calls, 6, "a remote run waiting for the person still polls at 100 ms");
-
-    state.remote = { phase: "idle" };
-    await poller.refresh();
-    assert.ok(state.activeAsk);
-    await advance(t, 999);
-    assert.equal(calls, 7);
-    await advance(t, 1);
-    assert.equal(calls, 8, "an ask left after the run ends returns to the idle rate");
-  });
-}
-
-test("a stale running live record cannot keep a restarted or closed session polling fast", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const state = { liveSessionOpen: false, liveSession: { status: "running" } };
-  let calls = 0;
-  const poller = createStatePoller({
-    poll: async () => { calls += 1; },
-    active: () => activePolling(state),
-    visible: () => true,
-  });
-  await poller.refresh();
-  await advance(t, 999);
-  assert.equal(calls, 1, "a record left by an earlier process is not active work");
-  await advance(t, 1);
-  assert.equal(calls, 2);
-
-  state.liveSessionOpen = true;
-  await poller.refresh();
-  await advance(t, 99);
-  assert.equal(calls, 3);
-  await advance(t, 1);
-  assert.equal(calls, 4, "a session owned by the current host still polls fast");
-
-  state.liveSessionOpen = false;
-  await poller.refresh();
-  assert.equal(state.liveSession.status, "running");
-  await advance(t, 999);
-  assert.equal(calls, 5);
-  await advance(t, 1);
-  assert.equal(calls, 6, "ending the current session restores idle polling regardless of the record");
 });
 
 test("connection failures back off from 500 ms to 10 seconds and success resets the delay", async (t) => {
@@ -356,26 +274,11 @@ test("manual refreshes and visibility changes coalesce into a fresh read after a
   await setImmediate();
 });
 
-test("live work stays fast without treating historical results as active", () => {
+test("an import Bao runs stays fast without treating historical results as active", () => {
   assert.equal(activePolling({}), false);
-  assert.equal(activePolling({ recording: true }), true);
-  assert.equal(activePolling({ replaying: true }), true);
-  assert.equal(activePolling({ teach: { phase: "live" } }), true);
-  const guide = { workflowId: "wf", runId: "run", status: "highlight" as const, actions: 0, index: 0, total: 1, stepId: "step", intent: "Click" };
-  assert.equal(activePolling({ guide }), false);
-  assert.equal(activePolling({ guide, replaying: true }), true);
-  assert.equal(activePolling({ guide: { ...guide, status: "passed" } }), false);
-  assert.equal(activePolling({ activeAsk: {
-    kind: "login", workflowId: "wf", workflowName: "Fixture", stepId: "step", stepIndex: 1, stepCount: 1,
-    label: "Sign in", site: "localhost", windowName: "Bao", instruction: "Sign in", startedAt: 0, deadline: null, timeoutMs: 1000,
-  } }), false);
-  assert.equal(activePolling({ liveSessionOpen: true }), true);
-  assert.equal(activePolling({ liveSessionOpen: false }), false);
   assert.equal(activePolling({ pendingImport: { phase: "running" } }), true);
-  assert.equal(activePolling({ remote: { phase: "running" } }), true);
-  assert.equal(activePolling({ remote: { phase: "waiting" } }), true);
+  assert.equal(activePolling({ pendingImport: { phase: "done" } }), false);
   for (const status of ["passed", "failed", "paused", "needs_human", "timed-out", "refused"]) {
     assert.equal(activePolling({ runs: [{ id: "run", workflowId: "workflow", status }] }), false);
   }
-  assert.equal(activePolling({ teach: { phase: "review" } }), false);
 });

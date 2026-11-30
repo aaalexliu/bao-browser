@@ -12,7 +12,7 @@ import path from "node:path";
 import test from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
-import { ffmpegBin } from "../../src/v1/replay-video";
+import { ffmpegBin } from "../../src/engines/cdp-video";
 import { chromeProfiles } from "../support/chrome-profiles";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -122,7 +122,6 @@ function childEnv(root: string, chrome: Awaited<ReturnType<typeof ownedChrome>>,
     BAO_AGENT_BROWSER_PROFILE_ROOT: chrome.profile,
     BAO_CHROME_HOLD_FIXTURE: JSON.stringify({ ...chrome.endpoint, chromePid: chrome.chromePid, executable: chrome.browser }),
     BAO_AGENT_BROWSER: binary,
-    BAO_HEAL_CURSOR_ACCOUNT: "0",
     FFMPEG: ffmpegPath,
     ...extra,
   };

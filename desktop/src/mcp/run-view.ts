@@ -1,10 +1,8 @@
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
 import { STRIPPED_SECRET } from "../../../shared/saved-secrets";
 import { readLibraryFile, readLibraryPrefix } from "../v1/library-read";
-import { stepTitle } from "../v1/schema";
-import type { WorkflowV2 } from "../v1/schema";
 import { BROWSER_PICTURE_BYTES, shotFile, shotFormat } from "../v1/shots";
-import { Library, secretInputNames, type StoredRun } from "../v1/store";
+import { Library, type StoredRun } from "../v1/store";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import { personParts, type SummaryPart } from "../engines/agent-browser-describe";
 import { finishCard, latestPicture, stepCard, type BrowserToolCard, type CardPicture } from "./tool-card";
@@ -62,26 +60,21 @@ function stepPicture(step: Record<string, unknown>): { stepId: string; phase: "b
   return null;
 }
 
-function workflowFor(library: Library, run: StoredRun): WorkflowV2 | undefined {
-  if (run.kind === "capture") return undefined;
-  try { return library.readWorkflowSnapshot(viewerId(run.workflowId), bounded).workflow; }
-  catch { return undefined; }
-}
-
-function summary(run: StoredRun, workflow?: WorkflowV2) {
+function summary(run: StoredRun) {
   return {
     id: viewerId(run.id), workflowId: text(run.workflowId, 128),
-    name: text(run.task?.trim(), 120) || text(run.done?.join("; "), 120) || text(workflow?.name, 120) || (run.kind === "capture" ? "Browser task" : "Workflow unavailable"),
+    // A run of a saved workflow, from before replay was removed, keeps only the workflow's id.
+    name: text(run.task?.trim(), 120) || text(run.done?.join("; "), 120) || (run.kind === "capture" ? "Browser task" : "Saved workflow run"),
     status: text(run.envelope?.status || run.status, 60),
     at: Number.isFinite(run.at) ? run.at : null, kind: run.kind === "capture" ? "capture" : "replay",
-    stepCount: run.steps.length, modelCalls: count(run.modelCalls), healCount: run.heals.length,
+    stepCount: run.steps.length, modelCalls: count(run.modelCalls),
   };
 }
 
 export function listRunViews(library: Library, args: Record<string, unknown>) {
   const page = offset(args.offset);
   const { runs, nextOffset, skipped } = library.readRunPage(page, PAGE_SIZE, bounded);
-  return { view: "history", runs: runs.map((run) => summary(run, workflowFor(library, run))), offset: page, nextOffset, skipped, order: "recently updated" };
+  return { view: "history", runs: runs.map((run) => summary(run)), offset: page, nextOffset, skipped, order: "recently updated" };
 }
 
 function readViewerRun(library: Library, runId: string): StoredRun {
@@ -92,33 +85,28 @@ function readViewerRun(library: Library, runId: string): StoredRun {
 
 export function inspectRunView(library: Library, args: Record<string, unknown>) {
   const run = readViewerRun(library, viewerId(args.run_id));
-  return runView(run, workflowFor(library, run), args, text);
+  return runView(run, args, text);
 }
 
 export function inspectMcpRunView(library: Library, args: Record<string, unknown>) {
   const run = readViewerRun(library, viewerId(args.run_id));
-  const workflow = workflowFor(library, run);
-  const names = run.secretInputNames ?? (workflow ? secretInputNames(workflow) : []);
-  const secrets = new Set(names.map((name) => run.inputs?.[name]).filter((value): value is string => typeof value === "string" && value.length > 0));
-  return runView(run, workflow, args, (value) => text(typeof value === "string" && secrets.has(value) ? STRIPPED_SECRET : value));
+  const secrets = new Set((run.secretInputNames ?? []).map((name) => run.inputs?.[name]).filter((value): value is string => typeof value === "string" && value.length > 0));
+  return runView(run, args, (value) => text(typeof value === "string" && secrets.has(value) ? STRIPPED_SECRET : value));
 }
 
 function runView(
   run: StoredRun,
-  workflow: WorkflowV2 | undefined,
   args: Record<string, unknown>,
   readBackText: (value: unknown) => string | undefined,
 ) {
   const stepOffset = offset(args.step_offset);
   const stepOrder = order(args.step_order);
-  const workflowOffset = offset(args.workflow_offset);
   const recording = run.kind === "capture" && (run.envelope?.status || run.status) === "recording";
   const failure = record(recording ? undefined : run.failure);
   const stopped = recording ? undefined : run.steps.map(record).find((step) => ["paused", "failed", "timeout", "timed-out"].includes(String(step.status)));
   const results = (run.receipts || []).map(record);
   const stepView = (item: unknown, index: number) => {
     const step = record(item);
-    const definition = workflow?.steps.find((candidate) => candidate.id === step.id);
     const native = record(step.native);
     const stepSummary = record(step.summary);
     const ended = typeof step.endedAt === "number" ? step.endedAt : step.startedAt;
@@ -126,8 +114,8 @@ function runView(
       `Read back ${text(receipt.source, 60) || "value"}: expected ${readBackText(receipt.expected) || ""}, saw ${readBackText(receipt.actual) || ""}. ${receipt.pass ? "matches" : "does not match"}.`);
     return {
       id: text(step.id, 128), index: index + 1,
-      label: text(definition ? stepTitle(definition) : undefined, 160) || text(record(step.caption).text, 160) || text(step.label, 160) || (run.kind === "capture" ? text(native.command, 40) || "Captured command" : text(step.id, 128)),
-      action: text(definition?.action, 40), status: text(step.status, 60) || "unknown",
+      label: text(record(step.caption).text, 160) || text(step.label, 160) || (run.kind === "capture" ? text(native.command, 40) || "Captured command" : text(step.id, 128)),
+      status: text(step.status, 60) || "unknown",
       reason: text(step.reason),
       result: readBacks.length ? readBacks.join("\n") : readBackText(step.readBack),
       durationMs: typeof step.startedAt === "number" && typeof step.endedAt === "number" ? Math.max(0, step.endedAt - step.startedAt) : null,
@@ -164,7 +152,7 @@ function runView(
   const ownerAsk = summaryOf.owner && Array.isArray(parts) && parts.length ? parts as SummaryPart[] : undefined;
   const envelopeAsk = text(run.envelope?.ask);
   return {
-    view: "receipt", run: summary(run, workflow),
+    view: "receipt", run: summary(run),
     /** True while a browser session still records into this run. The app reads the run again until it ends. */
     live: run.kind === "capture" && ["recording", "needs_human"].includes(run.status),
     latest: latest ?? null,
@@ -175,14 +163,6 @@ function runView(
     reason: recording ? undefined : text(run.envelope?.reason) || text(failure.reason) || text(stopped?.reason),
     handoff: !recording && run.envelope ? { status: text(run.envelope.status, 60), ask: text(run.envelope.ask), reason: text(run.envelope.reason), deadline: text(run.envelope.deadline, 80) } : null,
     steps, stepOffset, nextStepOffset: stepOffset + STEP_PAGE_SIZE < run.steps.length ? stepOffset + STEP_PAGE_SIZE : null,
-    workflow: workflow ? {
-      id: viewerId(workflow.id), name: text(workflow.name, 120), stepCount: workflow.steps.length,
-      steps: workflow.steps.slice(workflowOffset, workflowOffset + STEP_PAGE_SIZE).map((step, index) => ({
-        index: workflowOffset + index + 1, action: text(step.action, 40),
-        label: text(stepTitle(step), 160),
-      })),
-      offset: workflowOffset, nextOffset: workflowOffset + STEP_PAGE_SIZE < workflow.steps.length ? workflowOffset + STEP_PAGE_SIZE : null,
-    } : null,
   };
 }
 

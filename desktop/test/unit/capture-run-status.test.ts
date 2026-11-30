@@ -123,7 +123,7 @@ test("bao open receipt routes to the exact existing Runs receipt without a workf
     const cli = path.resolve(__dirname, "../../src/app/cli.js");
     const opened = await new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
       const child = spawn(process.execPath, [cli, "open", `bao://receipt/${capture.id}`, "--home", app.library.root], {
-        env: { ...process.env, HOME: home, BAO_HOME: app.library.root, BAO_HEAL_CURSOR_ACCOUNT: "0" }, timeout: scaledMs(10_000),
+        env: { ...process.env, HOME: home, BAO_HOME: app.library.root }, timeout: scaledMs(10_000),
       });
       let stdout = "";
       let stderr = "";
@@ -139,9 +139,8 @@ test("bao open receipt routes to the exact existing Runs receipt without a workf
     const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { opened: { kind: string; id: string } };
     assert.equal(state.opened.kind, "receipt");
     assert.equal(state.opened.id, capture.id);
-    assert.throws(() => app.library.read("agent-browser"));
-    await page.locator('[data-place="workflows"]').click();
-    await page.waitForSelector('[data-place="workflows"][aria-current="page"]');
+    await page.locator('[data-place="settings"]').click();
+    await page.waitForSelector('[data-place="settings"][aria-current="page"]');
     const reopened = await fetch(`http://127.0.0.1:${app.port}/api/open`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ link: `bao://receipt/${capture.id}` }),
     });

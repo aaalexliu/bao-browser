@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { baoAgentProfileDir } from "../../src/engines/bao-profile";
 import { closeRetainedChrome } from "../../src/launch";
-import { McpClient } from "../../src/eval/mcp-client";
+import { McpClient } from "../support/mcp-client";
 import { laneChildEnv, scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;

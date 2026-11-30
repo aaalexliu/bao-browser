@@ -15,12 +15,6 @@ import { AdmittedTakeover } from "../../src/cdp-live/takeover-hold";
 import { pageMap } from "../../src/app/step-record-view";
 import { readPage } from "../../src/engines/step-page";
 import { launchOwnedChromeEndpoint } from "../../src/launch";
-import { testChromium } from "../../src/test-browser.js";
-import { BrowserDriver } from "../../src/v1/browser-driver";
-import { replay } from "../../src/v1/replay";
-import type { Identity, WorkflowStep } from "../../src/v1/schema";
-import { OVERLAY_HOST_ATTRIBUTE } from "../../../shared/takeover-overlay";
-import { targetFor, testWorkflow } from "../support/workflow";
 
 const exec = promisify(execFile);
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -265,89 +259,6 @@ test("the receipt's page map lists the site's buttons and leaves out the overlay
     await takeover.dispose();
     await open.close();
   }
-});
-
-/** Replays one handoff step on a page that answers the overlay's removal late. Reports whether the pill showed and whether each step picture caught it. */
-async function replayOnBusyPage(html: string, step: WorkflowStep, completionText?: string): Promise<{ status: string; pillSeen: boolean; pictured: boolean[] }> {
-  const shotDir = mkdtempSync(path.join(tmpdir(), "bao-handoff-shot-"));
-  const browser = await testChromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html);
-    // A busy page answers the overlay's removal late.
-    const context = page.context();
-    const newSession = context.newCDPSession.bind(context);
-    context.newCDPSession = async (target) => {
-      const client = await newSession(target);
-      const send = client.send.bind(client) as (method: string, params?: Record<string, unknown>) => Promise<unknown>;
-      Object.assign(client, {
-        send: async (method: string, params?: Record<string, unknown>) => {
-          if (method === "Runtime.callFunctionOn" && String(params?.functionDeclaration).includes("dispose")) await new Promise((resolve) => setTimeout(resolve, 300));
-          return send(method, params);
-        },
-      });
-      return client;
-    };
-    const driver = new BrowserDriver(page);
-    const overlayShown = () => page.evaluate((selector) => document.querySelector(selector) !== null, `[${OVERLAY_HOST_ATTRIBUTE}]`);
-    if (completionText !== undefined) {
-      const showAsk = driver.showAsk.bind(driver);
-      driver.showAsk = async (ask) => {
-        await showAsk(ask);
-        assert.equal(await overlayShown(), true, "the owner completes the step only after the control pill appears");
-        await page.locator("#m").evaluate((node, text) => { node.textContent = text; }, completionText);
-      };
-    }
-    let pillSeen = false;
-    const tree = driver.tree.bind(driver);
-    driver.tree = async () => {
-      pillSeen ||= await overlayShown();
-      return tree();
-    };
-    const pictured: boolean[] = [];
-    const shot = driver.shot.bind(driver);
-    driver.shot = async (target) => {
-      pictured.push(await overlayShown());
-      return shot(target);
-    };
-    const run = await replay(testWorkflow({ driver: "playwright", steps: [step] }), {}, driver, { settings: { heal: "never" }, shotDir });
-    return { status: run.status, pillSeen, pictured };
-  } finally {
-    await browser.close();
-    rmSync(shotDir, { recursive: true, force: true });
-  }
-}
-
-const save = { surface: "dom", role: "button", name: "Save", path: [] } as Identity;
-
-test("a live handoff that times out takes its failure picture after the control pill is gone", async () => {
-  const run = await replayOnBusyPage("<button>Save</button>", {
-    id: "press", index: 0, timeoutMs: 400, caption: { text: "you press Save" }, action: "handoff", reason: "owner-press",
-    target: targetFor(save), check: { kind: "text", match: "Applied", timeoutMs: 400 },
-  });
-  assert.equal(run.status, "failed");
-  assert.equal(run.pillSeen, true, "the control pill showed while Bao waited for the owner");
-  assert.equal(run.pictured.at(-1), false, "the failure picture waits until the pill is gone");
-});
-
-test("a live handoff the owner finishes takes its step picture after the control pill is gone", async () => {
-  const run = await replayOnBusyPage("<button>Save</button><p id=m></p>", {
-    id: "press", index: 0, timeoutMs: 3000, caption: { text: "you press Save" }, action: "handoff", reason: "owner-press",
-    target: targetFor(save), check: { kind: "text", match: "Applied", timeoutMs: 3000 },
-  }, "Applied");
-  assert.equal(run.status, "passed");
-  assert.equal(run.pillSeen, true, "the control pill showed while Bao waited for the owner");
-  assert.equal(run.pictured.at(-1), false, "the step picture waits until the pill is gone");
-});
-
-test("a sign-in wait the owner finishes takes its step picture after the control pill is gone", async () => {
-  const run = await replayOnBusyPage("<p id=m>Sign in</p>", {
-    id: "login", index: 0, timeoutMs: 3000, caption: { text: "you sign in" }, action: "handoff", reason: "sign-in",
-    check: { kind: "text", match: "Welcome back", timeoutMs: 3000 },
-  }, "Welcome back");
-  assert.equal(run.status, "passed");
-  assert.equal(run.pillSeen, true, "the control pill showed while Bao waited for the owner");
-  assert.equal(run.pictured.at(-1), false, "the step picture waits until the pill is gone");
 });
 
 test("Running Chrome draws the overlay through the hold's counted session", { timeout: 40_000 }, async () => {
