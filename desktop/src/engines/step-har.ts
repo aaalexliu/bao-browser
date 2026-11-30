@@ -26,7 +26,7 @@ export interface StepWait {
   ms: number;
 }
 
-/** The element a click, fill, upload or download named: its ref or selector, role and name from the latest snapshot, and its CDP box. */
+/** The element a click, fill, upload or download named: its ref or selector, role and name from the latest snapshot (or, for a selector, from Chrome's accessibility tree), and its CDP box. */
 export interface StepTarget {
   ref: string;
   role?: string;

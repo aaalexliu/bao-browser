@@ -40,6 +40,8 @@ export interface StepFacts {
   error?: string;
   /** The latest snapshot before this step, for the element a click or fill names. */
   snapshot?: string;
+  /** The element a click or fill selector matched, read from the page before the step, for a selector no snapshot line names. */
+  element?: Element;
   /** Headings and dialogs earlier reads saw on this page. Absent on a page's first read. */
   seen?: ReadonlySet<string>;
   page?: OwnerPage;
@@ -95,7 +97,7 @@ export function roleWord(role: string): string {
   return ROLE_WORDS[role] ?? role;
 }
 
-interface Element { role: string; name?: string; context?: string }
+export interface Element { role: string; name?: string; context?: string }
 
 /** The named element for a ref, plus the item that holds it when the page repeats the element's name. */
 export function elementFor(ref: string | undefined, snapshot: string | undefined): Element | undefined {
@@ -322,7 +324,7 @@ export function describeStep(facts: StepFacts): StepSummary {
   }
 
   const error = failed ? failureText(results, facts.error) : undefined;
-  const element = command === "click" || command === "fill" ? elementFor(args[0], facts.snapshot) : undefined;
+  const element = command === "click" || command === "fill" ? elementFor(args[0], facts.snapshot) ?? facts.element : undefined;
   if (failed) {
     const verb: Record<string, string> = { open: "open", snapshot: "read the page", click: "click", fill: "type into", press: "press", scroll: "scroll", tab: "change tabs", screenshot: "take a screenshot", upload: "upload", download: "download", close: facts.current ? "close Bao's task tab" : "close the window", wait_for_owner: "wait for you" };
     const files = fileNames(command, args);

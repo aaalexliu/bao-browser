@@ -84,14 +84,16 @@ export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand
   const outcome = ownerOutcome(results);
   const summary: StepSummary = step?.summary ?? describeStep({ command, args: options.args ?? step?.native.args ?? [], results, error: options.error, owner: options.owner, current: options.current });
   const status = outcome === "halted" || outcome === "waiting" ? "waiting" : failed ? "failed" : "complete";
-  const base = { command, status, caption: summary.text, parts: personParts(summary.parts), runId, stepId: step?.id ?? null,
-    ...(summary.mark ? { mark: summary.mark } : {}), ...(summary.page ? { page: summary.page } : {}) } as const;
-  if (outcome) {
-    return { ...base, style: outcome === "closed" ? "text" : "wait", picture: unavailable("Bao keeps no picture of sign-in and check pages."), ...(summary.owner ? { owner: summary.owner } : {}) };
-  }
   const steps = options.steps ?? [];
   const index = step ? steps.findIndex((candidate) => candidate.id === step.id) : -1;
   const before = index >= 0 ? index : steps.length;
+  // A card shows the address only when it changed since the previous step. The sentence's text keeps it for the model.
+  const page = summary.page && summary.page.url !== (index > 0 ? steps[index - 1]?.summary?.page?.url : undefined) ? summary.page : undefined;
+  const base = { command, status, caption: summary.text, parts: personParts(summary.parts), runId, stepId: step?.id ?? null,
+    ...(summary.mark ? { mark: summary.mark } : {}), ...(page ? { page } : {}) } as const;
+  if (outcome) {
+    return { ...base, style: outcome === "closed" ? "text" : "wait", picture: unavailable("Bao keeps no picture of sign-in and check pages."), ...(summary.owner ? { owner: summary.owner } : {}) };
+  }
   if (command === "close") {
     const last = latestPicture(steps, steps.length) ?? (options.lastPicture ? { kind: "captured" as const, ...options.lastPicture } : undefined);
     return { ...base, style: last ? "frame" : "text", picture: last ?? unavailable(step?.afterShotError || "No page picture is available for this call.") };
