@@ -159,6 +159,15 @@ function cardKey(card: BrowserToolCard): { type: "text"; text: string } {
 
 const textBlock = (text: string) => ({ type: "text" as const, text });
 
+/**
+ * The Codex CLI shows 3 lines of each tool result: the last 3 by default, the first 3 in its inline view. A text result longer than
+ * that ends with its sentence again, after the lines for the model, so the person reads the sentence in either view.
+ */
+export function endWithSentence(blocks: readonly { type: "text"; text: string }[], sentence: string): { type: "text"; text: string }[] {
+  const lines = blocks.reduce((count, block) => count + block.text.replace(/\n+$/, "").split("\n").length, 0);
+  return lines > 3 ? [...blocks, textBlock(sentence)] : [...blocks];
+}
+
 function nativeBlocks(results: readonly AgentBrowserCommandResult[]): { type: "text"; text: string }[] {
   return results.flatMap((result) => [result.stdout, result.stderr].filter((text) => text.length > 0).map(textBlock));
 }
@@ -230,9 +239,10 @@ export function batchToolResult(ran: readonly BatchRan[], notRun: readonly strin
   const lead = notRun.length ? `Ran ${ran.length} of ${total} commands in one call, then stopped.` : `Ran ${total} ${total === 1 ? "command" : "commands"} in one call.`;
   const body = ran.flatMap(batchItemBlocks);
   const stepIds = ran.map((item) => item.evidence?.step.id ?? null);
+  const content = [textBlock(lead), ...body, ...(notRun.length ? [textBlock(`Not run: ${notRun.join("; ")}.`)] : []),
+    ...(runId ? [textBlock(runLine(runId))] : []), ...notices.map(textBlock)];
   return {
-    content: [textBlock(lead), ...body, ...(notRun.length ? [textBlock(`Not run: ${notRun.join("; ")}.`)] : []),
-      ...(runId ? [textBlock(runLine(runId))] : []), ...notices.map(textBlock)],
+    content: ui ? content : endWithSentence(content, lead),
     // Codex and Claude Code hand the model structuredContent in place of the text, so a text-only client gets none, as for a lone call.
     ...(ui ? { structuredContent: { command: "batch", status: failed ? "failed" : "complete", run_id: runId, step_id: stepIds.at(-1) ?? null, step_ids: stepIds } } : {}),
     // A text-only client marks a failed batch as an error, as it does a failed lone call; an MCP Apps host gets status instead.
@@ -260,9 +270,9 @@ export const runLine = (runId: string, outcome?: string) => outcome ? `Run ${run
 export function textToolResult(results: readonly AgentBrowserCommandResult[], sentence: string, notices: readonly string[], browser: readonly string[], runId?: string) {
   const reply = ownerReply(results);
   return {
-    content: [textBlock(sentence), ...(runId ? [textBlock(runLine(runId, reply?.outcome))] : []),
+    content: endWithSentence([textBlock(sentence), ...(runId ? [textBlock(runLine(runId, reply?.outcome))] : []),
       ...(reply ? [textBlock(reply.instruction)] : nativeBlocks(results)),
-      ...notices.map(textBlock)],
+      ...notices.map(textBlock)], sentence),
     ...(reply ? { structuredContent: { summary: sentence, ...reply, ...runId ? { run_id: runId } : {}, ...browser.length ? { browser } : {} } } : {}),
     isError: results.some((result) => result.exitCode !== 0),
   };
@@ -284,13 +294,17 @@ function modelReceipt(sentence: string, receipt: Record<string, unknown>, browse
   return short;
 }
 
-/** finish_task: the sentence, the run line, the ended-wait line when present, and the session's browser line. structuredContent is the short model receipt. */
-export function finishToolResult(card: BrowserToolCard | undefined, receipt: Record<string, unknown>, ui: boolean, browser: readonly string[] = []) {
+/**
+ * finish_task: the sentence, the run line, the ended-wait line when present, and the session's browser lines that the text shows
+ * (`shown`, all of `browser` unless the caller drops a repeat). structuredContent is the short model receipt, with every browser line.
+ */
+export function finishToolResult(card: BrowserToolCard | undefined, receipt: Record<string, unknown>, ui: boolean, browser: readonly string[] = [], shown = browser) {
   const sentence = card?.caption ?? (receipt.outcome === "no_session" && typeof receipt.reason === "string" ? receipt.reason : "No browser task was open.");
   const run = typeof receipt.run_id === "string"
     ? [textBlock([`Run ${receipt.run_id}`, receipt.status, receipt.link].filter((part) => typeof part === "string" && part.length > 0).join(" · "))] : [];
+  const content = [textBlock(sentence), ...run, ...(typeof receipt.endedWait === "string" ? [textBlock(receipt.endedWait)] : []), ...shown.map(textBlock)];
   return {
-    content: [textBlock(sentence), ...run, ...(typeof receipt.endedWait === "string" ? [textBlock(receipt.endedWait)] : []), ...browser.map(textBlock), ...(ui && card ? [cardKey(card)] : [])],
+    content: ui ? [...content, ...(card ? [cardKey(card)] : [])] : endWithSentence(content, sentence),
     structuredContent: modelReceipt(sentence, receipt, browser),
     isError: false,
   };

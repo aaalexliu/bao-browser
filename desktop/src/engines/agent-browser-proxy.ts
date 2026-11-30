@@ -510,6 +510,8 @@ export class AgentBrowserProxy {
     const fallback = missed && this.waitOf(session) === "off" && !session.moveError ? `If the site still asks for a sign-in, Bao moves this session to the owner's running Chrome over remote debugging on the same Chrome profile "${from}" by itself when it sees the wall or when you call wait_for_owner.` : "";
     return [pickLine(session.pick), ...whyMissed, ...this.imports.map((report) => signInLine(report, from)), ...fallback ? [fallback] : [], ...failed];
   }
+  /** The one short line pickLines gives every result after an open. A text-only client already read it in long form on that open. */
+  get shortPick(): string | undefined { return this.shown && shortPickLine(this.shown.session.pick); }
   /** The last session ended because Bao's task tab was closed, so the next open must name a browser. */
   private taskTabEnded = false;
   private closedCurrent = false;
