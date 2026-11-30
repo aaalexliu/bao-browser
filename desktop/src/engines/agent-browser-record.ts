@@ -23,6 +23,14 @@ import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecor
 import { errorText, writePageState, type PageCapture, type PageStateEntry } from "./step-page";
 
 const hostStopRuns = new Set<AgentBrowserRun>();
+/** The run each agent step belongs to, so the MCP server can note what it returned for a step after the proxy recorded it. */
+const stepRuns = new WeakMap<RecordedAgentBrowserCommand, AgentBrowserRun>();
+
+/** Stores how many tokens of text Bao returned to the agent for this step, and saves its run. */
+export function noteStepOutput(step: RecordedAgentBrowserCommand, tokens: number): void {
+  step.outputTokens = tokens;
+  stepRuns.get(step)?.save();
+}
 
 /** A host stop is exiting. Keep a finished tab video, or leave an in-progress encode to attach after exit. */
 export function abandonVideoOnHostStop(): void {
@@ -72,6 +80,8 @@ export interface RecordedAgentBrowserCommand {
   scrolled?: ScrollMove;
   /** The agent's optional sentence on why this step, at most 500 characters. */
   why?: string;
+  /** Tokens of the text Bao returned to the agent for this step, as docs/bao.md#tool-output-tokens counts them. */
+  outputTokens?: number;
   native: {
     command: string;
     args: string[];
@@ -171,6 +181,7 @@ export class AgentBrowserRun {
       ...(storedWhy ? { why: storedWhy } : {}),
     };
     this.run.steps.push(step);
+    stepRuns.set(step, this);
     const ref = command === "click" || command === "fill" || command === "upload" || command === "download" ? fileOperands(args).selector : undefined;
     if (ref) this.targets.set(step.id, { ref, ...refIdentity(ref, this.lastSnapshot || latestSnapshot(this.run.steps)) });
     this.persist();
@@ -499,6 +510,9 @@ export class AgentBrowserRun {
     await writeFile(path.join(this.shots, file), bytes);
     return file;
   }
+
+  /** Writes the run as it stands now. */
+  save(): void { this.persist(); }
 
   private persist(): void {
     try {
