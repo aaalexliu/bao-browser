@@ -124,7 +124,7 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
         <button type="submit">Save API key</button>
       </form>`)}
     ${group("replay", "Replay", row(
-      `<label id="replay-label" for="replay-switch">Replay saved workflows</label><p id="replay-help">Shows Workflows and Record, and lets agents find and run saved workflows. An agent sees the change the next time it connects.</p>`,
+      `<label id="replay-label" for="replay-switch">Replay saved workflows</label><p id="replay-help">Shows Workflows and Record.</p>`,
       `<span id="replay-state">${replay ? "On" : "Off"}</span><input class="settings-switch" id="replay-switch" type="checkbox" role="switch" data-setting="replay" aria-describedby="replay-help replay-state"${replay ? " checked" : ""}>`))}
     <p id="settings-feedback" role="status"></p>
     <details class="settings-advanced" id="settings-advanced"><summary>Technical details</summary>${advanced}</details>
