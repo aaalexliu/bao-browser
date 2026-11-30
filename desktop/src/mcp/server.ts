@@ -8,7 +8,7 @@ import { fileFacts, fullPath } from "../engines/agent-browser-files";
 import { sweepClaimedVideoFrames } from "../engines/video-handoff";
 import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, DEFAULT_BROWSER, PROFILE_DESCRIPTION, browserChoice, type BrowserChoice } from "../browser-choice";
 import { supportsViewer, UI_EXTENSION, VIEWER_MIME, VIEWER_RESOURCE, VIEWER_URI, viewerResource } from "./viewer";
-import { callViewerTool, isViewerTool, LIST_RUNS_TOOL, VIEWER_TOOLS } from "./viewer-tools";
+import { callViewerTool, isViewerTool, LIST_RUNS_TOOL, stepThumbnailsTool, VIEWER_TOOLS } from "./viewer-tools";
 import { finishCardFor, inspectMcpRunView, listRunViews } from "./run-view";
 import { BROWSER_RESULT_SCHEMA, browserToolResult, finishToolResult, pageShotLine, profileQuestionResult, runLine, scrollMeasureLine, stepSentence, textToolResult } from "./tool-card";
 import { ChromeFolderDenied } from "../chrome-access";
@@ -321,7 +321,8 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
     try {
       let result;
       if (REPLAY_TOOLS.has(name) && !replayOn(ctx)) throw new Error(REPLAY_OFF);
-      if (ctx.ui && isViewerTool(name)) result = callViewerTool(ctx.library, name, args);
+      if (ctx.ui && name === "open_step_thumbnails") result = await stepThumbnailsTool(ctx.library, args);
+      else if (ctx.ui && isViewerTool(name)) result = callViewerTool(ctx.library, name, args);
       else if (name === "agent_browser") result = await proxyTool(args, ctx);
       else if (name === "finish_task") {
         if ((args.outcome !== "passed" && args.outcome !== "failed") || typeof args.reason !== "string" || !args.reason.trim()) {

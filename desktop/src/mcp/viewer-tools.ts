@@ -1,5 +1,5 @@
 import type { Library } from "../v1/store";
-import { inspectMcpRunView, openBrowserCard, openBrowserPicture, openStepPictures, VIEWER_ID_PATTERN } from "./run-view";
+import { inspectMcpRunView, openBrowserCard, openBrowserPicture, openStepPictures, openStepThumbnails, VIEWER_ID_PATTERN } from "./run-view";
 import { VIEWER_URI } from "./viewer";
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -15,8 +15,13 @@ export const LIST_RUNS_TOOL = {
 
 export const VIEWER_TOOLS = [
   {
-    name: "inspect_run", description: "Read a bounded run receipt and its workflow steps. No pictures, raw snapshots, inputs, or resume tokens.",
-    inputSchema: { type: "object", properties: { run_id: id, step_offset: page, workflow_offset: page }, required: ["run_id"], additionalProperties: false },
+    name: "inspect_run", description: "Read a bounded run receipt and its workflow steps, twenty steps a page, oldest or newest first. No pictures, raw snapshots, inputs, or resume tokens.",
+    inputSchema: { type: "object", properties: { run_id: id, step_offset: page, step_order: { type: "string", enum: ["oldest", "newest"] }, workflow_offset: page }, required: ["run_id"], additionalProperties: false },
+    annotations, _meta: appOnly,
+  },
+  {
+    name: "open_step_thumbnails", description: "Read small JPEG thumbnails of up to twenty steps' pictures for the step list, in app-only metadata.",
+    inputSchema: { type: "object", properties: { run_id: id, step_ids: { type: "array", items: id, maxItems: 20 } }, required: ["run_id", "step_ids"], additionalProperties: false },
     annotations, _meta: appOnly,
   },
   {
@@ -38,6 +43,15 @@ export const VIEWER_TOOLS = [
 
 export function isViewerTool(name: string): boolean {
   return VIEWER_TOOLS.some((tool) => tool.name === name);
+}
+
+/** The one viewer read that is not synchronous: it resizes pictures. */
+export async function stepThumbnailsTool(library: Library, args: Record<string, unknown>) {
+  const data = await openStepThumbnails(library, args);
+  return {
+    content: [{ type: "text", text: `${data.thumbnails.length} step thumbnails opened for ${data.runId}. Thumbnails go to the host app, not the model-visible result.` }],
+    _meta: { baoThumbnails: data }, isError: false,
+  };
 }
 
 export function callViewerTool(library: Library, name: string, args: Record<string, unknown>) {
