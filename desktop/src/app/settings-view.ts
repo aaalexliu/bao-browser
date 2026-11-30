@@ -48,7 +48,7 @@ export function settingsIndex(view: SettingsView): string {
 }
 
 function agentsSummary(agents: SettingsView["agents"]): string {
-  if (!agents) return "Claude, Codex and Cursor";
+  if (!agents) return "Connect your agent";
   const connected = agents.filter((agent) => agent.state === "connected").length;
   return connected ? `${connected} connected` : "None connected";
 }

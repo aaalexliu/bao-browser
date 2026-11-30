@@ -29,6 +29,7 @@ export function agentStatus(row: AgentRow): string {
   const text = row.error ? sentence(row.error)
     : row.state === "connected" ? row.restart ? `${capital(row.restart)} to use Bao.` : "Bao is set up here."
     : row.state === "missing" ? "Not found on this Mac."
+    : row.state === "other" ? "Set up for another copy of Bao."
     : row.blocked ? `Found, but it ${row.blocked}.`
     : "Found on this Mac.";
   return `<p id="agent-${row.id}-status" tabindex="-1"${row.error ? ' class="agent-error"' : ""}>${esc(text)}</p>`;

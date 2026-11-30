@@ -1,13 +1,14 @@
 // Connect your agent: the rows the welcome tour and Settings show, one per agent `bao setup` knows,
 // and Connect, which writes that agent's config through `applyTarget`, the writer `bao setup` uses.
 
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import path from "node:path";
 import { mcpLauncher } from "./bundle";
 import { applyTarget, defaultProbe, detectTargets, RESTART, type Probe, type TargetId } from "./setup";
 
-export type AgentState = "connected" | "found" | "missing";
+/** `other`: the agent starts a different bao-mcp, such as another copy of Bao.app. */
+export type AgentState = "connected" | "other" | "found" | "missing";
 
 export interface AgentRow {
   id: TargetId;
@@ -30,11 +31,11 @@ export class AgentConnector {
   async rows(): Promise<AgentRow[]> {
     const launcher = mcpLauncher(this.app);
     return detectTargets(await this.probe()).map((target) => {
-      const state: AgentState = target.command === launcher ? "connected" : target.found || target.command ? "found" : "missing";
+      const state: AgentState = target.command === launcher ? "connected" : target.command ? "other" : target.found ? "found" : "missing";
       return {
         id: target.id,
         state,
-        blocked: state === "found" ? target.blocked : "",
+        blocked: state === "connected" || state === "missing" ? "" : target.blocked,
         restart: state === "connected" && this.connected.has(target.id) ? RESTART[target.id] : "",
         error: state === "connected" ? "" : this.errors.get(target.id) ?? "",
       };
@@ -69,15 +70,31 @@ export function windowProbe(env: NodeJS.ProcessEnv = process.env): () => Promise
 /**
  * Finder starts Bao with PATH=/usr/bin:/bin:/usr/sbin:/sbin, which misses Homebrew and ~/.local/bin, where the
  * claude and codex commands usually are. An interactive login shell reads the files that set PATH in Terminal.
- * Resolves "" when the shell fails or takes over 5 s.
+ * Its stdin is /dev/null, so a profile that asks a question gets no answer and moves on. It resolves at the
+ * printed line, since a daemon the profile starts can hold stdout open, and resolves "" when the shell fails or
+ * takes over 5 s.
  */
 function loginShellPath(env: NodeJS.ProcessEnv): Promise<string> {
   const mark = "__BAO_PATH__";
+  const line = new RegExp(`${mark}(.*)\\n`);
   return new Promise((resolve) => {
-    execFile(env.SHELL || userInfo().shell || "/bin/zsh", ["-ilc", `printf '\\n${mark}%s\\n' "$PATH"`], { env, timeout: 5_000, encoding: "utf8" }, (error, stdout) => {
-      const found = new RegExp(`${mark}(.*)`).exec(stdout || "")?.[1] || "";
-      if (!found) console.error(`bao: could not read PATH from the login shell${error ? `: ${error.message}` : ""}. Agents on PATH may show as not found.`);
+    const shell = spawn(env.SHELL || userInfo().shell || "/bin/zsh", ["-ilc", `printf '\\n${mark}%s\\n' "$PATH"`], { env, stdio: ["ignore", "pipe", "ignore"] });
+    let out = "";
+    let settled = false;
+    const finish = (why: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const found = line.exec(out)?.[1] || "";
+      if (!found) console.error(`bao: could not read PATH from the login shell (${why}). Agents on PATH may show as not found.`);
       resolve(found);
+    };
+    const timer = setTimeout(() => { shell.kill("SIGKILL"); finish("no answer in 5 s"); }, 5_000);
+    shell.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      out += chunk;
+      if (line.test(out)) finish("printed");
     });
+    shell.on("error", (error) => finish(error.message));
+    shell.on("exit", (code) => setTimeout(() => finish(`exit ${code}`), 100));
   });
 }

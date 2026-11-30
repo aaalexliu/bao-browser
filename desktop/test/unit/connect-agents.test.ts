@@ -90,12 +90,14 @@ test("the tour's Connect page lists found and missing agents, and Connect writes
   assert.equal(await page.locator('#welcome-tour[data-tour-page="agents"]').count(), 0);
 });
 
-test("Settings > Agents shows an agent connected before Bao opened, and a failed Connect says why until it works", { timeout: scaledMs(60_000) }, async (t) => {
+test("Settings > Agents shows an agent connected before Bao opened, one set up for another Bao, and a failed Connect says why until it works", { timeout: scaledMs(60_000) }, async (t) => {
   const mac = await emptyMac(t);
   await mkdir(path.dirname(desktopConfig(mac)), { recursive: true });
   await writeFile(desktopConfig(mac), JSON.stringify({ mcpServers: { bao: { command: mac.launcher } } }));
   await mkdir(path.join(mac.home, ".cursor"));
   await writeFile(path.join(mac.home, ".cursor", "mcp.json"), "{ not json");
+  await mkdir(path.join(mac.home, ".codex"));
+  await writeFile(path.join(mac.home, ".codex", "config.toml"), '[mcp_servers.bao]\ncommand = "/Applications/Old Bao.app/Contents/MacOS/bao-mcp"\n');
   const { app, page } = await openApp(t, mac);
   app.library.updateSettings({ welcomeTour: "finished" });
   await page.reload();
@@ -107,6 +109,7 @@ test("Settings > Agents shows an agent connected before Bao opened, and a failed
   assert.match(await row("Claude Desktop").innerText(), /Bao is set up here\.\s+✓ Connected/);
   assert.equal(await row("Claude Desktop").getByRole("button").count(), 0);
   assert.match(await row("Claude Code").innerText(), /Not found on this Mac\./);
+  assert.match(await row("Codex and ChatGPT").innerText(), /Set up for another copy of Bao\.\s+Connect/);
 
   await row("Cursor").getByRole("button", { name: "Connect" }).click();
   await row("Cursor").getByText("The config must contain a valid JSON object.", { exact: false }).waitFor();
