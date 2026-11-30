@@ -1,8 +1,9 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { compiledTestPlan, laneChildEnv, playwrightVersionError } from "../dist/desktop/test/runtime.js";
 import { runnerTestArgs } from "./runner-flags.mjs";
+import { openRunRoot } from "./run-root.mjs";
 
 const versionError = playwrightVersionError();
 if (versionError) {
@@ -35,12 +36,14 @@ if (unknown.length) {
 const files = plan.run
   .filter((name) => named.length === 0 || named.includes(name))
   .map((name) => path.join(distDir, name));
+const run = openRunRoot();
 const env = laneChildEnv("live", process.env);
-const child = spawn(process.execPath, ["--test", isolationArg(), ...runnerTestArgs(), ...files], {
+const child = run.spawn(process.execPath, ["--test", isolationArg(), ...runnerTestArgs(), ...files], {
   env,
   stdio: "inherit",
 });
-child.on("exit", (code, signal) => {
+child.on("exit", async (code, signal) => {
+  await run.close();
   if (signal) process.kill(process.pid, signal);
   process.exit(code ?? 1);
 });

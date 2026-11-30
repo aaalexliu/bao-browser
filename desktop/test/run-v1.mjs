@@ -4,6 +4,7 @@ import path from "node:path";
 import { compiledTestPlan, laneChildEnv, playwrightVersionError } from "../dist/desktop/test/runtime.js";
 import { runnerTestArgs } from "./runner-flags.mjs";
 import { runWithFileRetry } from "./retry-run.mjs";
+import { openRunRoot } from "./run-root.mjs";
 
 const versionError = playwrightVersionError();
 if (versionError) {
@@ -65,12 +66,15 @@ function namedFile(asked) {
 
 const chosen = names.length ? [...new Set(names.map(namedFile))] : planned.map((test) => test.file);
 const files = chosen.filter((_, index) => index % Number(shard[2]) === Number(shard[1]) - 1);
+const run = openRunRoot();
 const env = laneChildEnv("hermetic", process.env);
 const result = await runWithFileRetry({
+  run,
   execPath: process.execPath,
   args: ["--test", isolationArg(), "--test-concurrency=2", ...runnerTestArgs(), ...argv.filter((arg) => arg.startsWith("-") && arg !== laneFlag && arg !== shardFlag && arg !== "--focused")],
   files,
   env,
 });
+await run.close();
 if (result.signal) process.kill(process.pid, result.signal);
 process.exit(result.code);

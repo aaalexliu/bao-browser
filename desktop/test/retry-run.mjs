@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -68,21 +67,21 @@ export function failedFilesFromLog(text, files) {
   return failed;
 }
 
-function spawnNode(execPath, args, env) {
+function spawnNode(run, execPath, args, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(execPath, args, { env, stdio: "inherit" });
+    const child = run.spawn(execPath, args, { env, stdio: "inherit" });
     child.on("error", reject);
     child.on("exit", (code, signal) => resolve({ code: code ?? 1, signal }));
   });
 }
 
-export async function runWithFileRetry({ execPath, args, files, env }) {
+export async function runWithFileRetry({ run, execPath, args, files, env }) {
   const dir = mkdtempSync(path.join(tmpdir(), "bao-test-failed-"));
   const dest = path.join(dir, "failed.jsonl");
   writeFileSync(dest, "");
   const childEnv = { ...env, BAO_TEST_FAILED_FILES: dest };
   try {
-    const first = await spawnNode(execPath, [...withFailureReporter(args, dest), ...files], childEnv);
+    const first = await spawnNode(run, execPath, [...withFailureReporter(args, dest), ...files], childEnv);
     if (first.signal) return { code: 1, signal: first.signal, flaky: [], failed: [] };
     if (first.code === 0) return { code: 0, signal: null, flaky: [], failed: [] };
     const again = failedFilesFromLog(readFileSync(dest, "utf8"), files);
@@ -90,7 +89,7 @@ export async function runWithFileRetry({ execPath, args, files, env }) {
     const flaky = [];
     const failed = [];
     for (const file of again) {
-      const retry = await spawnNode(execPath, [...args, file], env);
+      const retry = await spawnNode(run, execPath, [...args, file], env);
       if (retry.signal || retry.code !== 0) failed.push(file);
       else flaky.push(file);
     }

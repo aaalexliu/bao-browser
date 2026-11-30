@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { pidsForDataDir } from "../../src/launch";
+import { pidsForDataDir, processesNaming } from "../../src/launch";
 import { laneChildEnv, playwrightVersionError, scaledMs, testTimeScale } from "../runtime";
 
-const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs"];
+const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
 
 function copyRunner(root: string, name: string): string {
   const runner = path.join(root, "desktop/test", name);
   mkdirSync(path.dirname(runner), { recursive: true });
   copyFileSync(path.resolve("desktop/test", name), runner);
-  const deps = name === "run-v1.mjs" ? RUNNER_DEPS : ["time-scale.cjs", "runner-flags.mjs"];
+  const deps = name === "run-v1.mjs" ? RUNNER_DEPS : ["time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
   for (const dep of deps) copyFileSync(path.resolve("desktop/test", dep), path.join(root, "desktop/test", dep));
   return runner;
 }
@@ -416,3 +416,67 @@ test("fixture fails while server and chrome are open", async (t) => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function leakyChromeFixture(log: string): string {
+  return `
+const { appendFileSync, mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+const { launchOwnedChromeEndpoint } = require(${JSON.stringify(path.resolve("desktop/dist/desktop/src/launch.js"))});
+require("node:test")("launches Chrome and outlives its timeout", async () => {
+  const userDataDir = mkdtempSync(path.join(tmpdir(), "bao-leak-"));
+  const chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true, args: ["--no-startup-window"] });
+  try {
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify({ userDataDir, pid: process.pid }) + "\\n");
+    await new Promise((resolve) => setTimeout(resolve, 600_000));
+  } finally {
+    await chrome.close();
+    rmSync(userDataDir, { recursive: true, force: true });
+  }
+});`;
+}
+
+function alive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+for (const ending of ["a test timeout", "SIGKILL of the runner", "SIGKILL of the command that started the runner"] as const) {
+  test(`after ${ending}, no Chrome or test process of the run is left and its temp folders are gone`, { timeout: scaledMs(120_000) }, async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bao-runner-reap-"));
+    const runTmp = path.join(root, "tmp");
+    const log = path.join(root, "launched.jsonl");
+    mkdirSync(runTmp);
+    const launched = (): { userDataDir: string; pid: number }[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { userDataDir: string; pid: number }) : [];
+    let bystander: ReturnType<typeof spawn> | undefined;
+    try {
+      const runner = stubRuntime(root, ["leaky.test.js"]);
+      writeFileSync(path.join(root, "desktop/dist/desktop/test/unit/leaky.test.js"), leakyChromeFixture(log));
+      const env = runnerEnv(root, { TMPDIR: runTmp });
+      const args = ending === "a test timeout" ? [`--test-timeout=${scaledMs(15_000)}`] : [];
+      const command = `${JSON.stringify(process.execPath)} ${[runner, ...args].map((arg) => JSON.stringify(arg)).join(" ")}; true`;
+      // npm runs a script as npm -> sh -> node; the outer sh stands in for npm.
+      const child = ending === "SIGKILL of the command that started the runner"
+        ? spawn("/bin/sh", ["-c", `/bin/sh -c ${JSON.stringify(command)}; true`], { cwd: root, env, stdio: "ignore" })
+        : spawn(process.execPath, [runner, ...args], { cwd: root, env, stdio: "ignore" });
+      const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+      const [first] = await until(() => launched().length ? launched() : undefined, "the fixture's Chrome", 60_000);
+      bystander = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600_000)", path.join(path.dirname(first!.userDataDir), "report.log")], { stdio: "ignore", detached: true });
+      if (ending === "a test timeout") assert.equal(await exited, 1);
+      else {
+        child.kill("SIGKILL");
+        await exited;
+      }
+      const runs = launched();
+      await until(() => runs.every((run) => pidsForDataDir(run.userDataDir).length === 0 && !alive(run.pid)) ? true : undefined, "the run's processes to end", 20_000);
+      await until(() => readdirSync(runTmp).length === 0 ? true : undefined, "the run's temp folders to go", 10_000)
+        .catch(() => assert.deepEqual(readdirSync(runTmp), []));
+      assert.equal(alive(bystander.pid!), true, "a process that only names a file in the run root is not the run's");
+    } finally {
+      bystander?.kill("SIGKILL");
+      for (const { pid } of processesNaming(root)) {
+        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      }
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
