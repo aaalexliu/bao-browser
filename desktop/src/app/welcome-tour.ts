@@ -1,15 +1,19 @@
 // The welcome tour Bao's window shows on first open, in place of the empty Runs page.
 // To add a page, add an entry to welcomeTourPages. The client walks the list in order.
 
+import type { AgentRow } from "./agents";
+import { agentControl, agentName, agentStatus } from "./agents-view";
 import type { MacGrant } from "./mac-permissions";
 import { baoMark, esc, type ShellState } from "./views";
 
-/** The grants the Permissions page shows, read from /api/state on each poll. */
+/** The grants the Permissions page shows, read from /api/state on each poll, and the agents the Connect page lists. */
 export interface TourGrants {
   mac: boolean;
   accessibility: boolean;
   /** Undefined when Chrome has no data folder here, so there is nothing to allow yet. */
   chrome?: boolean;
+  /** From /api/agents, which the client reads when the Connect page opens. Undefined until it answers. */
+  agents?: readonly AgentRow[];
 }
 
 export function tourGrants(state: Pick<ShellState, "helper" | "chromeAccess">): TourGrants {
@@ -83,6 +87,15 @@ export const welcomeTourPages: readonly TourPage[] = [
         ${grantRow("accessibility", "Device Control and Data Access", "Required", "Ticks Chrome's remote-debugging box and presses Chrome's Allow, so your agent can use the Chrome you're signed in to.", grants.accessibility, asked.has("accessibility"))}
         ${grants.chrome === undefined ? "" : grantRow("chrome", "Google Chrome's data", "Optional", "Finds your Chrome profiles, and copies a site's sign-in into Bao's own browser when you ask.", grants.chrome, asked.has("chrome"))}
       </ul>`,
+  },
+  {
+    id: "agents",
+    next: "Continue",
+    body: (grants) => `<h2 id="tour-title" tabindex="-1">Connect your agent</h2>
+      <p class="tour-lede">Connect adds Bao to your agent's settings. Connect the ones you use, now or later in Settings.</p>
+      ${grants.agents
+        ? `<ul class="tour-rows" id="tour-agents">${grants.agents.map((row) => `<li class="tour-row" data-agent="${row.id}">${glyph("agent")}<div>${agentName(row)}${agentStatus(row)}</div>${agentControl(row)}</li>`).join("")}</ul>`
+        : `<p class="tour-note" role="status">Looking for agents on this Mac…</p>`}`,
   },
 ];
 

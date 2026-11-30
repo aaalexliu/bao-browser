@@ -13,7 +13,9 @@ async function openApp(t: TestContext, name: string): Promise<{ root: string; ap
   const root = await mkdtemp(path.join(tmpdir(), name));
   const saved = { HOME: process.env.HOME, BAO_RESPONSIBLE_EXE: process.env.BAO_RESPONSIBLE_EXE };
   process.env.HOME = root;
-  const app = await startApp({ home: path.join(root, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(root, "profiles") });
+  // No agents on this synthetic Mac, so the Connect page lists each as not found.
+  const agents = { app: path.join(root, "Bao.app"), probe: { home: root, env: { HOME: root, PATH: "" }, pathDirs: [], appDirs: [] } };
+  const app = await startApp({ home: path.join(root, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(root, "profiles"), agents });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   t.after(async () => {
     await browser.close();
@@ -46,7 +48,7 @@ test("first open shows the welcome tour in place of Runs; Skip saves that and th
   assert.equal(await page.locator("#welcome-tour").count(), 0);
 });
 
-test("the Permissions rows follow the grants with no click, Allow opens that grant's guide, and Done unlocks once the required grant is on", { timeout: scaledMs(60_000) }, async (t) => {
+test("the Permissions rows follow the grants with no click, Allow opens that grant's guide, and Continue unlocks once the required grant is on", { timeout: scaledMs(60_000) }, async (t) => {
   const { root, app, page, url } = await openApp(t, "bao-tour-grants-");
   // A Bao.app whose permission process writes the arguments the app gave it.
   const bao = path.join(root, "Bao.app", "Contents", "MacOS", "bao");
@@ -71,14 +73,14 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
   await page.locator('#welcome-tour [data-tour="next"]').click();
   await page.locator('#welcome-tour [data-tour="next"]').click();
   assert.equal(await tourTitle(page), "Allow Bao to use your Chrome");
-  assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), "Page 3 of 3");
+  assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), "Page 3 of 4");
   const access = page.locator('.tour-row[data-grant="accessibility"]');
   const chrome = page.locator('.tour-row[data-grant="chrome"]');
-  const done = page.locator('#welcome-tour [data-tour="next"]');
+  const next = page.locator('#welcome-tour [data-tour="next"]');
   assert.match(await access.innerText(), /Device Control and Data Access\s+Required/);
   assert.match(await chrome.innerText(), /Google Chrome's data\s+Optional/);
-  assert.equal(await done.innerText(), "Done");
-  assert.equal(await done.isDisabled(), true);
+  assert.equal(await next.innerText(), "Continue");
+  assert.equal(await next.isDisabled(), true);
   assert.equal(await page.locator("#tour-locked").innerText(), "Allow Device Control and Data Access to continue.");
   assert.equal(await page.locator('#welcome-tour [data-tour="skip"]').isVisible(), true);
 
@@ -88,12 +90,15 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
 
   grants.accessibility = true;
   await access.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });
-  assert.equal(await done.isDisabled(), false);
+  assert.equal(await next.isDisabled(), false);
   assert.equal(await chrome.getByRole("button", { name: "Allow" }).count(), 1);
   grants.chrome = "allowed";
   await chrome.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });
 
-  await done.click();
+  await next.click();
+  assert.equal(await tourTitle(page), "Connect your agent");
+  assert.equal(await next.innerText(), "Done");
+  await next.click();
   await page.locator("#runs-welcome").waitFor();
   await waitFor(() => app.library.settings().welcomeTour === "finished");
 });

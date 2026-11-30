@@ -90,9 +90,10 @@
     ]
   },
   "core": {
-    "reason": "Coverage: the app shell, its first-open welcome tour and its Update pill, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
+    "reason": "Coverage: the app shell, its first-open welcome tour with its Connect page, its Update pill, Runs rows and the run viewer, page classes, video privacy, and bounded test-runner safety cases.",
     "tests": [
       "desktop/test/unit/artifact-dir.test.ts",
+      "desktop/test/unit/connect-agents.test.ts",
       "desktop/test/unit/cdp-live.test.ts",
       "desktop/test/unit/cdp-video-privacy.test.ts",
       "desktop/test/unit/desktop-runner.test.ts",

@@ -35,6 +35,8 @@ import { baoUserHome, showOnce } from "../home";
 import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./bundle";
 import { startUpdater } from "./update";
 import { DesktopMcpInstaller } from "./desktop-mcp-config";
+import { AgentConnector, windowProbe } from "./agents";
+import type { Probe } from "./setup";
 import { parseBaoLink, receiptLink, type OpenedView } from "./deeplink";
 import { recordedFiles, type OutlineRun } from "./receipt-outline";
 import { runRecordIndex, stepRecordDownload, stepRecordView } from "./step-record-view";
@@ -73,6 +75,8 @@ export async function startApp(opts: {
   /** Resolver notices for this launch. Each shows in the window once per library. */
   libraryNotices?: string[];
   desktopMcpLauncher?: string;
+  /** The Bao.app Connect points agents at, and where to look for agents. Tests pass a synthetic Mac. */
+  agents?: { app: string; probe: Probe };
 }): Promise<App> {
   opts = { ...opts, home: path.resolve(opts.home) };
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
@@ -81,6 +85,8 @@ export async function startApp(opts: {
   process.env.BAO_HOME = opts.home;
   const library = new Library(opts.home);
   const desktopMcp = new DesktopMcpInstaller(baoUserHome(), opts.desktopMcpLauncher ?? mcpLauncher(appBundleOf(__filename) || DEFAULT_APP));
+  const agentProbe = opts.agents?.probe;
+  const agents = new AgentConnector(opts.agents?.app ?? (appBundleOf(__filename) || DEFAULT_APP), agentProbe ? async () => agentProbe : windowProbe());
   const librarySplits = showOnce(opts.home, opts.libraryNotices || []);
   const sites = new SiteStore(path.join(opts.home, "login-sites.json"));
   const chromeUserData = opts.chromeUserData ?? defaultChromeUserData();
@@ -309,6 +315,22 @@ export async function startApp(opts: {
           return json(res, desktopMcp.confirm(body.token));
         } catch (err) {
           return json(res, { error: err instanceof Error ? err.message : "Cannot install Bao. Close this dialog and preview again." }, 409);
+        }
+      }
+      if (req.method === "GET" && url.pathname === "/api/agents") {
+        if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
+        return json(res, { agents: await agents.rows() });
+      }
+      if (req.method === "POST" && url.pathname === "/api/agents/connect") {
+        const origin = req.headers.origin;
+        if ((origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`) || !req.headers["content-type"]?.startsWith("application/json")) {
+          return json(res, { error: "Open Bao on this Mac to connect an agent." }, 403);
+        }
+        const body = await readBody(req) as { id?: unknown } | null;
+        try {
+          return json(res, { agents: await agents.connect(String(body?.id)) });
+        } catch (err) {
+          return json(res, { error: err instanceof Error ? err.message : String(err) }, 400);
         }
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {

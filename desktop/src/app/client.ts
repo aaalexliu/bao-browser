@@ -7,6 +7,7 @@ import { bindDesktopMcp, desktopMcpSettings } from "./desktop-mcp-view";
 import { settingsIndex, settingsScreen } from "./settings-view";
 import { shownTourPages, tourGrants, welcomeTourView } from "./welcome-tour";
 import type { MacGrant } from "./mac-permissions";
+import type { AgentRow } from "./agents";
 import { expandControlKey } from "../v1/visible-copy";
 import type { inspectRunView } from "../mcp/run-view";
 import { stepRecordBody } from "./step-record-html";
@@ -58,6 +59,8 @@ let seenOpen = "";
 let tourPage = "";
 /** Grants whose Allow the tour sent to System Settings, so the row offers Open Settings next. */
 const tourAsked = new Set<MacGrant>();
+/** The agent rows the tour's Connect page and Settings show, read when either opens. */
+let agents: AgentRow[] | undefined;
 try {
   theme = localStorage.getItem("bao-theme") === "dark" ? "dark" : "light";
 } catch { /* private mode */ }
@@ -147,6 +150,7 @@ async function loadState(): Promise<void> {
     helper: state.helper,
     chromeAccess: state.chromeAccess?.state,
     tourPage,
+    agents,
     live: state.liveSession ? { status: state.liveSession.status, updatedAt: state.liveSession.updatedAt, n: state.liveSession.audit.length } : null,
     update: state.update,
     // Step selection stays out of this key. The run viewer owns it, and a poll rebuild would drop the video seek.
@@ -191,7 +195,7 @@ function render(focusDetail = true): void {
     railHtmlKey = railHtml;
   }
   const list = document.getElementById("screen-list")!;
-  const listHtml = screen === "settings" ? settingsIndex({ ...state, sites: login.saved }) : shellList(screen, state, screen === "run" ? openRun : "", !initialConnectionError);
+  const listHtml = screen === "settings" ? settingsIndex({ ...state, sites: login.saved, agents }) : shellList(screen, state, screen === "run" ? openRun : "", !initialConnectionError);
   if (listHtmlKey !== listHtml) {
     list.innerHTML = listHtml;
     listHtmlKey = listHtml;
@@ -211,7 +215,7 @@ function render(focusDetail = true): void {
   const keepRun = screen === "run" && document.getElementById("run-host")?.dataset.run === openRun;
   if (!keepRun) {
     const body = initialConnectionError ? connectionError()
-      : touring ? welcomeTourView(tourPage, tourGrants(state), tourAsked)
+      : touring ? welcomeTourView(tourPage, { ...tourGrants(state), agents }, tourAsked)
       : screen === "runs" ? runsWelcome(Boolean(state.runs?.length))
       : screen === "live" ? liveSessionView(state.liveSession, livePageFromQuery(location.search))
       : screen === "run" ? `<section id="run-host"><p class="meta">Loading run…</p></section>`
@@ -244,7 +248,7 @@ function render(focusDetail = true): void {
 
 function settings(): string {
   const libraryHome = state.home ? `<p class="meta" id="settings-home">Library: ${esc(state.home)}</p>` : "";
-  return settingsScreen({ ...state, sites: login.saved }, `${libraryHome}
+  return settingsScreen({ ...state, sites: login.saved, agents }, `${libraryHome}
     ${desktopMcpSettings()}
     <div class="card" id="chrome-profile-settings">
       <h3>Chrome profile</h3>
@@ -282,6 +286,7 @@ function navigate(next: Screen): void {
     settingsFeedback = "";
     void loadChromeProfiles();
     void loadSaved();
+    void loadAgents();
   }
   render();
   const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
@@ -322,9 +327,35 @@ function bindSettings(): void {
 /** Shows a tour page and moves focus to its title, so a screen reader reads the new page. */
 function showTourPage(id: string): void {
   tourPage = id;
+  if (id === "agents") void loadAgents();
   renderKey = "";
   render();
   document.getElementById("tour-title")?.focus({ preventScroll: true });
+}
+
+async function loadAgents(): Promise<void> {
+  const body = await fetch("/api/agents").then((response) => response.json() as Promise<{ agents?: AgentRow[] }>).catch(() => undefined);
+  if (!body?.agents) return;
+  agents = body.agents;
+  renderKey = "";
+  render();
+}
+
+/** Connect writes the agent's config. The row then reads Connected, or says why it could not. */
+function bindAgents(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-agent-connect]").forEach((button) => {
+    button.onclick = async () => {
+      const id = button.dataset.agentConnect || "";
+      button.disabled = true;
+      button.textContent = "Connecting…";
+      const body = await fetch("/api/agents/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) })
+        .then((response) => response.json() as Promise<{ agents?: AgentRow[] }>).catch(() => undefined);
+      if (body?.agents) agents = body.agents;
+      renderKey = "";
+      render();
+      document.getElementById(`agent-${id}-status`)?.focus({ preventScroll: true });
+    };
+  });
 }
 
 /** Finish or Skip: hide the tour and save how it ended, so the next open goes straight to Runs. */
@@ -371,6 +402,7 @@ function bindTour(): void {
 
 function bind(): void {
   bindDesktopMcp();
+  bindAgents();
   bindSettings();
   bindTour();
   const retry = document.getElementById("retry-state");
