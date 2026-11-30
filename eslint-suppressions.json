@@ -1,10 +1,10 @@
 {
   "desktop/src/app/client.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 8
+      "count": 6
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
@@ -46,11 +46,6 @@
   },
   "desktop/test/replay/element-history.test.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
-  "desktop/test/replay/engine-review.test.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -196,21 +191,6 @@
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
-    }
-  },
-  "web/src/app/login/login-form.tsx": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "web/src/lib/http.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
-  "web/src/lib/registry.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
     }
   }
 }

@@ -18,26 +18,14 @@ import type { RunRecordIndex, StepRecordView } from "./step-record-view";
 import type { DamagedWorkflow, Settings } from "../v1/store";
 import { captureTrailOwnsSteps, livePageFromQuery, liveRunView, liveSessionView, screenFromQuery } from "./live-view";
 import type { LiveSessionRecord } from "../cdp-live/live-record";
-import { emptyLogin, loginAct, loginsScreen, needsSignInHtml, preferredDirectory, syncPanel, type LoginForm, type SavedSite } from "./logins-view";
+import { emptyLogin, loginAct, loginsScreen, needsSignInHtml, preferredDirectory, type LoginForm, type SavedSite } from "./logins-view";
 import type { PublicImportResult, PublicPreview } from "../login-import/types";
-import { actBar, commandItems, esc, healDetail, healInbox, healWorkflowName, importCard, consolePane, runConsoleLines, inputsPane, guidePanel, libraryTable, networkPane, liveStepList, captureView, captureStream, notices, paletteList, paletteView, rail, shellList, recordBar, saveSheetView, runsWelcome, connectionError, runReceipt, receiptError, runWorkflowName, runAttention, shellAttentionCount, runWaitLeft, reviewItems, runViewer, runField, hostAccessPanel, tryResult, fixtureStartValue, productWindowTitle, teachHome, teachPanel, teachReview, trailPane, imageRef, versionsPanel, workflowDetail, workflowConflicts, workflowSidebarToggle, runDriverField, runHealField, type CommandItem, type HealView, type ImportPending, type RunSummary, type ShellState, type WorkflowSummary } from "./views";
+import { actBar, commandItems, esc, healDetail, healInbox, healWorkflowName, importCard, consolePane, runConsoleLines, inputsPane, guidePanel, libraryTable, networkPane, liveStepList, captureView, captureStream, notices, paletteList, paletteView, rail, shellList, recordBar, saveSheetView, runsWelcome, connectionError, runReceipt, receiptError, runWorkflowName, runAttention, shellAttentionCount, runWaitLeft, reviewItems, runViewer, runField, hostAccessPanel, tryResult, fixtureStartValue, productWindowTitle, teachHome, teachPanel, teachReview, trailPane, imageRef, versionsPanel, workflowDetail, workflowSidebarToggle, runDriverField, runHealField, type CommandItem, type HealView, type ImportPending, type RunSummary, type ShellState, type WorkflowSummary } from "./views";
 
 let state: ShellState & {
   notices?: { id?: string; title?: string; body?: string; runId?: string; stepId?: string }[];
   settings?: Partial<Settings>;
   profileCopy?: { bytes: number; copyMs: number; status: "open" | "deleted" };
-  sync?: {
-    server?: string;
-    deviceName?: string;
-    paired?: boolean;
-    lastResult?: string;
-    backupPath?: string;
-    lastSyncedAt?: string;
-    devices?: { name: string; last_seen_at?: string | null }[];
-    categories?: { category: string; count: number }[];
-    localCategories?: { category: string; count: number }[];
-    conflicts?: { id: string; remoteVersion: number; file: string }[];
-  };
   workflows?: WorkflowSummary[];
   runs?: RunSummary[];
   opened?: OpenedView | null;
@@ -47,7 +35,6 @@ let state: ShellState & {
   librarySplits?: string[];
   home?: string;
 } = {};
-let conflictCopy: { id: string; name: string; steps: string[] } | null = null;
 let settingsSection = "runs";
 let settingsFeedback = "";
 let screen: Screen = screenFromQuery(location.search) || "runs";
@@ -240,7 +227,6 @@ async function loadState(): Promise<void> {
     since: state.recordingSince,
     promotions: state.promotions,
     live: state.liveSession ? { status: state.liveSession.status, updatedAt: state.liveSession.updatedAt, n: state.liveSession.audit.length } : null,
-    sync: state.sync,
     update: state.update,
     // Step selection stays out of this key. The run viewer owns it, and a poll rebuild would drop the video seek.
     teach: state.teach ? { phase: state.teach.phase, decisions: (state.teach.decisions || []).length, paused: state.teach.paused, error: state.teach.error } : null,
@@ -600,7 +586,6 @@ function settings(): string {
     ${replayOn() ? hostAccessPanel(state.settings?.hostAccess) : ""}
     ${replayOn() ? `<p class="quiet">AI help uses the source chosen above. After ${esc(String(circuit))} failed runs in a short window, auto-heal stays off.</p>
     <label>Failed runs that stop auto-heal <input id="circuit-limit" data-setting="circuitLimit" type="number" required min="1" max="50" value="${circuit}" aria-describedby="circuit-limit-error"></label><span id="circuit-limit-error" role="status" hidden></span>` : ""}
-    ${replayOn() ? syncPanel(state.sync, conflictCopy) : ""}
     <h3>Appearance</h3>
     <label>Theme <select id="theme">
       <option value="light" ${theme === "light" ? "selected" : ""}>Light</option>
@@ -1008,45 +993,6 @@ function bind(): void {
     renderKey = "";
     render();
   };
-  const pair = document.getElementById("pair");
-  if (pair) pair.onclick = () => void postSync("/api/sync/pair", {
-    code: (document.getElementById("pair-code") as HTMLInputElement).value,
-    server: (document.getElementById("sync-server") as HTMLInputElement).value,
-    name: (document.getElementById("device-name") as HTMLInputElement).value,
-    secret: (document.getElementById("invite-secret") as HTMLInputElement | null)?.value || "",
-  });
-  const syncNow = document.getElementById("sync-now");
-  if (syncNow) syncNow.onclick = () => void postSync("/api/sync", { mode: "sync" });
-  const syncPush = document.getElementById("sync-push");
-  if (syncPush) syncPush.onclick = () => void postSync("/api/sync", { mode: "push" });
-  const syncPull = document.getElementById("sync-pull");
-  if (syncPull) syncPull.onclick = () => void postSync("/api/sync", { mode: "pull" });
-  document.querySelectorAll("[data-open-conflict]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => void postSync("/api/sync/conflict", {
-      id: (btn as HTMLButtonElement).dataset.openConflict,
-      action: "open",
-    });
-  });
-  document.querySelectorAll("[data-keep-mine]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => void postSync("/api/sync/conflict", {
-      id: (btn as HTMLButtonElement).dataset.keepMine,
-      action: "keep",
-    });
-  });
-  document.querySelectorAll<HTMLInputElement>("[data-sync-category]").forEach((input) => {
-    input.onchange = () => void postSync("/api/sync/category", {
-      category: input.dataset.syncCategory,
-      enabled: input.checked,
-    });
-  });
-  const schedule = document.getElementById("backup-schedule");
-  if (schedule) schedule.onchange = () => void postSync("/api/sync/backup", {
-    schedule: (schedule as HTMLSelectElement).value,
-  });
-  const restore = document.getElementById("restore-backup");
-  if (restore) restore.onclick = () => void postSync("/api/sync/backup", { action: "restore" });
-  const reveal = document.getElementById("reveal-backup");
-  if (reveal) reveal.onclick = () => void postSync("/api/sync/reveal", {});
   bindAsk();
   bindHeal();
   const revokeHosts = document.getElementById("revoke-hosts");
@@ -1753,21 +1699,17 @@ async function openEditor(id: string): Promise<void> {
     document.getElementById("workflow-back")!.onclick = () => navigate("library");
     return;
   }
-  const [listed, shareRes] = await Promise.all([
-    fetch("/api/workflows/" + encodeURIComponent(id) + "/versions").then((res) => res.ok ? res.json() : {}).catch(() => ({})) as Promise<{
-      versions?: { n: number; role: string; source: string; createdAt: number }[];
-    }>,
-    fetch("/api/workflows/" + encodeURIComponent(id) + "/share").then((res) => res.ok ? res.json() : undefined).catch(() => undefined),
-  ]);
+  const listed = await fetch("/api/workflows/" + encodeURIComponent(id) + "/versions").then((res) => res.ok ? res.json() : {}).catch(() => ({})) as {
+    versions?: { n: number; role: string; source: string; createdAt: number }[];
+  };
   if (!host.isConnected || screen !== "workflow" || openWorkflow !== id) return;
   const runs = (state.runs || []).filter((run) => run.workflowId === id);
   const last = runs.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
   const shots = last?.id ? await stepCrops(last.id) : {};
   if (!host.isConnected || screen !== "workflow" || openWorkflow !== id) return;
   const selectedStep = host.querySelector<HTMLElement>("[data-workflow-step][aria-pressed=true]")?.dataset.workflowStep;
-  host.innerHTML = workflowDetail(doc, { lastRunId: last?.id, shots, share: shareRes, runs, selectedStep });
+  host.innerHTML = workflowDetail(doc, { lastRunId: last?.id, shots, runs, selectedStep });
   bindSidebarToggle();
-  host.querySelector("#workflow-conflicts")!.innerHTML = workflowConflicts(listed.versions || []);
   host.querySelector("#workflow-tools")!.innerHTML = versionsPanel(listed.versions || []) + `<details class="card" id="workflow-edit"><summary>Edit workflow</summary>
     <div class="row">
       <button type="button" data-rename="${esc(id)}">Rename</button>
@@ -1888,19 +1830,6 @@ async function openEditor(id: string): Promise<void> {
     };
   });
   bindShare(host, id);
-  host.querySelectorAll("[data-resolve]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = async () => {
-      const action = (btn as HTMLButtonElement).dataset.resolve || "";
-      await fetch("/api/sync/conflict", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id, action }),
-      });
-      renderKey = "";
-      await refresh();
-      await openEditor(id);
-    };
-  });
   host.querySelectorAll("[data-promote-version], [data-restore-version]").forEach((btn) => {
     (btn as HTMLButtonElement).onclick = async () => {
       const el = btn as HTMLButtonElement;
@@ -2326,29 +2255,6 @@ function bindGate(): void {
   if (once) once.onclick = () => void signInOnce(gateUrl);
 }
 
-async function postSync(url: string, body: unknown): Promise<void> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const payload = await res.json().catch(() => ({})) as { error?: string; id?: string; name?: string; steps?: string[] };
-  if (!res.ok) {
-    banner = { id: "sync", title: "Sync", body: payload.error || "Sync failed" };
-  } else if (url === "/api/sync/pair") {
-    for (const id of ["pair-code", "invite-secret"]) {
-      const input = document.getElementById(id) as HTMLInputElement | null;
-      if (input) input.value = input.defaultValue;
-    }
-  } else if (Array.isArray(payload.steps) && payload.id) {
-    conflictCopy = { id: payload.id, name: payload.name || payload.id, steps: payload.steps };
-  } else if (url.endsWith("/conflict")) {
-    conflictCopy = null;
-  }
-  renderKey = "";
-  await refresh();
-}
-
 async function fillPastInputs(): Promise<void> {
   const wf = document.getElementById("wf") as HTMLSelectElement | null;
   if (!wf?.value) return;
@@ -2771,19 +2677,6 @@ function bindShare(host: HTMLElement, id: string): void {
     const link = copy.dataset.copy || "";
     if (navigator.clipboard) void navigator.clipboard.writeText(link).catch(() => undefined);
   });
-  const publish = host.querySelector("[data-testid=share-publish]") as HTMLButtonElement | null;
-  if (publish && !publish.disabled) {
-    publish.addEventListener("click", async () => {
-      const res = await fetch("/api/workflows/" + encodeURIComponent(id) + "/publish", { method: "POST" });
-      const body = await res.json() as { why?: string; error?: string };
-      if (res.ok && body.why === undefined) return;
-      publish.disabled = true;
-      const why = host.querySelector("[data-testid=share-publish-why]");
-      const sentence = body.why || body.error || "The clean replay did not pass.";
-      if (why) why.textContent = sentence;
-      else publish.insertAdjacentHTML("afterend", `<p class="share-why" data-testid="share-publish-why">${esc(sentence)}</p>`);
-    });
-  }
   const exp = host.querySelector("[data-testid=share-export]") as HTMLButtonElement | null;
   if (exp && !exp.disabled) {
     exp.addEventListener("click", () => {

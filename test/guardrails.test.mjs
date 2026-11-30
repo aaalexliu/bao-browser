@@ -15,7 +15,7 @@ function fixture(t) {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     copyFileSync(path.join(root, file), path.join(dir, file));
   }
-  for (const file of ["tsconfig.desktop.json", "extension/tsconfig.json", "web/tsconfig.json"]) {
+  for (const file of ["tsconfig.desktop.json", "extension/tsconfig.json"]) {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     writeFileSync(path.join(dir, file), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "bundler", strict: true, types: ["node"] }, include: ["**/*.ts"] }));
   }
@@ -53,19 +53,19 @@ test("typed lint rejects a new floating promise, keeps node:test registration sa
 
 test("graph gate rejects runtime and type-only cross-product imports and runtime cycles", (t) => {
   const f = fixture(t);
-  const ownership = ["desktop/src", "web/src", "--config", ".dependency-cruiser.cjs"];
+  const ownership = ["desktop/src", "extension/src", "--config", ".dependency-cruiser.cjs"];
   const runtime = ["desktop/src", "--config", ".dependency-cruiser.runtime.cjs"];
-  f.write("web/src/shared.ts", "export const value = 1; export type Value = number;\n");
-  f.write("desktop/src/check.ts", 'export { value } from "../../web/src/shared";\n');
+  f.write("extension/src/shared.ts", "export const value = 1; export type Value = number;\n");
+  f.write("desktop/src/check.ts", 'export { value } from "../../extension/src/shared";\n');
   expect(f.tool("depcruise", ownership), 1, /no-desktop-cross-product-imports/);
-  f.write("desktop/src/check.ts", 'export type { Value } from "../../web/src/shared";\n');
+  f.write("desktop/src/check.ts", 'export type { Value } from "../../extension/src/shared";\n');
   expect(f.tool("depcruise", ownership), 1, /no-desktop-cross-product-imports/);
   f.write("desktop/src/check.ts", "export {};\n");
   f.write("desktop/src/app/view-types.ts", "export type View = string;\n");
   f.write("desktop/src/v1/check.ts", 'export type { View } from "../app/view-types";\n');
   expect(f.tool("depcruise", ownership), 1, /no-domain-to-views/);
   f.write("desktop/src/v1/check.ts", "export {};\n");
-  f.write("desktop/src/check.ts", 'export type { Value } from "../../web/src/shared";\n');
+  f.write("desktop/src/check.ts", 'export type { Value } from "../../extension/src/shared";\n');
   expect(f.tool("depcruise", [...ownership, "--baseline"]), 0);
   f.write("desktop/src/check.ts", "export {};\n");
   expect(f.tool("depcruise", [...ownership, "--ignore-known"]), 1, /stale known violations/);
@@ -77,44 +77,21 @@ test("graph gate rejects runtime and type-only cross-product imports and runtime
   expect(f.tool("depcruise", runtime), 0);
 });
 
-test("graph resolves web aliases for runtime cycles and cross-product imports", (t) => {
-  const f = fixture(t);
-  f.write("web/tsconfig.json", JSON.stringify({
-    compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "bundler", strict: true, types: [], paths: { "@/*": ["./src/*"] } },
-    include: ["src"],
-  }));
-  const runtime = ["web/src", "--config", ".dependency-cruiser.runtime.cjs"];
-  const ownership = ["web/src", "desktop/src", "--config", ".dependency-cruiser.cjs"];
-  f.write("web/src/a.ts", 'import { b } from "@/b"; export const a: number = b;\n');
-  f.write("web/src/b.ts", 'import { a } from "./a"; export const b: number = a;\n');
-  expect(f.tool("tsc", ["-p", "web/tsconfig.json", "--noEmit"]), 0);
-  expect(f.tool("depcruise", runtime), 1, /no-runtime-cycles/);
-  f.write("web/src/a.ts", "export const a = 1;\n");
-  expect(f.tool("depcruise", runtime), 0);
-  f.write("web/src/b.ts", "export {};\n");
-  f.write("desktop/src/shared.ts", "export const shared = 1;\n");
-  f.write("web/src/a.ts", 'export { shared } from "../../desktop/src/shared";\n');
-  expect(f.tool("depcruise", ownership), 1, /no-web-cross-product-imports/);
-  f.write("web/src/a.ts", 'export { shared } from "@/../../desktop/src/shared";\n');
-  expect(f.tool("tsc", ["-p", "web/tsconfig.json", "--noEmit"]), 0);
-  expect(f.tool("depcruise", ownership), 1, /no-web-cross-product-imports/);
-});
-
 test("shared code stays in typed lint and both graphs without product runtime dependencies", (t) => {
   const f = fixture(t);
-  const ownership = ["desktop/src", "web/src", "shared", "--config", ".dependency-cruiser.cjs"];
+  const ownership = ["desktop/src", "extension/src", "shared", "--config", ".dependency-cruiser.cjs"];
   const runtime = ["desktop/src", "shared", "--config", ".dependency-cruiser.runtime.cjs"];
   f.write("shared/check.ts", 'Promise.resolve("lost in shared code");\n');
   expect(f.tool("eslint", ["shared/check.ts", "--max-warnings", "0"]), 1, /no-floating-promises/);
   f.write("shared/check.ts", "export const value = 1;\n");
   f.write("desktop/src/check.ts", 'export { value } from "../../shared/check"; export type Contract = string;\n');
-  f.write("web/src/check.ts", 'export { value } from "../../shared/check";\n');
+  f.write("extension/src/check.ts", 'export { value } from "../../shared/check";\n');
   expect(f.tool("depcruise", ownership), 0);
   f.write("shared/check.ts", 'export const value = 1; export type { Contract } from "../desktop/src/check";\n');
   expect(f.tool("depcruise", ownership), 0);
   expect(f.tool("depcruise", runtime), 0);
-  f.write("web/src/check.ts", 'import { value } from "../../shared/check"; export const webValue: number = value;\n');
-  f.write("shared/check.ts", 'import { webValue } from "../web/src/check"; export const value: number = webValue;\n');
+  f.write("extension/src/check.ts", 'import { value } from "../../shared/check"; export const extensionValue: number = value;\n');
+  f.write("shared/check.ts", 'import { extensionValue } from "../extension/src/check"; export const value: number = extensionValue;\n');
   expect(f.tool("tsc", ["-p", "tsconfig.desktop.json", "--noEmit"]), 0);
   expect(f.tool("depcruise", ownership), 1, /no-shared-runtime-to-products/);
   expect(f.tool("depcruise", runtime), 1, /no-runtime-cycles/);
@@ -125,7 +102,7 @@ test("shared code stays in typed lint and both graphs without product runtime de
 test("baseline gate rejects added/increased lint suppressions and new graph edges, but accepts pruning", (t) => {
   const f = fixture(t);
   const lint = { "src/old.ts": { "@typescript-eslint/no-unsafe-assignment": { count: 2 } } };
-  const edge = { type: "dependency", from: "desktop/src/old.ts", to: "web/src/old.ts", rule: { name: "no-desktop-cross-product-imports", severity: "error" } };
+  const edge = { type: "dependency", from: "desktop/src/old.ts", to: "extension/src/old.ts", rule: { name: "no-desktop-cross-product-imports", severity: "error" } };
   f.write("src/old.ts", "export {};\n");
   f.write("eslint-suppressions.json", JSON.stringify(lint));
   f.write(".dependency-cruiser-known-violations.json", JSON.stringify([edge]));

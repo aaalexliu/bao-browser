@@ -505,14 +505,12 @@ test("an installed bundle serves extension settings and imports synthetic localS
   const shared = spawnSync(process.execPath, ["-e", `
     const assert = require('node:assert/strict');
     const { STRIPPED_SECRET, stepNeedsSecretValue } = require('../shared/saved-secrets.js');
-    const { stripUnsafe } = require('../web/src/lib/guard.js');
     const { Library } = require('./src/v1/store.js');
     const library = new Library(process.env.BAO_FAKE_HOME);
     for (const value of ['short-password', 'sk-stagedFixtureToken', '4111111111111111']) {
       const metadata = { label: value, source: { agent: value }, locators: [{ kind: 'text', value }], ax: value };
       const record = { op: 'type', value, metadata, sealed: { kind: 'read-back', expected: value, actual: value, hash: 'signed' } };
       const original = structuredClone(record);
-      assert.deepEqual(stripUnsafe(record), { ...record, value: value === 'short-password' ? value : STRIPPED_SECRET });
       library.saveTrail('staged-input', [record]);
       assert.deepEqual(library.readTrail('staged-input'), [record]);
       assert.equal(stepNeedsSecretValue({ action: 'type', text: { literal: STRIPPED_SECRET } }, { inputs: [], steps: [] }, {}), true);
@@ -520,14 +518,14 @@ test("an installed bundle serves extension settings and imports synthetic localS
     }
     const owners = Object.keys(require.cache).filter(file => file.endsWith('/saved-secrets.js'));
     assert.deepEqual(owners, [require.resolve('../shared/saved-secrets.js')]);
-    console.log('shared saved-secret owner loaded by desktop and web');
+    console.log('one shared saved-secret owner');
   `], {
     cwd: bao,
     encoding: "utf8",
     env: { PATH: process.env.PATH, HOME: homeForHost, BAO_FAKE_HOME: path.join(homeForHost, "library"), BAO_HEAL_CURSOR_ACCOUNT: "0" },
   });
   assert.equal(shared.status, 0, shared.stderr);
-  assert.match(shared.stdout, /shared saved-secret owner loaded by desktop and web/);
+  assert.match(shared.stdout, /one shared saved-secret owner/);
   const loaded = spawnSync(process.execPath, ["-e", "require('./src/app/server.js')"], {
     cwd: bao,
     encoding: "utf8",

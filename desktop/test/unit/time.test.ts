@@ -5,7 +5,6 @@ import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
 import { actBar, consolePane, healDetail, healInbox, importCard, networkPane, passGrid, runsList, trailPane } from "../../src/app/views";
 import { driftMarkdown } from "../../src/v1/drift";
 import { makeAsk } from "../../src/v1/human-ask";
-import { when } from "../../src/v1/time";
 
 const AT = Date.parse("2026-10-22T04:50:16.442Z");
 const NOW = Date.parse("2026-10-22T05:13:00.000Z");
@@ -24,14 +23,6 @@ test("clock times use the machine zone and a recent row says how long ago", () =
   assert.equal(zoned(compiled, `formatRelative(${AT - 3 * 60 * 1000}, ${AT})`, "America/New_York"), "3 min ago");
   assert.equal(zoned(compiled, `formatRelative(${AT - 20 * 1000}, ${AT})`, "America/New_York"), "just now");
   assert.equal(zoned(compiled, `formatWhen(${AT}, ${NOW})`, "America/New_York"), "23 min ago · Oct 22, 12:50 AM EDT");
-  const night = Date.parse("2026-10-22T06:00:00.000Z");
-  const morning = Date.parse("2026-10-22T08:30:00.000Z");
-  assert.equal(zoned(compiled, `formatFriendly(${night}, ${morning})`, "America/New_York"), "Last night, 2:00 AM EDT");
-  const utcNight = zoned(compiled, `formatFriendly(${night}, ${morning})`, "UTC");
-  assert.match(utcNight, /6:00 AM/);
-  assert.match(utcNight, /UTC|GMT/);
-  assert.equal(utcNight.includes("EDT"), false);
-  assert.equal(utcNight.includes("2:00 AM"), false);
 });
 
 test("rendered pages have no ISO timestamp and no clock without a zone", () => {
@@ -56,7 +47,6 @@ test("rendered pages have no ISO timestamp and no clock without a zone", () => {
     origins: [],
     lastProbeAt: AT,
   }];
-  const green = when("2026-10-22T04:50:16.442Z", NOW);
   const pages = [
     passGrid([
       { id: "run-old", workflowId: "wf", status: "passed", at: Date.parse("2026-10-22T04:41:51.000Z"), steps: [{ id: "s1", status: "passed" }] },
@@ -91,8 +81,6 @@ test("rendered pages have no ISO timestamp and no clock without a zone", () => {
     loginsScreen(login),
     consolePane([{ stepId: "s1", type: "info", text: "ready", ts: AT }], "s1"),
     networkPane([{ stepId: "s1", method: "GET", url: "http://127.0.0.1/fixture", status: 200, ts: AT }], "s1"),
-    `<p data-testid="last-green">Publisher replayed green: ${green}</p>`,
-    `<p class="muted">last green ${when(AT, NOW)}</p>`,
     driftMarkdown({
       generatedAt: "2026-10-22T04:50:16.442Z",
       rows: [],
@@ -105,8 +93,6 @@ test("rendered pages have no ISO timestamp and no clock without a zone", () => {
   assertNoRawTimes(pages);
   assert.match(pages, /Oct 22,/);
   assert.match(pages, /(UTC|GMT|EDT|EST|CDT|CST|MDT|MST|PDT|PST)/);
-  assert.match(green, /(AM|PM) /);
-  assert.equal(green.includes("2026-10-22"), false);
 
   assert.throws(() => assertNoRawTimes("<p>2026-10-22T04:50:16.442Z</p>"), /ISO Z timestamp/);
   assert.throws(() => assertNoRawTimes("<p>2026-10-22</p>"), /ISO date/);

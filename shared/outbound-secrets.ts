@@ -1,10 +1,10 @@
 import { bindingTokens, INPUT_BINDING, ROW_BINDING } from "./bindings";
 import { canonicalKey, KEY_EVENTS, keyMayInsertText } from "./keys";
-import { isSensitiveField, SENSITIVE_RE, type FieldHint } from "./mask";
+import { SENSITIVE_RE } from "./mask";
 import { mapCsv, parseTable, sanitizeName } from "./table";
 import { fixedSavedChoice, isSealedArtifact, secretSavedField, STRIPPED_SECRET } from "./saved-secrets";
-import { stepEnteredLiteral, stepForEach, stepInputName, stepSensitive, stepTarget, targetElementId, targetName, targetRole, type StepRead } from "./step-read";
-import type { WorkflowInput, WorkflowReceipt, WorkflowStep, WorkflowV2 } from "../desktop/src/v1/schema";
+import { stepEnteredLiteral, stepInputName, stepSensitive, stepTarget, targetRole, type StepRead } from "./step-read";
+import type { WorkflowInput, WorkflowReceipt, WorkflowV2 } from "../desktop/src/v1/schema";
 import type { TrailEvent } from "../desktop/src/v1/interpret";
 import type { ReceiptBody } from "../desktop/src/v1/receipt";
 
@@ -91,30 +91,6 @@ export function redactSavedValue(value: string): string {
     sum += digit;
   }
   return sum % 10 === 0 ? STRIPPED_SECRET : value;
-}
-
-export function hasPrivatePictureInput(workflow: Pick<WorkflowV2, "inputs" | "steps">): boolean {
-  const privateField = (hint: FieldHint): boolean => isSensitiveField(hint)
-    || /\bcard\b|\bcc-/i.test([hint.name, hint.id, hint.autocomplete, hint.ariaLabel, hint.placeholder].filter(Boolean).join(" "));
-  if (workflow.inputs.some((input) => input.type === "secret" || privateField({ name: input.name, ariaLabel: input.label }))) return true;
-  const privateSteps = (steps: WorkflowStep[]): boolean => steps.some((step) => {
-    const target = stepTarget(step as StepRead);
-    const hint = target?.hint;
-    const role = targetRole(target) || "unknown";
-    const nested = stepForEach(step as StepRead);
-    const field = step.action === "type" || step.action === "digits" || target && (hint?.inputType || hint?.autocomplete
-      || ["input", "textarea", "select"].includes(hint?.tag || "")
-      || /^(input|textbox|searchbox|combobox|password|axtextfield|axsecuretextfield|axtextarea)$/i.test(role));
-    return !!field && (stepSensitive(step) || !!target && privateField({
-      type: hint?.inputType || role,
-      autocomplete: hint?.autocomplete,
-      name: [hint?.nameAttr, targetName(target)].filter(Boolean).join(" "),
-      id: targetElementId(target),
-      ariaLabel: hint?.label,
-      placeholder: hint?.placeholder,
-    })) || !!nested?.steps && privateSteps(nested.steps as WorkflowStep[]);
-  });
-  return privateSteps(workflow.steps);
 }
 
 export interface SavedContext {

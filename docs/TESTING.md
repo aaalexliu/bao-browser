@@ -16,12 +16,11 @@ running on later pushes while the label remains.
 | Label | Runs | Covers |
 | --- | --- | --- |
 | `full-suite` | `desktop/test/unit` | The first agent run: `agent_browser`, Running Chrome, the run record, the receipt, Chrome profiles, install, the app shell |
-| `replay-suite` | `desktop/test/replay`, then `web/` | What the [Replay switch](bao.md#replay-switch) gates: saved-workflow replay, heals, the recorder, the Workflows place, the extension driver, remote relay, sync, the registry, evals |
+| `replay-suite` | `desktop/test/replay` | What the [Replay switch](bao.md#replay-switch) gates: saved-workflow replay, heals, the recorder, the Workflows place, the extension driver, evals |
 
 Add `full-suite` when a change touches shared runtime, engines, live-browser
 behavior, packaging, or test infrastructure that the essential set does not
-cover. Add `replay-suite` when it touches replay, recording, sync, the
-registry, or `web/`. Shared code such as the Library store, the app server, or
+cover. Add `replay-suite` when it touches replay or recording. Shared code such as the Library store, the app server, or
 the MCP server needs both. Skip them when the essential set fully covers the
 change. Always state the choice and reason in the PR body.
 
@@ -39,7 +38,7 @@ last measured times.
 
 ## Run focused local checks
 
-`npm ci` installs the root lockfile and `web/`.
+`npm ci` installs the root lockfile.
 
 ```sh
 npm ci
@@ -70,7 +69,7 @@ such as `--test-name-pattern=login`.
 ## Run broader checks remotely
 
 `npm run check` checks types and runs desktop units. `npm run test:desktop:replay`
-runs the replay lane. `npm --prefix web test` runs the registry tests. Prefer the opt-in remote Full suite to a full local
+runs the replay lane. Prefer the opt-in remote Full suite to a full local
 pass on the shared Mac. Local browser integration uses
 `npm run test:desktop:integration`.
 

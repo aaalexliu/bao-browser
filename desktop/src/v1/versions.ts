@@ -3,15 +3,12 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isDeepStrictEqual } from "node:util";
-import { buildPushBody } from "../../../shared/sync-guard";
-import { retainLocalDefaults } from "./local-defaults";
 import { targetElementId } from "../../../shared/step-read";
-import { locatorValue, targetName, stepHistory, stepTarget, stepTitle, parseWorkflow, targetRole, validateWorkflow, type Target, type WorkflowStep, type WorkflowV2 } from "./schema";
+import { locatorValue, targetName, stepHistory, stepTarget, stepTitle, targetRole, validateWorkflow, type Target, type WorkflowStep, type WorkflowV2 } from "./schema";
 import { Library } from "./store";
 
 export type VersionRole = "live" | "draft" | "past";
-export type VersionSource = "saved" | "heal" | "edit" | "restore" | "conflict";
+export type VersionSource = "saved" | "heal" | "edit" | "restore";
 
 export interface WorkflowVersion {
   n: number;
@@ -19,13 +16,6 @@ export interface WorkflowVersion {
   source: VersionSource;
   createdAt: number;
   document: WorkflowV2;
-  deviceName?: string;
-  conflict?: {
-    mineDevice: string;
-    theirsDevice: string;
-    theirs: WorkflowV2;
-    remoteVersion: number;
-  };
 }
 
 /** The locator this workflow version holds. Recorded, heal, revert, or rollback. */
@@ -57,22 +47,6 @@ export interface VersionSummary {
   /** One line, such as `Click signed in: testId signed-in → role button "Signed in"`. */
   diff: string;
   steps: VersionStepChange[];
-  deviceName?: string;
-  conflict?: {
-    mineDevice: string;
-    theirsDevice: string;
-    remoteVersion: number;
-    sides: ConflictSide[];
-  };
-}
-
-export interface ConflictSide {
-  id: string;
-  leftLabel: string;
-  leftDetail: string;
-  rightLabel: string;
-  rightDetail: string;
-  changed: boolean;
 }
 
 function bookPath(library: Library, id: string): string {
@@ -133,42 +107,7 @@ export function summarize(row: WorkflowVersion, previous?: WorkflowV2): VersionS
     history,
     diff: change.line,
     steps: change.steps,
-    deviceName: row.deviceName,
-    conflict: row.conflict
-      ? {
-        mineDevice: row.conflict.mineDevice,
-        theirsDevice: row.conflict.theirsDevice,
-        remoteVersion: row.conflict.remoteVersion,
-        sides: conflictSides(row.conflict.theirs, row.document),
-      }
-      : undefined,
   };
-}
-
-function conflictSides(theirs: WorkflowV2, mine: WorkflowV2): ConflictSide[] {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const step of [...theirs.steps, ...mine.steps]) {
-    if (seen.has(step.id)) continue;
-    seen.add(step.id);
-    ids.push(step.id);
-  }
-  return ids.map((id) => {
-    const left = theirs.steps.find((step) => step.id === id);
-    const right = mine.steps.find((step) => step.id === id);
-    const leftLabel = left ? stepLabel(left, id) : "—";
-    const rightLabel = right ? stepLabel(right, id) : "—";
-    const leftDetail = left ? targetPhrase(stepTarget(left)) : "—";
-    const rightDetail = right ? targetPhrase(stepTarget(right)) : "—";
-    return {
-      id,
-      leftLabel,
-      leftDetail,
-      rightLabel,
-      rightDetail,
-      changed: leftLabel !== rightLabel || leftDetail !== rightDetail,
-    };
-  });
 }
 
 function targetWords(target: Target | undefined): string {
@@ -355,106 +294,6 @@ export function promoteVersion(library: Library, id: string, n: number): Workflo
   }
   writeBook(library, id, versions);
   return { ...row, role: "live", document };
-}
-
-export interface CloudVersionRow {
-  version: number;
-  kind?: string;
-  device_name?: string | null;
-  document?: unknown;
-  created_at?: string | number;
-}
-
-/** The live file stays. Theirs is the cloud head; mine is the edit that branched. */
-export function noteConflict(
-  library: Library,
-  input: {
-    mine: WorkflowV2;
-    theirs: WorkflowV2;
-    mineDevice: string;
-    theirsDevice: string;
-    remoteVersion: number;
-    /** Cloud version number of the conflict draft. The desktop row uses this same number. */
-    draftVersion?: number;
-    /** Accepted cloud versions, so the desktop history uses the same numbers as the web. */
-    history?: CloudVersionRow[];
-  },
-): WorkflowVersion {
-  const cloud = cloudRows(input.history ?? [], readBook(library, input.mine.id));
-  const versions = cloud.length
-    ? [...cloud, ...localDrafts(library, input.mine.id, cloud)]
-    : seed(library, input.mine.id).filter((item) => item.source !== "conflict");
-  const draftVersion = input.draftVersion
-    ?? input.history?.find((item) => item.kind === "conflict")?.version
-    ?? versions.reduce((max, item) => Math.max(max, item.n), 0) + 1;
-  const row: WorkflowVersion = {
-    n: draftVersion,
-    role: "draft",
-    source: "conflict",
-    createdAt: Date.now(),
-    document: input.mine,
-    deviceName: input.mineDevice,
-    conflict: {
-      mineDevice: input.mineDevice,
-      theirsDevice: input.theirsDevice,
-      theirs: input.theirs,
-      remoteVersion: input.remoteVersion,
-    },
-  };
-  const book = versions.filter((item) => item.n !== row.n && item.source !== "conflict");
-  book.push(row);
-  book.sort((a, b) => a.n - b.n);
-  writeBook(library, input.mine.id, book);
-  return row;
-}
-
-function cloudRows(history: CloudVersionRow[], local: WorkflowVersion[]): WorkflowVersion[] {
-  const promoted = local.filter((item) => item.role !== "draft").map((item) => ({
-    document: item.document,
-    projection: JSON.parse(JSON.stringify(buildPushBody(item.document, { baseVersion: 0 }).document)) as unknown,
-  }));
-  const rows: WorkflowVersion[] = [];
-  for (const item of history) {
-    if (item.kind === "conflict" || item.document === undefined) continue;
-    let document: WorkflowV2;
-    try {
-      document = parseWorkflow(item.document);
-    } catch {
-      continue;
-    }
-    const wire = JSON.parse(JSON.stringify(item.document)) as unknown;
-    const matches = promoted.filter((candidate) => isDeepStrictEqual(candidate.projection, wire));
-    if (matches.length === 1) retainLocalDefaults(document, matches[0]!.document);
-    rows.push({
-      n: item.version,
-      role: "past",
-      source: "saved",
-      createdAt: cloudTime(item.created_at),
-      document,
-      deviceName: item.device_name || undefined,
-    });
-  }
-  return rows;
-}
-
-function localDrafts(library: Library, id: string, cloud: WorkflowVersion[]): WorkflowVersion[] {
-  const taken = new Set(cloud.map((item) => item.n));
-  return readBook(library, id).filter((item) => {
-    if (item.source !== "heal" && item.source !== "edit" && item.source !== "restore") return false;
-    return !taken.has(item.n);
-  });
-}
-
-function cloudTime(value: string | number | undefined): number {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  const parsed = Date.parse(String(value || ""));
-  return Number.isFinite(parsed) ? parsed : Date.now();
-}
-
-export function clearConflict(library: Library, id: string): void {
-  const versions = readBook(library, id).filter((item) => item.source !== "conflict");
-  if (!versions.length) return;
-  writeBook(library, id, versions);
 }
 
 /** A past or live version becomes a new draft. The live file stays. */

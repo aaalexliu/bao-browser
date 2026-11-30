@@ -31,9 +31,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            web/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - name: Static gate
         env:
@@ -73,8 +71,7 @@ jobs:
         with:
           path: |
             node_modules
-            web/node_modules
-          key: packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'package-lock.json', 'web/package.json', 'web/package-lock.json') }}
+          key: packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'package-lock.json') }}
       - name: Install packages on a cache miss
         if: steps.packages.outputs.cache-hit != 'true'
         run: npm ci
@@ -99,7 +96,7 @@ jobs:
         id: compiled
         with:
           path: desktop/dist
-          key: desktop-emit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/guardrails-pr.yml', '.nvmrc', 'package.json', 'package-lock.json', 'web/package.json', 'web/package-lock.json', 'tsconfig*.json', 'web/tsconfig.json', 'extension/tsconfig.json', 'desktop/src/**/*.ts', 'desktop/test/**/*.ts', 'shared/**/*.ts', 'extension/src/host-grant.ts') }}
+          key: desktop-emit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/guardrails-pr.yml', '.nvmrc', 'package.json', 'package-lock.json', 'tsconfig*.json', 'extension/tsconfig.json', 'desktop/src/**/*.ts', 'desktop/test/**/*.ts', 'shared/**/*.ts', 'extension/src/host-grant.ts') }}
       - name: Emit desktop JavaScript
         if: steps.compiled.outputs.cache-hit != 'true'
         run: npm run build:desktop -- --noCheck

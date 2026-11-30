@@ -3,7 +3,7 @@
 ## Source boundaries
 
 `desktop/` owns Bao.app and the local service. `extension/` owns the
-native-messaging extension Bao.app bundles. `web/` owns the optional registry.
+native-messaging extension Bao.app bundles.
 `shared/` holds code those products can import, including desktop masking and
 workflow types moved out of the retired root extension.
 
@@ -16,10 +16,8 @@ installer; its safety tests stay in `desktop/test/unit/install-scripts.test.ts`.
 ## Local checks
 
 Run one root `npm ci` in every new worktree, detached and throwaway ones
-included. It installs `node_modules` and `web/node_modules` in about 10
-seconds. Skip it when both trees already exist. Do not link `node_modules` from another checkout: desktop compilation
-also reads `web/node_modules`, and a root link alone fails with TS2307 on web
-modules. `npm ci --ignore-scripts` skips the web install.
+included. It installs `node_modules` in about 10 seconds. Skip it when the
+tree already exists. Do not link `node_modules` from another checkout.
 Use the Node version in `.nvmrc`. Run `.agents/verify` before review: it runs
 the same static gates as Guardrails' required `static` jobs (types, lint,
 architecture), then checks the diff against `origin/main` for whitespace
@@ -41,7 +39,7 @@ not before Review. A new gate, a re-init, or another machine needs that hook
 reinstalled. Keep the hook script outside the Bao repository. The upstream fix
 is a no-mistakes feature to run preparation before Review.
 
-The hook fills the root and web `node_modules` in each new run copy before Review.
+The hook fills the root `node_modules` in each new run copy before Review.
 
 ## PR checks
 

@@ -1,37 +1,9 @@
 [
   {
     "type": "dependency",
-    "from": "desktop/src/app/deeplink.ts",
-    "to": "web/src/lib/import-sheet.ts",
-    "unresolvedTo": "../../../web/src/lib/import-sheet",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-desktop-cross-product-imports"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "desktop/src/app/server.ts",
     "to": "extension/src/host-grant.ts",
     "unresolvedTo": "../../../extension/src/host-grant",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-desktop-cross-product-imports"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "desktop/src/app/server.ts",
-    "to": "web/src/lib/import-sheet.ts",
-    "unresolvedTo": "../../../web/src/lib/import-sheet",
     "dependencyTypes": [
       "local",
       "import"
@@ -63,62 +35,6 @@
     "dependencyTypes": [
       "local",
       "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-desktop-cross-product-imports"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "desktop/src/v1/sync.ts",
-    "to": "web/src/lib/guard.ts",
-    "unresolvedTo": "../../../web/src/lib/guard",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-desktop-cross-product-imports"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "desktop/src/v1/sync.ts",
-    "to": "web/src/lib/png.ts",
-    "unresolvedTo": "../../../web/src/lib/png",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-desktop-cross-product-imports"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "desktop/src/v1/sync.ts",
-    "to": "web/src/lib/publish.ts",
-    "unresolvedTo": "../../../web/src/lib/publish",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-desktop-cross-product-imports"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "desktop/src/v1/time.ts",
-    "to": "web/src/lib/time.ts",
-    "unresolvedTo": "../../../web/src/lib/time",
-    "dependencyTypes": [
-      "local",
-      "export"
     ],
     "rule": {
       "severity": "error",

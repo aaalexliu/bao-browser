@@ -3,15 +3,15 @@ import tseslint from "typescript-eslint";
 
 export default defineConfig([
   globalIgnores([
-    "**/node_modules/**", "**/dist/**", "**/out/**", "**/.next/**",
-    ".git/**", ".toolchain/**", ".cursor/**", "web/next-env.d.ts",
+    "**/node_modules/**", "**/dist/**", "**/out/**",
+    ".git/**", ".toolchain/**", ".cursor/**",
   ]),
   {
-    files: ["{desktop/src,desktop/test,extension/src,web/src,shared}/**/*.{ts,tsx}"],
+    files: ["{desktop/src,desktop/test,extension/src,shared}/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: ["tsconfig.desktop.json", "extension/tsconfig.json", "web/tsconfig.json"],
+        project: ["tsconfig.desktop.json", "extension/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },

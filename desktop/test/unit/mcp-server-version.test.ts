@@ -121,7 +121,7 @@ function stageApp(scratch: string, plist?: string): string {
   for (const name of readdirSync(path.join(root, "desktop", "src")).filter((file) => file.endsWith(".cjs"))) {
     cpSync(path.join(root, "desktop", "src", name), path.join(resources, "bao", "src", name));
   }
-  for (const name of ["shared", "extension", "web"]) cpSync(path.join(dist, name), path.join(resources, name), { recursive: true });
+  for (const name of ["shared", "extension"]) cpSync(path.join(dist, name), path.join(resources, name), { recursive: true });
   if (plist !== undefined) writeFileSync(path.join(contents, "Info.plist"), plist);
   return path.join(resources, "bao", "src", "app", "cli.js");
 }

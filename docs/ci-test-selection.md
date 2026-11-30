@@ -2,7 +2,7 @@
 
 ## Replay lane
 
-Saved-workflow replay sits behind the [Replay switch](bao.md#replay-switch), off by default. Its tests left `desktop/test/unit` and the per-PR essential set for `desktop/test/replay`, which CI runs on a PR with the `replay-suite` label. The lane also holds what else the switch gates: the in-app recorder, the Workflows place, the extension driver, remote relay, sync, the registry, and evals. `web/` tests run with it.
+Saved-workflow replay sits behind the [Replay switch](bao.md#replay-switch), off by default. Its tests left `desktop/test/unit` and the per-PR essential set for `desktop/test/replay`, which CI runs on a PR with the `replay-suite` label. The lane also holds what else the switch gates: the in-app recorder, the Workflows place, the extension driver, and evals. The remote relay, sync, the registry and `web/` are gone; see [Replay removed](replay-removed.md).
 
 The move rests on one measured full run of main at `ff9782af`, [run 44227928623](https://github.com/aaalexliu/bao-browser/actions/runs/44227928623): 222 unit files, 2,003 s of file time, 16 min 46 s on the clock with two workers. Tests of the first agent run took 1,049 s of that, and replay-only files 330 s.
 

@@ -211,8 +211,7 @@ test("workflow detail has compact ordered steps, one inspector, and no placehold
   assert.doesNotMatch(html, /class="ph"/);
   assert.match(html, /data-testid="share-menu"/);
   assert.match(html, /data-testid="share-copy" data-copy="bao:\/\/workflow\/wf"/);
-  assert.match(html, /data-testid="share-publish" disabled/);
-  assert.match(html, /Pair this Mac before listing/);
+  assert.equal(html.includes("share-publish"), false);
   assert.match(html, /data-testid="share-export"/);
   assert.equal(html.includes('data-testid="share-export" disabled'), false);
   assert.match(html, /data-testid="share-guide"/);

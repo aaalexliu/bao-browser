@@ -4,7 +4,7 @@
 // bao://receipt/<runId> opens a saved run's receipt in Runs.
 
 import { parseWorkflow, type WorkflowV2 } from "../v1/schema";
-import { importQuestions, type ImportQuestion } from "../../../web/src/lib/import-sheet";
+import { importQuestions, type ImportQuestion } from "./import-sheet";
 
 export interface BaoLink {
   kind: "workflow" | "import" | "run" | "receipt";

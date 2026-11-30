@@ -57,7 +57,7 @@ jobs:
           path: ${{ runner.temp }}/test-coverage
           retention-days: 14
 
-  # The `replay-suite` label runs desktop/test/replay, then web/: what the Replay switch gates. A manual run does too.
+  # The `replay-suite` label runs desktop/test/replay: what the Replay switch gates. A manual run does too.
   replay-suite:
     if: github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'replay-suite') && (github.event.action != 'labeled' || github.event.label.name == 'full-suite' || github.event.label.name == 'replay-suite'))
     runs-on: ubuntu-24.04
@@ -82,15 +82,6 @@ jobs:
           else
             xvfb-run -a node desktop/test/run-v1.mjs --lane=replay --test-concurrency=2 --test-reporter=tap --test-force-exit
           fi
-      - name: Web tests
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          unset OPENAI_API_KEY ANTHROPIC_API_KEY GROQ_API_KEY XAI_API_KEY CURSOR_API_KEY
-          HOME="$(mktemp -d)"
-          export HOME
-          trap 'rm -rf "$HOME"' EXIT
-          npm --prefix web test
       - uses: actions/upload-artifact@v4
         if: always() && inputs.measure-coverage
         with:

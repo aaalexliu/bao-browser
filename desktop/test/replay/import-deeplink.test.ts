@@ -9,11 +9,9 @@ import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
 import { decideOpen, parseBaoLink } from "../../src/app/deeplink";
-import { runThrowawayGate } from "../../src/v1/publish-gate";
 import type { WorkflowV2 } from "../../src/v1/schema";
 import { Library } from "../../src/v1/store";
-import { applyImportAnswers, importQuestions, markImported, missingAnswers, prepareImport, publicSamples } from "../../../web/src/lib/import-sheet";
-import { plainReplayReason } from "../../../web/src/lib/review-gate";
+import { applyImportAnswers, importQuestions, markImported, missingAnswers } from "../../src/app/import-sheet";
 import { scaledMs } from "../runtime";
 
 function workflow(id: string, name: string): WorkflowV2 {
@@ -34,51 +32,21 @@ function workflow(id: string, name: string): WorkflowV2 {
   });
 }
 
-test("personal defaults remain in shared copies and only author marks create questions", () => {
+test("only author marks create import questions", () => {
   const doc = workflow("sheet", "Sheet");
-  const released = prepareImport(doc);
-  assert.deepEqual(released.document, doc);
-  assert.deepEqual(released.changes, []);
-  assert.deepEqual(released.questions.map((question) => question.name), ["desk"]);
-  const desk = released.questions[0]!;
+  const questions = importQuestions(doc);
+  assert.deepEqual(questions.map((question) => question.name), ["desk"]);
+  const desk = questions[0]!;
   assert.equal(desk.prompt, "Desk");
   assert.equal(desk.example, "front");
   assert.equal(desk.hint, "For example, front.");
-  assert.equal(plainReplayReason("below-threshold"), "bao couldn't find this control confidently enough.");
-  assert.deepEqual(missingAnswers(importQuestions(released.document), {}), ["desk"]);
-  assert.throws(() => applyImportAnswers(released.document, {}), /answer desk/);
-  const saved = applyImportAnswers(released.document, { email: "ada@other.com", desk: "west" }) as WorkflowV2;
+  assert.deepEqual(missingAnswers(questions, {}), ["desk"]);
+  assert.throws(() => applyImportAnswers(doc, {}), /answer desk/);
+  const saved = applyImportAnswers(doc, { email: "ada@other.com", desk: "west" }) as WorkflowV2;
   assert.equal(saved.inputs.find((input) => input.name === "desk")?.default, "west");
   assert.equal(saved.inputs.find((input) => input.name === "email")?.default, "ada@other.com");
   assert.equal(saved.inputs.find((input) => input.name === "note")?.default, "/home/ada/note.txt");
   assert.equal(doc.inputs.find((input) => input.name === "email")?.default, "ada@acme.com");
-});
-
-test("public samples keep trimmed ordinary values and omit token/card/SSN shapes", () => {
-  const samples = publicSamples({
-    query: "  Ada Lovelace  ",
-    username: "grace",
-    email: "ada@acme.com",
-    note: "/Users/ada/note.txt",
-    relativeHome: "~/note.txt",
-    windowsPath: "C:\\Users\\ada\\note.txt",
-    phone: "+1 415-555-0123",
-    ssn: "123-45-6789",
-    password: "fixture-pass-value",
-    apiToken: "fixture-token",
-    empty: "  ",
-    number: 42,
-    zip: "941031234",
-    routing: "021000021",
-    card: "4111111111111111",
-    pin: "  private-pin  ",
-  });
-  assert.deepEqual(samples, {
-    query: "Ada Lovelace",
-    username: "grace",
-    pin: "private-pin",
-  });
-  for (const key of ["zip", "routing", "card"]) assert.equal(Object.hasOwn(samples, key), false);
 });
 
 test("secret and file import questions need no answer or example", () => {
@@ -112,14 +80,6 @@ test("bao links open a workflow or an unsaved import", () => {
   assert.equal(sheet && "pending" in sheet && JSON.stringify(sheet.pending).includes("@"), true);
   const missing = decideOpen("bao://workflow/absent", null, null);
   assert.equal("error" in missing && missing.error, "workflow not on this Mac");
-});
-
-test("a workflow with no public site does not launch a browser", async () => {
-  const doc = workflow("offline", "Offline");
-  doc.startUrl = "about:blank";
-  const result = await runThrowawayGate(doc);
-  assert.equal(result.ok, false);
-  assert.match(result.reason || "", /public site/);
 });
 
 test("bao open round trip", { timeout: scaledMs(30_000) }, async () => {

@@ -3,7 +3,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { isSealedArtifact } from "../../../shared/saved-secrets";
 import type { GlobalHealMode, HealSettings, HealSource } from "./heal";
 import { DEFAULT_ACT_TIMEOUT_MS } from "./human-ask";
 import { DEFAULT_PROMOTE_AFTER } from "./promote";
@@ -20,9 +19,6 @@ export interface Settings extends HealSettings {
   actTimeoutMs: number;
   circuitLimit: number;
   circuitWindowMs: number;
-  syncServer?: string;
-  /** Scheduled library export. Absent means off. */
-  backupSchedule?: "off" | "daily" | "weekly";
   /**
    * Extension host grant on this machine.
    * all: every site. site: one origin at a time. none: nothing granted.
@@ -413,10 +409,6 @@ export class Library {
     return settings;
   }
 
-  setSyncServer(syncServer: string): Settings {
-    return this.updateSettings({ syncServer });
-  }
-
   savePublicInputs(id: string, inputs: Record<string, string | number>): void {
     mkdirSync(path.join(this.root, "inputs"), { recursive: true });
     writeFileSync(path.join(this.root, "inputs", `${this.safe(id)}.json`), JSON.stringify(inputs, null, 2));
@@ -428,24 +420,6 @@ export class Library {
     } catch {
       return {};
     }
-  }
-
-  /** Kept heal for the next sync push. Separate from the promotion tracker. */
-  noteHealPromotion(id: string, heal: unknown): void {
-    mkdirSync(path.join(this.root, "promotions"), { recursive: true });
-    writeFileSync(path.join(this.root, "promotions", `${this.safe(id)}.heal.json`), JSON.stringify(withoutShots(heal), null, 2));
-  }
-
-  readKeptHeal(id: string): unknown {
-    try {
-      return JSON.parse(readFileSync(path.join(this.root, "promotions", `${this.safe(id)}.heal.json`), "utf8")) as unknown;
-    } catch {
-      return undefined;
-    }
-  }
-
-  clearKeptHeal(id: string): void {
-    rmSync(path.join(this.root, "promotions", `${this.safe(id)}.heal.json`), { force: true });
   }
 
   readBounds(id: string): { x: number; y: number; width: number; height: number } | null {
@@ -477,18 +451,6 @@ export class Library {
     if (id.includes("/") || id.includes("..") || id.includes("\\")) throw new Error("bad workflow id");
     return id;
   }
-}
-
-function withoutShots(value: unknown): unknown {
-  if (isSealedArtifact(value)) return structuredClone(value);
-  if (Array.isArray(value)) return value.map(withoutShots);
-  if (!value || typeof value !== "object") return value;
-  const out: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (key === "screenshot" && !isSealedArtifact(child)) continue;
-    out[key] = withoutShots(child);
-  }
-  return out;
 }
 
 export function emptyDir(root: string): void {

@@ -7,17 +7,14 @@ runs:
       with:
         node-version-file: .nvmrc
         cache: npm
-        cache-dependency-path: |
-          package-lock.json
-          web/package-lock.json
+        cache-dependency-path: package-lock.json
     - name: Restore installed packages
       uses: actions/cache@v4
       id: packages
       with:
         path: |
           node_modules
-          web/node_modules
-        key: packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'package-lock.json', 'web/package.json', 'web/package-lock.json') }}
+        key: packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'package-lock.json') }}
     - name: Install packages on a cache miss
       if: steps.packages.outputs.cache-hit != 'true'
       shell: bash

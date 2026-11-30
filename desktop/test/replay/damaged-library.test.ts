@@ -1,6 +1,5 @@
 import { testWorkflow } from "../support/workflow";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
 import { EventEmitter } from "node:events";
 import childProcess from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +11,6 @@ import { libraryTable } from "../../src/app/views";
 import { McpClient } from "../../src/eval/mcp-client";
 import type { WorkflowV2 } from "../../src/v1/schema";
 import { Library } from "../../src/v1/store";
-import { loadState, saveState, syncAll, syncStatus } from "../../src/v1/sync";
 
 function workflow(id: string, createdAt = 1): WorkflowV2 {
   return testWorkflow({ schema: "bao.workflow/v4", id, name: `Workflow ${id}`, createdAt, startUrl: "https://example.test/", inputs: [], steps: [] });
@@ -68,10 +66,9 @@ test("desktop state and Runs remain readable with a schema-invalid workflow", as
   try {
     const response = await fetch(`${url}/api/state`);
     assert.equal(response.status, 200);
-    const state = await response.json() as { workflows: { id: string }[]; damagedWorkflows: unknown[]; runs: { id: string }[]; sync: { damagedWorkflows: unknown[] } };
+    const state = await response.json() as { workflows: { id: string }[]; damagedWorkflows: unknown[]; runs: { id: string }[] };
     assert.deepEqual(state.workflows.map((doc) => doc.id), ["newer", "older"]);
     assert.deepEqual(state.damagedWorkflows, damage);
-    assert.deepEqual(state.sync.damagedWorkflows, damage);
     assert.equal(state.runs[0]?.id, "past-run");
     const run = await fetch(`${url}/api/runs/past-run`);
     assert.equal(run.status, 200);
@@ -147,102 +144,4 @@ test("Library explains recovery without hiding good cards or claiming a damaged 
   const escaped = libraryTable([], [], [], [], "<home>", [{ file: '<file>.json', reason: '<reason>' }]);
   assert.match(escaped, /&lt;file&gt;.json/);
   assert.doesNotMatch(escaped, /<file>|<reason>|<home>/);
-});
-
-for (const mode of ["sync", "push", "pull"] as const) {
-  for (const scenario of [
-    { name: "known damaged file", known: true, cloud: 3, catchingUp: false },
-    { name: "unrelated damaged file", known: false, cloud: 3, catchingUp: true },
-    { name: "known damaged file and another missing workflow", known: true, cloud: 4, catchingUp: true },
-  ]) {
-    test(`${mode} catch-up accounts for ${scenario.name}`, async () => {
-      const f = fixture();
-      const server = createServer((req, res) => {
-        const send = (body: unknown, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-        if (req.url === "/api/sync/snapshot") return send({ counts: { workflows: scenario.cloud } });
-        if (req.url === "/api/workflows") return send({ workflows: [{ id: "damaged" }] });
-        if (req.url === "/api/workflows/damaged") return send({ version: 2, document: workflow("damaged"), shots: [] });
-        if (req.url === "/api/devices") return send({ devices: [], categories: [] });
-        if (req.method === "POST") return send({ version: 1 });
-        return send({ error: "not found" }, 404);
-      });
-      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-      try {
-        const address = server.address();
-        assert.ok(address && typeof address !== "string");
-        saveState(f.home, {
-          ...loadState(f.home), server: `http://127.0.0.1:${address.port}`, deviceToken: "fixture-token", backedUp: true,
-          workflows: scenario.known ? { damaged: { version: 1, hash: "previous-good-version" } } : {},
-          cloudCounts: { workflows: scenario.cloud }, outbox: [{ id: "damaged", hash: "queued-before-damage", at: 1 }],
-        });
-        const before = syncStatus(f.library);
-        assert.equal(before.catchingUp, scenario.catchingUp);
-        assert.equal(before.buckets.find((bucket) => bucket.category === "workflows")?.local, 2);
-        const after = await syncAll(f.library, mode);
-        const replaced = mode !== "push";
-        assert.equal(after.catchingUp, replaced ? scenario.cloud > 3 : scenario.catchingUp);
-        assert.equal(loadState(f.home).catchingUp, replaced ? scenario.cloud > 3 : scenario.catchingUp);
-        assert.equal(after.buckets.find((bucket) => bucket.category === "workflows")?.local, replaced ? 3 : 2);
-        assert.equal(loadState(f.home).outbox?.some((item) => item.id === "damaged"), false);
-        if (replaced) assert.equal(f.library.read("damaged").name, "Workflow damaged");
-        else assert.equal(readFileSync(f.file, "utf8"), f.bytes);
-      } finally { await new Promise<void>((resolve) => server.close(() => resolve())); f.cleanup(); }
-    });
-  }
-}
-
-test("offline sync drops an unreadable queued edit but keeps readable edits", async () => {
-  const f = fixture();
-  const server = createServer((_req, res) => {
-    res.writeHead(503, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: "offline" }));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    saveState(f.home, {
-      ...loadState(f.home), server: `http://127.0.0.1:${address.port}`, deviceToken: "fixture-token", backedUp: true,
-      outbox: [{ id: "damaged", hash: "queued-before-damage", at: 1 }],
-    });
-    await assert.rejects(() => syncAll(f.library), /offline/);
-    const waiting = loadState(f.home);
-    assert.deepEqual(waiting.outbox?.map((item) => item.id).sort(), ["newer", "older"]);
-    assert.equal(waiting.lastResult, "Offline. 2 edits will push when this Mac reconnects.");
-    assert.equal(readFileSync(f.file, "utf8"), f.bytes);
-    for (const id of ["newer", "older"]) writeFileSync(path.join(f.home, "workflows", `${id}.json`), "{");
-    await assert.rejects(() => syncAll(f.library), /offline/);
-    assert.deepEqual(loadState(f.home).outbox, []);
-    assert.equal(loadState(f.home).lastResult, "Offline. This Mac will catch up when it reconnects.");
-  } finally { await new Promise<void>((resolve) => server.close(() => resolve())); f.cleanup(); }
-});
-
-test("sync replaces a damaged file with the valid remote workflow and exports the readable ones", async () => {
-  const f = fixture();
-  const pushed: string[] = [];
-  const server = createServer((req, res) => {
-    const send = (body: unknown, status = 200) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-    if (req.url === "/api/workflows") return send({ workflows: [{ id: "damaged" }, { id: "remote" }] });
-    if (req.url === "/api/workflows/damaged") return send({ version: 2, document: workflow("damaged"), shots: [] });
-    if (req.url === "/api/workflows/remote") return send({ version: 1, document: workflow("remote"), shots: [] });
-    if (req.method === "POST" && req.url?.endsWith("/versions")) { pushed.push(req.url); return send({ version: 1 }); }
-    if (req.url === "/api/devices") return send({ devices: [], categories: [] });
-    if (req.url?.endsWith("/runs")) return send({ ok: true });
-    return send({ error: "not found" }, 404);
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    saveState(f.home, { ...loadState(f.home), server: `http://127.0.0.1:${address.port}`, deviceToken: "fixture-token" });
-    const before = syncStatus(f.library);
-    assert.equal(before.buckets.find((bucket) => bucket.category === "workflows")?.local, 2);
-    assert.deepEqual(before.damagedWorkflows, damage);
-    const result = await syncAll(f.library);
-    assert.deepEqual(result.damagedWorkflows, []);
-    assert.equal(result.buckets.find((bucket) => bucket.category === "workflows")?.local, 4);
-    assert.deepEqual(pushed.sort(), ["/api/workflows/newer/versions", "/api/workflows/older/versions"]);
-    assert.equal(f.library.read("damaged").name, "Workflow damaged");
-    assert.equal(f.library.read("remote").id, "remote");
-  } finally { await new Promise<void>((resolve) => server.close(() => resolve())); f.cleanup(); }
 });
