@@ -17,7 +17,7 @@ Do not request Screen Recording, Accessibility, Automation, keychain access, App
 
 ## Focused executable checks
 
-Run the affected test files with `npm run test:focused -- <file> ...`, such as `npm run test:focused -- unit/mcp.test.js agent-browser-startup.test.js`. It builds `desktop/dist`, then runs only those files under the lane's sanitized environment and exits. Prefix a name that is in both `desktop/test/unit` and `desktop/test/replay` with its folder. Do not run a whole local suite for a focused change.
+Run the affected test files with `npm run test:focused -- <file> ...`, such as `npm run test:focused -- unit/mcp.test.js agent-browser-startup.test.js`. It builds `desktop/dist`, then runs only those files under the lane's sanitized environment and exits. Do not run a whole local suite for a focused change.
 
 - Command forwarding: `agent-browser-proxy.test.js` and `unit/mcp.test.js`.
 - Browser startup: `agent-browser-startup.test.js`.

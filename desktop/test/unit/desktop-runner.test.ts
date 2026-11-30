@@ -153,10 +153,10 @@ require("node:test")("forced once", () => {
 `;
 }
 
-function runPlanned(files: Record<string, string>, args: string[] = [], lane: "unit" | "replay" = "unit"): { status: number | null; output: string } {
+function runPlanned(files: Record<string, string>, args: string[] = []): { status: number | null; output: string } {
   const root = mkdtempSync(path.join(tmpdir(), "bao-runner-flaky-"));
   const runtime = path.join(root, "desktop/dist/desktop/test/runtime.js");
-  const dist = path.join(root, "desktop/dist/desktop/test", lane);
+  const dist = path.join(root, "desktop/dist/desktop/test/unit");
   const names = Object.keys(files);
   mkdirSync(path.dirname(runtime), { recursive: true });
   mkdirSync(dist, { recursive: true });
@@ -198,7 +198,7 @@ test("a file that fails once is flaky and a file that fails twice fails the run"
   }
 });
 
-test("a lane's shards run each file once between them, and --lane=replay runs the replay folder", { timeout: scaledMs(60_000) }, () => {
+test("shards run each file once between them", { timeout: scaledMs(60_000) }, () => {
   const log = path.join(mkdtempSync(path.join(tmpdir(), "bao-runner-shards-")), "ran.txt");
   const names = ["a", "b", "c", "d", "e"].map((name) => `${name}.test.js`);
   const files = Object.fromEntries(names.map((name) => [name, `require("node:test")(${JSON.stringify(name)}, () => { require("node:fs").appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(`${name}\n`)}); });\n`]));
@@ -214,10 +214,7 @@ test("a lane's shards run each file once between them, and --lane=replay runs th
       return ran();
     });
     assert.deepEqual(perShard, [["a.test.js", "d.test.js"], ["b.test.js", "e.test.js"], ["c.test.js"]]);
-    const replay = runPlanned(files, ["--lane=replay"], "replay");
-    assert.equal(replay.status, 0, replay.output);
-    assert.deepEqual(ran(), names);
-    for (const bad of ["--shard=4/3", "--shard=0/3", "--shard=two", "--lane=live"]) {
+    for (const bad of ["--shard=4/3", "--shard=0/3", "--shard=two"]) {
       const refused = runPlanned(files, [bad]);
       assert.notEqual(refused.status, 0, bad);
       assert.equal(existsSync(log), false, bad);
@@ -227,7 +224,7 @@ test("a lane's shards run each file once between them, and --lane=replay runs th
   }
 });
 
-test("named files run alone from either lane, and an unknown, shared or missing name runs nothing", { timeout: scaledMs(60_000) }, () => {
+test("named files run alone, and an unknown or missing name runs nothing", { timeout: scaledMs(60_000) }, () => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-runner-named-"));
   const log = path.join(root, "ran.txt");
   const runtime = path.join(root, "desktop/dist/desktop/test/runtime.js");
@@ -238,12 +235,9 @@ test("named files run alone from either lane, and an unknown, shared or missing 
 exports.compiledTestPlan = (_source, dist) => ({ run: fs.existsSync(dist) ? fs.readdirSync(dist).sort() : [], stale: [], missing: [] });
 exports.laneChildEnv = (_lane, env) => env;
 exports.playwrightVersionError = () => undefined;`);
-    const lanes = { unit: ["a.test.js", "both.test.js", "c.test.js"], replay: ["b.test.js", "both.test.js"] };
-    for (const [lane, names] of Object.entries(lanes)) {
-      const dist = path.join(root, "desktop/dist/desktop/test", lane);
-      mkdirSync(dist, { recursive: true });
-      for (const name of names) writeFileSync(path.join(dist, name), `require("node:test")(${JSON.stringify(name)}, () => { require("node:fs").appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(`${lane}/${name}\n`)}); });\n`);
-    }
+    const dist = path.join(root, "desktop/dist/desktop/test/unit");
+    mkdirSync(dist, { recursive: true });
+    for (const name of ["a.test.js", "b.test.js", "c.test.js"]) writeFileSync(path.join(dist, name), `require("node:test")(${JSON.stringify(name)}, () => { require("node:fs").appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(`unit/${name}\n`)}); });\n`);
     const run = (args: string[]) => {
       const result = spawnSync(process.execPath, [runner, ...args], { cwd: root, env: runnerEnv(root), encoding: "utf8", timeout: scaledMs(20_000) });
       const ran = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").sort() : [];
@@ -251,19 +245,16 @@ exports.playwrightVersionError = () => undefined;`);
       return { status: result.status, output: `${result.stdout}${result.stderr}`, ran };
     };
 
-    const named = run(["--focused", "a.test.js", "desktop/test/replay/b.test.ts"]);
+    const named = run(["--focused", "a.test.js", "desktop/test/unit/b.test.ts"]);
     assert.equal(named.status, 0, named.output);
-    assert.deepEqual(named.ran, ["replay/b.test.js", "unit/a.test.js"]);
-    const qualified = run(["unit/both.test.js", "desktop/test/replay/both.test.ts"]);
+    assert.deepEqual(named.ran, ["unit/a.test.js", "unit/b.test.js"]);
+    const qualified = run(["unit/c.test.js"]);
     assert.equal(qualified.status, 0, qualified.output);
-    assert.deepEqual(qualified.ran, ["replay/both.test.js", "unit/both.test.js"]);
-    const laned = run(["--lane=replay", "both.test.js"]);
-    assert.equal(laned.status, 0, laned.output);
-    assert.deepEqual(laned.ran, ["replay/both.test.js"]);
-    const lane = run([]);
-    assert.equal(lane.status, 0, lane.output);
-    assert.deepEqual(lane.ran, ["unit/a.test.js", "unit/both.test.js", "unit/c.test.js"]);
-    for (const bad of [["--focused"], ["both.test.js"], ["a.test.js", "nope.test.js"], ["--lane=unit", "b.test.js"]]) {
+    assert.deepEqual(qualified.ran, ["unit/c.test.js"]);
+    const all = run([]);
+    assert.equal(all.status, 0, all.output);
+    assert.deepEqual(all.ran, ["unit/a.test.js", "unit/b.test.js", "unit/c.test.js"]);
+    for (const bad of [["--focused"], ["a.test.js", "nope.test.js"], ["replay/a.test.js"]]) {
       const refused = run(bad);
       assert.equal(refused.status, 1, `${bad.join(" ")}: ${refused.output}`);
       assert.deepEqual(refused.ran, [], bad.join(" "));

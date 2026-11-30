@@ -2,9 +2,22 @@
 
 ## Replay lane
 
-Saved-workflow replay sits behind the [Replay switch](bao.md#replay-switch), off by default. Its tests left `desktop/test/unit` and the per-PR essential set for `desktop/test/replay`, which CI runs on a PR with the `replay-suite` label. The lane also holds what else the switch gates: the in-app recorder, the Workflows place, the extension driver, and evals. The remote relay, sync, the registry and `web/` are gone; see [Replay removed](replay-removed.md).
+Saved-workflow replay sat behind the Replay switch, off by default. Its tests left `desktop/test/unit` and the per-PR essential set for `desktop/test/replay`, which CI ran on a PR with the `replay-suite` label. [ALE-458](https://linear.app/aaalexliu/issue/ALE-458) deleted that lane and the `replay-suite` job; see [Replay removed](replay-removed.md). Two files tested kept behavior and moved to `desktop/test/unit`: `run-view.test.ts` (the MCP run viewer) and `startup-nav.test.ts` (a persistent profile relaunch starts blank).
 
-The move rests on one measured full run of main at `ff9782af`, [run 44227928623](https://github.com/aaalexliu/bao-browser/actions/runs/44227928623): 222 unit files, 2,003 s of file time, 16 min 46 s on the clock with two workers. Tests of the first agent run took 1,049 s of that, and replay-only files 330 s.
+The 86 deleted files and their last measured times come from the last `replay-suite` run, job [141679838889](https://github.com/aaalexliu/bao-browser/actions/runs/46368539383/job/141679838889) on main plus [bao-browser#478](https://github.com/aaalexliu/bao-browser/pull/478): 319 s of test time in all. Each time sums that file's top-level test durations; 0.0 is under 50 ms or skipped on Linux.
+
+| Retired behavior | Files | Time | Files and seconds |
+| --- | ---: | ---: | --- |
+| Replay runs: the engine, locators, checks, handoffs and the run seat | 34 | 74.3 s | `agent-session-runs` 0.0, `auth-login` 8.5, `browser-pick` 3.9, `calendar-drive` 1.6, `cdp-live` 0.0, `checks` 0.1, `current-chrome-background` 0.0, `data-steps` 0.6, `datepicker-replay` 1.4, `driver-fixes` 10.3, `element-history` 0.2, `expect` 0.0, `files-dates` 0.2, `human-envelope` 0.0, `identity` 0.0, `live-library` 1.6, `live-view` 20.8, `locators` 0.1, `login-import` 0.0, `optional-dismiss` 0.0, `output-table-wrap` 2.0, `page-class` 0.1, `pending-prompt` 0.1, `placeholder-replay` 0.5, `realworld-basics` 1.0, `replay-shots` 0.4, `run-pass` 0.0, `run-seat` 0.0, `runs-now` 9.3, `schema-replay` 0.3, `session-state` 10.9, `site-trust` 0.0, `state-poll` 0.0, `try-step` 0.0 |
+| Model heal, heal review and versions | 10 | 55.8 s | `cursor-account` 0.8, `engine-review` 0.1, `heal-cursor` 0.0, `heal-outbound` 3.8, `heal-review-ui` 4.5, `heal-source` 46.1, `repair-promote` 0.2, `ui-views` 0.0, `versions` 0.2, `viewer-depth` 0.1 |
+| Record, Capture, Teach and Guide me | 18 | 61.3 s | `capture` 1.1, `capture-picker` 4.7, `capture-run-status` 0.0, `capture-ui` 19.9, `dialog-recorder` 1.1, `file-capture` 0.0, `guide` 0.1, `guide-me` 0.0, `input-token` 0.0, `interpret-os` 0.0, `recording-page-boundary` 0.0, `save-workflow` 0.2, `saved-secret-regressions` 13.2, `saved-secrets-capture` 1.4, `saved-secrets-writers` 1.4, `teach` 0.2, `teach-guide` 2.0, `teach-workflows` 16.0 |
+| The Workflows place, workflow files, links and imports | 12 | 58.3 s | `catalog` 0.1, `damaged-library` 0.8, `import-deeplink` 1.7, `mcp-readback-provenance` 6.5, `native-workflows-layout` 8.5, `outbound-disclosure` 0.0, `runs-row-navigation` 4.1, `share-downloads` 1.2, `shell-navigation` 4.1, `workflow-detail` 12.6, `workflow-recovery` 16.9, `workflow-schema-contract` 1.8 |
+| The extension driver | 2 | 3.0 s | `extension-driver` 0.2, `extension-shots` 2.8 |
+| Replay evals and proofs | 10 | 64.0 s | `alerts-v2` 0.0, `effect-replay-lint` 0.1, `eval-drivers` 0.0, `eval-intent` 0.1, `invalid-fixture` 0.0, `nightly-diff` 0.0, `proof-expect` 1.6, `revise-decision` 0.0, `saved-secrets-eval` 62.2, `url-oracle` 0.0 |
+
+None of these files covers a kept feature. The unit lane's own tests of the first agent run, the receipt, Running Chrome and the Bao profile stay.
+
+The lane came from one measured full run of main at `ff9782af`, [run 44227928623](https://github.com/aaalexliu/bao-browser/actions/runs/44227928623): 222 unit files, 2,003 s of file time, 16 min 46 s on the clock with two workers. Tests of the first agent run took 1,049 s of that, and replay-only files 330 s.
 
 | Set | Before | After |
 | --- | --- | --- |
@@ -16,8 +29,6 @@ The move rests on one measured full run of main at `ff9782af`, [run 44227928623]
 Cut outright, because no script or CI job ran them and they needed a local `vercel dev` or a real extension: `desktop/test/live/` `cross-device-search`, `import-gate`, `listing-devices`, `marketplace-trust`, `registry`, `sync-conflict`, `vercel-dev-sync`, `remote-mcp`, and `extension-host`. Cut with them: `files-dates-demo.test.ts`, 32 s of every full run to replay a demo whose cases `files-dates.test.ts` keeps.
 
 A second pass split the mixed files that were in the essential set: 45 replay cases moved to a file of the same name in `desktop/test/replay`, and the 5 replay cases on the extension relay route were cut. The essential set gained a `receipt` group, 23 files on the run record and the receipt of a first agent run, which makes it 7 groups and 69 files.
-
-11 unit files still mix replay cases with first-run cases, none of them in the essential set except `agent-browser-startup.test.ts` and `receipt-outline.test.ts`, whose cases guard the first run's open and receipt. They stay in `desktop/test/unit`, which is why that lane also runs with `BAO_REPLAY=1`.
 
 ## Legacy extension retirement
 

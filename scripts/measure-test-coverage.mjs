@@ -7,10 +7,9 @@ import { openRunRoot } from "../desktop/test/run-root.mjs";
 // Run only in the opt-in workflow. Each file owns its descendants' V8 data.
 const dest = path.resolve(process.argv[2]);
 mkdirSync(dest, { recursive: true });
-// measure-test-coverage.mjs <dest> [lane] [shard]: the same file list run-v1.mjs gives that lane and shard.
-const lane = process.argv[3] || "unit";
-const [index, total] = (process.argv[4] || "1/1").split("/").map(Number);
-const files = readdirSync(`desktop/test/${lane}`).filter((file) => file.endsWith(".test.ts")).sort().filter((_, at) => at % total === index - 1);
+// measure-test-coverage.mjs <dest> [shard]: the same file list run-v1.mjs gives that shard.
+const [index, total] = (process.argv[3] || "1/1").split("/").map(Number);
+const files = readdirSync("desktop/test/unit").filter((file) => file.endsWith(".test.ts")).sort().filter((_, at) => at % total === index - 1);
 const results = [];
 const run = openRunRoot();
 async function worker() {
@@ -21,7 +20,7 @@ async function worker() {
     const start = performance.now();
     const env = { ...laneChildEnv("hermetic", process.env), NODE_V8_COVERAGE: dir };
     const args = ["--test", "--test-concurrency=1", "--test-reporter=tap", ...runnerTestArgs(),
-      path.join(`desktop/dist/desktop/test/${lane}`, file.replace(/\.ts$/, ".js"))];
+      path.join("desktop/dist/desktop/test/unit", file.replace(/\.ts$/, ".js"))];
     const code = await new Promise((resolve, reject) => {
       const child = run.spawn(process.execPath, args, { env, stdio: ["ignore", "pipe", "pipe"] });
       let log = "";

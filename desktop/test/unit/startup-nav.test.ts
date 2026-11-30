@@ -1,6 +1,6 @@
 // A persistent profile used to reopen its last tab. That navigation raced the
-// first replay and left the window on the old URL. The second launch must
-// start blank, then land on the URL this run asked for, and stay there.
+// first navigation of the next launch and left the window on the old URL. The
+// second launch must start blank, then land on the URL it asked for, and stay there.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -36,7 +36,7 @@ function commandLine(userDataDir: string): string {
   return "";
 }
 
-test("the first replay after a fresh launch is not interrupted by a restored tab", { timeout: scaledMs(90_000) }, async () => {
+test("the first navigation after a fresh launch is not interrupted by a restored tab", { timeout: scaledMs(90_000) }, async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "bao-startup-nav-"));
   const server = createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });

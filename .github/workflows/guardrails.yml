@@ -22,7 +22,7 @@ concurrency:
 jobs:
   # The `full-suite` label runs desktop/test/unit in three shards side by side. A manual run does too.
   full-suite:
-    if: github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'full-suite') && (github.event.action != 'labeled' || github.event.label.name == 'full-suite' || github.event.label.name == 'replay-suite'))
+    if: github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'full-suite') && (github.event.action != 'labeled' || github.event.label.name == 'full-suite'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -46,7 +46,7 @@ jobs:
           export HOME
           trap 'rm -rf "$HOME"' EXIT
           if [[ "$MEASURE_COVERAGE" == true ]]; then
-            xvfb-run -a node scripts/measure-test-coverage.mjs "$RUNNER_TEMP/test-coverage" unit "$SHARD"
+            xvfb-run -a node scripts/measure-test-coverage.mjs "$RUNNER_TEMP/test-coverage" "$SHARD"
           else
             xvfb-run -a node desktop/test/run-v1.mjs "--shard=$SHARD" --test-concurrency=2 --test-reporter=tap --test-force-exit
           fi
@@ -54,38 +54,6 @@ jobs:
         if: always() && inputs.measure-coverage
         with:
           name: per-test-coverage-unit-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/test-coverage
-          retention-days: 14
-
-  # The `replay-suite` label runs desktop/test/replay: what the Replay switch gates. A manual run does too.
-  replay-suite:
-    if: github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'replay-suite') && (github.event.action != 'labeled' || github.event.label.name == 'full-suite' || github.event.label.name == 'replay-suite'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      BAO_HEAL_CURSOR_ACCOUNT: "0"
-      PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/desktop-suite-setup
-      - name: Desktop tests
-        env:
-          MEASURE_COVERAGE: ${{ inputs.measure-coverage }}
-        shell: bash
-        run: |
-          unset OPENAI_API_KEY ANTHROPIC_API_KEY GROQ_API_KEY XAI_API_KEY CURSOR_API_KEY
-          HOME="$(mktemp -d)"
-          export HOME
-          trap 'rm -rf "$HOME"' EXIT
-          if [[ "$MEASURE_COVERAGE" == true ]]; then
-            xvfb-run -a node scripts/measure-test-coverage.mjs "$RUNNER_TEMP/test-coverage" replay
-          else
-            xvfb-run -a node desktop/test/run-v1.mjs --lane=replay --test-concurrency=2 --test-reporter=tap --test-force-exit
-          fi
-      - uses: actions/upload-artifact@v4
-        if: always() && inputs.measure-coverage
-        with:
-          name: per-test-coverage-replay
           path: ${{ runner.temp }}/test-coverage
           retention-days: 14
 
