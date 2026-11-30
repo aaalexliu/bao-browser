@@ -1,0 +1,12 @@
+[
+  {"turn": [
+    {"tool": "start_task", "input": {"url": "http://127.0.0.1:8788/", "browser": "bao", "task": "Add blueberries and strawberries to the cart"}},
+    {"tool": "agent_browser", "input": {"command": "snapshot", "args": ["-i"]}},
+    {"tool": "agent_browser", "input": {"command": "click", "args": ["#add"]}},
+    {"tool": "agent_browser", "input": {"command": "snapshot", "args": ["-i"], "diff": true}},
+    {"tool": "agent_browser", "input": {"command": "scroll", "args": ["down", "300"]}},
+    {"tool": "agent_browser", "input": {"command": "snapshot", "args": [], "find": {"text": "Cart"}}},
+    {"tool": "agent_browser", "input": {"command": "click", "args": ["@e2"]}}
+  ]},
+  {"tool": "agent_browser", "input": {"command": "open", "args": ["http://127.0.0.1:8788/signin.html"]}}
+]
