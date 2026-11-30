@@ -80,7 +80,8 @@ stand_in() {
 logged() { vx sh -c "grep -qF '$1' ~/proof/$state/responses.log"; }
 # Types into the text target $1 with real keystrokes. The VM shares its clipboard with this Mac, so the script never
 # pastes: a paste would replace this Mac's clipboard, and two proof VMs at once would paste each other's messages.
-type_into() { vx agent-desktop type --headed --interval-ms 15 "$1" "$2" > /dev/null; }
+# The Codex CLI takes keystrokes closer than a few ms apart for a paste, so type slowly enough to read as typing.
+type_into() { vx agent-desktop type --headed --interval-ms 60 "$1" "$2" > /dev/null; }
 
 # The Codex app. Its first start asks a few setup questions; skip them.
 app_button() { vx agent-desktop find --app ChatGPT --role "${2:-button}" --name "$1" --exact | jq -er '[.data.matches[] | select(.ref_id != null)][0].ref_id'; }
@@ -181,8 +182,7 @@ vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 >
 vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200 --height 1760 > /dev/null || true
 terminal_text() { vx agent-desktop find --app Terminal --role textarea | jq -er '.data.matches[0].ref_id'; }
 requests() { vx sh -c "cat ~/proof/$state/requests.jsonl 2> /dev/null | wc -l" | tr -d ' '; }
-# The CLI takes fast keystrokes for a paste and a Return right after them as a new line, so press Return again until
-# the message reaches the stand-in.
+# Press Return again until the message reaches the stand-in: a Return the CLI read as part of a paste adds a new line.
 cli_send() {
   local before
   before=$(requests)
