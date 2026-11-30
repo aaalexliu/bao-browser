@@ -207,6 +207,44 @@ export function browserToolResult(command: string, results: AgentBrowserCommandR
   };
 }
 
+/** One command a batch ran: what a lone call would have returned, and the step it recorded. */
+export interface BatchRan {
+  command: string;
+  args: readonly string[];
+  results: AgentBrowserCommandResult[];
+  evidence?: StepEvidence;
+  error?: string;
+  owner?: OwnerWaitPage;
+  current?: boolean;
+}
+
+/**
+ * A batch result: a lead sentence, then each command's numbered sentence, native output, scroll distance, picture line and
+ * error, in the order a lone call gives them, then the commands --bail left unrun, the run line, and the session notices.
+ * The run line follows the output, not "1. ...": a model read "Run <id>" then "1." as one id ending in 1.
+ */
+export function batchToolResult(ran: readonly BatchRan[], notRun: readonly string[], runId: string | null, notices: readonly string[], ui = false) {
+  const steps = ran.map((item) => ({ item, summary: item.evidence?.step.summary
+    ?? describeStep({ command: item.command, args: item.args, results: item.results, error: item.error, owner: item.owner, current: item.current }) }));
+  const failed = ran.some((item) => item.error !== undefined || item.results.some((result) => result.exitCode !== 0));
+  const total = ran.length + notRun.length;
+  const lead = notRun.length ? `Ran ${ran.length} of ${total} commands in one call, then stopped.` : `Ran ${total} ${total === 1 ? "command" : "commands"} in one call.`;
+  const body = steps.flatMap(({ item, summary }, index) => {
+    const shot = pageShotLine(item.evidence?.step);
+    const measured = scrollMeasureLine(item.evidence?.step);
+    return [textBlock(`${index + 1}. ${summary.text}`), ...nativeBlocks(item.results), ...(measured ? [textBlock(measured)] : []),
+      ...(shot ? [textBlock(shot)] : []), ...(item.error ? [textBlock(item.error)] : [])];
+  });
+  const stepIds = ran.map((item) => item.evidence?.step.id ?? null);
+  return {
+    content: [textBlock(lead), ...body, ...(notRun.length ? [textBlock(`Not run: ${notRun.join("; ")}.`)] : []),
+      ...(runId ? [textBlock(runLine(runId))] : []), ...notices.map(textBlock)],
+    structuredContent: { command: "batch", status: failed ? "failed" : "complete", run_id: runId, step_id: stepIds.at(-1) ?? null, step_ids: stepIds },
+    // A text-only client marks a failed batch as an error, as it does a failed lone call; an MCP Apps host gets status instead.
+    isError: !ui && failed,
+  };
+}
+
 /** The line that names the run a text result acted on. The chat sends that id back as run_id on its next command. */
 export const runLine = (runId: string, outcome?: string) => outcome ? `Run ${runId} · ${outcome}` : `Run ${runId}`;
 
