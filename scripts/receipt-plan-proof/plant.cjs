@@ -25,7 +25,8 @@ for (let i = 0; i < 255; i++) {
     : kind === 1 ? { command: "fill", label: 'Type into "Search for a place to add"', value: "20 Blocks 215 East 4th Street", tokens: 60, ms: 2500, picture }
     : { command: "click", label: 'Click "Add a place"', tokens: 60, ms: 2459, picture });
 }
-library.saveRun(recorded("run-past", "Add NYT Where to Eat NYC restaurants to Google Maps list", Date.now() - 86_400_000, past));
+// Both ran within the last day, when the run list also gives each one's age.
+library.saveRun(recorded("run-past", "Add NYT Where to Eat NYC restaurants to Google Maps list", Date.now() - 1_200_000, past));
 const now = Array.from({ length: 120 }, (_, i) => i % 2 ? { command: "fill", label: 'Type into "Search for a place to add"', value: "Lungi 1136 First Avenue", tokens: 400, ms: 2083 } : { command: "click", label: 'Click "Add a place"', tokens: 420, ms: 2083 });
 library.saveRun(recorded("run-now", "Add NYT Where to Eat NYC restaurants to Google Maps list", Date.now() - 600_000, now, { done: ["Added 60 restaurants to nytimes best 2026"], plan: { pastRunId: "run-past", changes: [
   { summary: "Skip the 85 page reads; go straight to Add a place", detail: "The past run read the whole list page before each place, 85 times, about 2,200 tokens each. This run clicks Add a place by its name and waits for the suggestion text instead.", steps: [1, 4, 7, 10] },
