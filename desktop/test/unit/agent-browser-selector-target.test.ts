@@ -10,6 +10,7 @@ import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { testChromium } from "../../src/test-browser";
 import { chromeProfiles } from "../support/chrome-profiles";
+import { firstPage } from "../support/first-page";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { scaledMs } from "../runtime";
 
@@ -33,7 +34,7 @@ test("a click or fill on a CSS selector names the element the page matched, not 
   const { portFile, closed, isClosed, close } = chrome;
   const endpoint = await readDevToolsActivePort(portFile);
   observer = await testChromium.connectOverCDP(`http://127.0.0.1:${endpoint.port}`);
-  const page = observer.contexts()[0]!.pages()[0]!;
+  const page = await firstPage(observer.contexts()[0]!);
   await page.goto("about:blank");
   await page.setContent('<!doctype html><title>List</title><button id="add">Add note</button><textarea aria-label="Note"></textarea><div class="plain"></div>');
   await page.focus("textarea");
