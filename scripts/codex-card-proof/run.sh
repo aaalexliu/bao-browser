@@ -8,13 +8,16 @@
 # at responses.mjs, a local stand-in for OpenAI's Responses API that plays plan.json through a custom model provider
 # that needs no sign-in. Bao runs a real task on ../claude-card-proof/fixture.html, one plan step per chat turn, first
 # in the Codex app and then in the Codex CLI that ships inside it, running in Terminal. After each turn it saves a
-# window shot: app-<n>-<name>.png and cli-<n>-<name>.png. Build first with `npm run build:desktop`. vm-slot deletes
-# the VM when the script ends.
+# window shot: app-<n>-<name>.png, cli-<n>-<name>.png, and cli-inline-<n>-<name>.png from a second CLI pass with
+# --no-alt-screen, whose inline view shows the first lines of a result where the default view shows the last. Build first
+# with `npm run build:desktop`. vm-slot deletes the VM when the script ends.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 names=(1-start 2-snapshot 3-click 4-click-failed 5-finish 6-get-run)
+# What plan.json's task records when it runs as scripted: each step's command and status, then the run's status.
+expected="open passed, snapshot passed, click passed, click failed; passed"
 
 die() { echo "codex-card-proof: $*" >&2; exit 1; }
 say() { echo "$(date +%H:%M:%S) $*"; }
@@ -78,10 +81,23 @@ stand_in() {
   state="state-$1"
 }
 logged() { vx sh -c "grep -qF '$1' ~/proof/$state/responses.log"; }
+# The newest run in Bao's Library as "<command> <status>, ...; <run status>". A busy VM can fail the first open when
+# Bao's Chrome starts too slowly; then every later call fails too, so check the run before trusting the shots.
+recorded() {
+  vx sh -c 'cd ~/proof/bao-home/runs && /opt/homebrew/bin/node -e "const r = require(\"./\" + process.argv[1]);
+    console.log(r.steps.map((s) => s.native.command + \" \" + s.status).join(\", \") + \"; \" + r.status)" "$(ls -t *.json | head -1)"'
+}
+ran_as_scripted() {
+  local got
+  got=$(recorded 2> /dev/null) || got="no run"
+  [[ $got == "$expected" ]] && return 0
+  say "$1: Bao recorded \"$got\", not \"$expected\""
+  return 1
+}
 # Types into the text target $1 with real keystrokes. The VM shares its clipboard with this Mac, so the script never
 # pastes: a paste would replace this Mac's clipboard, and two proof VMs at once would paste each other's messages.
 # The Codex CLI takes keystrokes closer than a few ms apart for a paste, so type slowly enough to read as typing.
-type_into() { vx agent-desktop type --headed --interval-ms 60 "$1" "$2" > /dev/null; }
+type_into() { vx agent-desktop type --headed --interval-ms 60 --timeout-ms 20000 "$1" "$2" > /dev/null; }
 
 # The Codex app. Its first start asks a few setup questions; skip them.
 app_button() { vx agent-desktop find --app ChatGPT --role "${2:-button}" --name "$1" --exact | jq -er '[.data.matches[] | select(.ref_id != null)][0].ref_id'; }
@@ -104,7 +120,7 @@ app_shot() {
   shoot "$1" app_window
 }
 # Types the message into the composer once it is empty, and checks it landed before sending: the composer keeps a
-# message typed while a turn still runs.
+# message typed while a turn still runs. The message has gone once the composer no longer holds it.
 app_send() {
   local ref
   # Under load an agent-desktop call can time out, so a failed step only costs an attempt.
@@ -115,25 +131,35 @@ app_send() {
     vx agent-desktop press delete --headed > /dev/null || true
     type_into "$(composer)" "$1" || true
     sleep 1
-    if vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | startswith($m)' > /dev/null; then
-      vx agent-desktop press return --headed > /dev/null || true
-      return 0
+    if composer_has "$1"; then
+      # Under load the app can miss a Return and keep the message in the composer, so press it until the message leaves.
+      for press in 1 2 3 4; do
+        vx agent-desktop press return --headed > /dev/null || true
+        until_ok 20 sent "$1" && return 0
+      done
     fi
   done
-  die "the Codex app's composer did not take \"$1\""
+  die "the Codex app did not send \"$1\""
 }
+composer_has() { vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | startswith($m)' > /dev/null; }
+# A composer read that fails, as under load, does not count as sent.
+sent() { vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | type == "string" and (startswith($m) | not)' > /dev/null; }
 # How many times Bao listed its tools to a connection that asked for MCP Apps: once for each chat once Bao is ready.
 bao_ready_count() { vx sh -c 'grep "\"result\":{\"tools\":" ~/proof/mcp-out.jsonl 2> /dev/null | grep -c "\"name\":\"inspect_run\""' || true; }
 
 say "starting the Codex app with the stand-in model, no sign-in"
 stand_in app
 vx open -a /Applications/ChatGPT.app
-deadline=$((SECONDS + 180))
+deadline=$((SECONDS + 420))
 # The setup questions have a text field of their own, so the composer counts only once their choices are gone.
 onboarded() { composer > /dev/null 2>&1 && ! app_button Engineering radiobutton > /dev/null 2>&1 && ! app_button Skip > /dev/null 2>&1; }
 until onboarded; do
   ((SECONDS < deadline)) || die "the Codex app did not get past its first-start questions"
-  if ref=$(app_button Engineering radiobutton 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null || true; fi
+  # Pick a kind of work with a real click on its label: an accessibility press does not always select the choice.
+  if xy=$(vx agent-desktop find --app ChatGPT --role statictext --name Engineering --exact 2> /dev/null |
+    jq -er '[.data.matches[]? | select(.bounds != null)][0].bounds | "\(.x + .width / 2 | floor),\(.y + .height / 2 | floor)"' 2> /dev/null); then
+    vx agent-desktop mouse-click --headed --xy "$xy" > /dev/null || true
+  fi
   for name in Continue Skip "Go to ChatGPT"; do
     if ref=$(app_button "$name" 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null || true; sleep 2; fi
   done
@@ -152,7 +178,8 @@ sleep 2
 app_send "Bao card proof, warm up"
 until_ok 120 logged 'text "Bao card proof"' || die "the Codex app did not reach the stand-in; see $out/state-app/responses.log"
 # A chat that reuses a running Bao lists no tools again, so after a minute go on.
-until_ok 60 test "$(bao_ready_count)" -gt "$ready" || say "Bao listed no tools for the new chat; going on"
+bao_ready() { test "$(bao_ready_count)" -gt "$ready"; }
+until_ok 60 bao_ready || say "Bao listed no tools for the new chat; going on"
 sleep 3
 
 for i in "${!names[@]}"; do
@@ -167,54 +194,76 @@ for i in "${!names[@]}"; do
   until_ok 60 logged "text \"Card $step is drawn.\"" || die "the Codex app did not finish turn $step"
   sleep 4
 done
+ran_as_scripted app || die "the task did not run as scripted in the Codex app; see $out/mcp-out.jsonl"
 vx osascript -e 'quit app "ChatGPT"' || true
 
-# The Codex CLI that ships inside the app, in Terminal.
-say "starting the Codex CLI in Terminal"
-stand_in cli
+# The Codex CLI that ships inside the app, in Terminal: once in its default view and once with --no-alt-screen.
 cli=/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex
-vx sh -c "printf '#!/bin/sh\ncd ~/proof/work && PROOF_API_KEY=scripted-proof exec $cli\n' > ~/proof/codex.command && chmod +x ~/proof/codex.command"
-vx open -a Terminal /Users/admin/proof/codex.command
 terminal_window() { vx agent-desktop list-windows --app Terminal | jq -er '[.data[]? | select(.title | test("codex"))][0].id'; }
-until_ok 60 terminal_window || die "Terminal did not open"
-window=$(terminal_window)
-vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 > /dev/null || true
-vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200 --height 1760 > /dev/null || true
 terminal_text() { vx agent-desktop find --app Terminal --role textarea | jq -er '.data.matches[0].ref_id'; }
-requests() { vx sh -c "cat ~/proof/$state/requests.jsonl 2> /dev/null | wc -l" | tr -d ' '; }
-# Press Return again until the message reaches the stand-in: a Return the CLI read as part of a paste adds a new line.
-# Under load a keystroke can time out mid-message, so clear the line with Ctrl-U and type it again.
+misses() { vx sh -c "grep -c 'text \"Bao card proof\"' ~/proof/$state/responses.log" || true; }
+# Sends message $1 and waits for the stand-in to log $2. Under load a keystroke can time out and the CLI can send part of
+# the message, which the stand-in answers with plain text; then clear the line with Ctrl-U and send it again. A Return
+# the CLI reads as part of a paste adds a new line, so press it twice.
 cli_send() {
-  local before
-  before=$(requests)
+  local missed
   for attempt in 1 2 3; do
+    missed=$(misses)
     vx agent-desktop press ctrl+u --headed > /dev/null || true
     type_into "$(terminal_text)" "$1" || true
     for press in 1 2; do
       sleep 2
       vx agent-desktop press return --headed > /dev/null || true
-      until_ok 15 test "$(requests)" -gt "$before" && return 0
+      if until_ok 30 logged_or_missed "$2" "$missed"; then logged "$2" && return 0; break; fi
     done
   done
   die "the Codex CLI did not send \"$1\""
 }
-cli_shot() { shoot "$1" terminal_window; }
-sleep 10
-cli_send "Bao card proof, warm up"
-until_ok 120 logged 'text "Bao card proof"' || die "the Codex CLI did not reach the stand-in; see $out/state-cli/responses.log"
-sleep 10
-for i in "${!names[@]}"; do
-  step=$((i + 1))
-  say "cli card $step (${names[$i]})"
-  cli_send "Bao card proof, card $step"
-  until_ok 240 vx test -e "/Users/admin/proof/$state/held-$step" || die "cli card $step never came back to the stand-in; see $out/$state/responses.log"
+logged_or_missed() { logged "$1" || test "$(misses)" -gt "$2"; }
+no_cli_window() { ! terminal_window > /dev/null 2>&1; }
+# One CLI pass: shots named $1-<n>-<name>.png, the CLI started with the flags after $1.
+cli_pass() {
+  local prefix=$1 window
+  shift
+  say "starting the Codex CLI in Terminal ($prefix)"
+  stand_in "$prefix"
+  vx sh -c "printf '#!/bin/sh\ncd ~/proof/work && PROOF_API_KEY=scripted-proof exec $cli $*\n' > ~/proof/codex.command && chmod +x ~/proof/codex.command"
+  vx open -a Terminal /Users/admin/proof/codex.command
+  until_ok 60 terminal_window || die "Terminal did not open"
+  window=$(terminal_window)
+  vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 > /dev/null || true
+  vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200 --height 1760 > /dev/null || true
+  sleep 10
+  cli_send "Bao card proof, warm up" 'text "Bao card proof"'
+  sleep 10
+  for i in "${!names[@]}"; do
+    step=$((i + 1))
+    say "$prefix card $step (${names[$i]})"
+    cli_send "Bao card proof, card $step" "call $step "
+    until_ok 240 vx test -e "/Users/admin/proof/$state/held-$step" || die "$prefix card $step never came back to the stand-in; see $out/$state/responses.log"
+    sleep 3
+    shoot "$prefix-${names[$i]}" terminal_window
+    vx touch "/Users/admin/proof/$state/release-$step"
+    until_ok 60 logged "text \"Card $step is drawn.\"" || die "the Codex CLI did not finish turn $step"
+    sleep 3
+  done
+  shoot "$prefix-7-end" terminal_window
+  local scripted=0
+  ran_as_scripted "$prefix" || scripted=1
+  # Two Ctrl-Cs quit the CLI; then close its window so the next pass finds its own.
+  vx agent-desktop press ctrl+c --headed > /dev/null || true
+  sleep 1
+  vx agent-desktop press ctrl+c --headed > /dev/null || true
   sleep 3
-  cli_shot "cli-${names[$i]}"
-  vx touch "/Users/admin/proof/$state/release-$step"
-  until_ok 60 logged "text \"Card $step is drawn.\"" || die "the Codex CLI did not finish turn $step"
-  sleep 3
-done
-cli_shot cli-7-end
+  vx agent-desktop press cmd+w --headed > /dev/null || true
+  sleep 2
+  vx agent-desktop press return --headed > /dev/null || true
+  until_ok 30 no_cli_window || true
+  return "$scripted"
+}
+# A pass whose task did not run as scripted gets one more try, in a new CLI and a new run.
+cli_pass cli || cli_pass cli || die "the task did not run as scripted in the Codex CLI; see $out/mcp-out.jsonl"
+cli_pass cli-inline --no-alt-screen || cli_pass cli-inline --no-alt-screen || die "the task did not run as scripted in the Codex CLI's inline view"
 
 say "saved in $out:"
 ls -1 "$out"/*.png
