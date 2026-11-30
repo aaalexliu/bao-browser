@@ -1,5 +1,5 @@
 import { CARD_WORDS } from "../engines/agent-browser-describe";
-import type { inspectRunView, listRunViews, openStepPictures } from "./run-view";
+import type { inspectRunView, listRunViews, openBrowserPicture, openStepThumbnails } from "./run-view";
 import type { BrowserToolCard } from "./tool-card";
 
 export const VIEWER_URI = "ui://bao/runs/v1.html";
@@ -17,8 +17,12 @@ export function viewerResource() {
   return { contents: [{ ...VIEWER_RESOURCE, text: viewerHtml(), _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] } } } }] };
 }
 
-type View = ReturnType<typeof inspectRunView> | ReturnType<typeof listRunViews>;
-type Pictures = ReturnType<typeof openStepPictures>;
+type Receipt = ReturnType<typeof inspectRunView>;
+type View = Receipt | ReturnType<typeof listRunViews>;
+type StepRow = Receipt["steps"][number];
+type Pictures = ReturnType<typeof openBrowserPicture>;
+/** The full-screen step list: rows stay contiguous from the newest step, or from step 1 when oldest first. */
+interface StepList { runId: string; order: "newest" | "oldest"; rows: StepRow[]; selected: string | null; follow: boolean; fresh: number; loading: boolean; stalled: boolean }
 interface HostContext {
   theme?: string;
   locale?: string;
@@ -33,7 +37,7 @@ interface CardKey { runId: string; stepId: string | null; finish: boolean }
 interface ToolReply {
   isError?: boolean;
   content?: { type?: string; text?: string }[];
-  _meta?: { baoViewer?: View; baoPictures?: Pictures; baoToolCard?: BrowserToolCard; baoCardPictures?: CardPictures };
+  _meta?: { baoViewer?: View; baoPictures?: Pictures; baoToolCard?: BrowserToolCard; baoCardPictures?: CardPictures; baoThumbnails?: Awaited<ReturnType<typeof openStepThumbnails>> };
 }
 
 /** Self-contained: the compiled function is bundled into the versioned HTML, with CARD_WORDS as its argument. */
@@ -60,7 +64,14 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   /** The run card's picture: the newest step picture it asked for, and the last one it got for this run. */
   let runPicture: { key: string; data?: { mimeType: string; data: string } } | undefined;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
-  const pictures = new Map<string, Pictures>();
+  let steps: StepList | undefined;
+  /** Reads and changes to the step list run one at a time, so a live read and a page read never interleave. */
+  let stepChain: Promise<void> = Promise.resolve();
+  const thumbs = new Map<string, string>();
+  const askedThumbs = new Set<string>();
+  /** The selected steps' full pictures, the last few kept. */
+  const fullPictures = new Map<string, string>();
+  let stepObserver: IntersectionObserver | undefined;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value?: string, className?: string): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag);
     if (value !== undefined) node.textContent = value;
@@ -142,6 +153,8 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       liveTimer = undefined;
       if (current !== view) return;
       if (userRequest !== undefined) { live(); return; }
+      const list = listOf(view);
+      if (list) { void refreshSteps(list).catch((err: Error) => error(err)).finally(() => live()); return; }
       void show("inspect_run", { run_id: view.run.id, step_offset: view.stepOffset, workflow_offset: view.workflow?.offset ?? 0 }, true)
         .catch((err: Error) => error(err));
     }, LIVE_MS);
@@ -159,8 +172,144 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       if (!browserCall && current && "run" in current && current.run.id === runId) render();
     }).catch(() => undefined);
   }
-  async function inspect(runId: string, stepOffset = 0, workflowOffset = 0): Promise<void> {
-    await show("inspect_run", { run_id: runId, step_offset: stepOffset, workflow_offset: workflowOffset });
+  async function inspect(runId: string): Promise<void> {
+    await show("inspect_run", { run_id: runId, step_offset: 0, workflow_offset: 0 });
+  }
+  /** The step list, when it is open on the run shown. */
+  function listOf(view: View | undefined): StepList | undefined {
+    return view && "run" in view && steps?.runId === view.run.id && isFull() ? steps : undefined;
+  }
+  function queueSteps(work: () => Promise<void>): Promise<void> {
+    const next = stepChain.catch(() => undefined).then(work);
+    stepChain = next;
+    return next;
+  }
+  const stepTotal = () => current && "run" in current ? current.run.stepCount : 0;
+  function moreSteps(list: StepList): boolean {
+    const last = list.rows.at(-1);
+    return Boolean(last) && (list.order === "newest" ? last!.index > 1 : last!.index < stepTotal());
+  }
+  /** A page read that the list or the shown run changed under returns nothing. */
+  async function readSteps(list: StepList, offset: number): Promise<Receipt | undefined> {
+    const stale = () => steps !== list || Boolean(browserCall) || !current || !("run" in current) || current.run.id !== list.runId;
+    let reply: ToolReply;
+    try { reply = await tool("inspect_run", { run_id: list.runId, step_order: list.order, step_offset: offset }); }
+    catch (err) { if (stale()) return undefined; throw err; }
+    if (stale()) return undefined;
+    const view = reply._meta?.baoViewer;
+    if (!view || !("run" in view)) throw new HostDataError("This chat app did not pass on Bao's run. Open Bao to see it.");
+    current = view;
+    return view;
+  }
+  const stepList = () => root.querySelector<HTMLElement>(".steps-items");
+  /** Opens the list newest first with the newest step selected. */
+  async function openSteps(runId: string, order: StepList["order"] = "newest"): Promise<void> {
+    const previous = steps?.runId === runId ? steps : undefined;
+    const list: StepList = { runId, order, rows: [], selected: null, follow: order === "newest", fresh: 0, loading: true, stalled: false };
+    steps = list;
+    if (!isFull()) await setFull(true); else render();
+    await queueSteps(async () => {
+      try {
+        const view = await readSteps(list, 0);
+        if (!view) return;
+        list.rows = view.steps;
+        list.selected = view.steps[0]?.id ?? null;
+      } catch (err) {
+        // A failed switch of order keeps the list as it was; a failed first read goes back to the card.
+        if (steps === list) { steps = previous; if (previous) render(); else void setFull(false).catch(() => undefined); }
+        throw err;
+      } finally { list.loading = false; }
+      render();
+      const node = stepList(); if (node) node.scrollTop = 0;
+      void loadThumbs(list);
+    });
+  }
+  /** Newest first, a step's offset is the run's step count minus its number; the count only grows, so an old count can only repeat a row. */
+  const newestOffset = (index: number) => stepTotal() - index;
+  /** The next page as the end of the list scrolls into view. After a failed read only the button loads again, so a lasting error does not repeat. */
+  async function moreStepsPage(list: StepList, asked = false): Promise<void> {
+    await queueSteps(async () => {
+      if (steps !== list || list.loading || !moreSteps(list) || list.stalled && !asked) return;
+      list.loading = true; list.stalled = false; render();
+      try {
+        const last = list.rows.at(-1)!.index;
+        const view = await readSteps(list, list.order === "newest" ? newestOffset(last - 1) : list.rows.length);
+        if (view) list.rows.push(...view.steps.filter((row) => list.order === "newest" ? row.index < last : row.index > last));
+      } catch (err) {
+        list.stalled = true;
+        throw err;
+      } finally {
+        list.loading = false;
+        if (steps === list) render();
+      }
+      void loadThumbs(list);
+    });
+  }
+  /**
+   * The live read while the list is open. Newest first, new steps join the top only when the list is scrolled to the top;
+   * otherwise a "N new steps" line waits above it, so the rows never move under the person. Oldest first, new steps join the end.
+   */
+  async function refreshSteps(list: StepList, toTop = false): Promise<void> {
+    await queueSteps(async () => {
+      if (steps !== list) return;
+      const before = JSON.stringify([list.rows, list.fresh, current]);
+      const view = await readSteps(list, list.order === "newest" || moreSteps(list) ? 0 : Math.max(0, list.rows.length - 1));
+      if (!view) return;
+      const updated = new Map(view.steps.map((row) => [row.id, row]));
+      list.rows = list.rows.map((row) => updated.get(row.id) ?? row);
+      const max = list.rows.reduce((top, row) => Math.max(top, row.index), 0);
+      let added = view.steps.filter((row) => row.index > max);
+      if (list.order === "oldest") list.rows.push(...added);
+      else if (added.length) {
+        const node = stepList();
+        if (toTop || !node || node.scrollTop <= 4) {
+          // More new steps than one page arrived: read the pages between, so no step goes missing and the selection stays.
+          while (added.at(-1)!.index > max + 1) {
+            const low = added.at(-1)!.index;
+            const more = await readSteps(list, newestOffset(low - 1));
+            if (!more) return;
+            const between = more.steps.filter((row) => row.index < low && row.index > max);
+            if (!between.length) break;
+            added = [...added, ...between];
+          }
+          list.rows = [...added, ...list.rows];
+          if (list.follow) list.selected = list.rows[0]!.id ?? null;
+          list.fresh = 0;
+        } else list.fresh = stepTotal() - max;
+      }
+      if (toTop) list.fresh = 0;
+      if (JSON.stringify([list.rows, list.fresh, current]) !== before) render();
+      if (toTop) { const node = stepList(); if (node) node.scrollTop = 0; }
+      void loadThumbs(list);
+    });
+  }
+  /** Small pictures for loaded rows, a page at a time. Rows whose read failed are asked again after the next live read or page. */
+  async function loadThumbs(list: StepList): Promise<void> {
+    const want = list.rows.filter((row) => row.picture && row.id && !askedThumbs.has(`${list.runId}/${row.id}`)).slice(0, 20);
+    if (!want.length || !canRead) return;
+    for (const row of want) askedThumbs.add(`${list.runId}/${row.id}`);
+    try {
+      const reply = await tool("open_step_thumbnails", { run_id: list.runId, step_ids: want.map((row) => row.id) });
+      for (const item of reply._meta?.baoThumbnails?.thumbnails ?? []) thumbs.set(`${list.runId}/${item.stepId}`, `data:${item.mimeType};base64,${item.data}`);
+    } catch {
+      for (const row of want) askedThumbs.delete(`${list.runId}/${row.id}`);
+      return;
+    }
+    if (steps !== list) return;
+    render();
+    void loadThumbs(list);
+  }
+  async function loadFullPicture(list: StepList, picture: NonNullable<StepRow["picture"]>): Promise<void> {
+    const key = `${list.runId}/${picture.stepId}/${picture.phase}`;
+    if (fullPictures.has(key)) return;
+    fullPictures.set(key, "loading");
+    try {
+      const reply = await tool("open_browser_picture", { run_id: list.runId, step_id: picture.stepId, phase: picture.phase });
+      const found = reply._meta?.baoPictures?.pictures[0];
+      fullPictures.set(key, found ? `data:${found.mimeType};base64,${found.data}` : "missing");
+      for (const old of [...fullPictures.keys()].slice(0, -8)) fullPictures.delete(old);
+    } catch { fullPictures.set(key, "missing"); }
+    if (steps === list) render();
   }
   /** Full size shows only in the card's own full-screen window, or capped inline where the host has none. */
   const isFull = () => context.displayMode === "fullscreen" || expanded;
@@ -240,7 +389,8 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   /** Route a tool result. A browser step or finished task always draws its own card, never run history. start_task's result names its run, and the card follows that run. */
   function receive(reply: ToolReply): void {
     const data = reply._meta?.baoViewer;
-    if (data) { ++viewRequest; fromHistory = false; browserCall = undefined; cardKey = undefined; current = data; clearError(); render(); return; }
+    // A new result from the chat draws the card in its short form.
+    if (data) { ++viewRequest; fromHistory = false; browserCall = undefined; cardKey = undefined; current = data; expanded = false; steps = undefined; clearError(); render(); return; }
     const key = keyOf(reply);
     const kind = toolKind();
     if (reply._meta?.baoToolCard || key || kind === "agent_browser" || kind === "finish_task") {
@@ -249,7 +399,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     }
     const blocks = parsedBlocks(reply);
     const history = blocks.find((value) => value.view === "history" && Array.isArray(value.runs));
-    if (history) { ++viewRequest; browserCall = undefined; cardKey = undefined; current = history as unknown as View; clearError(); render(); return; }
+    if (history) { ++viewRequest; browserCall = undefined; cardKey = undefined; current = history as unknown as View; expanded = false; steps = undefined; clearError(); render(); return; }
     const runId = typeof toolArgs?.run_id === "string" ? toolArgs.run_id : blocks.map((value) => value.run_id).find((value): value is string => typeof value === "string");
     if (runId && kind !== "list_runs") { void show("inspect_run", { run_id: runId }, true).catch((err: Error) => error(err)); return; }
     if (kind === "list_runs") { void show("list_runs", typeof toolArgs?.offset === "number" ? { offset: toolArgs.offset } : {}, true).catch((err: Error) => error(err)); return; }
@@ -314,12 +464,12 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     empty.append(outline, el("strong", words, "muted"));
     return empty;
   }
+  const PHASE_WORDS: Record<string, string> = { open: "loading", fill: "typing", press: "key press", scroll: "scroll", tab: "tab change", snapshot: "read" };
   /** Phase words under a step's main picture, such as "Before click" or "After read". */
   function phaseOf(card: BrowserToolCard): string {
     const picture = card.picture;
     if (card.command === "close") return "Last recorded page";
-    const words: Record<string, string> = { open: "loading", fill: "typing", press: "key press", scroll: "scroll", tab: "tab change" };
-    return `${picture.kind === "captured" && picture.phase === "before" ? "Before" : "After"} ${words[card.command] || card.command}`;
+    return `${picture.kind === "captured" && picture.phase === "before" ? "Before" : "After"} ${PHASE_WORDS[card.command] || card.command}`;
   }
   function boxLabelOf(card: BrowserToolCard): string {
     return card.mark || (card.command === "fill" ? "Typed here" : "Clicked here");
@@ -409,15 +559,140 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     target.append(el("p", [count(finish.steps, "step", "steps") || "No steps", finish.duration, count(finish.pageLoads, "page load", "page loads"), count(finish.reads, "read", "reads"),
       count(finish.clicks, "click", "clicks"), count(finish.typed, "field typed", "fields typed"), count(finish.failedSteps, "failed step", "failed steps")].filter(Boolean).join(" · "), "muted"));
   }
+  function verbOf(command: string | undefined): string {
+    const verbs: Record<string, string> = { open: "open", snapshot: "read", click: "click", fill: "type", press: "press", scroll: "scroll", tab: "tab", screenshot: "screenshot", wait_for_owner: "wait", close: "close" };
+    return command && verbs[command] || command || "action";
+  }
   function stepLabel(card: BrowserToolCard): string {
     if (card.style === "finish") return card.finish?.task || "Run finished";
-    const verbs: Record<string, string> = { open: "open", snapshot: "read", click: "click", fill: "type", press: "press", scroll: "scroll", tab: "tab", screenshot: "screenshot", wait_for_owner: "wait", close: "close" };
-    const verb = verbs[card.command] || "action";
     const number = /^command-(\d+)$/.exec(card.stepId || "")?.[1];
-    return number ? `Step ${number} · ${verb}` : `Browser ${verb}`;
+    return number ? `Step ${number} · ${verbOf(card.command)}` : `Browser ${verbOf(card.command)}`;
+  }
+  /** A redraw finds the focused button again by its key, or by its words when it has none. */
+  const focusKey = (node: HTMLElement) => node.dataset.key ?? node.textContent;
+  /** Time after the run started, as on a clock: 6:54, or 1:02:09 past an hour. */
+  function clock(ms: number): string {
+    const seconds = Math.floor(ms / 1000);
+    const two = (n: number) => String(n).padStart(2, "0");
+    const hours = Math.floor(seconds / 3600);
+    return hours ? `${hours}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}` : `${Math.floor(seconds / 60)}:${two(seconds % 60)}`;
+  }
+  function rowMeta(row: StepRow): string {
+    const when = row.status === "pending" ? "running" : row.atMs === null ? undefined : clock(row.atMs);
+    return [`Step ${row.index}`, verbOf(row.command), when, row.status === "failed" ? "failed" : undefined].filter(Boolean).join(" · ");
+  }
+  const rowParts = (row: StepRow): BrowserToolCard["parts"] => row.parts ?? [row.status === "pending" ? "Running…" : row.label || "Step"];
+  function emptyBox(words: string): HTMLElement {
+    const empty = el("div", undefined, "browser-empty");
+    const outline = el("div", undefined, "browser-outline"); outline.setAttribute("aria-hidden", "true");
+    empty.append(outline, el("strong", words, "muted"));
+    return empty;
+  }
+  function selectStep(list: StepList, id: string | undefined): void {
+    if (!id) return;
+    list.selected = id;
+    // Picking the newest step newest first keeps it following new steps; picking any other stops that.
+    list.follow = list.order === "newest" && list.rows[0]?.id === id;
+    render();
+    root.querySelector<HTMLButtonElement>(`.step-row[data-key="step:${CSS.escape(id)}"]`)?.focus();
+  }
+  /** The step list: rows on the left, newest or oldest first, and the selected step's picture, sentence and time on the right. */
+  function renderSteps(view: Receipt, list: StepList, header: HTMLElement, word: string, tone: string): void {
+    const screen = context.displayMode === "fullscreen";
+    if (screen) document.documentElement.dataset.steps = "screen";
+    header.className = "steps-bar";
+    if (!screen) header.append(button("Close steps", () => setFull(false), "size-toggle"));
+    else if (context.availableDisplayModes?.includes("inline")) header.append(button("Back to conversation", () => setFull(false), "size-toggle"));
+    const total = view.run.stepCount;
+    header.append(el("h1", view.run.name, "run-title"), el("span", word, `status browser-status ${tone}`),
+      el("span", [`${total} ${total === 1 ? "step" : "steps"}`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
+    const panel = el("section", undefined, `steps-panel${screen ? "" : " capped"}`);
+    panel.setAttribute("aria-label", "Steps");
+    const side = el("div", undefined, "steps-side");
+    const tools = el("div", undefined, "steps-tools");
+    tools.append(el("span", list.rows.length ? `Showing ${list.rows.length} of ${total}` : "", "muted"));
+    const order = el("div", undefined, "seg");
+    order.setAttribute("role", "group"); order.setAttribute("aria-label", "Order");
+    for (const [value, label] of [["newest", "Newest first"], ["oldest", "Oldest first"]] as const) {
+      const pick = button(label, async () => { if (list.order !== value) await openSteps(list.runId, value); });
+      pick.setAttribute("aria-pressed", String(list.order === value));
+      order.append(pick);
+    }
+    tools.append(order);
+    side.append(tools);
+    if (list.fresh > 0) {
+      const fresh = button(`↑ ${list.fresh} new ${list.fresh === 1 ? "step" : "steps"}`, () => refreshSteps(list, true), "steps-fresh");
+      fresh.dataset.key = "fresh";
+      side.append(fresh);
+    }
+    const items = el("ol", undefined, "steps-items");
+    items.setAttribute("aria-label", list.order === "newest" ? "Steps, newest first" : "Steps, oldest first");
+    for (const row of list.rows) {
+      const item = el("li");
+      const pick = el("button", undefined, "step-row");
+      pick.type = "button"; pick.dataset.key = `step:${row.id}`;
+      if (row.id === list.selected) pick.setAttribute("aria-current", "true");
+      const thumb = thumbs.get(`${list.runId}/${row.id}`);
+      if (thumb) { const image = el("img", undefined, "step-thumb"); image.src = thumb; image.alt = ""; pick.append(image); }
+      else { const box = el("span", undefined, "step-thumb"); box.setAttribute("aria-hidden", "true"); pick.append(box); }
+      const words = el("span");
+      words.append(el("span", rowMeta(row), `step-meta${row.status === "failed" ? " failed" : ""}`), sentence(el("span", undefined, "step-sentence"), rowParts(row)));
+      pick.append(words);
+      pick.onclick = () => selectStep(list, row.id);
+      item.append(pick); items.append(item);
+    }
+    stepObserver?.disconnect(); stepObserver = undefined;
+    if (list.loading) items.append(el("li", "Loading steps…", "steps-note muted"));
+    else if (!list.rows.length) items.append(el("li", "No steps yet.", "steps-note muted"));
+    else if (moreSteps(list)) {
+      const item = el("li", undefined, "steps-note");
+      const more = button(list.order === "newest" ? "Load older steps" : "Load newer steps", () => moreStepsPage(list, true));
+      more.dataset.key = "more";
+      item.append(more); items.append(item);
+      // The next page loads as the end of the list scrolls into view; the button stays for the keyboard.
+      stepObserver = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void moreStepsPage(list).catch((err: Error) => error(err)); }, { root: items, rootMargin: "200px" });
+      stepObserver.observe(item);
+    }
+    items.onkeydown = (event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const at = list.rows.findIndex((row) => row.id === list.selected);
+      const next = list.rows[Math.max(0, Math.min(list.rows.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)))];
+      event.preventDefault();
+      selectStep(list, next?.id);
+    };
+    side.append(items);
+    const detail = el("div", undefined, "steps-detail");
+    const row = list.rows.find((candidate) => candidate.id === list.selected);
+    if (row) stepDetail(list, row, detail);
+    panel.append(side, detail);
+    root.append(panel);
+  }
+  function stepDetail(list: StepList, row: StepRow, detail: HTMLElement): void {
+    detail.append(el("p", rowMeta(row), "muted step-meta"));
+    const said = sentence(el("p", undefined, "browser-caption"), rowParts(row));
+    detail.append(said);
+    const picture = row.picture;
+    const data = picture ? fullPictures.get(`${list.runId}/${picture.stepId}/${picture.phase}`) : undefined;
+    if (picture && data === undefined) void loadFullPicture(list, picture);
+    if (!picture) detail.append(emptyBox(row.status === "pending" ? "Running" : "No picture of this step"));
+    else if (!data || data === "loading") detail.append(emptyBox("Loading picture"));
+    else if (data === "missing") detail.append(emptyBox("Could not load the picture"));
+    else {
+      const phase = `${picture.phase === "before" ? "Before" : "After"} ${PHASE_WORDS[row.command || ""] || verbOf(row.command)}`;
+      const figure = el("figure", undefined, "browser-picture");
+      const frame = el("div", undefined, "browser-frame");
+      const image = el("img"); image.src = data; image.alt = `${phase}: ${said.textContent}`;
+      frame.append(image);
+      if (picture.target) frame.append(mark(picture.target));
+      figure.append(frame, caption(phase, picture.target ? row.command === "fill" ? "Typed here" : "Clicked here" : undefined));
+      detail.append(figure);
+    }
+    if (row.status === "failed" && row.reason) detail.append(el("p", row.reason.startsWith("✗") ? row.reason : `✗ ${row.reason}`, "browser-error"));
+    if (row.url) detail.append(el("p", row.url, "browser-url muted"));
   }
   function renderBrowserCall(card: BrowserToolCard): void {
     clearTimeout(liveTimer); liveTimer = undefined;
+    delete document.documentElement.dataset.steps;
     applyContext(); root.replaceChildren();
     const header = el("header");
     const state = card.status === "failed" ? "Failed" : card.status === "waiting" ? card.style === "finish" ? "Not finished" : "Waiting for you" : card.style === "finish" ? "Passed" : "Done";
@@ -443,7 +718,10 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (!current) return;
     applyContext();
     // A live read redraws the card; keep keyboard focus on the same button.
-    const focused = document.activeElement instanceof HTMLButtonElement && root.contains(document.activeElement) ? document.activeElement.textContent : null;
+    const focused = document.activeElement instanceof HTMLButtonElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+    // A redraw must not move the step list or the picture under the person.
+    const scrolled = [...root.querySelectorAll<HTMLElement>(".steps-items, .steps-detail")].map((node) => node.scrollTop);
+    delete document.documentElement.dataset.steps;
     root.replaceChildren();
     const header = el("header");
     root.append(header);
@@ -471,93 +749,50 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       const words: Record<string, string> = { recording: "Recording", needs_human: "Waiting for you", passed: "Passed", failed: "Failed" };
       const word = words[status] || status;
       const tone = status === "failed" ? "failed" : view.live ? "waiting" : "complete";
-      header.append(el("h1", view.run.name, "run-title"), el("span", word, `status browser-status ${tone}`));
-      if (fromHistory) {
-        const nav = el("div", undefined, "actions");
-        nav.append(button("Recent runs", async () => { expanded = false; await show("list_runs", {}); }));
-        header.append(nav);
-      }
-      loadRunPicture(view.run.id, view.latest?.picture);
-      const shown = view.latest?.picture && runPicture?.key.startsWith(`${view.run.id}/`) ? runPicture.data : undefined;
-      if (shown) {
-        const figure = el("figure", undefined, "run-picture"); const image = el("img");
-        image.src = `data:${shown.mimeType};base64,${shown.data}`; image.alt = `The page after step ${view.latest!.index}`;
-        figure.append(image); root.append(figure);
-      }
-      const summary = el("section", undefined, "summary");
-      if (view.live) {
-        // During an owner wait, what Bao asks of the owner is the main line.
-        const line = view.ask ?? view.latest?.parts;
-        summary.append(line ? sentence(el("p", undefined, "browser-caption"), line) : el("p", "Starting. No steps yet.", "browser-caption"));
-        if (view.latest) summary.append(el("p", [`Step ${view.latest.index}`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
-      } else {
-        summary.append(el("p", view.reason ? `${word}: ${view.reason.replace(/\.$/, "")}` : word, "browser-caption"));
-        finishBlock(summary, view.finish);
-      }
-      if (view.handoff?.ask && !view.ask) {
-        const handoff = el("aside"); handoff.append(el("strong", "Needs you in Bao"), el("p", view.handoff.ask));
-        if (view.handoff.deadline) handoff.append(el("p", `Deadline: ${view.handoff.deadline}`, "muted"));
-        summary.append(handoff);
-      }
-      root.append(summary);
-      if (!isFull()) {
-        root.append(button("Inspect receipt", () => setFull(true), "size-toggle"));
-      } else {
-        let body = root;
-        if (context.displayMode !== "fullscreen") {
-          root.append(button("Close receipt", () => setFull(false), "size-toggle"));
-          body = el("section", undefined, "capped");
-          body.tabIndex = 0; body.setAttribute("aria-label", "Receipt");
-          root.append(body);
-        } else if (context.availableDisplayModes?.includes("inline")) root.append(button("Back to conversation", () => setFull(false), "size-toggle"));
-        body.append(el("h2", "Step results"));
-        if (!view.steps.length) body.append(el("p", "No step results recorded.", "muted"));
-        for (const step of view.steps) {
-          const section = el("section", undefined, "step");
-          section.append(el("h3", `${step.index}. ${step.label || step.id || "Step"}`), el("span", step.status, "status"));
-          if (step.reason || step.result) section.append(el("p", step.reason || step.result));
-          const key = `${view.run.id}/${step.id}`;
-          const opened = step.picturesAllowed ? pictures.get(key) : undefined;
-          if (opened) {
-            if (!opened.pictures.length) section.append(el("p", "No pictures of this step.", "muted"));
-            const pair = el("div", undefined, "pictures");
-            for (const picture of opened.pictures) {
-              const figure = el("figure"); const image = el("img");
-              image.src = `data:${picture.mimeType};base64,${picture.data}`; image.alt = `${step.label || "Step"}: ${picture.phase}`;
-              figure.append(image, el("figcaption", picture.phase)); pair.append(figure);
-            }
-            section.append(pair);
-          } else if (step.picturesAllowed && step.id) {
-            section.append(button("Open step pictures", async () => {
-              let reply: ToolReply;
-              try { reply = await tool("open_step_pictures", { run_id: view.run.id, step_id: step.id }); }
-              catch (err) { if (!current || !("run" in current) || current.run.id !== view.run.id) return; throw err; }
-              if (!current || !("run" in current) || current.run.id !== view.run.id) return;
-              if (!reply._meta?.baoPictures) throw new HostDataError("This chat app did not pass on the pictures.");
-              pictures.set(key, reply._meta.baoPictures); render();
-            }));
-          }
-          body.append(section);
+      const list = listOf(view);
+      if (list) renderSteps(view, list, header, word, tone);
+      else {
+        header.append(el("h1", view.run.name, "run-title"), el("span", word, `status browser-status ${tone}`));
+        if (fromHistory) {
+          const nav = el("div", undefined, "actions");
+          nav.append(button("Recent runs", async () => { expanded = false; await show("list_runs", {}); }));
+          header.append(nav);
         }
-        const pages = el("div", undefined, "actions");
-        if (view.stepOffset) pages.append(button("Previous steps", () => inspect(view.run.id, Math.max(0, view.stepOffset - 20), view.workflow?.offset)));
-        if (view.nextStepOffset !== null) pages.append(button("Next steps", () => inspect(view.run.id, view.nextStepOffset!, view.workflow?.offset)));
-        body.append(pages);
-        const workflow = el("details"); workflow.open = true;
-        workflow.append(el("summary", "Workflow steps"));
-        if (!view.workflow) workflow.append(el("p", "This run has no saved workflow.", "muted"));
-        else {
-          const list = el("ol"); list.start = view.workflow.offset + 1;
-          for (const step of view.workflow.steps) list.append(el("li", `${step.label || "Step"} · ${step.action}`));
-          workflow.append(list);
-          if (view.workflow.offset) workflow.append(button("Previous workflow steps", () => inspect(view.run.id, view.stepOffset, Math.max(0, view.workflow!.offset - 20))));
-          if (view.workflow.nextOffset !== null) workflow.append(button("Next workflow steps", () => inspect(view.run.id, view.stepOffset, view.workflow!.nextOffset!)));
+        loadRunPicture(view.run.id, view.latest?.picture);
+        const shown = view.latest?.picture && runPicture?.key.startsWith(`${view.run.id}/`) ? runPicture.data : undefined;
+        if (shown) {
+          const figure = el("figure", undefined, "run-picture"); const image = el("img");
+          image.src = `data:${shown.mimeType};base64,${shown.data}`; image.alt = `The page after step ${view.latest!.index}`;
+          figure.append(image); root.append(figure);
         }
-        body.append(workflow);
+        const summary = el("section", undefined, "summary");
+        if (view.live) {
+          // During an owner wait, what Bao asks of the owner is the main line.
+          const line = view.ask ?? view.latest?.parts;
+          summary.append(line ? sentence(el("p", undefined, "browser-caption"), line) : el("p", "Starting. No steps yet.", "browser-caption"));
+          if (view.latest) summary.append(el("p", [`Step ${view.latest.index}`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
+        } else {
+          summary.append(el("p", view.reason ? `${word}: ${view.reason.replace(/\.$/, "")}` : word, "browser-caption"));
+          finishBlock(summary, view.finish);
+        }
+        if (view.handoff?.ask && !view.ask) {
+          const handoff = el("aside"); handoff.append(el("strong", "Needs you in Bao"), el("p", view.handoff.ask));
+          if (view.handoff.deadline) handoff.append(el("p", `Deadline: ${view.handoff.deadline}`, "muted"));
+          summary.append(handoff);
+        }
+        root.append(summary);
+        const count = view.run.stepCount;
+        if (count) {
+          // The count changes while the run records, so a live redraw finds this button by its key, not its words.
+          const all = button(count === 1 ? "See 1 step" : `See all ${count} steps`, () => openSteps(view.run.id), "size-toggle");
+          all.dataset.key = "all-steps";
+          root.append(all);
+        }
       }
     }
     document.title = `${root.querySelector("h1")?.textContent || "Run viewer"} · Bao`;
-    if (focused !== null) [...root.querySelectorAll("button")].find((node) => node.textContent === focused)?.focus();
+    root.querySelectorAll<HTMLElement>(".steps-items, .steps-detail").forEach((node, i) => { node.scrollTop = scrolled[i] ?? 0; });
+    if (focused !== null) [...root.querySelectorAll("button")].find((node) => focusKey(node) === focused)?.focus({ preventScroll: true });
     live();
   }
   window.addEventListener("message", (event: MessageEvent<unknown>) => {
@@ -691,6 +926,38 @@ q.value{font-family:var(--font-mono,ui-monospace,monospace);font-size:.9em;backg
 .browser-empty{display:grid;justify-items:center;align-content:center;gap:12px;min-height:160px;padding:24px;text-align:center;background:var(--soft);margin-top:12px;border-radius:var(--radius)}
 .browser-outline{width:88px;height:60px;border:1px solid var(--muted);border-radius:5px;position:relative}
 .browser-outline:before{content:"";position:absolute;top:12px;inset-inline:0;border-top:1px solid var(--muted)}
+html[data-steps] main{max-width:none;padding:0;height:100vh;display:flex;flex-direction:column}
+html[data-steps] #root{flex:1;min-height:0;display:flex;flex-direction:column}
+html[data-steps] #error{padding:0 16px}
+.steps-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.steps-bar .run-title{flex:1 1 12em}
+html[data-steps] .steps-bar{padding:10px 16px;border-bottom:1px solid var(--line)}
+.steps-bar .browser-status{margin-inline-start:0}
+.steps-panel{display:grid;grid-template-columns:minmax(240px,400px) minmax(0,1fr);flex:1;min-height:0}
+section.capped.steps-panel{height:480px;max-height:none;overflow:hidden;padding:0;grid-template-columns:minmax(200px,40%) minmax(0,1fr)}
+.steps-side{display:flex;flex-direction:column;min-height:0;border-inline-end:1px solid var(--line)}
+.steps-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:var(--radius)}
+.seg button{border:0;padding:3px 10px;border-radius:var(--radius-sm);color:var(--muted);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--soft);color:var(--fg)}
+.steps-fresh{align-self:center;margin:8px 12px 0;border-radius:var(--border-radius-full,999px)}
+.steps-items{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+.steps-items li{padding:0}
+.step-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:start;width:100%;max-width:none;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 12px;font-weight:var(--font-weight-normal,400)}
+.step-row[aria-current=true]{background:var(--soft);box-shadow:inset 3px 0 0 #ff6a00}
+.step-thumb{display:block;width:96px;height:54px;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:4px;background:var(--soft)}
+.step-meta{display:block;color:var(--muted);font-size:.75rem}
+.step-meta.failed{color:var(--danger)}
+.step-row[aria-current=true] .step-meta:not(.failed){color:var(--fg)}
+.step-sentence{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.steps-note{padding:12px;text-align:center}
+.steps-detail{overflow:auto;min-height:0;padding:12px 20px 20px}
+.steps-detail>.step-meta{margin:0}
+.steps-detail .browser-caption{margin:4px 0 10px}
+.steps-detail .browser-frame{width:fit-content;max-width:100%}
+.steps-detail .browser-frame img{width:auto;max-height:calc(100vh - 200px)}
+.capped .steps-detail .browser-frame img{max-height:300px}
+@media(max-width:640px){.steps-panel,section.capped.steps-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.steps-detail{order:-1;max-height:250px;padding:10px 12px;border-bottom:1px solid var(--line)}.steps-side{border-inline-end:0}.steps-detail .browser-frame img,.capped .steps-detail .browser-frame img{max-height:150px}}
 @media(max-width:440px){main{padding:12px}.browser-thumbs figure,figure.browser-thumbs,.browser-empty.browser-thumbs{width:96px}.browser-pair.browser-thumbs figure{width:72px}.browser-pair{grid-template-columns:minmax(0,1fr)}.run-row>div{flex-basis:65%}.run-row>button{margin-inline-start:auto}header{gap:8px}}
 </style></head><body><main><div id="root" aria-live="polite">Connecting to Bao…</div><section id="error"><p role="alert"></p><p class="muted"></p></section></main><script>(${viewerMain.toString()})(${JSON.stringify(CARD_WORDS).replace(/</g, "\\u003c")});</script></body></html>`;
 }

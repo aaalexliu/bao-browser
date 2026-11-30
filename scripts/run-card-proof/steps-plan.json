@@ -1,0 +1,27 @@
+[
+  {"turn": [
+    {"tool":"start_task","input":{"url":"http://127.0.0.1:8788/","browser":"bao","task":"Fill the fruit cart"}},
+    {"tool":"agent_browser","input":{"command":"snapshot","args":["-i"]}},
+    {"tool":"agent_browser","input":{"command":"click","args":["#add"]}},
+    {"tool":"agent_browser","input":{"command":"scroll","args":["down","200"]}},
+    {"tool":"agent_browser","input":{"command":"snapshot","args":["-i"]}},
+    {"tool":"agent_browser","input":{"command":"click","args":["li:nth-child(2) button"]}},
+    {"tool":"agent_browser","input":{"command":"scroll","args":["up","200"]}},
+    {"tool":"agent_browser","input":{"command":"press","args":["Tab"]}},
+    {"tool":"agent_browser","input":{"command":"snapshot","args":["-i"]}},
+    {"tool":"agent_browser","input":{"command":"click","args":["#add"]}},
+    {"tool":"agent_browser","input":{"command":"scroll","args":["down","200"]}},
+    {"tool":"agent_browser","input":{"command":"snapshot","args":["-i"]}},
+    {"tool":"agent_browser","input":{"command":"click","args":["li:nth-child(2) button"]}},
+    {"tool":"agent_browser","input":{"command":"scroll","args":["up","200"]}},
+    {"tool":"agent_browser","input":{"command":"press","args":["Tab"]}},
+    {"tool":"agent_browser","input":{"command":"snapshot","args":["-i"]}},
+    {"tool":"agent_browser","input":{"command":"click","args":["#add"]}},
+    {"tool":"agent_browser","input":{"command":"scroll","args":["down","200"]}},
+    {"tool":"agent_browser","input":{"command":"snapshot","args":["-i"]}},
+    {"tool":"agent_browser","input":{"command":"click","args":["li:nth-child(2) button"]}},
+    {"tool":"agent_browser","input":{"command":"scroll","args":["up","200"]}},
+    {"tool":"agent_browser","input":{"command":"press","args":["Tab"]}}
+  ]},
+  {"tool": "get_run", "input": {}}
+]
