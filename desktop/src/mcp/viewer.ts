@@ -22,7 +22,7 @@ type View = Receipt | ReturnType<typeof listRunViews>;
 type StepRow = Receipt["steps"][number];
 type Pictures = ReturnType<typeof openBrowserPicture>;
 /** The full-screen step list: rows stay contiguous from the newest step, or from step 1 when oldest first. */
-interface StepList { runId: string; order: "newest" | "oldest"; rows: StepRow[]; selected: string | null; follow: boolean; fresh: number; loading: boolean }
+interface StepList { runId: string; order: "newest" | "oldest"; rows: StepRow[]; selected: string | null; follow: boolean; fresh: number; loading: boolean; stalled: boolean }
 interface HostContext {
   theme?: string;
   locale?: string;
@@ -205,7 +205,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   /** Opens the list newest first with the newest step selected. */
   async function openSteps(runId: string, order: StepList["order"] = "newest"): Promise<void> {
     const previous = steps?.runId === runId ? steps : undefined;
-    const list: StepList = { runId, order, rows: [], selected: null, follow: order === "newest", fresh: 0, loading: true };
+    const list: StepList = { runId, order, rows: [], selected: null, follow: order === "newest", fresh: 0, loading: true, stalled: false };
     steps = list;
     if (!isFull()) await setFull(true); else render();
     await queueSteps(async () => {
@@ -224,18 +224,24 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       void loadThumbs(list);
     });
   }
-  async function moreStepsPage(list: StepList): Promise<void> {
+  /** Newest first, a step's offset is the run's step count minus its number; the count only grows, so an old count can only repeat a row. */
+  const newestOffset = (index: number) => stepTotal() - index;
+  /** The next page as the end of the list scrolls into view. After a failed read only the button loads again, so a lasting error does not repeat. */
+  async function moreStepsPage(list: StepList, asked = false): Promise<void> {
     await queueSteps(async () => {
-      if (steps !== list || list.loading || !moreSteps(list)) return;
-      list.loading = true; render();
+      if (steps !== list || list.loading || !moreSteps(list) || list.stalled && !asked) return;
+      list.loading = true; list.stalled = false; render();
       try {
         const last = list.rows.at(-1)!.index;
-        // Newest first, a step's offset is the run's step count minus its number; the count only grows, so an old count can only repeat a row.
-        const view = await readSteps(list, list.order === "newest" ? stepTotal() - (last - 1) : list.rows.length);
-        if (!view) return;
-        list.rows.push(...view.steps.filter((row) => list.order === "newest" ? row.index < last : row.index > last));
-      } finally { list.loading = false; }
-      render();
+        const view = await readSteps(list, list.order === "newest" ? newestOffset(last - 1) : list.rows.length);
+        if (view) list.rows.push(...view.steps.filter((row) => list.order === "newest" ? row.index < last : row.index > last));
+      } catch (err) {
+        list.stalled = true;
+        throw err;
+      } finally {
+        list.loading = false;
+        if (steps === list) render();
+      }
       void loadThumbs(list);
     });
   }
@@ -252,16 +258,24 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       const updated = new Map(view.steps.map((row) => [row.id, row]));
       list.rows = list.rows.map((row) => updated.get(row.id) ?? row);
       const max = list.rows.reduce((top, row) => Math.max(top, row.index), 0);
-      const added = view.steps.filter((row) => row.index > max);
+      let added = view.steps.filter((row) => row.index > max);
       if (list.order === "oldest") list.rows.push(...added);
       else if (added.length) {
         const node = stepList();
         if (toTop || !node || node.scrollTop <= 4) {
-          // More new steps than one page leaves a hole, so start again from the newest page.
-          list.rows = added.at(-1)!.index > max + 1 ? view.steps : [...added, ...list.rows];
+          // More new steps than one page arrived: read the pages between, so no step goes missing and the selection stays.
+          while (added.at(-1)!.index > max + 1) {
+            const low = added.at(-1)!.index;
+            const more = await readSteps(list, newestOffset(low - 1));
+            if (!more) return;
+            const between = more.steps.filter((row) => row.index < low && row.index > max);
+            if (!between.length) break;
+            added = [...added, ...between];
+          }
+          list.rows = [...added, ...list.rows];
           if (list.follow) list.selected = list.rows[0]!.id ?? null;
           list.fresh = 0;
-        } else list.fresh = view.run.stepCount - max;
+        } else list.fresh = stepTotal() - max;
       }
       if (toTop) list.fresh = 0;
       if (JSON.stringify([list.rows, list.fresh, current]) !== before) render();
@@ -632,7 +646,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     else if (!list.rows.length) items.append(el("li", "No steps yet.", "steps-note muted"));
     else if (moreSteps(list)) {
       const item = el("li", undefined, "steps-note");
-      const more = button(list.order === "newest" ? "Load older steps" : "Load newer steps", () => moreStepsPage(list));
+      const more = button(list.order === "newest" ? "Load older steps" : "Load newer steps", () => moreStepsPage(list, true));
       more.dataset.key = "more";
       item.append(more); items.append(item);
       // The next page loads as the end of the list scrolls into view; the button stays for the keyboard.
@@ -778,7 +792,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     }
     document.title = `${root.querySelector("h1")?.textContent || "Run viewer"} · Bao`;
     root.querySelectorAll<HTMLElement>(".steps-items, .steps-detail").forEach((node, i) => { node.scrollTop = scrolled[i] ?? 0; });
-    if (focused !== null) [...root.querySelectorAll("button")].find((node) => focusKey(node) === focused)?.focus();
+    if (focused !== null) [...root.querySelectorAll("button")].find((node) => focusKey(node) === focused)?.focus({ preventScroll: true });
     live();
   }
   window.addEventListener("message", (event: MessageEvent<unknown>) => {
