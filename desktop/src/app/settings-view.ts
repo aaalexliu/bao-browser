@@ -98,7 +98,7 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
       : row(`<p role="status">Looking for agents on this Mac…</p>`, ""))}
     ${group("logins", "Logins", sites + row(`<p>Bring in one site's login from your Chrome, so runs start signed in.</p>`, `<button id="import-login" type="button" data-screen="logins">Import a login…</button>`))}
     ${group("tour", "Welcome tour", row(
-      `<p>What Bao does, and the Mac permissions it needs.</p>`,
+      `<p>What Bao does, the Mac permissions it needs, and connecting your agent.</p>`,
       `<button id="show-welcome-tour" type="button">Show the welcome tour</button>`, "flag"))}
     <p id="settings-feedback" role="status"></p>
     <details class="settings-advanced" id="settings-advanced"><summary>Technical details</summary>${advanced}</details>

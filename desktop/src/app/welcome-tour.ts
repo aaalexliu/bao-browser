@@ -92,7 +92,7 @@ export const welcomeTourPages: readonly TourPage[] = [
     id: "agents",
     next: "Continue",
     body: (grants) => `<h2 id="tour-title" tabindex="-1">Connect your agent</h2>
-      <p class="tour-lede">Connect adds Bao to your agent's settings. Connect the ones you use, now or later in Settings.</p>
+      <p class="tour-lede">Connect lets that agent use Bao. Connect the ones you use, now or later in Settings.</p>
       ${grants.agents
         ? `<ul class="tour-rows" id="tour-agents">${grants.agents.map((row) => `<li class="tour-row" data-agent="${row.id}">${glyph("agent")}<div>${agentName(row)}${agentStatus(row)}</div>${agentControl(row)}</li>`).join("")}</ul>`
         : `<p class="tour-note" role="status">Looking for agents on this Mac…</p>`}`,

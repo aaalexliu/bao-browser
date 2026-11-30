@@ -34,10 +34,9 @@ export function agentStatus(row: AgentRow): string {
   return `<p id="agent-${row.id}-status" tabindex="-1"${row.error ? ' class="agent-error"' : ""}>${esc(text)}</p>`;
 }
 
-/** Connected, Connect, or Not found. */
+/** ✓ Connected, or Connect for an agent Bao found. The status line says the rest. */
 export function agentControl(row: AgentRow): string {
   if (row.state === "connected") return `<span class="tour-allowed">✓ Connected</span>`;
-  if (row.state === "missing") return `<span class="agent-missing">Not found</span>`;
-  if (row.blocked) return "";
+  if (row.state === "missing" || row.blocked) return "";
   return `<button type="button" data-agent-connect="${row.id}" aria-describedby="agent-${row.id}-name agent-${row.id}-status">Connect</button>`;
 }

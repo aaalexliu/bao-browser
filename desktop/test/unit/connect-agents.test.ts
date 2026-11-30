@@ -70,7 +70,7 @@ test("the tour's Connect page lists found and missing agents, and Connect writes
   await row("Claude Desktop").waitFor();
   assert.deepEqual(await page.locator("#tour-agents li b").allInnerTexts(), ["Claude Code", "Codex and ChatGPT", "Claude Desktop", "Cursor"]);
   for (const name of ["Claude Code", "Cursor"]) {
-    assert.match(await row(name).innerText(), /Not found on this Mac\.\s+Not found/);
+    assert.match(await row(name).innerText(), /^Not found on this Mac\.$/m);
     assert.equal(await row(name).getByRole("button").count(), 0);
   }
   for (const name of ["Codex and ChatGPT", "Claude Desktop"]) assert.match(await row(name).innerText(), /Found on this Mac\./);
