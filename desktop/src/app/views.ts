@@ -55,7 +55,6 @@ export interface RunSummary {
   savedValues?: string;
   video?: string;
   videoStartedAt?: number;
-  videoTruncated?: boolean;
   traceUnavailable?: string;
   repairs?: { stepId?: string; repair: string; detail?: string }[];
   receipts?: { stepId?: string; source?: string; expected?: string; actual?: string; pass?: boolean }[];
@@ -709,7 +708,6 @@ export function videoBar(run: RunSummary, steps: StepView[]): string {
   return `<div id="video-bar" data-origin="${origin}">
     <video id="run-video" src="${esc(src)}" poster="/api/runs/${encodeURIComponent(run.id)}/poster" data-skips="${skipData}" controls preload="auto" style="display:block;width:100%;height:240px;object-fit:contain;background:#1c1915"></video>
     <div class="timeline">${markers}</div>
-    ${run.videoTruncated ? `<p class="quiet">Video truncated at the capture limit.</p>` : ""}
     <p id="skip-live" class="quiet"></p>
     <div class="row"><button type="button" data-speed="1">1×</button><button type="button" data-speed="2">2×</button><button type="button" data-speed="4">4×</button></div>
   </div>`;

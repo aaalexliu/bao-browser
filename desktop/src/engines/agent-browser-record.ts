@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { OwnerPage } from "../cdp-live/owner-wait";
-import type { CdpSocket } from "../cdp-live/socket";
 import { commandSentence, refIdentity } from "../v1/caption";
 import { fileOperands } from "../v1/file-operands";
 import { formatClock } from "../v1/time";
@@ -17,12 +16,9 @@ import type { FileFact, FileTransfer } from "./agent-browser-files";
 import type { ScrollMove } from "./scroll-measure";
 import type { BrowserPick } from "./browser-pick";
 import type { SignInImport } from "./bao-profile";
-import { startCdpVideo, type CdpVideo } from "./cdp-video";
-import { HOST_STOP_VIDEO_UNAVAILABLE } from "./video-handoff";
 import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord, type StepPageLog, type StepTarget } from "./step-har";
 import { errorText, writePageState, type PageCapture, type PageStateEntry } from "./step-page";
 
-const hostStopRuns = new Set<AgentBrowserRun>();
 /** The run each agent step belongs to, so the MCP server can note what it returned for a step after the proxy recorded it. */
 const stepRuns = new WeakMap<RecordedAgentBrowserCommand, AgentBrowserRun>();
 
@@ -30,11 +26,6 @@ const stepRuns = new WeakMap<RecordedAgentBrowserCommand, AgentBrowserRun>();
 export function noteStepOutput(step: RecordedAgentBrowserCommand, tokens: number): void {
   step.outputTokens = tokens;
   stepRuns.get(step)?.save();
-}
-
-/** A host stop is exiting. Keep a finished tab video, or leave an in-progress encode to attach after exit. */
-export function abandonVideoOnHostStop(): void {
-  for (const run of [...hostStopRuns]) run.abandonOnHostStop();
 }
 
 type Viewport = { width: number; height: number };
@@ -117,13 +108,6 @@ export class AgentBrowserRun {
   private readonly landmarks = new Map<string, Set<string>>();
   /** Index of the step current when this owner wait began. Earlier waits stay as they finished. */
   private ownerWaitAt: number | undefined;
-  private video: { kind: "unavailable" } | {
-    kind: "recording"; capture: CdpVideo; cdp: CdpSocket; targetId: string; sessionId: string; startedAt: number;
-  } | {
-    kind: "encoding"; capture: CdpVideo; startedAt: number;
-  } | undefined;
-  private encoding: { capture: CdpVideo; startedAt: number } | undefined;
-  private videoAbandoned = false;
   private harParts: HarLog[] = [];
   private network = new Map<string, HarEntry[]>();
   private pages = new Map<string, { before?: PageStateEntry; after?: PageStateEntry }>();
@@ -317,105 +301,6 @@ export class AgentBrowserRun {
     this.persist();
   }
 
-  async recordTab(cdp: CdpSocket, targetId: string): Promise<void> {
-    if (this.video && this.video.kind !== "recording") return;
-    if (this.video?.targetId === targetId) return;
-    let sessionId: string | undefined;
-    try {
-      ({ sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 5000));
-      if (this.video?.kind === "recording") {
-        const previous = this.video;
-        await previous.capture.switchSession(sessionId);
-        this.video = { ...previous, targetId, sessionId };
-        await cdp.send("Target.detachFromTarget", { sessionId: previous.sessionId }, undefined, 2000).catch(() => undefined);
-      } else {
-        const startedAt = Date.now();
-        const capture = await startCdpVideo(cdp, sessionId, path.join(this.home, "videos", `${this.id}.mp4`), { noBlur: true });
-        if (this.run.status === "needs_human") capture.pause();
-        this.video = { kind: "recording", capture, cdp, targetId, sessionId, startedAt };
-        hostStopRuns.add(this);
-      }
-    } catch {
-      if (this.video?.kind === "recording") this.video.capture.pause();
-      if (sessionId) await cdp.send("Target.detachFromTarget", { sessionId }, undefined, 2000).catch(() => undefined);
-      await this.endVideoCapture();
-      this.warn("tab video");
-    }
-  }
-
-  async endVideoCapture(): Promise<void> {
-    const video = this.video;
-    if (video?.kind === "encoding") return;
-    if (video?.kind !== "recording") {
-      this.video = { kind: "unavailable" };
-      return;
-    }
-    this.video = { kind: "encoding", capture: video.capture, startedAt: video.startedAt };
-    try {
-      try {
-        const { targetInfos } = await video.cdp.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets", {}, undefined, 2000);
-        if (!targetInfos.some((target) => target.targetId === video.targetId)) video.capture.pause();
-      } catch { video.capture.pause(); }
-      await video.capture.endCapture();
-    } finally {
-      await video.cdp.send("Target.detachFromTarget", { sessionId: video.sessionId }, undefined, 2000).catch(() => undefined);
-    }
-  }
-
-  async encodeVideo(): Promise<void> {
-    const video = this.video;
-    this.video = { kind: "unavailable" };
-    if (video?.kind !== "encoding") return;
-    this.encoding = video;
-    try {
-      const result = await video.capture.stop();
-      if (result.wrote && !this.videoAbandoned) {
-        this.run.video = `${this.id}.mp4`;
-        this.run.videoStartedAt = video.startedAt;
-        this.run.videoTruncated = result.truncated;
-        delete this.run.videoUnavailable;
-        this.persist();
-      }
-    } catch (error) {
-      if (!this.videoAbandoned) this.warn(error instanceof Error && error.message ? error.message : "tab video encoding");
-    } finally {
-      if (!this.videoAbandoned) {
-        hostStopRuns.delete(this);
-        this.encoding = undefined;
-      }
-    }
-  }
-
-  abandonOnHostStop(): void {
-    if (this.videoAbandoned) return;
-    this.videoAbandoned = true;
-    const active = this.encoding ?? (this.video && this.video.kind !== "unavailable" ? this.video : undefined);
-    const outcome = active?.capture.releaseEncode({
-      runFile: path.join(this.home, "runs", `${this.id}.json`),
-      videoName: `${this.id}.mp4`,
-      startedAt: active.startedAt,
-    }) ?? { kind: "none" as const };
-    this.video = { kind: "unavailable" };
-    this.encoding = undefined;
-    hostStopRuns.delete(this);
-    if (outcome.kind === "released") return;
-    if (outcome.kind === "finished") {
-      this.run.video = `${this.id}.mp4`;
-      this.run.videoStartedAt = active!.startedAt;
-      this.run.videoTruncated = outcome.truncated;
-      delete this.run.videoUnavailable;
-      this.persist();
-      return;
-    }
-    active?.capture.abandonEncode();
-    delete this.run.video;
-    delete this.run.videoStartedAt;
-    delete this.run.videoTruncated;
-    this.run.videoUnavailable = HOST_STOP_VIDEO_UNAVAILABLE;
-    this.persist();
-    this.warn(HOST_STOP_VIDEO_UNAVAILABLE);
-  }
-
   signInImported(report: SignInImport): void {
     this.run.signInImports = [...this.run.signInImports ?? [], report];
     this.persist();
@@ -451,12 +336,7 @@ export class AgentBrowserRun {
   }
 
   ownerWaiting(waiting: boolean): void {
-    const wasWaiting = this.run.status === "needs_human";
     this.run.status = waiting ? "needs_human" : "recording";
-    if (this.video?.kind === "recording") {
-      if (waiting && !wasWaiting) this.video.capture.pause();
-      else if (!waiting && wasWaiting) this.video.capture.resume();
-    }
     if (waiting) {
       const last = this.run.steps.at(-1);
       this.ownerWaitAt ??= last?.status === "pending" ? this.run.steps.length - 1 : this.run.steps.length;

@@ -9,7 +9,6 @@ import type { BrowserContext, Page } from "playwright";
 import { inspectRunView } from "../mcp/run-view";
 import { RETIRED_LIVE_TOOL } from "../mcp/version";
 import { runHarPath } from "../engines/step-har";
-import { sweepClaimedVideoFrames } from "../engines/video-handoff";
 import { chromeProfilesRoot as systemChromeProfilesRoot, listChromeProfiles } from "../engines/chrome-profile-copy";
 import { ownerBoundSites, purgeBoundSites } from "../engines/bound-sign-in";
 import { askedApp, assertChromeReadable, chromeFolderAccess } from "../chrome-access";
@@ -81,7 +80,6 @@ export async function startApp(opts: {
   opts = { ...opts, home: path.resolve(opts.home) };
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
   await settleDebugSwitch();
-  sweepClaimedVideoFrames(opts.home);
   process.env.BAO_HOME = opts.home;
   const library = new Library(opts.home);
   const desktopMcp = new DesktopMcpInstaller(baoUserHome(), opts.desktopMcpLauncher ?? mcpLauncher(appBundleOf(__filename) || DEFAULT_APP));
