@@ -128,8 +128,25 @@ export function diffView(before: string | undefined, after: string): string {
   return `The changed lines are longer than the full snapshot, so this is the full snapshot.\n${after}`;
 }
 
-export function ownerSnapshot(native: string, view: SnapshotView | undefined, before: string | undefined, held: boolean): string {
-  const body = view?.kind === "find" ? findView(native, view.find) : view?.kind === "diff" ? diffView(before, native) : native;
-  if (!held) return body;
-  return `${body.endsWith("\n") ? body : `${body}\n`}${OWNER_IN_CONTROL}\n`;
+/** A snapshot result at or over this many characters ends with a line naming a narrower call. */
+export const LARGE_SNAPSHOT = 8_000;
+
+/** One line with the result's size and the narrower calls to try next, most exact first. */
+function narrowerCall(size: number, view: SnapshotView | undefined, args: readonly string[], before: string | undefined): string {
+  const same = args.length ? ` args=${JSON.stringify(args)}` : "";
+  const calls = [
+    ...!view && before !== undefined ? [`command=snapshot${same} diff=true to see only what changed since the last one`] : [],
+    `command=snapshot find={"text":"<words on the element>","role":"button"} to get one element with its ref`,
+    ...args.some((arg) => arg === "-s" || arg === "--selector") ? [] : [`command=snapshot args=["-s","<css selector>"] to read one region`],
+  ];
+  return `This snapshot result is ${size.toLocaleString("en-US")} characters. Next time call ${calls.join("; or ")}.`;
+}
+
+/** What a snapshot call returns: the asked-for view, a narrower-call line when it is large, then the owner-control line when the owner holds the tab. */
+export function snapshotResult(native: string, view: SnapshotView | undefined, args: readonly string[], before: string | undefined, held: boolean): string {
+  let body = view?.kind === "find" ? findView(native, view.find) : view?.kind === "diff" ? diffView(before, native) : native;
+  const line = (text: string) => { body = `${body.endsWith("\n") ? body : `${body}\n`}${text}\n`; };
+  if (body.length >= LARGE_SNAPSHOT) line(narrowerCall(body.length, view, args, before));
+  if (held) line(OWNER_IN_CONTROL);
+  return body;
 }
