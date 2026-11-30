@@ -73,6 +73,28 @@ test("a scroll card keeps the native output and adds Bao's measured distance aft
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+test("a step card shows the page address only when it differs from the previous step's", async () => {
+  const f = await recorded();
+  try {
+    const list = { url: "https://maps.example/list", title: "List" };
+    const place = { url: "https://maps.example/place", title: "Place" };
+    await f.recording.complete(f.step, native, f.home, async () => png, undefined, false, { page: list });
+    const steps = [["snapshot", list], ["click", list], ["click", place]] as const;
+    const cards = [];
+    for (const [command, page] of steps) {
+      const step = f.recording.begin(command, command === "click" ? ["@e280"] : []);
+      await f.recording.complete(step, native, f.home, async () => png, undefined, false, { page });
+      cards.push(browserToolResult(command, native, { runId: f.recording.id, step, steps: f.recording.steps })._meta.baoToolCard);
+      if (command === "snapshot") assert.match(step.summary!.text, /maps\.example\/list/, "the model's sentence keeps the address");
+    }
+    assert.deepEqual(cards.map((card) => card.page?.url), [undefined, undefined, place.url]);
+    const reread = callViewerTool(new Library(f.home), "open_browser_card", { run_id: f.recording.id, step_id: f.recording.steps[2]!.id });
+    assert.equal(reread._meta.baoToolCard?.page, undefined, "the app's later read drops it the same way");
+    const first = callViewerTool(new Library(f.home), "open_browser_card", { run_id: f.recording.id, step_id: f.step.id });
+    assert.equal(first._meta.baoToolCard?.page?.url, list.url, "the first step shows its address");
+  } finally { await f.close(); }
+});
+
 test("capture cards fetch only their own frame through the bounded app reader", async () => {
   const f = await recorded();
   try {
