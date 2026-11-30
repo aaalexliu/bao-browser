@@ -3,14 +3,15 @@ import { getRun } from "./catalog";
 import { frameRpc, takeRpcChunk } from "./frame";
 import { Library } from "../v1/store";
 import { AGENT_BROWSER_COMMANDS, AgentBrowserProxy, otherTaskClosed, type AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
-import { abandonVideoOnHostStop } from "../engines/agent-browser-record";
+import { abandonVideoOnHostStop, noteStepOutput, type RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import { fileFacts, fullPath } from "../engines/agent-browser-files";
 import { sweepClaimedVideoFrames } from "../engines/video-handoff";
 import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, PROFILE_DESCRIPTION, browserChoice, type BrowserChoice } from "../browser-choice";
 import { supportsViewer, UI_EXTENSION, VIEWER_MIME, VIEWER_RESOURCE, VIEWER_URI, viewerResource } from "./viewer";
 import { callViewerTool, isViewerTool, LIST_RUNS_TOOL, stepThumbnailsTool, VIEWER_TOOLS } from "./viewer-tools";
 import { finishCardFor, inspectMcpRunView, listRunViews } from "./run-view";
-import { BROWSER_RESULT_SCHEMA, batchToolResult, browserToolResult, finishToolResult, pageShotLine, profileQuestionResult, runLine, scrollMeasureLine, stepSentence, textToolResult, type BatchRan } from "./tool-card";
+import { outputTokens } from "./output-tokens";
+import { BROWSER_RESULT_SCHEMA, batchItemBlocks, batchToolResult, browserToolResult, finishToolResult, pageShotLine, profileQuestionResult, runLine, scrollMeasureLine, stepSentence, textToolResult, type BatchRan } from "./tool-card";
 import { parseBatch } from "../engines/agent-browser-batch";
 import { ownerOutcome } from "../engines/agent-browser-describe";
 import { handedBack } from "../../../shared/takeover-overlay";
@@ -331,8 +332,49 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
   if (msg.id !== undefined) send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "method not found" } });
 }
 
+/** Runs one agent_browser call, a lone command or a batch, and stores on its steps the tokens of the text it returns. */
 async function proxyTool(args: Record<string, unknown>, ctx: Context, card: "step" | "run" = "step") {
-  if (args.command === "batch") return batchTool(args, ctx);
+  const before = ctx.proxy.lastCommand?.step;
+  try {
+    if (args.command !== "batch") {
+      const result = await commandTool(args, ctx, card);
+      await noteOutput(ctx, before, result.content);
+      return result;
+    }
+    const { result, ran } = await batchTool(args, ctx);
+    await noteOutput(ctx, before, result.content, ran);
+    return result;
+  } catch (error) {
+    // The agent reads the error's message as the call's whole result.
+    await noteOutput(ctx, before, [{ type: "text", text: error instanceof Error ? error.message : String(error) }]);
+    throw error;
+  }
+}
+
+/**
+ * Stores on each step this call recorded how many tokens of text Bao returned for it. A batch command's own part goes to its
+ * step. The rest, such as a lone call's whole result or a batch's lead and run lines, goes to the call's last step.
+ */
+async function noteOutput(ctx: Context, before: RecordedAgentBrowserCommand | undefined, content: readonly { type: string; text?: string }[], ran: readonly BatchRan[] = []) {
+  const last = ctx.proxy.lastCommand?.step ?? [...ran].reverse().find((item) => item.evidence)?.evidence?.step;
+  if (!last || last === before) return;
+  // A count that fails leaves the step without one; the agent's call still returns.
+  try {
+    let rest = await outputTokens(content);
+    for (const [index, item] of ran.entries()) {
+      const step = item.evidence?.step;
+      if (!step || step === last || step === before) continue;
+      const tokens = await outputTokens(batchItemBlocks(item, index));
+      noteStepOutput(step, tokens);
+      rest -= tokens;
+    }
+    noteStepOutput(last, rest);
+  } catch (error) {
+    process.stderr.write(`Bao could not count this call's output tokens: ${error instanceof Error ? error.message : String(error)}\n`);
+  }
+}
+
+async function commandTool(args: Record<string, unknown>, ctx: Context, card: "step" | "run") {
   let results: AgentBrowserCommandResult[] = [];
   let error: string | undefined;
   let browser: BrowserChoice | undefined;
@@ -418,7 +460,7 @@ async function batchTool(args: Record<string, unknown>, ctx: Context) {
     if (ctx.proxy.refused || ownerOutcome(results)) {
       const lone = commandResult({ ...args, command: inner.command, args: inner.args }, results, error, ctx);
       const before = batchToolResult(ran, [], null, []).content.slice(1);
-      return { ...lone, content: [...before, ...lone.content] };
+      return { result: { ...lone, content: [...before, ...lone.content] }, ran };
     }
     ran.push({ command: inner.command, args: inner.args, results, error, evidence: ctx.proxy.lastCommand, owner: ctx.proxy.ownerPage, current: ctx.proxy.currentChrome });
     saved.push(...savedLine(ctx));
@@ -428,7 +470,7 @@ async function batchTool(args: Record<string, unknown>, ctx: Context) {
       break;
     }
   }
-  return batchToolResult(ran, notRun, ctx.proxy.lastCommand?.runId ?? ctx.proxy.activeRunId ?? null, [...saved, ...sessionNotices(ctx)], ctx.ui);
+  return { result: batchToolResult(ran, notRun, ctx.proxy.lastCommand?.runId ?? ctx.proxy.activeRunId ?? null, [...saved, ...sessionNotices(ctx)], ctx.ui), ran };
 }
 
 async function callTool(library: Library, identity: LibraryIdentity, name: string, args: Record<string, unknown>): Promise<unknown> {
