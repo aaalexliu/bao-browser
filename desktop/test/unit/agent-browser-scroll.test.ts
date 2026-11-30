@@ -41,15 +41,25 @@ test("a scroll result says how far the page or the named element moved, and says
     assert.equal(result.isError, false, result.text);
     return result;
   };
-  const sentence = async (args: string[]) => (await command("scroll", args)).text.split("\n")[0];
+  // The sentence leads; agent-browser's own output follows as it printed it; Bao's measured line comes after that.
+  const scroll = async (args: string[]) => {
+    const text = (await command("scroll", args)).text;
+    const native = text.indexOf("\n\u2713 Done\n\n");
+    assert.ok(native > 0, text);
+    return [text.split("\n")[0], text.slice(native + "\n\u2713 Done\n\n".length).split("\n")[0]];
+  };
   try {
     await client.handshake();
     await command("open", [site]);
-    assert.equal(await sentence(["down", "500"]), "Nothing moved: scrolling down left the page where it was.");
-    assert.equal(await sentence(["down", "500", "--selector", "#places"]), "Scrolled down 500 px on \"Best restaurants\".");
+    assert.deepEqual(await scroll(["down", "500"]), ["Nothing moved: scrolling down left the page where it was.", "Bao measured the scroll: nothing moved."]);
+    assert.deepEqual(await scroll(["down", "500", "--selector", "#places"]), ["Scrolled down 500 px on \"Best restaurants\".", "Bao measured the scroll: 500 px down."]);
     // 4,000 px of places, 300 shown, 500 already scrolled: 3,200 px are left of the 5,000 asked.
-    assert.equal(await sentence(["down", "5000", "--selector", "#places"]), "Scrolled down 3,200 px of the 5,000 asked on \"Best restaurants\"; it can go no further.");
-    assert.equal(await sentence(["down", "500", "--selector", "#places"]), "Nothing moved: scrolling down left \"#places\" where it was.");
+    assert.deepEqual(await scroll(["down", "5000", "--selector", "#places"]), ["Scrolled down 3,200 px of the 5,000 asked on \"Best restaurants\"; it can go no further.",
+      "Bao measured the scroll: 3,200 px down of the 5,000 asked; it can go no further."]);
+    assert.deepEqual(await scroll(["down", "500", "--selector", "#places"]), ["Nothing moved: scrolling down left \"#places\" where it was.", "Bao measured the scroll: nothing moved."]);
+    // A ref names the element from the latest snapshot. The heading cannot scroll.
+    assert.match((await command("snapshot")).text, /heading "Best restaurants" \[level=1, ref=e1\]/);
+    assert.deepEqual(await scroll(["down", "500", "--selector", "@e1"]), ["Nothing moved: scrolling down left \"Best restaurants\" (heading) where it was.", "Bao measured the scroll: nothing moved."]);
     await command("close");
   } finally {
     await client.close();

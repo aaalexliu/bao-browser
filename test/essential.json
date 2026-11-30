@@ -1,7 +1,8 @@
 {
   "experian": {
-    "reason": "Safety: sign-in and bot-wall handoffs, Experian redirects, an explicit Chrome profile and route for every session, open, close, and finish_task with a process list over 1 MiB, the owner's Chrome keeping its active tab while the agent works in a background task tab, a Chrome copy that restores many tabs opening the agent's page in a new background tab beside them, one browser connection per Chrome user-data-dir, shared by every session through the hold, the gated extension route closing only its own tabs, and Bao's overlay staying out of the agent's snapshot after the owner hands the tab back.",
+    "reason": "Safety: sign-in and bot-wall handoffs, Experian redirects, an explicit Chrome profile and route for every session, open, close, and finish_task with a process list over 1 MiB, the owner's Chrome keeping its active tab while the agent works in a background task tab, a Chrome copy that restores many tabs opening the agent's page in a new background tab beside them, one browser connection per Chrome user-data-dir, shared by every session through the hold, the gated extension route closing only its own tabs, Bao's overlay staying out of the agent's snapshot after the owner hands the tab back, and a scroll result giving the distance the page or a list actually moved.",
     "tests": [
+      "desktop/test/unit/agent-browser-scroll.test.ts",
       "desktop/test/unit/agent-browser-startup.test.ts",
       "desktop/test/unit/browser-pick.test.ts",
       "desktop/test/unit/chrome-access.test.ts",

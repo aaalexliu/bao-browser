@@ -1,9 +1,10 @@
 import type { OwnerPage } from "../cdp-live/owner-wait";
-import { describeStep, ownerOutcome, ownerReply, personParts, type OwnerHandoff, type OwnerWaitPage, type StepSummary, type SummaryPart } from "../engines/agent-browser-describe";
+import { describeStep, ownerOutcome, ownerReply, personParts, scrollLine, type OwnerHandoff, type OwnerWaitPage, type StepSummary, type SummaryPart } from "../engines/agent-browser-describe";
 import type { AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import type { ChromeProfileQuestion } from "../engines/browser-pick";
 import { agentProfileRetry, agentProfileText } from "../engines/profile-tabs";
+import { handedBack } from "../../../shared/takeover-overlay";
 import type { StoredRun } from "../v1/store";
 
 type Target = NonNullable<RecordedAgentBrowserCommand["target"]>;
@@ -165,6 +166,12 @@ export function stepSentence(command: string, results: readonly AgentBrowserComm
   return evidence?.step.summary?.text ?? describeStep({ command, args: options.args ?? [], results, error, owner: options.owner, current: options.current }).text;
 }
 
+/** Bao's line after a passed scroll's native output: the distance Bao measured, the same number the sentence gives. */
+export function scrollMeasureLine(step: Pick<RecordedAgentBrowserCommand, "status" | "native" | "scrolled"> | undefined): string | undefined {
+  if (step?.native.command !== "scroll" || step.status !== "passed" || step.native.results.some(handedBack)) return undefined;
+  return scrollLine(step.native.args, step.scrolled);
+}
+
 /** The line a calling agent reads when this step has no page picture, or kept one of a different tab. A step that failed to start omits the line; the thrown error already names the cause. */
 export function pageShotLine(step: { failedToStart?: boolean; afterShotError?: string; shotNote?: string; native?: { command?: string } } | undefined): string | undefined {
   const command = step?.native?.command;
@@ -179,10 +186,12 @@ export function browserToolResult(command: string, results: AgentBrowserCommandR
   const runId = evidence?.runId ?? activeRunId ?? null;
   const card = stepCard(runId, evidence?.step, { command, args: options.args, results, error, owner: options.owner, current: options.current, steps: evidence?.steps, lastPicture: evidence?.lastPicture });
   const shot = pageShotLine(evidence?.step);
+  const measured = scrollMeasureLine(evidence?.step);
   return {
     content: [
       { type: "text", text: card.caption },
       ...nativeBlocks(results),
+      ...(measured === undefined ? [] : [{ type: "text", text: measured }]),
       ...(shot === undefined ? [] : [{ type: "text", text: shot }]),
       ...(error === undefined ? [] : [{ type: "text", text: error }]),
       cardKey(card),

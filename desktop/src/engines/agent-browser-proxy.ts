@@ -42,6 +42,7 @@ import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./agent-browser-transfer";
 import { errorText, readPage, type PageCapture } from "./step-page";
+import { measureScroll, type ScrollMove } from "./scroll-measure";
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait_for_owner", "close"] as const;
 export type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
@@ -90,6 +91,7 @@ const TASK_TAB_PICTURE = "The active tab could not be pictured, so Bao kept a pi
 const OWNER_PRIVATE = "owner input is private";
 /** One page read and its MHTML archive; the step record keeps an error past this. */
 const PAGE_STATE_TIMEOUT_MS = 10_000;
+const SCROLL_READ_MS = 2000;
 
 class ActiveTargetMiss extends Error {
   constructor(cause: unknown) {
@@ -1009,7 +1011,11 @@ export class AgentBrowserProxy {
         const result = command === "close" && (session.kind === "current" || session.chrome.isClosed())
           ? { stdout: session.kind === "current" ? "Disconnected from the owner's own Chrome. Only Bao's task tabs close; the owner's tabs and windows stay open." : "", stderr: "", exitCode: 0 }
           : files ? await this.transfer(session, command as FileCommand, files).then((done) => { context.transfer = done.transfer; return done.result; })
-            : await this.runNative(session, command as string, nativeArgs);
+            : command === "scroll" ? await this.measuredScroll(session, () => this.runNative(session, "scroll", nativeArgs)).then((done) => {
+              if (done.scrolled) context.scrolled = done.scrolled;
+              return done.result;
+            })
+              : await this.runNative(session, command as string, nativeArgs);
         results.push(result);
         if (handedBack(result)) return result;
         if (files?.saved && result.exitCode === 0) this.saved = files.saved;
@@ -2126,6 +2132,34 @@ export class AgentBrowserProxy {
       session.ownerTouched = Date.now();
       session.abort.signal.removeEventListener("abort", onAbort);
       if (session.kind === "copy") cdp?.close();
+    }
+  }
+
+  /** Runs the agent's scroll while Bao holds the agent's tab on its own CDP socket, so the step can say how far the page moved. */
+  private async measuredScroll(session: Session, run: () => Promise<AgentBrowserCommandResult>): Promise<{ result: AgentBrowserCommandResult; scrolled?: ScrollMove }> {
+    let cdp: CdpSocket | undefined;
+    let attached: string | undefined;
+    try {
+      const targetId = session.agentTarget;
+      if (targetId) {
+        cdp = await this.connectSession(session, { signal: session.abort.signal, timeoutMs: SCROLL_READ_MS });
+        attached = (await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, SCROLL_READ_MS)).sessionId;
+      }
+    } catch (error) {
+      if (session.abort.signal.aborted) {
+        if (session.kind === "copy") cdp?.close();
+        throw error;
+      }
+      // A page Bao cannot read still scrolls; the step says the distance was not measured.
+    }
+    try {
+      const socket = cdp;
+      const sessionId = attached;
+      if (!socket || !sessionId) return { result: await run() };
+      return await measureScroll(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, SCROLL_READ_MS), run);
+    } finally {
+      if (session.kind === "copy") cdp?.close();
+      else if (attached) await cdp?.send("Target.detachFromTarget", { sessionId: attached }, undefined, 2000).catch(() => undefined);
     }
   }
 

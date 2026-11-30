@@ -10,7 +10,7 @@ import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, DEFAULT_BROWSER, PROFILE_D
 import { supportsViewer, UI_EXTENSION, VIEWER_MIME, VIEWER_RESOURCE, VIEWER_URI, viewerResource } from "./viewer";
 import { callViewerTool, isViewerTool, LIST_RUNS_TOOL, VIEWER_TOOLS } from "./viewer-tools";
 import { finishCardFor, inspectMcpRunView, listRunViews } from "./run-view";
-import { BROWSER_RESULT_SCHEMA, browserToolResult, finishToolResult, pageShotLine, profileQuestionResult, runLine, stepSentence, textToolResult } from "./tool-card";
+import { BROWSER_RESULT_SCHEMA, browserToolResult, finishToolResult, pageShotLine, profileQuestionResult, runLine, scrollMeasureLine, stepSentence, textToolResult } from "./tool-card";
 import { ChromeFolderDenied } from "../chrome-access";
 import { ChromeProfileQuestion } from "../engines/browser-pick";
 import { createMcpVersionCheck, McpVersionError, MCP_UPDATE_POLL_MS } from "./version";
@@ -430,7 +430,8 @@ async function proxyTool(args: Record<string, unknown>, ctx: Context) {
   if (!ctx.ui) {
     const current = args.browser === "current" ? ["Current Chrome: this drives the owner's own Chrome, not a profile copy. finish_task and close end only Bao-created task tabs and disconnect; the owner's Chrome and pre-existing tabs stay open."] : [];
     const shot = pageShotLine(ctx.proxy.lastCommand?.step);
-    return textToolResult(results, stepSentence(command, results, ctx.proxy.lastCommand, undefined, facts), [...shot ? [shot] : [], ...current, ...notice], picked, runId);
+    const measured = scrollMeasureLine(ctx.proxy.lastCommand?.step);
+    return textToolResult(results, stepSentence(command, results, ctx.proxy.lastCommand, undefined, facts), [...measured ? [measured] : [], ...shot ? [shot] : [], ...current, ...notice], picked, runId);
   }
   const result = browserToolResult(command, results, ctx.proxy.lastCommand, refused ? refused.runId : ctx.proxy.activeRunId, error, facts);
   return { ...result, content: [...result.content, ...notice.map((text) => ({ type: "text" as const, text }))],
