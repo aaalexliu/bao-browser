@@ -210,7 +210,9 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   let rejected: string | undefined;
   let timer: NodeJS.Timeout | undefined;
 
-  if (app) {
+  // Only a folder Bao can write holds a stage. macOS runs a downloaded copy from a read-only AppTranslocation folder
+  // that cannot even be listed, and a throw here stops the server before it listens.
+  if (app && writable(app)) {
     for (const name of readdirSync(path.dirname(app))) {
       if (name.startsWith(STAGE_PREFIX)) rmSync(path.join(path.dirname(app), name), { recursive: true, force: true });
     }
