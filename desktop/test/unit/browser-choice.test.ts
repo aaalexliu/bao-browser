@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import { BROWSER_CHOICES, BROWSER_OPTIONS, DEFAULT_BROWSER, browserChoice } from "../../src/browser-choice";
 import { startApp } from "../../src/app/server";
+import { ACCESSIBILITY_GRANT } from "../../src/app/mac-permissions";
 import { TOOLS } from "../../src/mcp/server";
 import { openWorkflowBrowser, navigateWorkflowBrowser } from "../../src/engines/workflow-browser";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
@@ -143,9 +144,10 @@ test("the running app marks Running Chrome default, keeps the chosen browser, an
   await page.locator('#rail [data-place="settings"]').click();
   const mac = page.locator("#set-perm + .settings-group");
   if (process.platform === "darwin") {
-    assert.match(await mac.innerText(), /Running Chrome.*Accessibility/);
-    assert.match(await mac.innerText(), /Bao profiles and Chrome copies do not need it/);
-    assert.match(await mac.innerText(), /No Chrome option needs Automation or Screen Recording/);
+    const text = await mac.innerText();
+    assert.match(text, new RegExp(`${ACCESSIBILITY_GRANT}\n+Ticks Chrome's remote-debugging box`));
+    assert.match(text, /Bao profiles and Chrome copies do not need it/);
+    assert.match(text, /Chrome screenshots do not need it/);
   }
   const agent = await openWorkflowBrowser({ browser: "bao", home, site, sourceRoot });
   t.after(() => agent.close());
