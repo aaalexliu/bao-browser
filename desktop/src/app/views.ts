@@ -1384,16 +1384,19 @@ function receiptPlanHtml(run: RunSummary, past: RunSummary | null | undefined): 
     : `<p class="receipt-quiet">The past run is no longer in this Library, so Bao cannot compare the two runs.</p>`;
   const rows = new Map(past ? receiptOutline(past as OutlineRun).chapters.flatMap((chapter) => chapter.rows.map((row) => [row.step, row] as const)) : []);
   const changes = plan.changes.map((change, index) => {
-    const steps = change.steps.map((number) => {
+    const steps = !past ? "" : change.steps.map((number) => {
       const row = rows.get(number);
-      const picture = past ? imageRef(past.id, past.steps?.[number - 1]?.afterShot) : "";
+      const picture = imageRef(past.id, past.steps?.[number - 1]?.afterShot);
       const thumb = picture
         ? `<button type="button" class="receipt-thumb has-picture" data-full-picture="${picture}" data-full-label="${esc(`Past run, step ${number}`)}" aria-label="${esc(`Open the picture of past step ${number}`)}"><img src="${picture}" alt="" loading="lazy"></button>`
         : `<span class="receipt-thumb"></span>`;
       return `<li class="receipt-past-step${row?.status === "failed" ? " failed" : ""}">${thumb}<span class="receipt-step-number">${number}</span><span class="receipt-step-line">${esc(keepStreet(row?.line ?? "Not in the past run's record"))}</span>${row ? receiptStatusHtml(row.status) : ""}</li>`;
     }).join("");
     const named = change.steps.length === 1 ? "1 past step" : `${change.steps.length} past steps`;
-    return `<li><details class="receipt-change" data-change="${index + 1}"><summary><span class="receipt-change-line">${esc(keepStreet(change.summary))}</span><span class="receipt-change-count">${named}</span></summary><p>${esc(change.detail)}</p><ol class="receipt-past-steps" aria-label="${esc(`Past steps for change ${index + 1}`)}">${steps}</ol></details></li>`;
+    const list = past
+      ? `<ol class="receipt-past-steps" aria-label="${esc(`Past steps for change ${index + 1}`)}">${steps}</ol>`
+      : `<p class="receipt-quiet">${esc(`Past ${change.steps.length === 1 ? "step" : "steps"} ${change.steps.join(", ")}`)}</p>`;
+    return `<li><details class="receipt-change" data-change="${index + 1}"><summary><span class="receipt-change-line">${esc(keepStreet(change.summary))}</span><span class="receipt-change-count">${named}</span></summary><p>${esc(change.detail)}</p>${list}</details></li>`;
   }).join("");
   return `<section class="receipt-plan" aria-labelledby="receipt-plan-heading">
     <h3 id="receipt-plan-heading">Changes from ${link}</h3>

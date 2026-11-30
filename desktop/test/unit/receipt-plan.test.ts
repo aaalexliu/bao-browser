@@ -94,6 +94,8 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
     await page.locator("#run-receipt .receipt-plan").waitFor();
     assert.equal(await page.locator("#receipt-plan-heading").textContent(), "Changes from run-gone");
     assert.match(await page.locator(".receipt-plan").textContent() ?? "", /no longer in this Library, so Bao cannot compare the two runs/);
+    await page.locator('.receipt-change[data-change="1"] summary').click();
+    assert.equal(await page.locator('.receipt-change[data-change="1"] .receipt-quiet').textContent(), "Past step 2");
   } finally {
     await browser.close();
     await app.close();
