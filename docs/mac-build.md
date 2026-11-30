@@ -64,7 +64,7 @@ Chrome is for tasks, not the [product window](#launch). Owned capture and replay
 
 ### Xcode Command Line Tools
 
-The helper and the app need `clang`, `codesign`, and `hdiutil`.
+The helper and the app need `clang`, `codesign`, and `hdiutil`. `Bao.dmg` also needs `swift` and `/usr/bin/python3`, which `make-dmg.sh` uses to install dmgbuild into `~/Library/Caches/bao-build` on its first run.
 
 ```sh
 xcode-select -p

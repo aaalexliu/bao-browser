@@ -85,10 +85,7 @@ bash "$ROOT/desktop/packaging/macos/sign-runtime.sh" --identifier dev.bao.front 
 # Nested BaoOSHelper.app is already signed. --deep would change its cdhash.
 bash "$ROOT/desktop/packaging/macos/sign-runtime.sh" --identifier dev.bao.desktop --entitlements "$ROOT/desktop/packaging/macos/entitlements-jit.plist" "$APP"
 node "$ROOT/desktop/packaging/macos/prove-apple-events.mjs" "$APP"
-# The release workflow ships a zip, not the dmg, so it sets BAO_SKIP_DMG=1.
-if [[ "${BAO_SKIP_DMG:-}" != 1 ]]; then
-  hdiutil create -volname Bao -srcfolder "$APP" -ov -format UDZO "$DIST/Bao.dmg"
-fi
+# The release workflow makes the dmg after it notarizes the app, so it sets BAO_SKIP_DMG=1.
+[[ "${BAO_SKIP_DMG:-}" == 1 ]] || bash "$ROOT/desktop/packaging/macos/make-dmg.sh" "$APP" "$DIST/Bao.dmg"
 echo "WROTE $APP"
-[[ "${BAO_SKIP_DMG:-}" == 1 ]] || echo "WROTE $DIST/Bao.dmg"
 echo "WROTE $DIST/bao.mcpb"
