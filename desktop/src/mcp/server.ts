@@ -311,7 +311,7 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
         let card;
         try { card = runId ? finishCardFor(ctx.library, runId) : undefined; }
         catch { card = undefined; }
-        result = { ...finishToolResult(card, { ...receipt, endedWait: ctx.proxy.endedWait }, ctx.ui, ctx.proxy.pickLines),
+        result = { ...finishToolResult(card, { ...receipt, endedWait: ctx.proxy.endedWait }, ctx.ui, ctx.proxy.pickLines, browserLines(ctx)),
           ...(ctx.ui && card ? { _meta: { baoToolCard: card } } : {}) };
       }
       else {
@@ -407,7 +407,7 @@ async function commandTool(args: Record<string, unknown>, ctx: Context, card: "s
     if (!ctx.ui) {
       const shot = pageShotLine(ctx.proxy.lastCommand?.step);
       const runId = ctx.proxy.refused ? undefined : ctx.proxy.lastCommand?.runId ?? ctx.proxy.activeRunId;
-      const notice = [...runId ? [runLine(runId)] : [], ...shot ? [shot] : [], ...ctx.proxy.endedWait ? [ctx.proxy.endedWait] : [], ...ctx.proxy.pickLines];
+      const notice = [...runId ? [runLine(runId)] : [], ...shot ? [shot] : [], ...ctx.proxy.endedWait ? [ctx.proxy.endedWait] : [], ...browserLines(ctx)];
       if (notice.length) throw new Error([cause instanceof Error ? cause.message : String(cause), ...notice].join("\n"));
       throw cause;
     }
@@ -419,9 +419,18 @@ async function commandTool(args: Record<string, unknown>, ctx: Context, card: "s
 
 const savedLine = (ctx: Context) => ctx.proxy.savedFile ? [`Bao saved the file at ${ctx.proxy.savedFile}.`] : [];
 
+/**
+ * The browser lines of this result. A text-only client shows the person only a few lines of each result, and its model read the
+ * session's browser in full on the open, so it does not get the short line that repeats it on every later result.
+ */
+function browserLines(ctx: Context): string[] {
+  const lines = ctx.proxy.pickLines;
+  return ctx.ui ? lines : lines.filter((line) => line !== ctx.proxy.shortPick);
+}
+
 /** The lines after a call's own output: an ended wait and the browser lines. */
 function sessionNotices(ctx: Context): string[] {
-  return [...ctx.proxy.endedWait ? [ctx.proxy.endedWait] : [], ...ctx.proxy.pickLines];
+  return [...ctx.proxy.endedWait ? [ctx.proxy.endedWait] : [], ...browserLines(ctx)];
 }
 
 /** The result of one command the proxy just ran, in MCP Apps hosts and text-only clients. */

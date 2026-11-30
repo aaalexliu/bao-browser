@@ -434,8 +434,8 @@ for (const keepOpen of [false, true]) {
     assert.match(result.content![0]!.text, /^Passed: Verified the task result\. \d+ steps? in \d+ s\.$/);
     const receipt = result.structuredContent as { summary: string; run_id: string; status: string; browser: string[] };
     assert.deepEqual(receipt.browser, [COPY_DEFAULT]);
-    assert.deepEqual(result.content!.map((block) => block.text), [receipt.summary, `Run ${runId} · passed · bao://receipt/${runId}`, COPY_DEFAULT],
-      "text clients get words only, with the run id to continue and the browser Bao used");
+    assert.deepEqual(result.content!.map((block) => block.text), [receipt.summary, `Run ${runId} · passed · bao://receipt/${runId}`],
+      "text clients get words only, with the run id to continue; the browser line the open named stays in structuredContent");
     assert.equal(receipt.run_id, runId);
     assert.equal(receipt.status, "passed");
     assert.equal(receipt.summary, result.content![0]!.text);
@@ -569,8 +569,8 @@ for (const outcome of ["failed-task", "failed-command", "owner-wait"] as const) 
       assert.equal(reply.outcome, "recording");
       assert.match(reply.instruction, /The wait is over and the run is recording/);
       assert.deepEqual(reply.browser, [COPY_DEFAULT]);
-      assert.deepEqual(waiting.content!.map((block) => block.text), [reply.summary, `Run ${f.library.listRuns()[0]!.id} · recording`, reply.instruction, COPY_DEFAULT],
-        "text clients get words, the run id, and the browser Bao used, not the reply's JSON");
+      assert.deepEqual(waiting.content!.map((block) => block.text), [reply.summary, `Run ${f.library.listRuns()[0]!.id} · recording`, reply.instruction],
+        "text clients get words and the run id, not the reply's JSON; the browser line stays in structuredContent");
       assert.equal(f.library.listRuns()[0]!.status, "recording", "a page that is not a wall does not stay needs_human after the wait");
     }
     const copy = await f.copy();

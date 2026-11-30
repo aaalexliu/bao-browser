@@ -126,7 +126,9 @@ test("wait, find, get, and eval run natively, record as steps, and lead with a s
   const client = mcp(f.env);
   try {
     await client.request("initialize");
-    assert.equal((await client.call("open", [f.url], { browser: "bao" })).isError, false);
+    const opened = await client.call("open", [f.url], { browser: "bao" });
+    assert.equal(opened.isError, false);
+    assert.ok(opened.content.some((block) => block.text.startsWith("Browser: Bao profile")), "the open names its browser");
     const calls: [string, string[], RegExp][] = [
       ["fill", ["#q", "Lungi"], /^Typed "Lungi" into "Search for a place to add" \(text field\)\./],
       ["wait", ["--text", "Lungi 1136"], /^Waited for "Lungi 1136"\./],
@@ -141,6 +143,9 @@ test("wait, find, get, and eval run natively, record as steps, and lead with a s
       const result = await client.call(command, args);
       assert.equal(result.isError, false, JSON.stringify(result));
       assert.match(result.content[0]!.text, sentence);
+      assert.ok(!result.content.some((block) => block.text.startsWith("Browser: ")), `a later result does not repeat the browser: ${JSON.stringify(result)}`);
+      const lines = result.content.flatMap((block) => block.text.replace(/\n+$/, "").split("\n"));
+      if (lines.length > 3) assert.equal(lines.at(-1), result.content[0]!.text, "a result longer than the Codex CLI's 3-line preview ends with its sentence");
       if (command === "eval") assert.ok(result.content.some((block) => block.text.includes("Places fixture")), JSON.stringify(result));
       if (command === "get") assert.ok(result.content.some((block) => block.text.includes("Note: Indian, open late")), JSON.stringify(result));
     }
