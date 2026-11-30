@@ -85,7 +85,7 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
     ]);
     await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.receipt-change[data-change="1"] img')].every((img) => img.naturalWidth > 0));
     await plan.locator('.receipt-change[data-change="2"] summary').click();
-    assert.deepEqual(await plan.locator('.receipt-change[data-change="2"] .receipt-past-step').evaluateAll((rows) => rows.map((row) => [row.className, row.querySelector(".receipt-status")!.textContent])),
+    assert.deepEqual(await plan.locator('.receipt-change[data-change="2"] .receipt-past-step').evaluateAll((rows: Element[]) => rows.map((row) => [row.className, row.querySelector(".receipt-status")!.textContent])),
       [["receipt-past-step failed", "Failed"]]);
 
     app.library.saveRun(recorded("run-orphan", "Add places", 200_000, [{ command: "click", label: 'Click "Add a place"' }],

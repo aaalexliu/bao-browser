@@ -75,4 +75,3 @@ export function startMcp(root: string, name: string, native: string) {
   };
   return { library: new Library(home), request, call, stop };
 }
-
