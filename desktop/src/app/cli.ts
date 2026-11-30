@@ -5,8 +5,6 @@ import { mcpBaoMain } from "../proxy/mcp-bao";
 import { baoVersion } from "./bundle";
 import { parseBaoLink } from "./deeplink";
 import { startApp } from "./server";
-import { Library } from "../v1/store";
-import { pairDevice, syncAll } from "../v1/sync";
 
 async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -71,22 +69,6 @@ async function main(): Promise<void> {
     const app = await startApp({ home, port, libraryNotices: notices, extensionHost: true });
     console.log(`bao ${app.port} home ${home}`);
     await new Promise(() => {});
-    return;
-  }
-  if (cmd === "sync") {
-    const home = resolveHome(rest);
-    const library = new Library(home);
-    const sub = positional(rest)[0];
-    if (sub === "pair") {
-      const code = positional(rest)[1];
-      const server = flag(rest, "--server") || process.env.BAO_SYNC_SERVER || "";
-      if (!code || !server) throw new Error("usage: bao sync pair CODE --server URL [--secret SECRET]");
-      const secret = flag(rest, "--secret") || process.env.BAO_INVITE_SECRET;
-      console.log(JSON.stringify(await pairDevice(library, { code, server, name: flag(rest, "--name"), secret }), null, 2));
-      return;
-    }
-    const mode = sub === "push" || sub === "pull" ? sub : "sync";
-    console.log(JSON.stringify(await syncAll(library, mode), null, 2));
     return;
   }
   if (cmd === "open") {
@@ -180,7 +162,7 @@ async function main(): Promise<void> {
     process.exitCode = result.code;
     return;
   }
-  console.error("usage: bao --version | bao serve [--home dir] [--port n] | bao status [--home dir] | bao mcp [--home dir] | bao agent config claude|codex [--write] [--app /Applications/Bao.app] | bao mcp-ax | bao remote-debugging on|off | bao import-login --from chrome --domain <host> [--profile <name>] | bao sync [pair CODE --server URL | push | pull] | bao open bao://workflow/<id> | bao open bao://import/<id> | bao open bao://run/<id>?inputs=<json> | bao eval drivers | bao eval intent | bao eval heldout capture --dir dir | bao eval heldout --dir dir --out file | bao eval heldout --judge | bao eval nightly [--save-baseline] | bao eval judge-agree");
+  console.error("usage: bao --version | bao serve [--home dir] [--port n] | bao status [--home dir] | bao mcp [--home dir] | bao agent config claude|codex [--write] [--app /Applications/Bao.app] | bao mcp-ax | bao remote-debugging on|off | bao import-login --from chrome --domain <host> [--profile <name>] | bao open bao://workflow/<id> | bao open bao://import/<id> | bao open bao://run/<id>?inputs=<json> | bao eval drivers | bao eval intent | bao eval heldout capture --dir dir | bao eval heldout --dir dir --out file | bao eval heldout --judge | bao eval nightly [--save-baseline] | bao eval judge-agree");
   process.exit(1);
 }
 

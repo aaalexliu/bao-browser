@@ -7,7 +7,6 @@ import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser.js";
 import { applyHermeticApp, scaledMs } from "../runtime";
 import { workflowDetail, libraryTable, type StepCard, type RunSummary, type ShellState } from "../../src/app/views";
-import { clearConflict, noteConflict } from "../../src/v1/versions";
 
 test("Inbox workflow detail keeps selection, inputs, history, and existing actions reachable", { timeout: scaledMs(60_000) }, async () => {
   const dirs = applyHermeticApp("workflow-detail");
@@ -127,32 +126,6 @@ test("Inbox workflow detail keeps selection, inputs, history, and existing actio
     await page.locator("#workflow-list").waitFor();
     await page.setViewportSize({ width: 720, height: 860 });
     await page.evaluate(() => { document.documentElement.dataset.baoNative = "true"; });
-    for (const action of ["keep-mine", "keep-theirs", "keep-both"]) {
-      const mine = { ...app.library.read("detail"), id: "conflicted", name: "Conflicted workflow" };
-      app.library.save(mine);
-      noteConflict(app.library, { mine, theirs: { ...mine, name: "Remote workflow" }, mineDevice: "This Mac", theirsDevice: "Other Mac", remoteVersion: 2 });
-      await page.reload();
-      await page.locator("#sidebar-toggle").click();
-      await page.locator("#rail [data-place=workflows]").click();
-      await page.locator('[data-open-workflow="conflicted"]').click();
-      await page.getByTestId("conflict-banner").waitFor();
-      assert.equal(await page.locator("#workflow-options").evaluate((element) => (element as HTMLDetailsElement).open), false);
-      assert.equal(await page.getByTestId("conflict-diff").isVisible(), true);
-      for (const button of ["keep-mine", "keep-theirs", "keep-both"]) assert.equal(await page.getByTestId(button).isVisible(), true);
-      assert.equal(await page.locator("#versions").isVisible(), false);
-      let resolved = false;
-      await page.route("**/api/sync/conflict", async (route) => {
-        assert.deepEqual(route.request().postDataJSON(), { id: "conflicted", action });
-        clearConflict(app.library, "conflicted");
-        resolved = true;
-        await route.fulfill({ json: {} });
-      });
-      await page.getByTestId(action).click();
-      await page.getByTestId("conflict-banner").waitFor({ state: "detached" });
-      assert.equal(resolved, true);
-      await page.unroute("**/api/sync/conflict");
-      await page.getByRole("button", { name: "Back to all workflows" }).click();
-    }
     await page.locator('[data-open-workflow="empty-detail"]').click();
     for (const id of ["detail", "empty-detail", "detail"]) {
       await page.locator("#workflow-search").click();

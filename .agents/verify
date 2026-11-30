@@ -18,7 +18,7 @@ run() {
   fi
 }
 
-if [ ! -d node_modules ] || [ ! -d web/node_modules ]; then
+if [ ! -d node_modules ]; then
   run 'npm ci' npm ci
 fi
 run 'types' npm run typecheck

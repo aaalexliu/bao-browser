@@ -19,11 +19,10 @@ The `bao-browser` package is not on npm. Do not install with `npx` on the `relea
 
 ## Agent quickstart
 
-This checkout has three products:
+This checkout has two products:
 
 1. **Desktop app and service:** `desktop/`, packaged as Bao.app.
 2. **Native-messaging extension:** `extension/`, bundled in Bao.app and staged by `install-extension.sh`.
-3. **Optional registry:** `web/`, a Next.js app for sync and sharing.
 
 The old standalone root extension is retired. Its root manifest, side panel,
 dashboard, build/watch/package commands, installer, and tests are gone. Do not
@@ -42,7 +41,7 @@ npm ci
 npx playwright install chromium
 ```
 
-`npm ci` installs the root lockfile, then installs `web/` from `web/package-lock.json`. `npm ci --ignore-scripts` skips the web install. `node scripts/check-node.mjs` exits 1 when Node is older than `.nvmrc`.
+`npm ci` installs the root lockfile. `node scripts/check-node.mjs` exits 1 when Node is older than `.nvmrc`.
 
 | Task | Command or guide |
 | --- | --- |
@@ -50,11 +49,9 @@ npx playwright install chromium
 | Build desktop extension | `npm run build:extension` |
 | Stage desktop extension | `./install-extension.sh`, then load the printed directory at `chrome://extensions` |
 | Run desktop | `npm run bao` after building; see the isolation warning below |
-| Run registry | `npm --prefix web run dev` |
-| Check types | `npm run typecheck` checks desktop/shared, extension, and web |
+| Check types | `npm run typecheck` checks desktop/shared and extension |
 | Check static gates | `npm run check:static`; see [guardrails](docs/guardrails.md) |
 | Run desktop tests | `npm run test:desktop:unit` (`npm run test:v1` is an alias) |
-| Run web tests | `npm --prefix web test` |
 | Run aggregate | `npm run check` checks types and runs desktop units |
 | Run local browser integration | `npm run test:desktop:integration` |
 | Build Mac app | `npm run package:mac`; see [Mac build](docs/mac-build.md) |
@@ -90,26 +87,3 @@ run history, and receipts in MCP Apps hosts.
 
 Older root-extension design notes remain as historical records, not current
 installation or acceptance instructions.
-
-## Host the sync registry on Vercel
-
-The registry lives in `web/`; its project settings are in
-[`web/vercel.json`](web/vercel.json). This repo does not create the Vercel
-project, database, or blob store.
-
-1. Open [vercel.com/new](https://vercel.com/new) and import this git repository.
-2. Choose Next.js and set Root Directory to `web`.
-3. Generate an invite secret with `openssl rand -hex 32`. Do not commit it. Set `BAO_OWNER_EMAIL` to the one email that may sign in and `BAO_INVITE_SECRET` to that secret (Sensitive). Do not set `BAO_AUTH_STUB`; production refuses to start with it.
-4. Deploy with Standard Protection on. Copy the production domain, not a preview or generated deployment URL. All Deployments would block the Mac, which sends only its device token.
-5. In Storage, create a Private Blob store and connect it to the project. This sets `BLOB_STORE_ID` for saved pictures. Do not create a public store.
-6. In Marketplace, choose Neon and the free plan. Read and accept the plan. Neon injects `DATABASE_URL`. Do not install the sunset Vercel Postgres or KV products.
-7. Redeploy so functions see `DATABASE_URL`, `BLOB_STORE_ID`, and the owner variables.
-8. Sign in with the owner email and invite secret. In Settings → Technical details → Sync, paste the production domain, Devices pairing code, and invite secret once. Pair, then Sync.
-
-Variable names, with empty values, are in [`web/.env.example`](web/.env.example).
-[web/README.md](web/README.md) has the click-through guide.
-
-Locally, from `web/`, `npx vercel dev --local` leaves `DATABASE_URL` and
-`BLOB_STORE_ID` unset. The app uses PGlite under `BAO_PG_DIR` (or
-`web/.data/pglite`) and files under `BAO_BLOB_DIR` (or `web/.data/blobs`). Pair,
-push, and pull against that server as with a hosted registry.

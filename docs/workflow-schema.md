@@ -1,12 +1,12 @@
 # Workflow schema v4
 
-The contract is `schema/workflow.schema.json`, id `bao.workflow/v4`. `desktop/src/v1/schema.ts` `validateWorkflow` checks the same document the replayer reads. The marketplace validates that same file. A file with another schema id is not loaded. Old workflows are not migrated. Run records use id `bao.run/v4`. A run file with another schema id is not loaded.
+The contract is `schema/workflow.schema.json`, id `bao.workflow/v4`. `desktop/src/v1/schema.ts` `validateWorkflow` checks the same document the replayer reads. A file with another schema id is not loaded. Old workflows are not migrated. Run records use id `bao.run/v4`. A run file with another schema id is not loaded.
 
 ## Document
 
 `schema`, `id`, `name`, `startUrl`, `inputs`, `steps`, `createdAt`. There is no `version` field. Optional document `heal` is `auto` or `approve`. A step `heal` is `auto`, `ask`, or `never`. Optional `driver` is `playwright` or `extension`. Optional `imported: true` means this copy was installed from someone else. Absent means the owner recorded it. An input's `ownerSaved: true` means the owner saved that value after import. Author defaults omit it.
 
-`provenance: "fixture"` stays in Library and is left out of agent search. Search also leaves out a workflow the caller cannot replay for its driver or selected engine. Search and replay share that check. Relay search uses the current extension connection. The registry filters candidates before its five-hit limit.
+`provenance: "fixture"` stays in Library and is left out of agent search. Search also leaves out a workflow the caller cannot replay for its driver or selected engine. Search and replay share that check. Relay search uses the current extension connection.
 
 ## Inputs
 

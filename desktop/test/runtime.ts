@@ -73,7 +73,6 @@ export function laneChildEnv(lane: TestLane, parent: NodeJS.ProcessEnv, playwrig
   if (!existsSync(CONNECTION_GUARD)) throw new Error(`Run tests from the repository root: ${CONNECTION_GUARD} is missing.`);
   const preload = `--require ${JSON.stringify(CONNECTION_GUARD)}`;
   if (!env.NODE_OPTIONS?.includes(preload)) env.NODE_OPTIONS = [env.NODE_OPTIONS, preload].filter(Boolean).join(" ");
-  env.NODE_PATH = [path.resolve("web/node_modules"), env.NODE_PATH].filter(Boolean).join(path.delimiter);
   pinTestBrowser(env, playwrightPath);
   const chromeRoot = path.join(tmpdir(), `bao-chrome-root-${env.BAO_TEST_RUN_ID}`);
   mkdirSync(chromeRoot, { recursive: true });

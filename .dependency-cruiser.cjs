@@ -1,7 +1,6 @@
 const products = {
   desktop: "desktop/src/",
   extension: "extension/src/",
-  web: "web/src/",
 };
 
 module.exports = {
@@ -33,10 +32,10 @@ module.exports = {
     },
   ],
   options: {
-    includeOnly: "^(desktop/src|extension/src|web/src|shared)/",
+    includeOnly: "^(desktop/src|extension/src|shared)/",
     exclude: "\\.test\\.tsx?$",
     doNotFollow: { path: "node_modules" },
-    tsConfig: { fileName: "web/tsconfig.json" },
+    tsConfig: { fileName: "tsconfig.desktop.json" },
     tsPreCompilationDeps: true,
     baseline: { staleEntriesSeverity: "error" },
     enhancedResolveOptions: { exportsFields: ["exports"], conditionNames: ["import", "require", "node", "default"] },

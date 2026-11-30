@@ -31,11 +31,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            web/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Install packages
-        # postinstall installs web/, which the desktop TypeScript build imports.
         run: npm ci
       - name: Check the tag and pick the download URL
         id: release

@@ -11,7 +11,7 @@ without test-name exclusions, only with the `full-suite` PR label or manual
 dispatch. It has no nightly schedule and is not a required check.
 [Testing guidance](TESTING.md#choose-the-pr-checks) explains when to opt in.
 Always state that choice and its reason in the PR body. The full workflow runs
-desktop and web tests only. The old root-extension build, 21 serial suites, and
+desktop tests only. The old root-extension build, 21 serial suites, and
 legacy essential group are retired. The desktop native-messaging extension and
 its tests remain. [Retirement evidence](ci-test-selection.md#legacy-extension-retirement)
 lists the deleted suites, timings, and behavior.
@@ -30,10 +30,10 @@ npm run build:desktop
 gh-axi pr edit <number> --add-label full-suite
 ```
 
-`check:static` runs the baseline budget check, all three TypeScript checks, typed
+`check:static` runs the baseline budget check, both TypeScript checks, typed
 ESLint, and the import gate. It never starts Bao or a browser. Enable the same
 fast checks before each push with `npm run hooks:enable`. Hooks are bypassable;
-CI is the gate. `npm ci` installs both packages, which the static checks need.
+CI is the gate. Run `npm ci` first; the static checks need its packages.
 
 The PR check keeps typecheck, typed lint, architecture, baseline budgets, and
 all guardrail self-tests. [Coverage and selection evidence](ci-test-selection.md)
@@ -69,7 +69,7 @@ with source/configuration hashes in the build key. The key includes the PR
 workflow so build flags cannot reuse a stale artifact. Essential jobs restore
 `node_modules`, not a second global npm-download cache. Their build uses
 `--noCheck` only to emit JavaScript. The required `static (types)` gate still runs
-all three full typechecks on every commit. Local and full-suite builds retain
+both full typechecks on every commit. Local and full-suite builds retain
 normal TypeScript checking. A 433-file comparison found byte-identical JavaScript
 from normal and emit-only builds.
 
@@ -82,10 +82,10 @@ not belong in this job.
 ## Typed lint
 
 `eslint.config.mjs` enables the report's 20 correctness rules on TypeScript in
-`desktop/src`, `desktop/test`, `extension/src`, `web/src`, and `shared`.
-It uses the three product tsconfigs. The desktop project includes
+`desktop/src`, `desktop/test`, `extension/src`, and `shared`.
+It uses the two product tsconfigs. The desktop project includes
 all shared files, even those no product imports yet. It excludes dependencies and generated
-output, including Next's generated declarations. It adds no formatting or
+output. It adds no formatting or
 assertion rules. JavaScript and HTML-embedded scripts are not typed-lint
 coverage in this first step.
 
@@ -107,10 +107,10 @@ gate, not a claim that every changed line is safe.
 
 ## Import ownership
 
-`.dependency-cruiser.cjs` separates desktop, the desktop-connected extension,
-and web. No product may add imports of another product's
+`.dependency-cruiser.cjs` separates desktop and the desktop-connected extension.
+No product may add imports of another product's
 implementation, including type-only imports. Main's browser-safe helpers in
-`shared/` sit outside those three products. Products may import them. Shared
+`shared/` sit outside both products. Products may import them. Shared
 helpers may reuse product contracts through type-only imports, but must not
 import product runtime code. Both graph passes include shared files, including
 those no product imports yet. The retired root extension's masking and workflow contracts now live in
@@ -126,11 +126,8 @@ rule/source/target exceptions. The product rules cover all directions,
 including the extension's host grant helper. Shared masking and types no longer
 need cross-product exceptions. Both `views.ts` and `view-types.ts` are protected.
 
-Both graph passes use `web/tsconfig.json` to resolve the existing `@/*`
-imports from the web product. Other products use relative imports. Reusing the
-web mapping keeps alias imports in the graph instead of dropping unresolved
-edges at the source-root filter. Regression tests cover a web runtime cycle
-through `@/` and forbidden web imports through relative and alias paths.
+Both graph passes resolve imports with `tsconfig.desktop.json`. The products
+use relative imports.
 
 `.dependency-cruiser.runtime.cjs` checks a second graph with type-only edges
 removed. Runtime cycles have no baseline and must stay at zero. Type-only
@@ -181,11 +178,11 @@ fail the job.
 
 ## Compiler floor
 
-All three projects enable `noFallthroughCasesInSwitch`, `noUnusedLocals`,
+Both projects enable `noFallthroughCasesInSwitch`, `noUnusedLocals`,
 `noUnusedParameters`, and `noImplicitReturns`. The desktop-connected extension
 (`extension/tsconfig.json`) also enables `noUncheckedIndexedAccess`. The
 prerequisite cleanup removes unused declarations and makes return intents explicit. It retains the
 sign-in route's consent check and the side effects of discarded initializers.
-Desktop indexed-access work, web's two indexed-access diagnostics, exact
+Desktop indexed-access work, exact
 optional properties, broad assertion cleanup, source-wide formatting, the run
 store rewrite, and Rust lint remain out of this step.

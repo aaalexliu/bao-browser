@@ -1621,7 +1621,6 @@ export function workflowDetail(
     lastRunId?: string;
     selectedStep?: string;
     shots?: Record<string, string>;
-    share?: { link?: string; publishEnabled?: boolean; publishWhy?: string; exportEnabled?: boolean; exportWhy?: string };
   } = {},
 ): string {
   const inputs = doc.inputs || [];
@@ -1686,12 +1685,11 @@ export function workflowDetail(
   let site = "";
   try { site = doc.startUrl ? new URL(doc.startUrl).hostname : ""; } catch { /* Relative addresses have no hostname. */ }
   return `<section id="workflow-detail" data-workflow="${esc(doc.id)}">
-    <div class="workflow-overview"><div class="wf-toolbar">${workflowSidebarToggle()}<button type="button" class="link" data-screen="library" aria-label="Back to all workflows">${icon("back")}</button><span>Workflows</span><span class="wf-toolbar-spacer"></span><details id="workflow-options"><summary aria-label="More actions for this workflow">${icon("more")}</summary><div class="wf-options-panel">${shareMenu(doc, meta.share)}<div id="workflow-tools"></div></div></details><button type="button" data-screen="capture">${icon("record")}Record</button></div>
+    <div class="workflow-overview"><div class="wf-toolbar">${workflowSidebarToggle()}<button type="button" class="link" data-screen="library" aria-label="Back to all workflows">${icon("back")}</button><span>Workflows</span><span class="wf-toolbar-spacer"></span><details id="workflow-options"><summary aria-label="More actions for this workflow">${icon("more")}</summary><div class="wf-options-panel">${shareMenu(doc)}<div id="workflow-tools"></div></div></details><button type="button" data-screen="capture">${icon("record")}Record</button></div>
     <div class="wf-body"><header class="wf-head"><h2>${esc(doc.name)}</h2>${doc.summary ? `<p id="workflow-summary">${esc(doc.summary)}</p>` : ""}${doc.intent ? `<p id="workflow-intent">${esc(doc.intent)}</p>` : ""}
       <p class="wf-metadata">${site ? `${workflowStepKind({ action: "navigate", id: "" }).glyph}<span>${esc(site)}</span><span>·</span>` : ""}<span>${doc.steps.length} steps</span><span>·</span>${runs[0] ? `<span>Last run ${workflowRunStatus(runs[0])}</span><span>${esc(typeof runs[0].at === "number" ? formatWhen(runs[0].at) : "Time not recorded")}</span>` : `<span>Not run yet</span>`}</p>
       <div class="wf-actions"><button type="button" class="primary" data-screen="replay" data-workflow="${esc(doc.id)}">${icon("play")}Run…</button><button type="button" id="workflow-edit-inputs"${inputs.length ? "" : " disabled"}>Edit inputs…</button><button type="button" data-guide="${esc(doc.id)}">Guide me</button></div>${paths}
     </header>
-    <div id="workflow-conflicts"></div>
     <div id="workflow-steps">${rows ? `<table class="wf-steps" aria-label="Steps. Select a step to see it in the inspector."><thead><tr><th class="wf-number" scope="col">#</th><th class="wf-kind" scope="col"><span class="sr-only">Kind</span></th><th scope="col">Step</th><th class="wf-uses" scope="col">Uses input</th><th class="wf-check" scope="col"><span class="sr-only">Checks</span></th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty"><strong>No steps yet</strong><p>Record a task to add steps.</p><button type="button" data-screen="capture">Record a task</button></div>`}</div>
     <section class="wf-recent"><h3>Recent runs</h3>${history ? `<ul>${history}</ul>` : `<p class="quiet">No runs yet. Run this workflow to see what happened.</p>`}</section>
     </div></div>
@@ -1702,21 +1700,14 @@ export function workflowDetail(
   </section>`;
 }
 
-function shareMenu(
-  doc: { id: string; steps: { id: string }[] },
-  share: { link?: string; publishEnabled?: boolean; publishWhy?: string; exportEnabled?: boolean; exportWhy?: string } = {},
-): string {
-  const link = share.link || `bao://workflow/${doc.id}`;
-  const publishEnabled = share.publishEnabled === true;
-  const exportEnabled = share.exportEnabled !== undefined ? share.exportEnabled : doc.steps.length > 0;
-  const publishWhy = publishEnabled ? "" : (share.publishWhy || "Pair this Mac before listing.");
-  const exportWhy = exportEnabled ? "" : (share.exportWhy || "This workflow has no steps to export.");
+function shareMenu(doc: { id: string; steps: { id: string }[] }): string {
+  const link = `bao://workflow/${doc.id}`;
+  const exportEnabled = doc.steps.length > 0;
+  const exportWhy = exportEnabled ? "" : "This workflow has no steps to export.";
   return `<div class="share" data-testid="share-menu">
     <button type="button" data-testid="share-open" aria-expanded="false" aria-haspopup="menu">Share</button>
     <div class="share-panel" data-testid="share-panel" hidden role="menu">
       <button type="button" role="menuitem" data-testid="share-copy" data-copy="${esc(link)}">Copy link</button>
-      <button type="button" role="menuitem" data-testid="share-publish"${publishEnabled ? "" : " disabled"}>Publish to marketplace</button>
-      ${publishWhy ? `<p class="share-why" data-testid="share-publish-why">${esc(publishWhy)}</p>` : ""}
       <button type="button" role="menuitem" data-testid="share-export"${exportEnabled ? "" : " disabled"}>Export file</button>
       <button type="button" role="menuitem" data-testid="share-guide"${exportEnabled ? "" : " disabled"}>Export guide</button>
       ${exportWhy ? `<p class="share-why" data-testid="share-export-why">${esc(exportWhy)}</p>` : ""}
@@ -1740,7 +1731,6 @@ export interface VersionRow {
   };
   diff?: string;
   steps?: { id: string; label: string; before: string; after: string; changed: boolean }[];
-  deviceName?: string;
   history?: {
     stepId: string;
     source: string;
@@ -1749,12 +1739,6 @@ export interface VersionRow {
     score?: number;
     changed: string[];
   }[];
-  conflict?: {
-    mineDevice: string;
-    theirsDevice: string;
-    remoteVersion: number;
-    sides: { id: string; leftLabel: string; leftDetail: string; rightLabel: string; rightDetail: string; changed: boolean }[];
-  };
 }
 
 function versionChange(version: VersionRow): string {
@@ -1773,14 +1757,8 @@ function versionChange(version: VersionRow): string {
   return line + details;
 }
 
-/** A conflict draft counts steps that differ. A locator row lists the attributes that moved. */
-function changedPhrase(version: VersionRow, locator: { changed: string[] }): string {
-  if (version.conflict) {
-    const n = version.conflict.sides.filter((side) => side.changed).length;
-    if (n === 1) return "1 step";
-    if (n > 1) return `${n} steps`;
-    return "none";
-  }
+/** A locator row lists the attributes that moved. */
+function changedPhrase(locator: { changed: string[] }): string {
   return locator.changed.length ? locator.changed.join(", ") : "none";
 }
 
@@ -1788,7 +1766,7 @@ function locatorHeld(version: VersionRow): string {
   const rows = version.history?.length ? version.history : version.locator ? [version.locator] : [];
   if (!rows.length) return "";
   const body = rows.map((locator) => {
-    const changed = changedPhrase(version, locator);
+    const changed = changedPhrase(locator);
     return `<tr data-locator-source="${esc(locator.source)}" data-score="${locator.score ?? ""}" data-step="${esc(locator.stepId)}">
       <td><time>${esc(formatClock(locator.at))}</time></td>
       <td>${esc(locator.source)}</td>
@@ -1803,57 +1781,26 @@ function locatorHeld(version: VersionRow): string {
   </table>`;
 }
 
-export function workflowConflicts(versions: VersionRow[]): string {
-  return versions.filter((version) => version.conflict).map((version) => `<section class="card">${conflictView(version)}</section>`).join("");
-}
-
-function conflictView(version: VersionRow): string {
-  const conflict = version.conflict;
-  if (!conflict) return "";
-  const column = (device: string, pick: "left" | "right") => `<div data-testid="conflict-column" data-device="${esc(device)}">
-    <h4>${esc(device)}</h4>
-    <ol>${conflict.sides.map((side) => {
-      const label = pick === "left" ? side.leftLabel : side.rightLabel;
-      const detail = pick === "left" ? side.leftDetail : side.rightDetail;
-      return `<li data-changed="${side.changed ? "true" : "false"}"><strong>${esc(label)}</strong><span>${esc(detail)}</span></li>`;
-    }).join("")}</ol>
-  </div>`;
-  return `<p class="conflict-banner" data-testid="conflict-banner">Changed on ${esc(conflict.theirsDevice)} and ${esc(conflict.mineDevice)}</p>
-    <div class="conflict-diff" data-testid="conflict-diff">
-      ${column(conflict.theirsDevice, "left")}
-      ${column(conflict.mineDevice, "right")}
-    </div>
-    <div class="row">
-      <button type="button" class="primary" data-resolve="keep-mine" data-testid="keep-mine">Keep mine</button>
-      <button type="button" data-resolve="keep-theirs" data-testid="keep-theirs">Keep theirs</button>
-      <button type="button" data-resolve="keep-both" data-testid="keep-both">Keep both as a copy</button>
-    </div>`;
-}
-
 export function versionsPanel(versions: VersionRow[]): string {
   const rows = versions.map((version) => {
     const role = version.role === "live" ? "Live" : version.role === "draft" ? "Draft" : "Past";
-    const source = version.source === "heal" ? "Heal" : version.source === "edit" ? "Edit" : version.source === "restore" ? "Restore" : version.source === "conflict" ? "Conflict" : "Saved";
-    const promote = version.role === "draft" && !version.conflict
+    const source = version.source === "heal" ? "Heal" : version.source === "edit" ? "Edit" : version.source === "restore" ? "Restore" : "Saved";
+    const promote = version.role === "draft"
       ? `<button type="button" class="primary" data-promote-version="${esc(version.n)}">Promote</button>`
       : "";
-    const actions = version.conflict
-      ? ""
-      : `<div class="row">
-        <button type="button" data-restore-version="${esc(version.n)}">Restore as draft</button>
-        ${promote}
-      </div>`;
     return `<li data-testid="version" data-version="${esc(version.n)}" data-role="${esc(version.role)}">
       <div class="row">
         <strong>v${esc(version.n)}</strong>
         <span class="badge">${esc(role)}</span>
         <span class="quiet">${esc(source)}</span>
-        ${version.deviceName ? `<span class="quiet" data-testid="version-device">${esc(version.deviceName)}</span>` : ""}
         <time data-testid="version-time">${esc(formatClock(version.createdAt))}</time>
       </div>
       ${locatorHeld(version)}
-      ${version.conflict ? "" : versionChange(version)}
-      ${actions}
+      ${versionChange(version)}
+      <div class="row">
+        <button type="button" data-restore-version="${esc(version.n)}">Restore as draft</button>
+        ${promote}
+      </div>
     </li>`;
   }).join("");
   return `<section class="card" id="versions" data-testid="versions">

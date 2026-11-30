@@ -86,11 +86,10 @@ import { RUNNING_CHROME_EXTENSION_OFF } from "../extension/running-chrome";
 import { workflowDriver, type Gesture } from "../extension/protocol";
 import { CDP_LIVE_SERVER_REFUSAL, EXTENSION_NOT_CONNECTED, refusesOwnedBrowser, replayRefusal } from "../cdp-live/launch-guard";
 import { defaultConfigHome } from "../extension/install-host";
-import { keepMine, openConflict, pairDevice, publishWorkflow, resolveConflict, restoreScheduledBackup, revealBackup, runScheduledBackup, setBackupSchedule, setCategoryEnabled, syncAll, syncStatus, workflowShare } from "../v1/sync";
 import { draftVersion, listVersions, promoteVersion, restoreVersion, versionDocument } from "../v1/versions";
 import { stepTitle, stepInputName, stepCheck, stepSensitive, parseWorkflow, type HealMode, type ReplayArgs, type WorkflowStep, type WorkflowV2 } from "../v1/schema";
 
-import { applyImportAnswers, importQuestions, markImported } from "../../../web/src/lib/import-sheet";
+import { applyImportAnswers, importQuestions, markImported } from "./import-sheet";
 import { savedValueLine } from "../v1/saved-inputs";
 import { reusableInputs } from "../../../shared/saved-secrets";
 import { decideOpen, parseBaoLink, receiptLink, type OpenedView } from "./deeplink";
@@ -575,7 +574,6 @@ export async function startApp(opts: {
         return sendPicture(res, path.join(library.root, "live-session", "shots", name));
       }
       if (req.method === "GET" && url.pathname === "/api/state") {
-        runScheduledBackup(library);
         syncPending();
         const seatView = view();
         const listing = library.list();
@@ -628,7 +626,6 @@ export async function startApp(opts: {
           extractPicker: proposal && !proposal.error ? extractPickerHtml(proposal) : "",
           notifications,
           promotions: listing.workflows.map((workflow) => library.readPromotion(workflow.id)).filter(Boolean),
-          sync: syncStatus(library),
           update: updater.view(),
           opened,
           saveSheet: saveSheetState(),
@@ -797,20 +794,6 @@ export async function startApp(opts: {
         const file = workflowPoster(library, id);
         if (!file) return json(res, { error: "no picture" }, 404);
         return sendPicture(res, file);
-      }
-      if (req.method === "GET" && url.pathname.startsWith("/api/workflows/") && url.pathname.endsWith("/share")) {
-        const id = decodeURIComponent(url.pathname.split("/")[3] || "");
-        return json(res, await workflowShare(library, id));
-      }
-      if (req.method === "POST" && url.pathname.startsWith("/api/workflows/") && url.pathname.endsWith("/publish")) {
-        const id = decodeURIComponent(url.pathname.split("/")[3] || "");
-        try {
-          const result = await publishWorkflow(library, id);
-          return json(res, result, result.ok ? 200 : 409);
-        } catch (err) {
-          const why = err instanceof Error ? err.message : "The clean replay did not pass.";
-          return json(res, { ok: false, why }, 409);
-        }
       }
       if (req.method === "GET" && url.pathname.startsWith("/api/workflows/") && url.pathname.endsWith("/inputs")) {
         const id = decodeURIComponent(url.pathname.split("/")[3] || "");
@@ -989,7 +972,7 @@ export async function startApp(opts: {
         }
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {
-        const body = await readBody(req) as { heal?: Settings["heal"]; promoteAfter?: number; actTimeoutMin?: number; circuitLimit?: number; syncServer?: string; replay?: unknown; pageEngine?: string; chromeProfile?: string; chromeProfileExtensions?: unknown; keepAgentBrowserOpen?: unknown; healSource?: unknown };
+        const body = await readBody(req) as { heal?: Settings["heal"]; promoteAfter?: number; actTimeoutMin?: number; circuitLimit?: number; replay?: unknown; pageEngine?: string; chromeProfile?: string; chromeProfileExtensions?: unknown; keepAgentBrowserOpen?: unknown; healSource?: unknown };
         const patch: Partial<Settings> = {};
         if (body.healSource !== undefined) {
           const source = body.healSource as Partial<{ kind: string; provider: string; key: string }> | null;
@@ -1033,7 +1016,6 @@ export async function startApp(opts: {
         if (typeof body.circuitLimit === "number" && body.circuitLimit >= 1 && body.circuitLimit <= 50) {
           patch.circuitLimit = Math.round(body.circuitLimit);
         }
-        if (typeof body.syncServer === "string") patch.syncServer = body.syncServer;
         if (typeof body.replay === "boolean") patch.replay = body.replay;
         if (!Object.keys(patch).length) return json(res, { error: "settings" }, 400);
         return json(res, library.updateSettings(patch));
@@ -1047,42 +1029,6 @@ export async function startApp(opts: {
         const hostAccess = hostAccessMode(value.access);
         library.updateSettings({ hostAccess });
         return json(res, { hostAccess });
-      }
-      if (req.method === "POST" && url.pathname === "/api/sync/pair") {
-        const body = await readBody(req) as { code?: string; server?: string; name?: string; secret?: string };
-        if (!body.code || !body.server) return json(res, { error: "code and server" }, 400);
-        return json(res, await pairDevice(library, { code: body.code, server: body.server, name: body.name, secret: body.secret }));
-      }
-      if (req.method === "POST" && url.pathname === "/api/sync") {
-        const body = await readBody(req) as { mode?: "sync" | "push" | "pull" };
-        const mode = body.mode === "push" || body.mode === "pull" ? body.mode : "sync";
-        return json(res, await syncAll(library, mode));
-      }
-      if (req.method === "POST" && url.pathname === "/api/sync/category") {
-        const body = await readBody(req) as { category?: string; enabled?: boolean };
-        return json(res, setCategoryEnabled(library, String(body.category || ""), Boolean(body.enabled)));
-      }
-      if (req.method === "POST" && url.pathname === "/api/sync/backup") {
-        const body = await readBody(req) as { schedule?: string; action?: string };
-        if (body.action === "restore") return json(res, restoreScheduledBackup(library));
-        return json(res, setBackupSchedule(library, String(body.schedule || "off")));
-      }
-      if (req.method === "POST" && url.pathname === "/api/sync/reveal") {
-        const target = revealBackup(library);
-        const command = process.platform === "darwin" ? "open" : "xdg-open";
-        const args = process.platform === "darwin" ? ["-R", target] : [target];
-        const child = spawn(command, args, { stdio: "ignore", detached: true });
-        child.on("error", () => undefined);
-        child.unref();
-        return json(res, { ok: true });
-      }
-      if (req.method === "POST" && url.pathname === "/api/sync/conflict") {
-        const body = await readBody(req) as { id?: string; action?: string };
-        if (!body.id) return json(res, { error: "id" }, 400);
-        if (body.action === "open") return json(res, openConflict(library, body.id));
-        if (body.action === "keep" || body.action === "keep-mine") return json(res, await keepMine(library, body.id));
-        if (body.action === "keep-theirs" || body.action === "keep-both") return json(res, await resolveConflict(library, body.id, body.action));
-        return json(res, { error: "action" }, 400);
       }
       if (req.method === "POST" && url.pathname === "/api/workflows/reveal") {
         const command = process.platform === "darwin" ? "open" : "xdg-open";
@@ -1634,11 +1580,7 @@ export async function startApp(opts: {
         const body = await readBody(req) as { id: string; stepId: string; patch: HealProposal["patch"]; runId?: string; healId?: string };
         const next = keepPatch(library.read(body.id), body.stepId, body.patch, { runId: body.runId, score: 100 });
         draftVersion(library, next, "heal");
-        if (body.runId && body.healId) {
-          const recorded = library.appendDecision(body.runId, { ts: Date.now(), healId: body.healId, decision: "keep" });
-          const heal = (recorded.heals as HealRecord[]).find((item) => item.id === body.healId);
-          if (heal) library.noteHealPromotion(body.id, heal);
-        }
+        if (body.runId && body.healId) library.appendDecision(body.runId, { ts: Date.now(), healId: body.healId, decision: "keep" });
         return json(res, next);
       }
       if (req.method === "POST" && url.pathname === "/api/heal/revert") {

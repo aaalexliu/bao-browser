@@ -7,11 +7,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "postinstall": "npm ci --prefix web",
-    "lint": "eslint desktop/src desktop/test extension/src web/src shared --max-warnings 0",
+    "lint": "eslint desktop/src desktop/test extension/src shared --max-warnings 0",
     "lint:prune": "npm run lint -- --prune-suppressions",
-    "arch:check": "depcruise desktop/src extension/src web/src shared --config .dependency-cruiser.cjs --ignore-known && depcruise desktop/src extension/src web/src shared --config .dependency-cruiser.runtime.cjs",
-    "arch:prune": "depcruise desktop/src extension/src web/src shared --config .dependency-cruiser.cjs --baseline --baseline-mode shrink-only",
+    "arch:check": "depcruise desktop/src extension/src shared --config .dependency-cruiser.cjs --ignore-known && depcruise desktop/src extension/src shared --config .dependency-cruiser.runtime.cjs",
+    "arch:prune": "depcruise desktop/src extension/src shared --config .dependency-cruiser.cjs --baseline --baseline-mode shrink-only",
     "baselines:check": "node scripts/check-baselines.mjs",
     "check:static": "npm run baselines:check && npm run typecheck && npm run lint && npm run arch:check",
     "hooks:enable": "git config core.hooksPath .githooks",
@@ -19,7 +18,7 @@
     "icons": "node assets/gen-icons.mjs",
     "icons:mac": "node assets/gen-mac-icon.mjs",
     "promo": "node assets/gen-promo.mjs",
-    "typecheck": "npm run typecheck:desktop && npm run typecheck:extension && npm --prefix web run typecheck",
+    "typecheck": "npm run typecheck:desktop && npm run typecheck:extension",
     "typecheck:desktop": "tsc -p tsconfig.desktop.json --noEmit",
     "typecheck:extension": "tsc -p extension/tsconfig.json --noEmit",
     "build:desktop": "tsc -p tsconfig.desktop.json",

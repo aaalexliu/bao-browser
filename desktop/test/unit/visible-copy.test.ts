@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { emptyLogin, loginsScreen, syncPanel } from "../../src/app/logins-view";
+import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
 import {
   actBar,
   libraryTable,
@@ -137,7 +137,6 @@ test("rendered product pages never contain the listen address", () => {
     ["teach", teachHome([{ id: "wf", name: `Open ${LISTEN}` }])],
     ["network", networkPane([{ stepId: "open", method: "GET", url: LISTEN, status: 200 }], "open")],
     ["logins", loginsScreen(login)],
-    ["sync", syncPanel({ server: "https://bao.example", deviceName: "Ada's Mac" })],
     ["notice", notices([{ title: "You need to act", body: `Open ${LISTEN}` }])],
     ["guide", guideHtml(doc, new Map())],
   ];
@@ -152,7 +151,6 @@ test("rendered product pages never contain the listen address", () => {
   assert.match(pages[5][1], /Fixture</);
   assert.match(pages[6][1], /<strong>Fixture<\/strong>/);
   assert.match(pages[6][1], /data-recheck="fixture4:4787"/);
-  assert.match(pages[7][1], /placeholder="Pairing server"/);
   assert.equal(visibleCopy(`Open ${LISTEN} — keep the note`), `Open the fixture — keep the note`);
 });
 

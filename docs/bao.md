@@ -191,7 +191,7 @@ Billing follows the Cursor plan. Cursor's CLI docs say headless print mode is a 
 
 ### 2026-10-22 — Clocks use the machine zone
 
-The desktop window and the web app share one formatter (`web/src/lib/time.ts`). A shown time is the machine's zone with the short zone name, for example `Oct 22, 12:50 AM EDT`. A time from the last day also leads with how long ago (`23 min ago · Oct 22, 12:50 AM EDT`) on rows that have the room: Heals, the runs list, saved logins, and the workflow's last run. The recent-runs header is the zoned clock, and the hover adds the relative phrase. Stored instants, HAR times, and cookie expirations stay ISO. A unit test renders those pages and fails if an ISO `Z` timestamp, a `YYYY-MM-DD` date, or a clock with no zone is left in the HTML.
+The desktop window uses one formatter (`desktop/src/v1/time.ts`). A shown time is the machine's zone with the short zone name, for example `Oct 22, 12:50 AM EDT`. A time from the last day also leads with how long ago (`23 min ago · Oct 22, 12:50 AM EDT`) on rows that have the room: Heals, the runs list, saved logins, and the workflow's last run. The recent-runs header is the zoned clock, and the hover adds the relative phrase. Stored instants, HAR times, and cookie expirations stay ISO. A unit test renders those pages and fails if an ISO `Z` timestamp, a `YYYY-MM-DD` date, or a clock with no zone is left in the HTML.
 
 ### 2026-10-22 — Act prompts survive a restart
 
@@ -221,9 +221,9 @@ The integration branch (pull request 58) is the tree a Mac build should use. It 
 - Recent runs are a grid: steps down the side, the last runs across, newest on the right. Each column header is the machine-local clock with its zone (`Oct 22, 12:50 AM EDT`). Hover a cell for the run id, and for a run from the last day, how long ago. [Bao desktop v1](v1.md#you-need-to-act) describes the current login handoff.
 - The current optional Mac helper behavior is in [Bao desktop v1](v1.md#install-and-run); grant requirements are in [permissions](permissions.md).
 - Chrome login import from pull request 57. One site at a time, after a click: cookies, localStorage, and IndexedDB into Bao's own Chrome. Session cookies survive a clean exit. A saved site is probed before a run, and a dead session stops as needs sign-in instead of failing a later step.
-- Sync, the marketplace, and the MCP catalog from pull request 59. `bao sync` pairs and pushes or pulls. See [MCP](#mcp) for the current local tool catalog. The Mac Accessibility driver is `bao mcp-ax`. The web app under `web/` is the registry. Replay still happens on the device.
+- Sync, the marketplace, and the MCP catalog from pull request 59. See [MCP](#mcp) for the current local tool catalog. The Mac Accessibility driver is `bao mcp-ax`. Sync, the marketplace and the `web/` registry were later removed; see [Replay removed](replay-removed.md).
 
-`docs/mac-build.md` is the path from a fresh macOS account to the signed `Bao.app`. `docs/mac-test.md` is the pass on an installed app. Pull request 58 landed on `v1/desktop` as a merge commit. Pull request 57 followed it. Pull request 59 is rebased on `v1/desktop` and stays open for that merge. Replay → Re-run with past inputs can reuse saved inputs, including passwords. OTP still asks for a fresh code. Settings → Technical details → Sync pairs this Mac. `BAO_CHROME_NO_SANDBOX=1` adds `--no-sandbox` and `--disable-dev-shm-usage` on Linux only. It does nothing on macOS.
+`docs/mac-build.md` is the path from a fresh macOS account to the signed `Bao.app`. `docs/mac-test.md` is the pass on an installed app. Pull request 58 landed on `v1/desktop` as a merge commit. Pull request 57 followed it. Pull request 59 is rebased on `v1/desktop` and stays open for that merge. Replay → Re-run with past inputs can reuse saved inputs, including passwords. OTP still asks for a fresh code. `BAO_CHROME_NO_SANDBOX=1` adds `--no-sandbox` and `--disable-dev-shm-usage` on Linux only. It does nothing on macOS.
 
 # Importing one site's login
 
@@ -341,46 +341,17 @@ If the prompt is missed, dismissed, or the item is absent, Bao does not decrypt,
 
 A dismissed prompt starts with `The keychain prompt was dismissed.` A missing item is titled `Chrome Safe Storage is not in the keychain` and says Bao looked for that item and did not decrypt any cookies. The secret itself is not shown, logged, or written into the result.
 
-# Sync, share, and run Bao workflows
+# Run Bao workflows
 
-Bao keeps a workflow as [schema v4](workflow-schema.md) JSON on the Mac that recorded it. A heal or an edit is a new version. The Versions panel lists each one in local time, with the machine's zone label. Restore saves that version as a draft. Replay keeps using the live file until the draft is promoted. A registry lets that Mac meet your other Macs, and a web app lets you share or list a workflow. Replay still happens on a device. Sync strips saved password/secret defaults, credential-like values, cookies, and authorization fields before sending. It keeps other owner data and saved pictures without requiring a redaction marker. The registry accepts direct pushes without another credential-stripping pass. Outgoing workflow, run, and review step pictures become JPEGs bounded by 720x480 at quality 70. Workflow pictures exclude sensitive and secret-input steps; marketplace reviews keep their existing private-step exclusions. Picture sizing touches only top-level step-shot bytes; other owner data, samples, nested data, and sealed references stay unchanged. Sync bodies stay below 4 MB; excess pictures are omitted and counted in the sync result. A transport refusal leaves the workflow and run history retryable while unrelated sync categories continue.
-
-## Run it locally
-
-From the repo root, with Node 24 or newer. `npm ci` installs `web/` as well:
-
-```bash
-npm ci
-npm --prefix web run dev
-```
-
-The dev server uses PGlite under `web/.data/pglite` and files under `web/.data/blobs` when `DATABASE_URL` is unset. `BAO_AUTH_STUB=1` (or any non-production run) returns the email sign-in link in the response instead of sending mail. The GitHub button signs you in as a verified stub user on a local build. Do not set `BAO_AUTH_STUB` on a hosted deployment. Production refuses to start if it is set. A hosted registry uses `BAO_OWNER_EMAIL` and `BAO_INVITE_SECRET` instead: sign-in accepts that email only, and only with the secret.
-
-Pair a Mac from Devices. The page shows a code. Type it in the Mac app under Settings → Technical details → Sync. The command line is the other way:
-
-`npm run bao` does not compile. Run `npm run build:desktop` first.
-
-```bash
-npm run build:desktop
-npm run bao -- sync pair CODE --server http://127.0.0.1:3000
-npm run bao -- sync
-```
-
-A hosted registry also needs the invite secret on that command (`--secret`) or in the Settings → Technical details → Sync field. Paste it once. It is stored in `sync.json` with the device token and is not sent on later syncs. Local `vercel dev` leaves the owner variables unset, so pairing does not ask for a secret.
-
-`bao sync` pushes local changes, pulls newer versions, and refreshes the device list. The first sync copies `workflows/`, `runs/`, and `settings.json` to `backups/before-sync-<time>/` before anything is sent. Back up daily or Back up weekly, beside that copy, writes `backups/scheduled-<time>/` when the interval is due. Settings → Technical details → Sync shows the backup as a local phrase from the shared formatter, such as “Last night, 2:00 AM EDT”. Reveal in Finder opens that folder. The path stays on the tooltip. Each cloud version records the device and the parent version. A push whose parent is not the cloud's latest is stored as a conflict draft and does not replace the head. The desktop workflow detail shows a conflict banner above the steps, outside More actions. It names both Macs, shows the steps side by side, and offers Keep mine, Keep theirs, and Keep both as a copy. The workflow page shows a Conflict badge, both device names, and the same version numbers as the Mac. Its buttons name the devices, such as Keep Ada's Mac and Keep Home Mac, plus Keep both as a copy. The crop line appears only when a step picture is stored. The copy you had is also written to `conflicts/<id>.json`. An edit to a readable workflow made while the Mac is offline waits in the outbox and pushes the next time sync reconnects. The device token is stored in `sync.json` mode `0600` and is not returned by the local app's `/api/state`.
-
-The web Devices page lists each paired Mac with the time it last synced, how many workflows that sync held, and Unpair. Settings → Technical details → Sync shows the paired devices, item counts per site category, and a toggle for workflows, run history, heal records, and settings. While a category is catching up it reads “N on this device of M in the cloud.” An offline Mac finishes that catch-up the next time sync reaches the account. Those times use the shared formatter in `web/src/lib/time.ts`. A device row from the last day leads with how long ago and then the zoned clock (`just now · Oct 22, 12:41 AM EDT`). This Mac's last sync is the zoned clock (`Oct 22, 12:41 AM EDT`). Optional Mac helper behavior is in [Bao desktop v1](v1.md#install-and-run). [Saved-file secret handling](permissions.md#secret-text-in-saved-files) defines local value retention, outbound omissions, and missing-value limits.
-
-Sync skips damaged local workflows on push and leaves their files untouched on pull, even when a cloud copy exists. It removes their queued edits from the outbox. Local workflow counts include only readable workflows. For catch-up checks, a damaged file counts as present only when its ID is already in this Mac's sync history; an unrelated damaged file cannot cover a missing cloud workflow. See [Library recovery](v1.md#install-and-run) to repair those files.
+Bao keeps a workflow as [schema v4](workflow-schema.md) JSON on the Mac that recorded it. A heal or an edit is a new version. The Versions panel lists each one in local time, with the machine's zone label. Restore saves that version as a draft. Replay keeps using the live file until the draft is promoted. Sync, the `web/` registry and the marketplace were removed; see [Replay removed](replay-removed.md).
 
 ## Share a workflow
 
-On the workflow page, mark which inputs are asked on import. Share copies the `bao://workflow/<id>` link, opens the public preview, and exports the workflow file. Publish stays disabled until a device replays the publication copy, and a failed clean replay stays disabled with the reason beside it. Export stays disabled, with a reason, when the workflow has no steps. Only inputs the author marks `askOnImport` become import questions through `prepareImport` in `web/src/lib/import-sheet.ts`. Names, emails, phone numbers, addresses, and file paths remain in the copy. Saved password/secret defaults and credential-like values still strip. Nothing is saved until the author's required questions are answered.
+On the workflow page, mark which inputs are asked on import. Share copies the `bao://workflow/<id>` link and exports the workflow file or its guide. Export stays disabled, with a reason, when the workflow has no steps. Only inputs the author marks `askOnImport` become import questions, through `importQuestions` in `desktop/src/app/import-sheet.ts`. Names, emails, phone numbers, addresses, and file paths remain in the copy. Nothing is saved until the author's required questions are answered.
 
-Local import answers become defaults in the recipient's private Library, including password and email answers. File inputs still use the file picker and do not keep an absolute path as a default. Cloud registry imports keep ordinary answers as defaults but omit secret and file defaults. A non-personal sample is shown as an example.
+Local import answers become defaults in the recipient's private Library, including password and email answers. File inputs still use the file picker and do not keep an absolute path as a default.
 
-Each workflow and each marketplace listing has two links. `bao://workflow/<id>` opens that workflow. `bao://import/<id>` opens the import sheet and does not save until the questions are answered. `bao://run/<id>?inputs=<json>` opens the local run form with matching inputs filled in, including secret inputs. File inputs are skipped. A fresh OTP supplied explicitly in the link or at runtime is allowed; saved defaults and prior runs never supply it. A run link can contain a password, so treat the link as sensitive.
+Each workflow has two links. `bao://workflow/<id>` opens that workflow. `bao://import/<id>` opens the import sheet and does not save until the questions are answered. `bao://run/<id>?inputs=<json>` opens the local run form with matching inputs filled in, including secret inputs. File inputs are skipped. A fresh OTP supplied explicitly in the link or at runtime is allowed; saved defaults and prior runs never supply it. A run link can contain a password, so treat the link as sensitive.
 
 ```bash
 npm run bao -- open bao://workflow/<id>
@@ -388,20 +359,6 @@ npm run bao -- open bao://import/<id>
 ```
 
 Replay → Re-run with past inputs can reuse saved passwords from the last run. The local Library keeps those values. OTP still asks for a fresh code.
-
-## List a workflow
-
-Publish shows the domains the workflow touches, the last replayed-green date, and a verified-author badge when the account is verified. The copy keeps personal values and pictures, but strips saved credentials.
-
-Listing stays disabled until a device replays that publication copy:
-
-```bash
-npm run bao -- sync review <id> --inputs inputs.json
-```
-
-`bao sync review` replays on this Mac and records the hash of the public copy. That review does not stamp last green. Confirming the listing runs the public copy once more, in a clean throwaway browser, against its public site. That run stamps Verified. A passed replay on a Mac also stamps last green, and sync carries that time to the other Macs. A failing replay blocks the listing, names the step, and leaves List it disabled. The reason beside that button is a sentence. Replay again runs the clean browser once more. The marketplace card counts that clean replay: when no device run was stored it says “Verified by 1 replay” instead of “0 runs.” The listing page shows the step list with saved pictures, one Inputs section, the sites it touches, and the version history. Before the first run it shows a permissions preview: the sites (listed once), the inputs (a secret is a label and a secret tag, and you enter it on your device), whether it runs in the browser or with computer use, and whether it includes a human confirm step or can press submit. Install opens `bao://import/<id>` without an Allow step or a marketplace sign-in requirement. A signed-in account can copy a listing to its library directly. Submit steps have no Always ask tag or trust default. Explicit human workflow steps still wait for the person. The replay clock is labeled Publisher replayed green. After you run it, Your last green is a separate line and does not move the publisher's time. Share copies the workflow link and the import link. Report a problem is a quiet link at the bottom of the page. There is no payment step.
-
-Example workflows (a fixture sign-in, a row pick, a username, a file upload, Wikipedia search, and a public form) ship private. They show up in the marketplace only after the device review and that clean replay both pass. A fixture sign-in stays unlisted when the released copy lacks the password needed for a clean replay. The local Library can retain that password, but the released copy omits secret defaults.
 
 ## MCP
 
@@ -417,11 +374,11 @@ The operational steps for the default `bao mcp` server are in [Agent quickstart]
 
 ### Replay switch
 
-Saved-workflow replay is off until you turn on **Settings → Replay → Replay saved workflows**. The choice is `replay` in the Library's `settings.json`. It stays on this Mac and does not sync.
+Saved-workflow replay is off until you turn on **Settings → Replay → Replay saved workflows**. The choice is `replay` in the Library's `settings.json`. It stays on this Mac.
 
 While it is off:
 
-- The app has two places, Runs and Settings. Workflows, Record, the heal review, the command palette's workflow entries, and a run's re-run buttons do not show. Settings leaves out Runs and heals and AI help, and its Technical details leave out Sync and the extension's Chrome sites.
+- The app has two places, Runs and Settings. Workflows, Record, the heal review, the command palette's workflow entries, and a run's re-run buttons do not show. Settings leaves out Runs and heals and AI help, and its Technical details leave out the extension's Chrome sites.
 - The app answers 403 with `Replay is off. Turn on Replay in Bao Settings to use saved workflows.` to a request that starts a replay or a recording, imports a workflow, or opens a workflow link. A `bao://receipt/<run id>` link still opens.
 
 `BAO_REPLAY=1` turns Replay on for a Library that has saved no choice. The test runners set it; see [Desktop tests](../desktop/test/README.md).
@@ -431,12 +388,6 @@ Use Bao's tools to find runs, not folder browsing. Catalog success and error rep
 `get_run` takes `run_id` and reads `runs/<run_id>.json` in the selected library. Lookup does not rewrite the file. The app's Runs view lists stored records in `runs/` and skips unreadable or invalid run records.
 
 For a stored-only run, `status` keeps the saved spelling, using the envelope's status when present. `outcome` maps `passed`, `ok`, and `completed` to `ok`; `needs-sign-in` to `needs_signin`; and `paused`, `running`, and `idle` to `needs_human`. `needs_signin`, `needs_approval`, and `needs_human` keep their names. `recording` maps to `recording`; `failed`, `timed-out`, `timeout`, and `stopped` map to `failed`. Unrecognized statuses, including an empty string, return `unknown` with the raw `status`, not an error. On an `ok` outcome, `step` is the saved envelope step, else the stored failure step, else the last step with an id, or absent when the run has no steps. A recording capture points `step` at the stopped step and includes no reason or ask. Any other outcome uses the envelope step, else the stored failure step, else the stopped step. An `ok` outcome's reason is the envelope reason, else the stored failure reason, and not a failed step's reason. Any other non-recording outcome uses the envelope reason, then the stored failure, then the stopped step. A recording run includes no reason. Ask comes from the envelope, and for an outcome other than `ok` falls back to that reason. Outputs and step statuses are retained, but these receipts have empty `readBack` strings. Capture receipts also keep each command's label, target, native command, arguments, and exit code. When set, they also keep `afterShot` (the page picture file), `afterShotError` (why that picture is missing), and `shotNote` (the fallback note). `native.screenshots` stays native screenshot copies only. Native stdout and stderr each include only their first 1,000 characters, with `stdoutTruncated`, `stdoutLength`, `stderrTruncated`, and `stderrLength` recording truncation and original lengths. A capture's `link` is `bao://receipt/<runId>`, which opens that exact run in Bao's Runs view without a saved workflow. `nativeOutputNote` points to that link for full output. Saved-workflow receipts and workflow links stay unchanged. `pageClass` is included only when the final saved page classification is `bot_wall` or `login_wall`. A capture whose opening call named a Chrome profile also returns `profileChoice`. [Choose the Chrome profile](agent-browser-engine.md#choose-the-chrome-profile) owns that field.
-
-## Deploy
-
-The click-through for a hosted registry is [web/README.md](../web/README.md). It imports this repo with root `web/`, sets `BAO_OWNER_EMAIL` and a generated `BAO_INVITE_SECRET`, leaves Standard Protection on, connects a private Blob store and Neon from the Marketplace, and points Settings → Technical details → Sync at the production domain. This repo does not create the project or the stores.
-
-The app uses the Neon serverless driver when `DATABASE_URL` is a hosted Postgres URL, and the `pg` driver for `localhost`. Blob uploads use the private store when `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` is set. With neither, the files stay on disk, which is the local path above.
 
 # Bao MCP drivers
 
