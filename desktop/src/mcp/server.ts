@@ -1,7 +1,7 @@
 import { baoUserHome, resolveLibraryIdentity, tildePath, type LibraryIdentity } from "../home";
 import { getRun } from "./catalog";
 import { frameRpc, takeRpcChunk } from "./frame";
-import { Library } from "../v1/store";
+import { Library, type RunPlan, type StoredRun } from "../v1/store";
 import { AGENT_BROWSER_COMMANDS, AgentBrowserProxy, otherTaskClosed, type AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
 import { abandonVideoOnHostStop, noteStepOutput, type RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import { fileFacts, fullPath } from "../engines/agent-browser-files";
@@ -82,7 +82,7 @@ const FINISH_TASK_TOOL = {
 
 const START_TASK_TOOL = {
   name: "start_task",
-  description: "Start a Bao browser task: open url in a new task tab and start the run. Call it first for every browser task, instead of agent_browser open. It ends any other open task. It is agent_browser command=open with no run_id: browser, profile, profile_reason, task, prompts, and why mean the same, and the result is the same, including the Chrome profile question when Chrome has several profiles and none is named; retry start_task with profile then. The result names the run id: send it as run_id on every later agent_browser call and on finish_task. In MCP Apps hosts the result shows the run's one card, which reads the run every few seconds and shows the newest step's sentence and page picture, the owner's ask during a sign-in or check, and Passed or Failed when the run ends; agent_browser calls draw no card.",
+  description: "Start a Bao browser task: open url in a new task tab and start the run. Call it first for every browser task, instead of agent_browser open. It ends any other open task. It is agent_browser command=open with no run_id: browser, profile, profile_reason, task, prompts, and why mean the same, and the result is the same, including the Chrome profile question when Chrome has several profiles and none is named; retry start_task with profile then. The result names the run id: send it as run_id on every later agent_browser call and on finish_task. In MCP Apps hosts the result shows the run's one card, which reads the run every few seconds and shows the newest step's sentence and page picture, the owner's ask during a sign-in or check, and Passed or Failed when the run ends; agent_browser calls draw no card. When you read a past run of the same task with get_run, send past_run_id and changes: what you will do differently from it, each a one-line summary, a longer detail, and the past run's step numbers it is about. Bao checks the run and the step numbers before it opens anything, and stores the changes on this run.",
   inputSchema: {
     type: "object", properties: {
       url: { type: "string", minLength: 1, description: "The page to open, as for agent_browser open." },
@@ -92,6 +92,13 @@ const START_TASK_TOOL = {
       task: { type: "string", description: "A short name for the task you are doing, such as \"Download the October statement\". Bao stores it on the run as its name and the card shows it. finish_task's task replaces it." },
       prompts: { ...PROMPTS_SCHEMA, description: PROMPTS_DESCRIPTION },
       why: AGENT_BROWSER_TOOL.inputSchema.properties.why,
+      past_run_id: { type: "string", description: "The run id of the past run of the same task you read with get_run. Send it with changes." },
+      changes: { type: "array", minItems: 1, maxItems: 20, description: "What you will do differently from the past run, one change per item. Bao shows them near the top of this run's receipt, beside the time, steps, and tool output of both runs.",
+        items: { type: "object", properties: {
+          summary: { type: "string", minLength: 1, maxLength: 200, description: "One line, such as \"Skip the 120 page reads; go straight to Add a place\"." },
+          detail: { type: "string", minLength: 1, maxLength: 2000, description: "What the past run did, what you will do instead, and why." },
+          steps: { type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, maxItems: 100, description: "The past run's step numbers this change is about, as get_run numbers them." },
+        }, required: ["summary", "detail", "steps"], additionalProperties: false } },
     }, required: ["url"], additionalProperties: false,
   },
 } as const;
@@ -271,7 +278,11 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
       else if (name === "start_task") {
         if (typeof args.url !== "string" || !args.url.trim()) throw new Error("start_task requires url, the page to open");
         const { browser, profile, profile_reason, task, prompts, why } = args;
+        const plan = planArg(ctx.library, args.past_run_id, args.changes);
         const opened = await proxyTool({ command: "open", args: [args.url.trim()], browser, profile, profile_reason, task, prompts, why }, ctx, "run");
+        // An open that failed to start a session, or asked which Chrome profile, leaves no run to hold the plan; the retry sends it again.
+        const opening = ctx.proxy.lastCommand;
+        if (plan && opening?.step.native.command === "open") ctx.proxy.notePlan(opening.runId, plan);
         // A host that forwards _meta draws the run card at once; Claude Desktop drops it, and the app reads the run by the id in content.
         const runId = ctx.ui && "structuredContent" in opened ? opened.structuredContent?.run_id : undefined;
         let view;
@@ -486,6 +497,32 @@ function withLibrary(result: object, identity: LibraryIdentity): Record<string, 
     active: { path: tildePath(identity.active.path, prefix) },
     inactive: identity.inactive.map((item) => ({ ...item, path: tildePath(item.path, prefix) })),
   } };
+}
+
+/** start_task's changes against a past run, checked against that run before anything opens. */
+function planArg(library: Library, pastRunId: unknown, changes: unknown): RunPlan | undefined {
+  if (pastRunId === undefined && changes === undefined) return undefined;
+  if (typeof pastRunId !== "string" || !pastRunId.trim() || changes === undefined) throw new Error("start_task takes past_run_id and changes together: the past run you read with get_run, and what you will do differently from it");
+  let past: StoredRun;
+  try { past = library.readRun(pastRunId.trim()); }
+  catch { throw new Error(`past_run_id ${pastRunId} names no run in this Library. Find it with list_runs.`); }
+  const steps = past.steps.length;
+  if (!Array.isArray(changes) || changes.length < 1 || changes.length > 20) throw new Error("changes must list 1 to 20 changes");
+  return {
+    pastRunId: past.id,
+    changes: changes.map((item: unknown, index) => {
+      const change = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+      const summary = typeof change.summary === "string" ? change.summary.replace(/\s+/g, " ").trim() : "";
+      const detail = typeof change.detail === "string" ? change.detail.trim() : "";
+      if (!summary || summary.length > 200) throw new Error(`change ${index + 1} needs a summary of at most 200 characters`);
+      if (!detail || detail.length > 2000) throw new Error(`change ${index + 1} needs a detail of at most 2000 characters`);
+      const named = change.steps;
+      if (!Array.isArray(named) || named.length < 1 || named.length > 100 || !named.every((step) => Number.isSafeInteger(step) && step >= 1 && step <= steps)) {
+        throw new Error(`change ${index + 1} needs steps: 1 to 100 of the past run's step numbers, each from 1 to ${steps}`);
+      }
+      return { summary, detail, steps: [...new Set(named as number[])].sort((a, b) => a - b) };
+    }),
+  };
 }
 
 function doneList(value: unknown): string[] {

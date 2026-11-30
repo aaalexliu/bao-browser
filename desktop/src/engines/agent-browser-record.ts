@@ -8,7 +8,7 @@ import { fileOperands } from "../v1/file-operands";
 import { formatClock } from "../v1/time";
 import { AGENT_CLOSED_ASK, AGENT_STEP_FAILED, AGENT_WAIT_ENDED } from "../v1/stop-copy";
 import { RUN_SCHEMA_ID, stepTitle, type StepCaption } from "../v1/schema";
-import { Library, type StoredRun } from "../v1/store";
+import { Library, type RunPlan, type StoredRun } from "../v1/store";
 import { shotFile, shotFormat, type ShotBox } from "../v1/shots";
 import { handedBack } from "../../../shared/takeover-overlay";
 import { describeStep, landmarkKeys, ownerReply, TASK_TAB_CLOSED, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
@@ -308,6 +308,12 @@ export class AgentBrowserRun {
   /** The user's own messages for the task, from an open. A later open's or finish_task's list replaces them. */
   notePrompts(prompts: readonly string[]): void {
     this.run.prompts = [...prompts];
+    this.persist();
+  }
+
+  /** The agent's changes against a past run, from start_task. */
+  notePlan(plan: RunPlan): void {
+    this.run.plan = plan;
     this.persist();
   }
 

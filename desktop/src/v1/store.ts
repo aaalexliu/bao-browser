@@ -21,6 +21,18 @@ export interface Settings {
   welcomeTour?: "finished" | "skipped";
 }
 
+/** What the agent said, before it started, it would do differently from a past run of the same task. */
+export interface RunPlan {
+  pastRunId: string;
+  changes: {
+    /** One line, such as "Skip the 120 page reads; go straight to Add a place". */
+    summary: string;
+    detail: string;
+    /** The past run's step numbers, from 1, that this change is about. */
+    steps: number[];
+  }[];
+}
+
 export interface StoredRun {
   schema: string;
   id: string;
@@ -36,6 +48,8 @@ export interface StoredRun {
   prompts?: string[];
   /** What a finished pass-through task did, as listed by the agent in finish_task. */
   done?: string[];
+  /** The agent's changes against a past run of the same task, sent with start_task. */
+  plan?: RunPlan;
   /** Each file the agent listed in finish_task as made by the task: its path, and its size and SHA-256 or why Bao could not read it. */
   files?: import("../engines/agent-browser-files").FileFact[];
   status: string;

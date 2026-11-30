@@ -602,6 +602,9 @@ async function loadRun(id: string, request: number): Promise<void> {
   const onDisk = filesResponse?.ok ? await filesResponse.json().catch(() => undefined) as boolean[] | undefined : undefined;
   if (!runResponse.ok) throw new Error("Run unavailable");
   const run = await runResponse.json() as RunSummary;
+  // A run whose agent named a past run shows that run's steps and numbers beside its own; null when Bao cannot read it now.
+  const past = run.plan ? await fetch("/api/runs/" + encodeURIComponent(run.plan.pastRunId))
+    .then((response) => response.ok ? response.json() as Promise<RunSummary> : null).catch(() => null) : undefined;
   const receipt = receiptResponse?.ok ? await receiptResponse.json().catch(() => null) as ReturnType<typeof inspectRunView> | null : null;
   const recordIndex = recordResponse?.ok ? await recordResponse.json().catch(() => null) as RunRecordIndex | null : null;
   const workflow = { name: runName(run), steps: run.steps || [], recordedOnly: true };
@@ -612,7 +615,7 @@ async function loadRun(id: string, request: number): Promise<void> {
   }
   const record = recordIndex ? { index: recordIndex, open: new Set([...openRecords].flatMap((key) => key.startsWith(`${id}/`) ? [key.slice(id.length + 1)] : [])) } : undefined;
   const html = {
-    receipt: receipt ? runReceipt(receipt, workflow.name, run, record, { onDisk, detailsOpen: receiptDetailsOpen }) : receiptError(),
+    receipt: receipt ? runReceipt(receipt, workflow.name, run, record, { onDisk, detailsOpen: receiptDetailsOpen, past }) : receiptError(),
     evidence: `<details id="run-evidence"${evidenceOpen ? " open" : ""}><summary>Detailed evidence</summary>${runViewer(run, workflow, selectedStep)}</details>`,
   };
   // A poll that changes only the evidence viewer redraws that part and leaves the receipt as it is.

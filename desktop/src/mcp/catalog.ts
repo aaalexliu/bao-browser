@@ -5,7 +5,7 @@ import type { FileFact } from "../engines/agent-browser-files";
 import { receiptLink } from "../app/deeplink";
 import { scrubSaved } from "../../../shared/outbound-secrets";
 import type { WorkflowReceipt } from "../v1/schema";
-import type { Library } from "../v1/store";
+import type { Library, RunPlan } from "../v1/store";
 import { runTotals, type RunTotals } from "../v1/run-totals";
 
 export type OutcomeName = "ok" | "needs_human" | "needs_signin" | "needs_approval" | "failed";
@@ -106,6 +106,7 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Omit<Wo
   task?: string;
   prompts?: string[];
   done?: string[];
+  plan?: RunPlan;
   files?: FileFact[];
   totals: RunTotals;
   steps: RunStepRow[];
@@ -141,6 +142,7 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Omit<Wo
     ...(stored.profileChoice ? { profileChoice: stored.profileChoice } : {}),
     ...(stored.prompts ? { prompts: stored.prompts } : {}),
     ...(stored.done ? { done: stored.done } : {}),
+    ...(stored.plan ? { plan: stored.plan } : {}),
     ...(stored.files ? { files: stored.files } : {}),
     totals: runTotals(stored),
     steps: page,

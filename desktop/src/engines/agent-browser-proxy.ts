@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import type { RunPlan } from "../v1/store";
 import { randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -479,6 +480,10 @@ export class AgentBrowserProxy {
   private saved: string | undefined;
   get lastCommand(): typeof this.latest { return this.latest; }
   get activeRunId(): string | undefined { return this.session?.recording.id; }
+  /** Stores the agent's changes against a past run on the open run, when runId names it. */
+  notePlan(runId: string, plan: RunPlan): void {
+    if (this.session?.recording.id === runId) this.session.recording.notePlan(plan);
+  }
   /** The open session drives the owner's own running Chrome. */
   get currentChrome(): boolean { return this.session?.kind === "current" || this.closedCurrent; }
   /** The sign-in or check page Bao is waiting on, or the latest one it waited on. URL and title only. */
