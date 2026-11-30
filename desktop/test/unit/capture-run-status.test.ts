@@ -25,7 +25,7 @@ for (const [status, outcome] of [
   ["recording", "recording"], ["passed", "ok"], ["failed", "failed"],
   ["needs_human", "needs_human"], ["paused", "needs_human"],
 ] as const) {
-  test(`get_run preserves ${status} capture outcome, target and native detail`, () => {
+  test(`get_run preserves ${status} capture outcome and lists its step`, () => {
     const root = mkdtempSync(path.join(tmpdir(), "bao-capture-status-"));
     try {
       const library = new Library(root);
@@ -35,12 +35,7 @@ for (const [status, outcome] of [
       assert.equal(result.status, status);
       assert.equal(result.run_id, capture.id);
       assert.equal(result.link, `bao://receipt/${capture.id}`);
-      assert.deepEqual(result.receipts, [{
-        id: command.id, status: command.status, readBack: "", label: command.label, target: command.target, native: {
-          ...command.native,
-          results: [{ stdout: "Clicked Milk\n", stderr: "native detail", exitCode: 0, stdoutTruncated: false, stdoutLength: 13, stderrTruncated: false, stderrLength: 13 }],
-        },
-      }]);
+      assert.deepEqual(result.steps, [{ number: 1, id: command.id, action: "Click Milk", command: "click", args: ["@e7"], status: command.status, durationMs: 1 }]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 }
@@ -55,10 +50,7 @@ test("get_run preserves failed capture command errors and stop reason", () => {
     assert.equal(result.outcome, "failed");
     assert.equal(result.reason, "Target moved");
     assert.deepEqual(result.stops, [{ stepId: command.id, outcome: "failed", reason: "Target moved" }]);
-    assert.deepEqual(result.receipts, [{ id: failed.id, status: failed.status, readBack: "", label: failed.label, target: failed.target, native: {
-      ...failed.native,
-      results: [{ stdout: "", stderr: "Target moved", exitCode: 1, stdoutTruncated: false, stdoutLength: 0, stderrTruncated: false, stderrLength: 12 }],
-    } }]);
+    assert.deepEqual(result.steps, [{ number: 1, id: failed.id, action: "Click Milk", command: "click", args: ["@e7"], status: "failed", durationMs: 1, error: "Target moved" }]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -83,25 +75,32 @@ for (const kind of ["capture", "replay"] as const) {
   }
 }
 
-test("get_run bounds every native output stream without changing stored evidence", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "bao-capture-output-"));
+test("get_run lists steps 50 a page with their address, time, error and output tokens, and leaves out native output", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "bao-capture-pages-"));
   try {
     const library = new Library(root);
-    const results = [
-      { stdout: "a".repeat(1001), stderr: "b".repeat(2000), exitCode: 1 },
-      { stdout: "c".repeat(1000), stderr: "", exitCode: 0 },
-    ];
-    const steps = [command, { ...command, id: "command-2", native: { ...command.native, results } }];
-    library.saveRun({ ...capture, steps });
-    const result = getRun(library, capture.id);
-    assert.deepEqual(result.receipts[1], {
-      id: "command-2", status: "passed", readBack: "", label: command.label, target: command.target,
-      native: { ...command.native, results: [
-        { stdout: "a".repeat(1000), stderr: "b".repeat(1000), exitCode: 1, stdoutTruncated: true, stdoutLength: 1001, stderrTruncated: true, stderrLength: 2000 },
-        { stdout: "c".repeat(1000), stderr: "", exitCode: 0, stdoutTruncated: false, stdoutLength: 1000, stderrTruncated: false, stderrLength: 0 },
-      ] },
-    });
-    assert.equal(result.nativeOutputNote, `For full native output, open bao://receipt/${capture.id}.`);
+    const steps = Array.from({ length: 120 }, (_, index): RecordedAgentBrowserCommand => ({
+      ...command, id: `command-${index + 1}`, startedAt: 1000 + index * 100, endedAt: 1050 + index * 100, outputTokens: 10,
+      summary: { parts: [`Read the page ${index + 1}`], text: `Read the page ${index + 1}`, page: { url: `https://maps.example/${index + 1}`, title: "Maps" } },
+      native: { ...command.native, command: "snapshot", args: ["-i"], results: [{ stdout: "x".repeat(5000), stderr: "", exitCode: 0 }] },
+    }));
+    steps[60] = { ...steps[60]!, status: "failed", reason: "Native command failed.", native: { ...steps[60]!.native, isError: true, results: [{ stdout: "", stderr: "✗ Element not found\n", exitCode: 1 }] } };
+    delete steps[119]!.outputTokens;
+    library.saveRun({ ...capture, status: "passed", at: 1000, steps });
+    const first = getRun(library, capture.id);
+    assert.equal(first.steps.length, 50);
+    assert.equal(first.nextStepOffset, 50);
+    assert.deepEqual(first.steps[0], { number: 1, id: "command-1", action: "Read the page 1", command: "snapshot", args: ["-i"], url: "https://maps.example/1", status: "passed", durationMs: 50, outputTokens: 10 });
+    assert.deepEqual(first.totals, { durationMs: 11_950, steps: 120, outputTokens: 1190 }, "time runs from the start to the last step's end; a step with no count adds none");
+    const second = getRun(library, capture.id, 50);
+    assert.equal(second.steps[10]?.number, 61);
+    assert.equal(second.steps[10]?.error, "✗ Element not found", "a failed step names the native error");
+    assert.equal(second.nextStepOffset, 100);
+    const last = getRun(library, capture.id, 100);
+    assert.deepEqual(last.steps.map((step) => step.number), Array.from({ length: 20 }, (_, index) => 101 + index));
+    assert.equal(last.nextStepOffset, null);
+    assert.equal(JSON.stringify(first).includes("xxxxx"), false, "native output stays in the receipt, not in get_run");
+    assert.equal(first.nativeOutputNote, `get_run leaves out native output. For it, open bao://receipt/${capture.id}.`);
     assert.deepEqual(library.readRun(capture.id).steps, steps);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

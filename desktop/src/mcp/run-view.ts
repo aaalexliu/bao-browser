@@ -1,6 +1,6 @@
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
 import { STRIPPED_SECRET } from "../../../shared/saved-secrets";
-import { readLibraryFile, readLibraryPrefix } from "../v1/library-read";
+import { libraryRunFiles, readLibraryFile, readLibraryPrefix } from "../v1/library-read";
 import { BROWSER_PICTURE_BYTES, shotFile, shotFormat } from "../v1/shots";
 import { Library, type StoredRun } from "../v1/store";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
@@ -71,10 +71,45 @@ function summary(run: StoredRun) {
   };
 }
 
+/** The hosts a run's steps were on, in the order it first reached each. */
+function runHosts(run: StoredRun): string[] {
+  const hosts = new Set<string>();
+  for (const step of run.steps.map(record)) {
+    const url = text(record(record(step.summary).page).url, 2000);
+    try { if (url) hosts.add(new URL(url).hostname); } catch {}
+  }
+  return [...hosts];
+}
+
+/** The words of a list_runs query, lowercased. None when the query is absent or blank. */
+function queryWords(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (typeof value !== "string" || value.length > 200) throw new Error("query must be text of at most 200 characters");
+  return value.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/** A capture with 255 steps of native output runs to a few MB; the search reads whole records, not the viewer's bounded ones. */
+const SEARCH_RECORD_BYTES = 64 * 1024 * 1024;
+
 export function listRunViews(library: Library, args: Record<string, unknown>) {
   const page = offset(args.offset);
-  const { runs, nextOffset, skipped } = library.readRunPage(page, PAGE_SIZE, bounded);
-  return { view: "history", runs: runs.map((run) => summary(run)), offset: page, nextOffset, skipped, order: "recently updated" };
+  const words = queryWords(args.query);
+  const row = (run: StoredRun) => ({ ...summary(run), hosts: runHosts(run) });
+  if (!words.length) {
+    const { runs, nextOffset, skipped } = library.readRunPage(page, PAGE_SIZE, bounded);
+    return { view: "history", runs: runs.map(row), offset: page, nextOffset, skipped, order: "recently updated" };
+  }
+  let skipped = 0;
+  // A run matches when every word appears in its task name, the user's prompts, or a host it was on.
+  const matches = libraryRunFiles(library.root).flatMap((id) => {
+    let run: StoredRun;
+    try { run = library.readRun(id, { maxBytes: SEARCH_RECORD_BYTES }); }
+    catch { skipped += 1; return []; }
+    const said = [run.task ?? "", ...(run.prompts ?? []), ...runHosts(run)].join("\n").toLowerCase();
+    return words.every((word) => said.includes(word)) ? [run] : [];
+  });
+  return { view: "history", query: words.join(" "), runs: matches.slice(page, page + PAGE_SIZE).map(row), offset: page,
+    nextOffset: page + PAGE_SIZE < matches.length ? page + PAGE_SIZE : null, skipped, order: "recently updated" };
 }
 
 function readViewerRun(library: Library, runId: string): StoredRun {

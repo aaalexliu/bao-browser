@@ -183,7 +183,7 @@ test("stored-only MCP lookup keeps failure and human-step details", () => {
     assert.equal(failed.outcome, "failed");
     assert.equal(failed.reason, "Page changed");
     assert.deepEqual(failed.stops, [{ stepId: "read", outcome: "failed", reason: "Page changed" }]);
-    assert.deepEqual(failed.receipts, [{ id: "read", status: "failed", readBack: "" }]);
+    assert.deepEqual(failed.steps, [{ number: 1, id: "read", action: "Step", status: "failed" }]);
     library.saveRun({ ...stored, status: "needs_human", envelope: { status: "needs_human", ask: "Check the page", resume_token: "r_check", step: "read" } });
     const paused = getRun(library, stored.id);
     assert.equal(paused.outcome, "needs_human");

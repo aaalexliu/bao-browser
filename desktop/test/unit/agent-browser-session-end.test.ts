@@ -440,8 +440,8 @@ for (const keepOpen of [false, true]) {
     assert.equal(receipt.status, "passed");
     assert.equal(receipt.summary, result.content![0]!.text);
     assert.equal("receipts" in receipt, false, "the model receipt omits each step's native output");
-    const saved = JSON.parse((await c.request("tools/call", { name: "get_run", arguments: { run_id: runId } })).content![0]!.text) as { receipts: { native?: unknown }[] };
-    assert.ok(saved.receipts.some((step) => step.native), "get_run still returns the saved receipt");
+    const saved = JSON.parse((await c.request("tools/call", { name: "get_run", arguments: { run_id: runId } })).content![0]!.text) as { steps: { command?: string }[] };
+    assert.ok(saved.steps.some((step) => step.command === "open"), "get_run still lists the run's steps");
     assert.equal(f.library.readRun(runId).status, "passed");
     if (keepOpen) assert.ok(pidsForDataDir(copy).length);
     else {
@@ -910,6 +910,6 @@ test("MCP find and diff reach the agent result, and finish_task keeps the owner 
   assert.equal(finished.structuredContent?.summary, finished.content![0]!.text);
   assert.equal("receipts" in (finished.structuredContent ?? {}), false);
   assert.equal(JSON.stringify(finished.structuredContent).includes("Repo 1"), false, "the model receipt does not repeat native output");
-  const full = JSON.parse((await c.request("tools/call", { name: "get_run", arguments: { run_id: runId } })).content![0]!.text) as { receipts: { native?: { results: { stdout: string }[] } }[] };
-  assert.equal(full.receipts.some((step) => step.native?.results.some((result) => result.stdout.includes("Repo 1"))), true, "get_run still returns the saved native output");
+  const full = JSON.parse((await c.request("tools/call", { name: "get_run", arguments: { run_id: runId } })).content![0]!.text) as { steps: { command?: string }[] };
+  assert.deepEqual(full.steps.map((step) => step.command), ["open", "snapshot", "snapshot"], "get_run lists every step, and none for a refused call; the receipt keeps the native output");
 });

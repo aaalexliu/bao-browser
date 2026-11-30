@@ -8,8 +8,10 @@ const id = { type: "string", pattern: VIEWER_ID_PATTERN, maxLength: 128 };
 const appOnly = { ui: { resourceUri: VIEWER_URI, visibility: ["app"] } };
 
 export const LIST_RUNS_TOOL = {
-  name: "list_runs", description: "Show read-only Bao run history on this Mac, five recently updated records per page. Includes a text fallback. Does not run or approve anything.",
-  inputSchema: { type: "object", properties: { offset: page }, additionalProperties: false },
+  name: "list_runs", description: "Show read-only Bao run history on this Mac, five recently updated records per page, each with its id, name, status, step count, and the site hosts it was on. Before you start a browser task, call list_runs with query to look for a past run of the same task, then read the closest one with get_run. Includes a text fallback. Does not run or approve anything.",
+  inputSchema: { type: "object", properties: { offset: page,
+    query: { type: "string", maxLength: 200, description: "Words to look for, such as \"google maps list\" or a site host such as \"maps.google.com\". A run matches when every word appears, ignoring case, in its task name, the user's own messages on it, or a host it was on." } },
+  additionalProperties: false },
   annotations,
 };
 
