@@ -5,7 +5,7 @@ import { shellScreen, shellScreens, type Screen } from "./shell-navigation";
 import type { OpenedView } from "./deeplink";
 import { bindDesktopMcp, desktopMcpSettings } from "./desktop-mcp-view";
 import { settingsIndex, settingsScreen } from "./settings-view";
-import { shownTourPages, tourGrants, welcomeTourView } from "./welcome-tour";
+import { agentPrompt, firstPrompt, shownTourPages, tourGrants, welcomeTourView } from "./welcome-tour";
 import type { MacGrant } from "./mac-permissions";
 import type { AgentRow } from "./agents";
 import { expandControlKey } from "../v1/visible-copy";
@@ -59,6 +59,8 @@ let seenOpen = "";
 let tourPage = "";
 /** Grants whose Allow the tour sent to System Settings, so the row offers Open Settings next. */
 const tourAsked = new Set<MacGrant>();
+/** The task the owner is writing on the tour's last page, kept when a state poll redraws the page. */
+let tourTask = "";
 /** The agent rows the tour's Connect page and Settings show, read when either opens. */
 let agents: AgentRow[] | undefined;
 try {
@@ -185,7 +187,7 @@ function render(focusDetail = true): void {
   const runsScroll = document.getElementById("runs")?.scrollTop || 0;
   const runsPlace = shellScreens[shellScreen(screen)].place === "runs";
   const touring = screen === "runs" && Boolean(tourPage) && !initialConnectionError;
-  const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.id ? `#${focused.id}` : focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : "" : "";
+  const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.id ? `#${focused.id}` : focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : focused.dataset.tourCopy ? `[data-tour-copy="${focused.dataset.tourCopy}"]` : "" : "";
   document.getElementById("app")!.dataset.tour = String(touring);
   document.getElementById("app")!.dataset.runsDetail = screen === "run" || screen === "live" ? "true" : "false";
   document.getElementById("content")!.classList.toggle("runs-content", runsPlace);
@@ -398,6 +400,27 @@ function bindTour(): void {
       await fetch("/api/mac-permissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grant }) }).catch(() => undefined);
       renderKey = "";
       render();
+    };
+  });
+  const task = document.getElementById("tour-task") as HTMLTextAreaElement | null;
+  if (task) {
+    task.value = tourTask;
+    task.oninput = () => { tourTask = task.value; };
+  }
+  const copied = document.getElementById("tour-copied");
+  tour.querySelectorAll<HTMLButtonElement>("[data-tour-copy]").forEach((button) => {
+    button.onclick = async () => {
+      if (!copied) return;
+      const prompt = button.dataset.tourCopy === "sample" ? firstPrompt : agentPrompt(tourTask);
+      if (!prompt) {
+        copied.textContent = "Write a task first.";
+        task?.focus();
+        return;
+      }
+      copied.textContent = await navigator.clipboard.writeText(prompt).then(
+        () => "Copied. Paste it in your agent.",
+        () => "Bao couldn't copy. Select the text and press ⌘C.",
+      );
     };
   });
 }

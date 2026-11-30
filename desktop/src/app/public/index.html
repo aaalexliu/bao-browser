@@ -337,6 +337,12 @@
     .settings-control > .tour-allowed { color: var(--ok); font-weight: 500; }
     p.agent-error { color: var(--bad); }
     [id^="agent-"][id$="-status"]:focus { outline: none; }
+    .tour-try { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-block-start: 6px; text-align: start; }
+    .tour-try-label { margin: 8px 0 0; font-weight: 600; }
+    .tour-prompt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+    .tour-prompt code { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: var(--text-sm)/1.5 var(--mono); user-select: all; }
+    .tour-prompt textarea { width: 100%; min-height: 0; resize: vertical; }
+    .tour-try .tour-note:empty { display: none; }
     .tour-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-block-start: 18px; }
     .tour-actions button.primary { min-width: 180px; height: 36px; font-weight: 600; }
     .tour-note { margin: 0; color: var(--quiet); font-size: var(--text-sm); }
