@@ -239,7 +239,8 @@ export function batchToolResult(ran: readonly BatchRan[], notRun: readonly strin
   return {
     content: [textBlock(lead), ...body, ...(notRun.length ? [textBlock(`Not run: ${notRun.join("; ")}.`)] : []),
       ...(runId ? [textBlock(runLine(runId))] : []), ...notices.map(textBlock)],
-    structuredContent: { command: "batch", status: failed ? "failed" : "complete", run_id: runId, step_id: stepIds.at(-1) ?? null, step_ids: stepIds },
+    // Codex and Claude Code hand the model structuredContent in place of the text, so a text-only client gets none, as for a lone call.
+    ...(ui ? { structuredContent: { command: "batch", status: failed ? "failed" : "complete", run_id: runId, step_id: stepIds.at(-1) ?? null, step_ids: stepIds } } : {}),
     // A text-only client marks a failed batch as an error, as it does a failed lone call; an MCP Apps host gets status instead.
     isError: !ui && failed,
   };

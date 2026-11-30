@@ -15,7 +15,7 @@ import { scaledMs } from "../runtime";
 // The pinned native agent-browser, staged with desktop/packaging/stage-agent-browser.mjs. Without it the browser tests skip.
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
-interface Result { content: { type: string; text: string }[]; isError: boolean }
+interface Result { content: { type: string; text: string }[]; isError: boolean; structuredContent?: unknown }
 
 function mcp(env: NodeJS.ProcessEnv) {
   const child = spawn(process.execPath, [path.resolve(__dirname, "../../src/app/cli.js"), "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
@@ -175,6 +175,7 @@ test("one batch --bail call records each of its commands as its own step", { ski
     const result = await client.call("batch", ["--bail", "fill #name 'Lungi 1136'", "wait --text 'Add note'", "find role button click --name 'Add note'", "fill :focus 'Indian, open late'"]);
     assert.equal(result.isError, false, JSON.stringify(result));
     const text = result.content.map((block) => block.text);
+    assert.equal(result.structuredContent, undefined, "Claude Code would show the model structuredContent instead of this text");
     assert.equal(text[0], "Ran 4 commands in one call.");
     assert.ok(text.includes(`1. Typed "Lungi 1136" into "Name" (text field).`), JSON.stringify(text));
     assert.ok(text.includes(`2. Waited for "Add note".`), JSON.stringify(text));
