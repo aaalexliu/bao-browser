@@ -39,13 +39,10 @@ test("browser card keeps exact native refs for the model and the target frame fo
     await f.recording.actionPicture(f.step, png, target);
     await f.recording.complete(f.step, native, f.home, async () => png);
     const reply = browserToolResult("click", native, f.evidence);
-    assert.deepEqual(reply.structuredContent, { command: "click", status: "complete", run_id: f.recording.id, step_id: f.step.id });
+    assert.equal("structuredContent" in reply, false, "Codex and Claude Code would hand the model structuredContent in place of the text");
     assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: f.step.id });
-    assert.equal(reply.structuredContent.run_id, f.recording.id);
-    assert.equal(reply.structuredContent.step_id, f.step.id);
     assert.equal(reply.content[1]?.text, native[0]!.stdout);
     assert.doesNotMatch(JSON.stringify(reply), /base64|mimeType/);
-    assert.doesNotMatch(JSON.stringify(reply.structuredContent), /base64|mimeType/);
     const picture = reply._meta.baoToolCard.picture;
     assert.equal(picture.kind, "captured");
     if (picture.kind === "captured") { assert.equal(picture.phase, "before"); assert.deepEqual(picture.target, target); }
@@ -129,9 +126,7 @@ test("failed commands do not show a successful target annotation and preserve na
     const reply = browserToolResult("click", failure, f.evidence);
     // Claude Desktop draws no app for an error result, so a failed step is a card result that says it failed.
     assert.equal(reply.isError, false);
-    assert.equal(reply.structuredContent.status, "failed");
     assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: f.step.id, status: "failed" });
-    assert.equal(Object.hasOwn(reply.structuredContent, "results"), false);
     assert.equal(reply.content[1]?.text, "Target moved");
     assert.equal(reply._meta.baoToolCard.status, "failed");
     const picture = reply._meta.baoToolCard.picture;
@@ -190,7 +185,6 @@ test("owner waits and calls without picture evidence keep run identity without b
       const results = command === "close" ? [] : [{ stdout: '{"outcome":"waiting","instruction":"Keep waiting"}', stderr: "", exitCode: 0 }];
       const reply = browserToolResult(command, results, undefined, f.recording.id);
       assert.equal(reply._meta.baoToolCard.picture.kind, "unavailable");
-      assert.equal(reply.structuredContent.run_id, f.recording.id);
       assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: null });
       if (results.length) assert.equal(reply.content[1]?.text, results[0]!.stdout);
     }
@@ -214,7 +208,7 @@ test("close cards keep the last same-run picture and the closing command's ident
     assert.ok(lastPicture);
     assert.deepEqual(lastPicture, { stepId: latest.id, phase: "after" });
     const result = browserToolResult("close", [], { runId: f.recording.id, step: close, lastPicture });
-    assert.deepEqual(result.structuredContent, { command: "close", status: "complete", run_id: f.recording.id, step_id: close.id });
+    assert.deepEqual(JSON.parse(result.content.at(-1)!.text), { run_id: f.recording.id, step_id: close.id });
     assert.deepEqual(result._meta.baoToolCard.picture, { kind: "captured", stepId: latest.id, phase: "after" });
     const pictures = callViewerTool(new Library(f.home), "open_browser_picture", { run_id: f.recording.id, step_id: lastPicture.stepId, phase: lastPicture.phase });
     assert.ok(pictures._meta.baoPictures);
@@ -364,13 +358,13 @@ const endpoint=new URL(args[args.indexOf('--cdp')+1]);
   assert.deepEqual(plain.step.target?.viewport, { width: viewport.width, height: viewport.height }, "boxes stay in CSS pixels");
   await assert.rejects(proxy.execute("snapshot", ["--cdp", "forbidden"], undefined, false, undefined, {}, proxy.activeRunId));
   assert.equal(proxy.lastCommand, undefined);
-  assert.equal(browserToolResult("snapshot", [], proxy.lastCommand, proxy.activeRunId, "validation failed").structuredContent.run_id, runId);
+  assert.equal((JSON.parse(browserToolResult("snapshot", [], proxy.lastCommand, proxy.activeRunId, "validation failed").content.at(-1)!.text) as { run_id: string }).run_id, runId);
   await page.evaluate(() => { document.title = "Sign in"; });
   const halted = await proxy.execute("snapshot", [], undefined, true, undefined, {}, proxy.activeRunId);
   const handoff = JSON.parse(halted[0]!.stdout) as { outcome: string };
   assert.equal(handoff.outcome, "halted");
   const card = browserToolResult("snapshot", halted, proxy.lastCommand, proxy.activeRunId);
-  assert.equal(card.structuredContent.run_id, runId);
+  assert.equal((JSON.parse(card.content.at(-1)!.text) as { run_id: string }).run_id, runId);
   assert.equal(card._meta.baoToolCard.picture.kind, "unavailable");
 });
 

@@ -570,7 +570,7 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
       assert.deepEqual(step.native.results, [{ stdout: "Opened\n", stderr: "", exitCode: 0 }]);
       const card = browserToolResult("open", step.native.results, proxy.lastCommand, proxy.activeRunId, step.native.error);
       assert.equal(card.isError, false, "Claude Desktop draws no app for an error result");
-      assert.equal(card.structuredContent.status, "failed");
+      assert.equal((JSON.parse(card.content.at(-1)!.text) as { status?: string }).status, "failed");
       assert.ok(card.content.some((item) => item.text === "Opened\n"), "the UI fallback retains exact native output beside the error");
       return;
     }

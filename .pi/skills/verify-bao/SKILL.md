@@ -93,7 +93,7 @@ Claude Desktop's own app draws the cards, so the proof keeps the rules the app a
 - The web app ships inside Claude.app, while signed-in Claude Desktop loads claude.ai, which can be newer.
 - Claude connects a `managedMcpServers` entry without the MCP Apps capability, so the script adds Bao as a local server, the way a signed-in owner does.
 - No model runs. The proof shows how Claude draws a result, not how a model picks calls or reads results.
-- Whether third-party chat hands the app the same fields as signed-in chat (`content` and `isError`, without `_meta` and `structuredContent`) is not checked separately.
+- Whether third-party chat hands the app the same fields as signed-in chat (`content` and `isError`, without `_meta` and `structuredContent`) is not checked separately. Its model reads `structuredContent` in place of `content` when a result has one ([ALE-532](https://linear.app/aaalexliu/issue/ALE-532)), so a result meant for the model keeps its words in `content` alone.
 
 ## Prove what Codex shows without signing in
 

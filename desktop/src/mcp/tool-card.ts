@@ -54,15 +54,6 @@ export interface StepEvidence {
   lastPicture?: { stepId: string; phase: "before" | "after" };
 }
 
-export const BROWSER_RESULT_SCHEMA = {
-  type: "object", required: ["command", "status", "run_id", "step_id"],
-  properties: {
-    command: { type: "string" }, status: { type: "string", enum: ["complete", "failed", "waiting", "needs_profile"] },
-    run_id: { type: ["string", "null"] }, step_id: { type: ["string", "null"] }, error: { type: "string" },
-    browser: { type: "array", items: { type: "string" } },
-  },
-};
-
 const unavailable = (reason: string): CardPicture => ({ kind: "unavailable", reason });
 
 export function latestPicture(steps: readonly Partial<RecordedAgentBrowserCommand>[], end: number): CardPicture | undefined {
@@ -193,6 +184,15 @@ export function pageShotLine(step: { failedToStart?: boolean; afterShotError?: s
   return line;
 }
 
+/** The run a start_task result's run-card block names, the block the app reads in a host that drops _meta. */
+export function runCardId(content: readonly { type: string; text?: string }[]): string | undefined {
+  for (const block of content) {
+    const key = block.text?.match(/^\{"run_id":("(?:[^"\\]|\\.)*"),"card":"run"\}$/);
+    if (key) return JSON.parse(key[1]!) as string;
+  }
+  return undefined;
+}
+
 /** card "run": start_task's result, whose key names the run so the app draws the live run card, not this step's card. */
 export function browserToolResult(command: string, results: AgentBrowserCommandResult[],
   evidence?: StepEvidence, activeRunId?: string, error?: string, options: { args?: readonly string[]; owner?: OwnerWaitPage; current?: boolean; card?: "step" | "run" } = {}) {
@@ -210,7 +210,8 @@ export function browserToolResult(command: string, results: AgentBrowserCommandR
       ...(error === undefined ? [] : [{ type: "text", text: error }]),
       runCard ? { type: "text", text: JSON.stringify({ run_id: runId, card: "run" }) } : cardKey(card),
     ],
-    structuredContent: { command, status: card.status, run_id: runId, step_id: card.stepId, ...(error === undefined ? {} : { error }) },
+    // No structuredContent: Codex and Claude Code, which runs third-party Claude Desktop's chat, hand the model structuredContent
+    // in place of these blocks, and the app reads the card from _meta or the run_id and step_id block.
     _meta: { baoToolCard: card },
     // Claude Desktop draws no app for an error result, only the raw text. A failed step says so in its sentence, native error, and status.
     isError: false,
@@ -238,13 +239,10 @@ export function batchToolResult(ran: readonly BatchRan[], notRun: readonly strin
   const total = ran.length + notRun.length;
   const lead = notRun.length ? `Ran ${ran.length} of ${total} commands in one call, then stopped.` : `Ran ${total} ${total === 1 ? "command" : "commands"} in one call.`;
   const body = ran.flatMap(batchItemBlocks);
-  const stepIds = ran.map((item) => item.evidence?.step.id ?? null);
   const content = [textBlock(lead), ...body, ...(notRun.length ? [textBlock(`Not run: ${notRun.join("; ")}.`)] : []),
     ...(runId ? [textBlock(runLine(runId))] : []), ...notices.map(textBlock)];
   return {
     content: ui ? content : endWithSentence(content, lead),
-    // Codex and Claude Code hand the model structuredContent in place of the text, so a text-only client gets none, as for a lone call.
-    ...(ui ? { structuredContent: { command: "batch", status: failed ? "failed" : "complete", run_id: runId, step_id: stepIds.at(-1) ?? null, step_ids: stepIds } } : {}),
     // A text-only client marks a failed batch as an error, as it does a failed lone call; an MCP Apps host gets status instead.
     isError: !ui && failed,
   };
