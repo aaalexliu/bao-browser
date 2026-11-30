@@ -19,14 +19,6 @@ function $<T extends HTMLElement>(selector: string): T | null {
   return root.querySelector<T>(selector);
 }
 
-function once(target: EventTarget, name: string, limit = 2000): Promise<void> {
-  return new Promise((resolve) => {
-    const done = () => { clearTimeout(timer); target.removeEventListener(name, done); resolve(); };
-    const timer = setTimeout(done, limit);
-    target.addEventListener(name, done);
-  });
-}
-
 function record(stepId: string): Promise<TraceRecord> {
   let found = records.get(stepId);
   if (!found) {
@@ -130,42 +122,19 @@ function hover(timeline: HTMLElement, event: MouseEvent): void {
   const step = run.steps?.[stepAt(run, time)];
   preview.querySelector(".time")!.textContent = receiptClock(time - Number(timeline.dataset.origin));
   preview.querySelector(".name")!.textContent = step ? stepTitle(step) : "";
-  const video = preview.querySelector("video");
-  if (video) {
-    if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration, Math.max(0, (time - Number(timeline.dataset.videoOrigin)) / 1000));
-    return;
-  }
   const picture = preview.querySelector("img")!;
   const src = shotAt(run, time);
   picture.hidden = !src;
   if (src && picture.getAttribute("src") !== src) picture.src = src;
 }
 
-/** Thumbnails along the timeline: frames of the run's video, or with no video the newest picture a step kept by each time. */
-async function film(): Promise<void> {
+/** Thumbnails along the timeline: the newest picture a step kept by each time. */
+function film(): void {
   const strip = $("#timeline .film")!;
   const { origin, end } = traceSpan(run);
   const count = Math.max(1, Math.floor(strip.clientWidth / 96));
   const times = Array.from({ length: count }, (_, index) => origin + ((index + 0.5) / count) * (end - origin));
-  if (!run.video) {
-    strip.innerHTML = times.map((time) => { const src = shotAt(run, time); return src ? `<img alt="" src="${src}">` : `<span></span>`; }).join("");
-    return;
-  }
-  strip.innerHTML = times.map(() => `<canvas></canvas>`).join("");
-  const video = document.createElement("video");
-  video.muted = true;
-  video.preload = "auto";
-  video.src = `${api}/video`;
-  await once(video, "loadeddata", 10_000);
-  if (!video.videoWidth) return;
-  const videoOrigin = Number($("#timeline")!.dataset.videoOrigin);
-  for (const [index, canvas] of [...strip.querySelectorAll("canvas")].entries()) {
-    video.currentTime = Math.min(video.duration, Math.max(0, (times[index]! - videoOrigin) / 1000));
-    await once(video, "seeked");
-    canvas.width = 192;
-    canvas.height = Math.round(192 * video.videoHeight / video.videoWidth);
-    canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-  }
+  strip.innerHTML = times.map((time) => { const src = shotAt(run, time); return src ? `<img alt="" src="${src}">` : `<span></span>`; }).join("");
 }
 
 function wire(): void {
@@ -235,7 +204,7 @@ async function start(): Promise<void> {
   const asked = Number(new URLSearchParams(location.search).get("step"));
   const failed = (run.steps || []).findIndex((step) => step.status === "failed");
   void pick(asked >= 1 ? asked - 1 : Math.max(failed, 0));
-  void film();
+  film();
 }
 
 void start();
