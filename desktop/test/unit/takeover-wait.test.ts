@@ -27,6 +27,25 @@ test("an open or a tab close while the owner holds the tab waits, and a session 
   assert.deepEqual(await waited("tab", ["t2"]), { ran: true, held: false });
 });
 
+test("an acting find or an eval while the owner holds the tab waits, and a find that reads text or a wait does not", async () => {
+  const waited = async (command: string, args: string[] = []) => {
+    let ran = false;
+    const gate = await holdCommand(true, command, async () => { ran = true; return "ran"; }, async () => "done", args);
+    return { ran, held: gate.held };
+  };
+  for (const action of ["click", "fill", "check", "hover"]) {
+    assert.deepEqual(await waited("find", ["role", "button", action, "--name", "Add note"]), { ran: false, held: true }, action);
+  }
+  assert.deepEqual(await waited("find", ["nth", "2", ".card", "hover"]), { ran: false, held: true });
+  assert.deepEqual(await waited("find", ["label", "Email", "fill", "a@b.c", "--exact"]), { ran: false, held: true });
+  assert.deepEqual(await waited("eval", ["document.title"]), { ran: false, held: true });
+  assert.deepEqual(await waited("find", ["role", "heading", "text", "--name", "Welcome"]), { ran: true, held: false });
+  assert.deepEqual(await waited("wait", ["--text", "Add note"]), { ran: true, held: false });
+  assert.deepEqual(await waited("get", ["text", "#saved"]), { ran: true, held: false });
+  assert.equal(staleHold(true, false, "find", ["text", "Save", "click"]), "handback", "a find admitted before a take does not run after it");
+  assert.equal(staleHold(true, false, "find", ["text", "Save", "text"]), "run");
+});
+
 test("done keeps the ask and names Done", () => {
   assert.equal(doneAsk("Sign in in the Bao window, then press Continue."), "Sign in in the Bao window, then click Done.");
   assert.equal(doneAsk("Finish the check on the page."), "Finish the check on the page, then click Done");

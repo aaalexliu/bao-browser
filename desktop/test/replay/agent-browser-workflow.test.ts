@@ -450,6 +450,8 @@ test("finished native captures explain why unsupported actions cannot become wor
       ["tab", ["new", f.url], /second tab/],
       ["click", ["#plain"], /no durable target/],
       ["click", ["#popup"], /second tab or popup/],
+      ["find", ["testid", "chosen", "click"], /: it acted through find, which Bao cannot replay yet\./],
+      ["eval", ["document.title"], /: it ran a page expression, which Bao cannot replay\./],
     ] as const) {
       await passed(f, "open", [f.url]);
       await passed(f, command, [...args]);
