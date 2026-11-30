@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# Show how the Codex app and the Codex CLI draw Bao's tool calls, with no Codex sign-in.
+#
+# Usage: vm-slot run KEY --memory 6144 --display 1200x1800 --disk-size 60 -- scripts/codex-card-proof/run.sh [out dir]
+#
+# Runs in the Tart VM that vm-slot boots from bao-vm and names in $TART_VM. The script puts the newest Codex app
+# (ChatGPT.app, from OpenAI's update feed, or $CODEX_APP) and this checkout's desktop/dist in the VM, and points Codex
+# at responses.mjs, a local stand-in for OpenAI's Responses API that plays plan.json through a custom model provider
+# that needs no sign-in. Bao runs a real task on ../claude-card-proof/fixture.html, one plan step per chat turn, first
+# in the Codex app and then in the Codex CLI that ships inside it, running in Terminal. After each turn it saves a
+# window shot: app-<n>-<name>.png and cli-<n>-<name>.png. Build first with `npm run build:desktop`. vm-slot deletes
+# the VM when the script ends.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+names=(1-start 2-snapshot 3-click 4-click-failed 5-finish 6-get-run)
+
+die() { echo "codex-card-proof: $*" >&2; exit 1; }
+say() { echo "$(date +%H:%M:%S) $*"; }
+vx() { tart exec "$vm" "$@"; }
+vxi() { tart exec -i "$vm" "$@"; }
+# Waits up to $1 seconds for the command after it to succeed.
+until_ok() { local deadline=$((SECONDS + $1)); shift; until "$@" > /dev/null 2>&1; do ((SECONDS < deadline)) || return 1; sleep 2; done; }
+
+vm=${TART_VM:-}
+[[ -n $vm ]] || die "run me under vm-slot: vm-slot run KEY --memory 6144 --display 1200x1800 --disk-size 60 -- $0 $*"
+[[ -f "$repo/desktop/dist/desktop/src/app/cli.js" ]] || die "no desktop/dist; run npm run build:desktop"
+out=${1:-$(mktemp -d /tmp/codex-card-proof.XXXXXX)}
+mkdir -p "$out"
+
+# The newest Codex app from its update feed, kept between runs in a cache.
+app=${CODEX_APP:-}
+if [[ -z $app ]]; then
+  cache=${CODEX_PROOF_CACHE:-/tmp/codex-card-proof.noindex}
+  mkdir -p "$cache"
+  url=$(curl -sf --max-time 30 https://persistent.oaistatic.com/codex-app-prod/appcast.xml | grep -o 'url="[^"]*darwin-arm64[^"]*\.zip"' | head -1 | cut -d'"' -f2) ||
+    die "could not read the Codex app's update feed"
+  version=$(basename "$url" .zip)
+  if [[ ! -d "$cache/$version/ChatGPT.app" ]]; then
+    say "downloading $version"
+    curl -sf --max-time 1200 -o "$cache/$version.zip" "$url" || die "could not download $url"
+    rm -rf "$cache/$version" && ditto -x -k "$cache/$version.zip" "$cache/$version" && rm -f "$cache/$version.zip"
+  fi
+  app="$cache/$version/ChatGPT.app"
+fi
+[[ -d $app ]] || die "no Codex app at $app"
+app_version=$(defaults read "$app/Contents/Info.plist" CFBundleShortVersionString)
+say "Codex app $app_version"
+
+cleanup() {
+  local status=$?
+  if ((status != 0)); then
+    vx sh -c 'screencapture -x /tmp/last-screen.png && cat /tmp/last-screen.png' > "$out/last-screen.png" 2> /dev/null
+    [[ -s "$out/last-screen.png" ]] && echo "the screen at exit: $out/last-screen.png" >&2
+  fi
+  vx sh -c 'cd ~/proof && tar -cf - state-*/*.log state-*/*.jsonl mcp-*.jsonl' 2>/dev/null | tar -C "$out" -xf - 2>/dev/null || true
+}
+trap cleanup EXIT
+
+say "copying the Codex app and this checkout's Bao into the VM"
+if [[ $(vx defaults read /Applications/ChatGPT.app/Contents/Info.plist CFBundleShortVersionString 2> /dev/null) != "$app_version" ]]; then
+  tar -C "$(dirname "$app")" -cf - ChatGPT.app | vxi tar -C /Applications -xf -
+fi
+vx xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+vx sh -c 'rm -rf ~/bao-dev && cp -R /Applications/Bao.app/Contents/Resources ~/bao-dev'
+tar -C "$repo/desktop/dist/desktop/src" -cf - . | vxi sh -c 'tar -C ~/bao-dev/bao/src -xf -'
+tar -C "$repo/desktop/dist/shared" -cf - . | vxi sh -c 'tar -C ~/bao-dev/shared -xf -'
+tar -C "$here" -cf - responses.mjs plan.json | vxi sh -c 'mkdir -p ~/proof && tar -C ~/proof -xf -'
+tar -C "$here/../claude-card-proof" -cf - fixture.html | vxi sh -c 'tar -C ~/proof -xf -'
+vxi sh < "$here/vm-setup.sh"
+
+# One stand-in per surface, each with its own state folder, so each surface plays the plan from the start.
+stand_in() {
+  vx sh -c "pkill -f responses.mjs; sleep 1; rm -rf ~/proof/state-$1 && mkdir -p ~/proof/state-$1 && cd ~/proof && (nohup /opt/homebrew/bin/node responses.mjs 8787 plan.json state-$1 > state-$1/responses.out 2>&1 &)"
+  until_ok 30 vx curl -sf http://127.0.0.1:8787/v1/models || die "the stand-in did not start"
+  state="state-$1"
+}
+logged() { vx sh -c "grep -qF '$1' ~/proof/$state/responses.log"; }
+clip() { vx sh -c "printf '%s' '$1' | pbcopy && test \"\$(pbpaste)\" = '$1'"; }
+
+# The Codex app. Its first start asks a few setup questions; skip them.
+app_button() { vx agent-desktop find --app ChatGPT --role "${2:-button}" --name "$1" --exact | jq -er '[.data.matches[] | select(.ref_id != null)][0].ref_id'; }
+composer() { vx agent-desktop find --app ChatGPT --role textfield | jq -er '.data.matches[0].ref_id'; }
+app_window() { vx agent-desktop list-windows --app ChatGPT | jq -er '[.data[]? | select(.title != "")][0].id'; }
+# The chat follows new output only while it sits at the bottom, so scroll there first. The wheel works over the
+# chat's right margin, not over a card.
+app_shot() {
+  local window
+  for _ in 1 2 3 4 5 6; do vx agent-desktop mouse-wheel --headed --x 1180 --y 900 --dy=-10 > /dev/null || true; done
+  sleep 1
+  until_ok 30 app_window || die "found no Codex app window for $1"
+  window=$(app_window)
+  vx screencapture -x -o -l "${window#w-}" /tmp/shot.png
+  vx cat /tmp/shot.png > "$out/$1.png"
+}
+# Pastes the message into the composer once it is empty, and checks it landed before sending: the composer keeps a
+# message typed while a turn still runs.
+app_send() {
+  local ref
+  clip "$1" || die "could not put \"$1\" on the VM's clipboard"
+  for attempt in 1 2 3; do
+    ref=$(composer)
+    vx agent-desktop click "$ref" > /dev/null
+    vx agent-desktop press cmd+a --headed > /dev/null
+    vx agent-desktop press cmd+v --headed > /dev/null
+    sleep 1
+    if vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | startswith($m)' > /dev/null; then
+      vx agent-desktop press return --headed > /dev/null
+      return 0
+    fi
+  done
+  die "the Codex app's composer did not take \"$1\""
+}
+# How many times Bao listed its tools to a connection that asked for MCP Apps: once for each chat once Bao is ready.
+bao_ready_count() { vx sh -c 'grep "\"result\":{\"tools\":" ~/proof/mcp-out.jsonl 2> /dev/null | grep -c "\"name\":\"inspect_run\""' || true; }
+
+say "starting the Codex app with the stand-in model, no sign-in"
+stand_in app
+vx open -a /Applications/ChatGPT.app
+deadline=$((SECONDS + 180))
+# The setup questions have a text field of their own, so the composer counts only once their choices are gone.
+onboarded() { composer > /dev/null 2>&1 && ! app_button Engineering radiobutton > /dev/null 2>&1 && ! app_button Skip > /dev/null 2>&1; }
+until onboarded; do
+  ((SECONDS < deadline)) || die "the Codex app did not get past its first-start questions"
+  if ref=$(app_button Engineering radiobutton 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null; fi
+  for name in Continue Skip "Go to ChatGPT"; do
+    if ref=$(app_button "$name" 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null; sleep 2; fi
+  done
+  sleep 2
+done
+window=$(app_window)
+vx agent-desktop move-window --app ChatGPT --window-id "$window" --x 0 --y 30 > /dev/null
+vx agent-desktop resize-window --app ChatGPT --window-id "$window" --width 1200 --height 1760 > /dev/null || true
+vx agent-desktop dismiss-all-notifications > /dev/null 2>&1 || true
+
+# Codex starts Bao for each new chat and leaves out a server still starting from the turn, so a first message opens
+# the chat and the cards start once Bao is ready.
+ready=$(bao_ready_count)
+vx agent-desktop press cmd+n --headed > /dev/null
+sleep 2
+app_send "Bao card proof, warm up"
+until_ok 120 logged 'text "Bao card proof"' || die "the Codex app did not reach the stand-in; see $out/state-app/responses.log"
+# A chat that reuses a running Bao lists no tools again, so after a minute go on.
+until_ok 60 test "$(bao_ready_count)" -gt "$ready" || say "Bao listed no tools for the new chat; going on"
+sleep 3
+
+for i in "${!names[@]}"; do
+  step=$((i + 1))
+  say "app card $step (${names[$i]})"
+  app_send "Bao card proof, card $step"
+  until_ok 240 vx test -e "/Users/admin/proof/$state/held-$step" || die "app card $step never came back to the stand-in; see $out/$state/responses.log"
+  # The run card reads the run and its newest picture after each step; give it a few seconds.
+  sleep 8
+  app_shot "app-${names[$i]}"
+  vx touch "/Users/admin/proof/$state/release-$step"
+  until_ok 60 logged "text \"Card $step is drawn.\"" || die "the Codex app did not finish turn $step"
+  sleep 4
+done
+vx osascript -e 'quit app "ChatGPT"' || true
+
+# The Codex CLI that ships inside the app, in Terminal.
+say "starting the Codex CLI in Terminal"
+stand_in cli
+cli=/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex
+vx sh -c "printf '#!/bin/sh\ncd ~/proof/work && PROOF_API_KEY=scripted-proof exec $cli\n' > ~/proof/codex.command && chmod +x ~/proof/codex.command"
+vx open -a Terminal /Users/admin/proof/codex.command
+terminal_window() { vx agent-desktop list-windows --app Terminal | jq -er '[.data[]? | select(.title != "")][0].id'; }
+until_ok 60 terminal_window || die "Terminal did not open"
+window=$(terminal_window)
+vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 > /dev/null
+vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200 --height 1760 > /dev/null || true
+cli_send() {
+  clip "$1" || die "could not put \"$1\" on the VM's clipboard"
+  vx agent-desktop focus-window --app Terminal > /dev/null 2>&1 || true
+  vx agent-desktop press cmd+v --headed > /dev/null
+  sleep 1
+  vx agent-desktop press return --headed > /dev/null
+}
+cli_shot() {
+  local window
+  until_ok 30 terminal_window || die "found no Terminal window for $1"
+  window=$(terminal_window)
+  vx screencapture -x -o -l "${window#w-}" /tmp/shot.png
+  vx cat /tmp/shot.png > "$out/$1.png"
+}
+sleep 10
+cli_send "Bao card proof, warm up"
+until_ok 120 logged 'text "Bao card proof"' || die "the Codex CLI did not reach the stand-in; see $out/state-cli/responses.log"
+sleep 10
+for i in "${!names[@]}"; do
+  step=$((i + 1))
+  say "cli card $step (${names[$i]})"
+  cli_send "Bao card proof, card $step"
+  until_ok 240 vx test -e "/Users/admin/proof/$state/held-$step" || die "cli card $step never came back to the stand-in; see $out/$state/responses.log"
+  sleep 3
+  cli_shot "cli-${names[$i]}"
+  vx touch "/Users/admin/proof/$state/release-$step"
+  until_ok 60 logged "text \"Card $step is drawn.\"" || die "the Codex CLI did not finish turn $step"
+  sleep 3
+done
+cli_shot cli-7-end
+
+say "saved in $out:"
+ls -1 "$out"/*.png

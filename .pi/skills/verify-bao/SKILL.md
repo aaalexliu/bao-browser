@@ -95,6 +95,26 @@ Claude Desktop's own app draws the cards, so the proof keeps the rules the app a
 - No model runs. The proof shows how Claude draws a result, not how a model picks calls or reads results.
 - Whether third-party chat hands the app the same fields as signed-in chat (`content` and `isError`, without `_meta` and `structuredContent`) is not checked separately.
 
+## Prove what Codex shows without signing in
+
+A change to what the Codex app or the Codex CLI shows for a Bao tool result needs their screenshots. On alex-m1, build this checkout and run the script under `vm-slot`:
+
+```sh
+npm run build:desktop
+<prompts>/../vm-slot run KEY --memory 6144 --display 1200x1800 --disk-size 60 -- scripts/codex-card-proof/run.sh /tmp/codex-card-proof
+```
+
+The script downloads the newest Codex app (`ChatGPT.app`, bundle id `com.openai.codex`) from its update feed into `/tmp/codex-card-proof.noindex` once (`CODEX_PROOF_CACHE` moves that folder; `CODEX_APP` names an app to use instead), copies it and this checkout's `desktop/dist` into the VM, and points Codex at `scripts/codex-card-proof/responses.mjs`, a local stand-in for OpenAI's Responses API that plays `plan.json`. The custom model provider sets `requires_openai_auth = false`, so neither the app nor the CLI asks for a sign-in. Bao runs the task for real on the Claude proof's `fixture.html`, one plan step per chat turn, first in the Codex app and then in the Codex CLI that ships inside it (`Contents/Resources/codex-cli`), running in Terminal. As in the Claude proof, the stand-in holds each turn after its result while the script takes a window shot. A run takes about 12 minutes once `vm-slot` has a VM for it.
+
+The out folder gets `app-1-start.png` to `app-6-get-run.png`, `cli-1-start.png` to `cli-6-get-run.png`, `cli-7-end.png`, each surface's `state-app/` and `state-cli/` (the stand-in's `responses.log` and every request Codex sent it in `requests.jsonl`, which is what the model would read), and Bao's MCP traffic as `mcp-in.jsonl` and `mcp-out.jsonl`. Open each picture. A failed run also saves `last-screen.png`. To prove different calls, edit `plan.json` and the `names` list in `run.sh`.
+
+What the proof keeps and what it cannot show:
+
+- The Codex app asks Bao for MCP Apps (`io.modelcontextprotocol/ui`) on each chat's connection, so Bao draws its run card there. The CLI asks for none, so it gets text: under each `Called bao.<tool>` it shows the last 3 lines of the result.
+- The app runs Codex's code mode: the model reaches Bao only from an `exec` script, as `tools.mcp__bao__<tool>`, and Bao's tools are left out of `exec`'s description. The stand-in writes that script with a pragma that waits up to 3 minutes; a real model whose call runs past `exec`'s 30 seconds gets `Script running with cell ID` and calls `wait`. The CLI here calls Bao's tools as plain functions.
+- Codex starts Bao for each new chat and leaves a server still starting out of that turn, so the script opens the chat with a warm-up message before the first card.
+- No model runs and no OpenAI account is signed in, so account features, plugins and the model list are missing. The proof shows how Codex draws a result, not how a model picks calls.
+
 ## Prove a card in Claude Desktop signed in, inside a Tart VM
 
 Use this only when the owner asks for the final check on his own account. Claude Desktop needs the owner's sign-in, and only the owner can give it, so plan one round trip with them.
