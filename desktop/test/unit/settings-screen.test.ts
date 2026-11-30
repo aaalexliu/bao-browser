@@ -355,26 +355,20 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
       if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/settings") settingsWrites.push(request.postDataJSON() as unknown);
     });
     let syncPairOk = false;
-    let relayPairOk = false;
     await page.route("**/api/state", async (route) => {
       const response = await route.fetch();
       const state = await response.json() as StateFixture;
-      await route.fulfill({ response, json: { ...state, sync: { ...state.sync, paired: true, server: "https://registry-a.test", inviteSaved: syncPairOk }, relay: { paired: relayPairOk } } });
+      await route.fulfill({ response, json: { ...state, sync: { ...state.sync, paired: true, server: "https://registry-a.test", inviteSaved: syncPairOk } } });
     });
     let pairRequest: Record<string, string> | undefined;
     await page.route("**/api/sync/pair", async (route) => {
       pairRequest = route.request().postDataJSON() as Record<string, string>;
       await route.fulfill({ status: syncPairOk ? 200 : 400, json: syncPairOk ? {} : { error: "Pair fixture rejected" } });
     });
-    let relayRequest: unknown;
-    await page.route("**/api/remote/pair", async (route) => {
-      relayRequest = route.request().postDataJSON() as unknown;
-      await route.fulfill({ status: relayPairOk ? 200 : 400, json: relayPairOk ? { paired: true } : { error: "Pair fixture rejected" } });
-    });
     await page.goto(`http://127.0.0.1:${app.port}`);
     await page.locator('#rail [data-place="settings"]').click();
     await page.locator("#set-runs").waitFor();
-    assert.deepEqual(await page.locator(".settings-heading").allTextContents(), ["Runs and heals", "Mac permissions", "Remote access", "Logins", "AI help", "Replay"]);
+    assert.deepEqual(await page.locator(".settings-heading").allTextContents(), ["Runs and heals", "Mac permissions", "Logins", "AI help", "Replay"]);
     assert.equal(await page.getByText("Before each run", { exact: true }).count(), 0);
     assert.equal(await page.getByRole("radio", { name: "Stop", exact: true }).count(), 1);
     assert.equal(await page.getByRole("combobox", { name: "Use AI to suggest heals" }).inputValue(), "none");
@@ -419,19 +413,11 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
     assert.equal(await page.locator("#sync-server").inputValue(), "https://registry-a.test");
     const drafts = [
       ["sync-server", "https://registry-b.test"], ["pair-code", "SYNC1234"],
-      ["invite-secret", "synthetic-invite"], ["device-name", "Fixture Mac"], ["relay-code", "RELAY123"],
+      ["invite-secret", "synthetic-invite"], ["device-name", "Fixture Mac"],
     ] as const;
     for (const [id, value] of drafts) await page.locator(`#${id}`).fill(value);
     await page.locator("#sync-server").focus();
     await page.locator("#sync-server").press("Tab");
-    await page.locator("#remote-mcp").check();
-    await eventually(() => app.library.settings().remoteMcp === true);
-    await page.waitForFunction(() => document.getElementById("remote-state")?.textContent === "On, not paired");
-    assert.match(await page.locator('[data-settings-jump="remote"]').innerText(), /On, not paired/);
-    assert.equal(await page.locator("#relay-code").isVisible(), true);
-    for (const [id, value] of drafts) assert.equal(await page.locator(`#${id}`).inputValue(), value);
-    await page.locator("#remote-mcp").uncheck();
-    await eventually(() => app.library.settings().remoteMcp === false);
     await page.locator('[data-settings-jump="ai"]').click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), "set-ai");
     await page.locator("#page-engine").selectOption("agent-browser");
@@ -463,22 +449,12 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
     ]);
     assert.deepEqual(pairRequest, { server: "https://registry-b.test", code: "SYNC1234", secret: "synthetic-invite", name: "Fixture Mac" });
     await page.waitForFunction(() => document.getElementById("toasts")?.textContent?.includes("Pair fixture rejected"));
-    for (const id of ["pair-code", "invite-secret", "relay-code"]) assert.equal(await page.locator(`#${id}`).inputValue(), drafts.find(([key]) => key === id)?.[1]);
+    for (const id of ["pair-code", "invite-secret"]) assert.equal(await page.locator(`#${id}`).inputValue(), drafts.find(([key]) => key === id)?.[1]);
     syncPairOk = true;
     await page.locator("#pair").click();
     await page.waitForFunction(() => (document.getElementById("invite-secret") as HTMLInputElement)?.placeholder === "Saved on this Mac");
     assert.equal(await page.locator("#pair-code").inputValue(), "");
     assert.equal(await page.locator("#invite-secret").inputValue(), "");
-    const relayInput = await page.locator("#relay-code").elementHandle();
-    await page.locator("#relay-pair").click();
-    await page.waitForFunction((input) => !input?.isConnected, relayInput);
-    await relayInput?.dispose();
-    assert.deepEqual(relayRequest, { code: "RELAY123" });
-    assert.equal(await page.locator("#relay-code").inputValue(), "RELAY123");
-    relayPairOk = true;
-    await page.locator("#relay-pair").click();
-    await page.waitForFunction(() => document.getElementById("relay-status")?.textContent?.startsWith("Connected."));
-    assert.equal(await page.locator("#relay-code").inputValue(), "");
     assert.equal(settingsWrites.some((body) => body !== null && typeof body === "object" && "syncServer" in body), false);
     assert.equal(app.library.settings().syncServer, undefined);
     await page.locator("#chrome-profile-extensions").uncheck();

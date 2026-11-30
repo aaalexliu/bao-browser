@@ -573,7 +573,7 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
   await writeFile(executable, "", { mode: 0o700 });
   const stateDirs = new Set<string>();
   const state = { closed: false, tabs: 0, commands: [] as string[], trackingFails: false, cleanupFails: false, setupFails: false, activations: [] as unknown[],
-    windowState: undefined as string | undefined, windowStates: [] as unknown[], windowBounds: [] as Record<string, unknown>[], failBoundsOnce: false, failActivate: false, failMaximize: false, closeTargetFails: false, hold: false, closes: 0, kept: 0, taskGone: false, noActivePage: false,
+    windowState: undefined as string | undefined, windowStates: [] as unknown[], windowBounds: [] as Record<string, unknown>[], failBoundsOnce: false, failActivate: false, failMaximize: false, closeTargetFails: false, closes: 0, kept: 0, taskGone: false, noActivePage: false,
     activeTarget: "task", captures: [] as string[], failCapture: "", missActive: false, infoReads: 0, failInfoAfter: 0,
     taskUrl: "https://fixture.invalid/", taskTitle: "Task",
     onSnapshot: undefined as ((resume: () => void) => void) | undefined,
@@ -664,7 +664,7 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
   });
   const front = { ok: true, calls: 0 };
   t.mock.method(copyFront, "bringCopyFront", async () => { front.calls++; return front.ok; });
-  const proxy = new AgentBrowserProxy({ home, sourceRoot: root, executable, keepOpen: () => keepOpen, hasHold: () => state.hold });
+  const proxy = new AgentBrowserProxy({ home, sourceRoot: root, executable, keepOpen: () => keepOpen });
   t.after(async () => {
     state.cleanupFails = false;
     await proxy.end();
@@ -864,10 +864,6 @@ for (const reset of ["finish", "close"] as const) test(`current idle expiry pres
   await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId);
   t.mock.timers.tick(599_999);
   assert.equal(f.proxy.hasSession(), true);
-  f.state.hold = true;
-  t.mock.timers.tick(1_200_000);
-  assert.equal(f.proxy.hasSession(), true);
-  f.state.hold = false;
   t.mock.timers.tick(600_000);
   while (f.proxy.hasSession()) await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(f.state.closes, 0);

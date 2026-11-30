@@ -20,13 +20,12 @@ import { captureTrailOwnsSteps, livePageFromQuery, liveRunView, liveSessionView,
 import type { LiveSessionRecord } from "../cdp-live/live-record";
 import { emptyLogin, loginAct, loginsScreen, needsSignInHtml, preferredDirectory, syncPanel, type LoginForm, type SavedSite } from "./logins-view";
 import type { PublicImportResult, PublicPreview } from "../login-import/types";
-import { actBar, remoteBanner, commandItems, esc, healDetail, healInbox, healWorkflowName, importCard, consolePane, runConsoleLines, inputsPane, guidePanel, libraryTable, networkPane, liveStepList, captureView, captureStream, notices, paletteList, paletteView, rail, shellList, recordBar, saveSheetView, runsWelcome, connectionError, runReceipt, receiptError, runWorkflowName, runAttention, shellAttentionCount, runWaitLeft, reviewItems, runViewer, runField, hostAccessPanel, tryResult, fixtureStartValue, productWindowTitle, teachHome, teachPanel, teachReview, trailPane, imageRef, versionsPanel, workflowDetail, workflowConflicts, workflowSidebarToggle, runDriverField, runHealField, type CommandItem, type HealView, type ImportPending, type RunSummary, type ShellState, type WorkflowSummary } from "./views";
+import { actBar, commandItems, esc, healDetail, healInbox, healWorkflowName, importCard, consolePane, runConsoleLines, inputsPane, guidePanel, libraryTable, networkPane, liveStepList, captureView, captureStream, notices, paletteList, paletteView, rail, shellList, recordBar, saveSheetView, runsWelcome, connectionError, runReceipt, receiptError, runWorkflowName, runAttention, shellAttentionCount, runWaitLeft, reviewItems, runViewer, runField, hostAccessPanel, tryResult, fixtureStartValue, productWindowTitle, teachHome, teachPanel, teachReview, trailPane, imageRef, versionsPanel, workflowDetail, workflowConflicts, workflowSidebarToggle, runDriverField, runHealField, type CommandItem, type HealView, type ImportPending, type RunSummary, type ShellState, type WorkflowSummary } from "./views";
 
 let state: ShellState & {
   notices?: { id?: string; title?: string; body?: string; runId?: string; stepId?: string }[];
   settings?: Partial<Settings>;
   profileCopy?: { bytes: number; copyMs: number; status: "open" | "deleted" };
-  relay?: { paired?: boolean; deviceId?: string };
   sync?: {
     server?: string;
     deviceName?: string;
@@ -248,7 +247,6 @@ async function loadState(): Promise<void> {
     guide: state.guide ? { status: state.guide.status, stepId: state.guide.stepId, actions: state.guide.actions } : null,
     extract: state.extractPicker || "",
     saveSheet: state.saveSheet?.id || "",
-    remote: state.remote,
     screen,
     healFilter,
     openHeal,
@@ -333,7 +331,7 @@ function render(focusDetail = true): void {
     title.innerHTML = `<button type="button" data-open-workflow="${esc(live.workflowId)}">Open workflow</button><button type="button" id="palette-open" aria-label="Search workflows and runs"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4"/><path d="m10 10 3.5 3.5"/></svg></button>`;
   } else title.textContent = shellScreens[shellScreen(screen)].label;
   const importAsk = screen === "logins" ? loginAct(login) : "";
-  actEl().innerHTML = remoteBanner(state.remote) + (screen === "live" && live ? "" : importAsk || actBar(state)) + importCard(state.pendingImport as ImportPending);
+  actEl().innerHTML = (screen === "live" && live ? "" : importAsk || actBar(state)) + importCard(state.pendingImport as ImportPending);
   const float = document.getElementById("float");
   if (float && state.teach?.phase !== "live" && !state.guide) float.innerHTML = recordBar(state, screen === "capture", capturePicking) + (state.extractPicker || "");
   const replayId = lastWf || (state.workflows && state.workflows[0]?.id) || "";
@@ -1050,7 +1048,6 @@ function bind(): void {
   const reveal = document.getElementById("reveal-backup");
   if (reveal) reveal.onclick = () => void postSync("/api/sync/reveal", {});
   bindAsk();
-  bindRemote();
   bindHeal();
   const revokeHosts = document.getElementById("revoke-hosts");
   if (revokeHosts) revokeHosts.onclick = async () => {
@@ -1267,42 +1264,6 @@ async function discardSaveSheet(): Promise<void> {
   captureError = "";
   renderKey = "";
   await refresh();
-}
-
-function bindRemote(): void {
-  const resume = document.getElementById("remote-continue");
-  if (resume) resume.onclick = async () => {
-    (resume as HTMLButtonElement).disabled = true;
-    await fetch("/api/remote/continue", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ resume: resume.dataset.resume, stepId: resume.dataset.step }),
-    });
-    await refresh();
-  };
-  const kill = document.getElementById("remote-kill");
-  if (kill) kill.onclick = () => void fetch("/api/remote/kill", { method: "POST" });
-  const pair = document.getElementById("relay-pair");
-  if (pair) pair.onclick = async () => {
-    const code = (document.getElementById("relay-code") as HTMLInputElement | null)?.value || "";
-    const response = await fetch("/api/remote/pair", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code }),
-    });
-    if (response.ok) {
-      const input = document.getElementById("relay-code") as HTMLInputElement | null;
-      if (input) input.value = input.defaultValue;
-    }
-    renderKey = "";
-    await refresh();
-  };
-  const revoke = document.getElementById("relay-revoke");
-  if (revoke) revoke.onclick = async () => {
-    await fetch("/api/remote/revoke", { method: "POST" });
-    renderKey = "";
-    await refresh();
-  };
 }
 
 function bindAsk(): void {

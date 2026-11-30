@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { INSTRUCTIONS, REPLAY_WORDING, TOOLS } from "../../src/mcp/server";
 import { testChromium } from "../../src/test-browser";
 import { Library, REPLAY_OFF } from "../../src/v1/store";
 import { baoDriver } from "../helpers/driver";
@@ -19,8 +18,8 @@ interface Reply {
   isError?: boolean;
 }
 
-const REPLAY_TOOL_NAMES = ["search_workflows", "describe_workflow", "run_workflow"];
-const FIRST_RUN_TOOL_NAMES = ["get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
+const TOOL_NAMES = ["get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
+const REPLAY_WORDS = /search_workflows|describe_workflow|run_workflow|saves? a workflow|replayable workflow/i;
 
 /** A home that has saved no Replay choice, in a process the test runner's BAO_REPLAY does not reach. */
 async function freshHome(t: test.TestContext, name: string): Promise<{ root: string; library: string; env: NodeJS.ProcessEnv }> {
@@ -33,35 +32,22 @@ async function freshHome(t: test.TestContext, name: string): Promise<{ root: str
   return { root, library, env };
 }
 
-test("bao mcp lists no workflow tool and says nothing of replay until the Replay switch is on", { timeout: scaledMs(60_000) }, async (t) => {
+test("bao mcp lists only the run and browser tools and never mentions workflow replay, with the Replay switch off or on", { timeout: scaledMs(60_000) }, async (t) => {
   const home = await freshHome(t, "bao-replay-switch-mcp-");
   const mcp = baoDriver<Reply>(home.env);
   t.after(() => mcp.close());
   const hello = await mcp.initialize();
   const listed = (await mcp.request("tools/list")).tools!;
-  assert.deepEqual(listed.map((tool) => tool.name), FIRST_RUN_TOOL_NAMES);
-  assert.doesNotMatch(JSON.stringify(listed) + hello.instructions, /workflow|replay/i);
-
-  new Library(home.library).save(testWorkflow({ id: "saved", name: "Saved workflow" }));
-  for (const name of REPLAY_TOOL_NAMES) {
-    const refused = await mcp.request("tools/call", { name, arguments: { id: "saved", query: "Saved" } });
-    assert.equal(refused.isError, true, name);
-    assert.equal((JSON.parse(refused.content![0]!.text) as { error: string }).error, REPLAY_OFF, name);
-  }
+  assert.deepEqual(listed.map((tool) => tool.name), TOOL_NAMES);
+  assert.doesNotMatch(JSON.stringify(listed) + hello.instructions, REPLAY_WORDS);
 
   new Library(home.library).updateSettings({ replay: true });
-  assert.deepEqual((await mcp.request("tools/list")).tools, TOOLS);
-  const found = await mcp.request("tools/call", { name: "search_workflows", arguments: { query: "Saved" } });
-  assert.equal((JSON.parse(found.content![0]!.text) as { hits: { id: string }[] }).hits[0]?.id, "saved");
-
   const on = baoDriver<Reply>(home.env);
   t.after(() => on.close());
-  assert.equal((await on.initialize()).instructions, INSTRUCTIONS);
-});
-
-test("each replay sentence the off wording replaces is in a tool description or the instructions", () => {
-  const read = JSON.stringify(TOOLS.map((tool) => [tool.description, tool.inputSchema])) + JSON.stringify(INSTRUCTIONS);
-  for (const [on] of REPLAY_WORDING) assert.ok(read.includes(JSON.stringify(on).slice(1, -1)), on);
+  const onHello = await on.initialize();
+  const onListed = (await on.request("tools/list")).tools!;
+  assert.deepEqual(onListed.map((tool) => tool.name), TOOL_NAMES);
+  assert.doesNotMatch(JSON.stringify(onListed) + onHello.instructions, REPLAY_WORDS);
 });
 
 test("the app shows no replay entry until the Replay switch in Settings is on", { timeout: scaledMs(90_000) }, async (t) => {
@@ -113,7 +99,7 @@ test("the app shows no replay entry until the Replay switch in Settings is on", 
   await toggle.click();
   await page.locator("#rail [data-place=workflows]").waitFor();
   assert.equal(await page.locator("#replay-state").innerText(), "On");
-  assert.deepEqual(await page.locator("#settings .settings-heading").allInnerTexts(), ["Runs and heals", "Mac permissions", "Remote access", "Logins", "AI help", "Replay"]);
+  assert.deepEqual(await page.locator("#settings .settings-heading").allInnerTexts(), ["Runs and heals", "Mac permissions", "Logins", "AI help", "Replay"]);
   assert.equal(await page.locator("#sync-panel, #host-access").count(), 2);
   assert.equal((JSON.parse(await readFile(path.join(home.library, "settings.json"), "utf8")) as { replay?: boolean }).replay, true);
   assert.match(await paletteLabels(), /Run Saved workflow/);

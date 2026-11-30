@@ -17,7 +17,6 @@ import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, ownerR
 import { BROWSER_PICTURE_BYTES, type ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
 import { openWhenUsable } from "./agent-browser-open";
-import { AgentBrowserWorkflow } from "./agent-browser-workflow";
 import * as copyFront from "./copy-front";
 import { chromeProfilesRoot, openCopiedChromeForProxy } from "./chrome-profile-copy";
 import { ChromeFolderDenied } from "../chrome-access";
@@ -154,7 +153,6 @@ interface SessionData {
   env: NodeJS.ProcessEnv;
   abort: AbortController;
   recording: AgentBrowserRun;
-  workflow: AgentBrowserWorkflow;
   /** Chrome's own URL and title for the active tab, from the latest metadata read. */
   page?: OwnerPage;
   /** The latest http(s) page whose URL and title are not a sign-in or check. A click or later navigation reopens this at an address wall or a cross-host sign-in title. */
@@ -476,9 +474,6 @@ export class AgentBrowserProxy {
   private shotDepth = 0;
   private readonly cleanups = new WeakMap<Session, Promise<void>>();
   private latest: { runId: string; step: RecordedAgentBrowserCommand; steps: readonly RecordedAgentBrowserCommand[]; lastPicture?: AgentBrowserRun["lastPicture"] } | undefined;
-  private workflowOutcome: string | undefined;
-
-  get lastWorkflowOutcome(): string | undefined { return this.workflowOutcome; }
   /** Where the latest command's download landed. */
   get savedFile(): string | undefined { return this.saved; }
   private saved: string | undefined;
@@ -548,7 +543,7 @@ export class AgentBrowserProxy {
   } | undefined;
 
   constructor(private readonly options: {
-    home: string; sourceRoot?: string; executable?: string; keepOpen?: () => boolean; hasHold?: () => boolean;
+    home: string; sourceRoot?: string; executable?: string; keepOpen?: () => boolean;
     /** The Chrome profile folder picked in Bao Settings. On the agent path it is marked when Bao asks for a profile, and it chooses the owner's device-bound purge list on Bao-profile opens. */
     settingsProfile?: () => string | undefined;
     /** The gate for Running Chrome through the Bao extension. Off means remote debugging. */
@@ -695,7 +690,6 @@ export class AgentBrowserProxy {
     this.saved = undefined;
     this.imports = [];
     this.moved = undefined as Moved | undefined;
-    this.workflowOutcome = undefined;
     if (command === "batch") throw new Error("batch runs each of its commands through execute; call execute once per command");
     const claimed = typeof runId === "string" ? runId.trim() : undefined;
     if (runId !== undefined && (typeof runId !== "string" || !claimed)) {
@@ -752,7 +746,6 @@ export class AgentBrowserProxy {
     } else if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
     this.endedLine = this.staleWait;
     this.staleWait = undefined;
-    this.workflowOutcome = undefined;
     this.shown = this.session && { session: this.session, command: String(command) };
     const run = claimed;
     if (!this.session && command === "wait_for_owner" && run !== undefined) {
@@ -1012,7 +1005,7 @@ export class AgentBrowserProxy {
         results.push(blocked);
         return results;
       }
-      await session.workflow.record(command as string, nativeArgs, step.id, async () => {
+      await (async () => {
         const result = command === "close" && (session.kind === "current" || session.chrome.isClosed())
           ? { stdout: session.kind === "current" ? "Disconnected from the owner's own Chrome. Only Bao's task tabs close; the owner's tabs and windows stay open." : "", stderr: "", exitCode: 0 }
           : files ? await this.transfer(session, command as FileCommand, files).then((done) => { context.transfer = done.transfer; return done.result; })
@@ -1026,7 +1019,7 @@ export class AgentBrowserProxy {
         if (files?.saved && result.exitCode === 0) this.saved = files.saved;
         if (command !== "close" && result.exitCode === 0) await this.noteWall(session, command === "open" ? webSite(args[0]) : undefined);
         return result;
-      }, () => this.waitOf(session) !== "off");
+      })();
       if (command === "tab") await this.followAgentTab(session);
       if (command !== "close" && results[0]?.exitCode === 0) {
         inPage = this.waitOf(session) === "off" && command === "snapshot" && this.movable(session) && pageWall(results[0].stdout);
@@ -1069,7 +1062,6 @@ export class AgentBrowserProxy {
         return results;
       }
       failure = error;
-      session.workflow.unavailable("a browser command was interrupted", step ? { id: step.id, command: step.native.command } : undefined);
       throw error;
     } finally {
       try {
@@ -1135,7 +1127,6 @@ export class AgentBrowserProxy {
    */
   async finishTask(outcome: AgentBrowserTaskOutcome, runId?: string): Promise<string | undefined> {
     this.endedLine = undefined;
-    this.workflowOutcome = undefined;
     this.notOpened = undefined;
     this.refusal = undefined;
     this.shown = undefined;
@@ -1297,12 +1288,6 @@ export class AgentBrowserProxy {
       recording.pickBrowser(browser.pick);
       const session: Session = {
         ...browser, ...wired, browser: openedChoice(browser.pick), missed, executable, abort, recording, snapshots: new Map(),
-        workflow: new AgentBrowserWorkflow(this.options.home, recording.id, async () => {
-          const active = await this.activePage(session);
-          if (!active) throw new Error("no active Bao page metadata");
-          const endpoint = session.kind === "current" ? session.chrome.endpoint : await readDevToolsActivePort(session.chrome.target.portFile);
-          return { ...endpoint, targetId: active.targetId, targetIds: active.targetIds };
-        }, abort.signal),
       };
       if (session.kind === "current" && !session.relay) await recording.recordTab(session.chrome.cdp, session.targetId);
       settle(session);
@@ -1360,7 +1345,6 @@ export class AgentBrowserProxy {
     const chrome = session.chrome;
     void chrome.closed.then(() => {
       if (this.closingOf(session) || session.chrome !== chrome) return;
-      if (!this.gone() && !this.removingOf(session)) session.workflow.unavailable("the owner closed the window before the task finished");
       return this.remove(session);
     }).catch(() => undefined);
   }
@@ -1851,7 +1835,6 @@ export class AgentBrowserProxy {
     this.endedRuns.set(session.recording.id, TASK_TAB_CLOSED);
     this.requestClose(session);
     session.outcome = { outcome: "failed", reason: "Bao's task tab was closed" };
-    session.workflow.unavailable("Bao's task tab was closed before the task finished");
     if (this.waitOf(session) !== "off") {
       await session.recording.endVideoCapture();
       this.setWait(session, "off");
@@ -2064,7 +2047,6 @@ export class AgentBrowserProxy {
     void this.disarmReloadBanner();
     const result = this.ownerResult("closed", session);
     session.abort.abort();
-    session.workflow.unavailable("the owner wait did not finish");
     await session.recording.finish("session_closed");
     return result;
   }
@@ -2523,7 +2505,6 @@ export class AgentBrowserProxy {
       session.recording.ownerWaiting(false);
     }
     session.outcome = { outcome: "failed", reason: NEWER_TASK_REASON };
-    session.workflow.unavailable(NEWER_TASK_REASON);
     this.requestClose(session);
     await this.remove(session);
     this.drop(session);
@@ -2545,9 +2526,7 @@ export class AgentBrowserProxy {
     session.idleTimer = setTimeout(() => {
       // An aborted wait still names its page. That must not renew the idle timer, or the session never expires.
       if ((this.takeover?.held || this.waitOf(session) !== "off") && !session.abort.signal.aborted) { this.armIdle(session); return; }
-      if (this.options.hasHold?.()) { this.armIdle(session); return; }
       session.outcome = { outcome: "failed", reason: AGENT_IDLE_REASON };
-      session.workflow.unavailable(session.outcome.reason);
       void this.remove(session, this.options.keepOpen?.() === true, false)
         .then(() => {
           this.drop(session);
@@ -2765,7 +2744,6 @@ export class AgentBrowserProxy {
   private ownerDisconnected(session: Session): void {
     if (this.session !== session || this.removingOf(session)) return;
     session.outcome = { outcome: "failed", reason: "The owner disconnected Bao from this tab." };
-    session.workflow.unavailable(session.outcome.reason);
     session.abort.abort();
     void this.remove(session, false, true);
   }
@@ -2793,7 +2771,6 @@ export class AgentBrowserProxy {
     await this.flushHar(session);
     await session.recording.endVideoCapture();
     await session.recording.finish(session.outcome);
-    if (this.waitOf(session) !== "off") session.workflow.unavailable("the owner wait did not finish");
     try {
       try { await this.stopDaemon(session.stateDir); }
       finally {
@@ -2827,7 +2804,6 @@ export class AgentBrowserProxy {
       await rm(session.stateDir, { recursive: true, force: true });
     } finally {
       await session.recording.encodeVideo();
-      this.workflowOutcome = session.workflow.finish(session.outcome?.outcome === "failed");
     }
   }
 

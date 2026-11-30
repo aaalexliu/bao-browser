@@ -9,8 +9,6 @@ import { shareConnection } from "../../src/cdp-live/shared-connection";
 import { ServerFrameDecoder, connectCdp, serverFrame } from "../../src/cdp-live/socket";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import { AgentBrowserWorkflow } from "../../src/engines/agent-browser-workflow";
-import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
 
@@ -135,39 +133,6 @@ test("an aborted progress wait stops without waiting out the silence", { timeout
   }
 });
 
-test("workflow capture still records when attach takes longer than 3s", { timeout: scaledMs(15_000) }, async () => {
-  const observation = { page: { url: "http://fixture.test/", title: "Fixture", nodes: [], texts: [], values: [] }, leaves: {} };
-  let evaluates = 0;
-  const fake = await fakeCdp({
-    answerPings: true,
-    delay: (method) => method === "Target.attachToTarget" ? 3_500 : 0,
-    result: (method) => {
-      if (method === "Target.attachToTarget") return { sessionId: "s1" };
-      if (method === "Runtime.evaluate") {
-        evaluates += 1;
-        return { result: { value: evaluates === 1 ? { before: observation } : observation } };
-      }
-      return {};
-    },
-  });
-  const home = await mkdtemp(path.join(tmpdir(), "bao-progress-workflow-"));
-  await mkdir(path.join(home, "trails"), { recursive: true });
-  const started = Date.now();
-  try {
-    const workflow = new AgentBrowserWorkflow(home, "run-slow", async () => ({
-      port: fake.port, browserPath: fake.browserPath, targetId: "tab-1", targetIds: ["tab-1"],
-    }));
-    const result = await workflow.record("click", ["#go"], "command-1", async () => ({ stdout: "ok", stderr: "", exitCode: 0 }), () => false);
-    assert.equal(result.exitCode, 0);
-    assert.ok(Date.now() - started > 3_000, "attach was slower than the old 3s budget");
-    assert.doesNotMatch(workflow.finish(), /could not be recorded/);
-    assert.match(workflow.finish(), /no durable target/);
-  } finally {
-    await fake.close();
-    await rm(home, { recursive: true, force: true });
-  }
-});
-
 test("opening the owner's Chrome waits out a slow attach reply", { timeout: scaledMs(20_000) }, async (t: TestContext) => {
   const fake = await fakeCdp({
     answerPings: true,
@@ -234,106 +199,6 @@ test("opening the owner's Chrome waits out a slow focus-emulation reply", { time
   }
 });
 
-test("a stuck page that keeps answering pings skips capture at the ceiling and the next command still runs", { timeout: scaledMs(90_000) }, async () => {
-  let released = false;
-  const fake = await fakeCdp({
-    answerPings: true,
-    delay: () => released ? 0 : 120_000,
-    result: (method) => method === "Target.attachToTarget" ? { sessionId: "s1" } : {},
-  });
-  const home = await mkdtemp(path.join(tmpdir(), "bao-progress-ceiling-"));
-  await mkdir(path.join(home, "trails"), { recursive: true });
-  let commands = 0;
-  try {
-    const workflow = new AgentBrowserWorkflow(home, "run-stuck", async () => ({
-      port: fake.port, browserPath: fake.browserPath, targetId: "tab-1", targetIds: ["tab-1"],
-    }));
-    const started = Date.now();
-    const result = await workflow.record("click", ["#go"], "command-1", async () => {
-      commands += 1;
-      released = true;
-      return { stdout: "clicked", stderr: "", exitCode: 0 };
-    }, () => false);
-    const elapsed = Date.now() - started;
-    assert.equal(result.stdout, "clicked");
-    assert.equal(commands, 1);
-    assert.ok(elapsed > 20_000 && elapsed < 60_000, `stuck capture took ${elapsed}ms`);
-    assert.match(workflow.finish(), /could not be recorded/);
-    const again = await workflow.record("click", ["#next"], "command-2", async () => {
-      commands += 1;
-      return { stdout: "next", stderr: "", exitCode: 0 };
-    }, () => false);
-    assert.equal(again.stdout, "next");
-    assert.equal(commands, 2);
-  } finally {
-    await fake.close();
-    await rm(home, { recursive: true, force: true });
-  }
-});
-
-test("quit during a stuck capture returns without waiting out the ceiling", { timeout: scaledMs(45_000) }, async (t: TestContext) => {
-  let hang = false;
-  let evaluates = 0;
-  let sawStuck!: () => void;
-  const stuck = new Promise<void>((resolve) => { sawStuck = resolve; });
-  const observation = { page: { url: "http://fixture.test/", title: "Fixture", nodes: [], texts: [], values: [] }, leaves: {} };
-  const fake = await fakeCdp({
-    answerPings: true,
-    delay: (method) => hang && method === "Runtime.enable" ? 120_000 : 0,
-    onCommand: (method) => { if (hang && method === "Runtime.enable") sawStuck(); },
-    result: (method) => {
-      if (method === "Target.createTarget") return { targetId: "tab-1" };
-      if (method === "Target.attachToTarget") return { sessionId: "s1" };
-      if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://fixture.test/", title: "Fixture" } };
-      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "tab-1", type: "page" }] };
-      if (method === "Runtime.evaluate") {
-        evaluates += 1;
-        return { result: { value: evaluates === 1 ? { before: observation } : observation } };
-      }
-      return {};
-    },
-  });
-  const root = await mkdtemp(path.join(tmpdir(), "bao-progress-quit-"));
-  const userDataDir = await chromeProfiles(path.join(root, "chrome"));
-  const home = path.join(root, "home");
-  await mkdir(home, { recursive: true });
-  const executable = path.join(root, "native");
-  await writeFile(executable, `#!${process.execPath}
-const args = process.argv.slice(2);
-const command = args[args.indexOf('--idle-timeout') + 2];
-if (command === 'tab' && args.includes('--json')) process.stdout.write(JSON.stringify({ data: { tabs: [{ active: true, targetId: 'tab-1', tabId: 't1' }] } }));
-else process.stdout.write('ok');
-`, { mode: 0o700 });
-  const cdp = await connectCdp(fake.port, fake.browserPath);
-  t.mock.method(currentChrome, "openCurrentChrome", async () => ({
-    pid: 7, executable: "/usr/bin/false", root: userDataDir, endpoint: { port: fake.port, browserPath: fake.browserPath },
-    cdp, closed: new Promise<void>(() => undefined), isClosed: () => false, detach() { cdp.close(); },
-  }) as unknown as currentChrome.CurrentChrome);
-  fakeTaskTab(t);
-  const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable });
-  try {
-    const [opened] = await proxy.execute("open", ["http://fixture.test/"], "current", false, "Default");
-    assert.equal(opened!.exitCode, 0, opened!.stderr.slice(0, 200));
-    hang = true;
-    const click = proxy.execute("click", ["#go"], undefined, false, undefined, {}, proxy.activeRunId);
-    const settled = click.then(() => undefined, () => undefined);
-    await stuck;
-    const started = Date.now();
-    await proxy.end();
-    const elapsed = Date.now() - started;
-    await settled;
-    assert.ok(elapsed < 20_000, `quit waited ${elapsed}ms`);
-    const run = new Library(home).listRuns()[0];
-    assert.ok(run, "quit still records the run");
-    const commands = run.steps.map((step) => (step as { native?: { command?: string } }).native?.command);
-    assert.deepEqual(commands, ["open", "click"]);
-  } finally {
-    cdp.close();
-    await fake.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 test("the session's first native call is not killed at the capture ceiling", { timeout: scaledMs(50_000) }, async (t: TestContext) => {
   let evaluates = 0;
   const observation = { page: { url: "http://fixture.test/", title: "Fixture", nodes: [], texts: [], values: [] }, leaves: {} };
@@ -386,8 +251,6 @@ else process.stdout.write('ok');
     assert.equal(await readFile(marker, "utf8"), "done");
     assert.ok(elapsed > 30_000, `first native call ended at ${elapsed}ms`);
     await proxy.end();
-    assert.ok(proxy.lastWorkflowOutcome);
-    assert.doesNotMatch(proxy.lastWorkflowOutcome, /could not be recorded/);
   } finally {
     await proxy.end().catch(() => undefined);
     cdp.close();

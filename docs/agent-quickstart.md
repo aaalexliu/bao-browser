@@ -36,7 +36,7 @@ Pre-approval skips only the agent's own prompt. Without pre-approval, Codex asks
 
 Agents drive Chrome through `agent_browser`. It accepts native commands and an argv array, and records commands and page evidence in Library Runs. See [Direct MCP commands](agent-browser-engine.md#direct-mcp-commands) for browser choices. The default is the owner's running Chrome: `browser: "current"` on the first `open`. The grant is in [Device Control and Data Access](permissions.md#device-control-and-data-access). It needs neither Automation nor Screen Recording. Without that grant, an open that named no browser uses the Bao profile and says why. Bao does not block final clicks. Raw evidence can contain credentials; this route does not redact them. See [What stays on this Mac](permissions.md#what-stays-on-this-mac).
 
-The older live tool surface and its workflow replay driver are retired. A saved file that is not [schema v4](workflow-schema.md) is not loaded. See [Workflow reuse](agent-browser-engine.md#workflow-reuse) for saving and replaying supported pass-through tasks.
+The older live tool surface and its workflow replay driver are retired. A saved file that is not [schema v4](workflow-schema.md) is not loaded.
 
 ```sh
 npm run build:desktop

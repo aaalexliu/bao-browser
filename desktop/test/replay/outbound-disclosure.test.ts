@@ -1,18 +1,15 @@
 import { stepText, testWorkflow } from "../support/workflow";
 import { stepTitle, type WorkflowV2 } from "../../src/v1/schema";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { describeWorkflow, getRun, runWorkflow, type WorkflowOutcome } from "../../src/mcp/catalog";
+import { getRun } from "../../src/mcp/catalog";
 import { Library } from "../../src/v1/store";
 import { buildPushBody as push, stripUnsafe as strip } from "../../../web/src/lib/guard";
 import { applyImportAnswers, applyRegistryImportAnswers } from "../../../web/src/lib/import-sheet";
 import { redactForRelease } from "../../../web/src/lib/publish";
-import { scaledMs } from "../runtime";
 
 const secret = "fixture-outbound-password";
 const stripped = "[secret stripped]";
@@ -119,46 +116,6 @@ test("publishing scrubs copied secret and token values without changing the loca
   assert.deepEqual(doc, original);
 });
 
-test("MCP describe scrubs outbound text defaults and entry values without changing local defaults or required fields", async (t) => {
-  const root = mkdtempSync(path.join(tmpdir(), "bao-outbound-describe-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const library = new Library(root);
-  const doc = workflow();
-  doc.inputs[0]!.supply = "must";
-  delete doc.inputs[0]!.default;
-  doc.inputs.push(
-    { name: "token", type: "text", label: "Token", supply: "saved", default: "sk-describeFixtureToken" },
-    { name: "card", type: "text", label: "Card", supply: "saved", default: "4111111111111111" },
-    { name: "note", type: "text", label: "Note", supply: "saved", default: "Keep this note" },
-  );
-  for (const [id, value] of [["copy", secret], ["token", "sk-describeFixtureToken"], ["card", "4111111111111111"]] as const) {
-    doc.steps.push({
-      id: id,
-      index: doc.steps.length,
-      timeoutMs: 0,
-      caption: { text: id },
-      action: "type",
-      target: { locators: [{ kind: "role", role: "textbox", name: id }] },
-      text: { literal: value },
-    });
-  }
-  library.save(doc);
-  const original = library.read(doc.id);
-  const described = await describeWorkflow(library, doc.id);
-  assert.equal(described.workflow.inputs[0]?.default, undefined);
-  assert.deepEqual(described.workflow.inputs.slice(1).map((input) => input.default), [stripped, stripped, "Keep this note"]);
-  assert.deepEqual(described.workflow.steps.slice(1).map((step) => stepText(step)), [{ literal: stripped }, { literal: stripped }, { literal: stripped }]);
-  assert.deepEqual(stepText(described.workflow.steps[0]), { input: "password" });
-  assert.deepEqual(described.inputs.map(({ name, type, required }) => ({ name, type, required })), [
-    { name: "password", type: "secret", required: true },
-    { name: "token", type: "text", required: false },
-    { name: "card", type: "text", required: false },
-    { name: "note", type: "text", required: false },
-  ]);
-  assert.deepEqual(described.workflow.inputs.map((input) => input.supply), original.inputs.map((input) => input.supply));
-  assert.deepEqual(library.read(doc.id), original);
-});
-
 test("registry import answers retain ordinary defaults and omit secret and file defaults", () => {
   const document = {
     inputs: [
@@ -186,7 +143,7 @@ test("registry import answers retain ordinary defaults and omit secret and file 
   assert.equal(document.inputs.some((input) => "default" in input), false);
 });
 
-test("public run lookups scrub raw outputs and report readBack without rewriting either file", (t) => {
+test("public run lookups scrub raw outputs without rewriting the run file", (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-outbound-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const library = new Library(root);
@@ -199,16 +156,6 @@ test("public run lookups scrub raw outputs and report readBack without rewriting
   assert.deepEqual(getRun(library, "raw").outputs, [{ name: "password", type: "text", value: stripped }]);
   assert.deepEqual(library.readRun("raw").outputs, outputs);
   assert.equal((library.readRun("raw").steps[0] as { value: string }).value, secret);
-  const report: WorkflowOutcome = {
-    outcome: "ok", workflowId: "outbound", runId: "report", link: "bao://workflow/outbound", stops: [],
-    receipts: [{ id: "password", status: "passed", readBack: secret }], outputs,
-  };
-  mkdirSync(path.join(root, "reports"), { recursive: true });
-  const file = path.join(root, "reports", "report.json");
-  writeFileSync(file, JSON.stringify(report));
-  assert.equal(getRun(library, "report").receipts[0]?.readBack, stripped);
-  assert.deepEqual(getRun(library, "report").outputs, [{ name: "password", type: "text", value: stripped }]);
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), report);
 });
 
 for (const damage of ["missing", "invalid JSON", "invalid structure", "unreadable file"] as const) {
@@ -230,52 +177,15 @@ for (const damage of ["missing", "invalid JSON", "invalid structure", "unreadabl
       steps: [{ id: "entry", status: "passed" }], outputs,
     });
     const raw = library.readRun("raw");
-    const report: WorkflowOutcome = {
-      outcome: "ok", workflowId: "outbound", runId: "report", link: "bao://workflow/outbound", stops: [],
-      receipts: [{ id: "entry", status: "passed", readBack: "sk-damagedWorkflowToken" }], outputs,
-    };
-    mkdirSync(path.join(root, "reports"), { recursive: true });
-    const reportFile = path.join(root, "reports", "report.json");
-    writeFileSync(reportFile, JSON.stringify(report));
-    const reportBytes = readFileSync(reportFile, "utf8");
     const expected = [
       { name: "token", type: "text", value: stripped },
       { name: "card", type: "text", value: stripped },
       { name: "note", type: "text", value: "Keep this note" },
     ];
-    for (const id of ["raw", "report"]) {
-      const found = getRun(library, id);
-      assert.equal(found.runId, id);
-      assert.equal(found.outcome, "ok");
-      assert.deepEqual(found.outputs, expected);
-    }
-    assert.equal(getRun(library, "report").receipts[0]?.readBack, stripped);
+    const found = getRun(library, "raw");
+    assert.equal(found.runId, "raw");
+    assert.equal(found.outcome, "ok");
+    assert.deepEqual(found.outputs, expected);
     assert.deepEqual(library.readRun("raw"), raw);
-    assert.equal(readFileSync(reportFile, "utf8"), reportBytes);
   });
 }
-
-test("MCP replay scrubs its public receipt and report but retains raw local run inputs", { timeout: scaledMs(60_000) }, async (t) => {
-  const root = mkdtempSync(path.join(tmpdir(), "bao-outbound-replay-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const server = createServer((_req, res) => {
-    res.setHeader("content-type", "text/html");
-    res.end('<!doctype html><input data-testid="password" aria-label="Password">');
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    const library = new Library(root);
-    const doc = workflow();
-    doc.startUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-    library.save(doc);
-    const outcome = await runWorkflow(library, { id: doc.id });
-    assert.equal(outcome.outcome, "ok", outcome.reason);
-    assert.equal(outcome.receipts[0]?.readBack, stripped);
-    assert.equal(library.readRun(outcome.runId!).inputs?.password, secret);
-    assert.equal(library.read(doc.id).inputs[0]?.default, secret);
-    const report = JSON.parse(readFileSync(path.join(root, "reports", `${outcome.runId}.json`), "utf8")) as WorkflowOutcome;
-    assert.equal(report.receipts[0]?.readBack, stripped);
-  } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  }
-});

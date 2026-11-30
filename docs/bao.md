@@ -4,84 +4,6 @@ Earlier desktop notes are in [v1.md](v1.md) and the fixture drift report is [dri
 
 Goal: You just want your personal agent to use your own computer, because all the bot-blocking on cloud VMs is so annoying. Cloud-VM agents get bot-walled and payment-blocked, so bao drives the user's real Chrome and real session (#117 installed-Chrome launch, #116 extension driver) instead of a streamed VM. See Riley Brown, [the VM is overrated](https://x.com/rileybrown/status/2113773696863064377).
 
-## 2026-10-27 — Outbound WebSocket relay
-
-A paired Mac dials out to the registry over a WebSocket. A cloud agent calls the same `/mcp` endpoint. The relay forwards workflow tools only (`search_workflows`, `describe_workflow`, `run_workflow`, `resume_workflow`, `get_run`) and streams status back. This is not deployed. `BAO_REMOTE_MCP` stays off, and `npm start` in `web/` is still `next start`.
-
-### Pairing and the flag
-
-Settings → Remote access → Let AI agents run my workflows is still off until this Mac turns it on, or this Bao process has `BAO_REMOTE_MCP=1`. The registry needs that same variable. Without it, `POST /mcp`, `GET /mcp`, `/api/agent/*` (including pair, claim, revoke, the relay URL, and the job stream), and the WebSocket upgrade all return 404 `{ "error": "remote_disabled" }`.
-
-Pairing is a separate token from the sync device token. A signed-in session calls `POST /api/agent/pair` and gets an 8-character code that lasts 2 minutes and works once. The Mac claims it from Settings (the code field, Pair, Revoke). The token is `bao_rt_…`, stored in `relay.json` mode `0600`, and is not copied into `/api/state` or synced settings. Revoke from Settings marks it revoked and drops the socket. The next call is `device_offline`. A Mac with no `relay.json` dials nothing. `POST /api/agent/poll` and `POST /api/agent/jobs/:id/result` return 404 even when the flag is on.
-
-The registry route uses the signed-in session. Tests stand in for that session outside `relay.ts`. Claim requires the Mac's existing sync device id. Desktop pair returns 400 when that id is missing and does not call claim. A code for one account cannot claim another account's device. That claim is rejected before the code is used, so the same code can still pair the right device.
-
-### What the relay is allowed to see
-
-The relay does not get a CDP socket, a cookie jar, or a client-chosen permission. `prepareCall` strips `permissionMode`, `permission_mode`, `autoApprove`, `skipPermissions`, `skip_all_permission_checks`, `remoteMayApproveConfirm`, and `policy`. A CDP method (`Runtime.evaluate`, `Network.*`, and the other DevTools domains) is rejected and no job is written. Keys named cookie, password, authorization, or secret are removed from the arguments before they are stored or sent. The device runs with what remains, using the [saved-file replay rules](permissions.md#secret-text-in-saved-files) for local defaults and missing values. Results use that section's outbound value filter before the relay removes named credential keys. Other owner data, resume fields, and pictures remain. A screenshot can be returned to the MCP caller and stored on the job row. The event stream carries job progress, not result bodies. The live transport can still drop a screenshot when it exceeds the frame-size limit.
-
-Once enabled and paired, the Mac runs requested workflows without another Bao approval. Old `remotePermission` and `siteTrust` settings no longer gate runs. Sends, orders, and payments run as recorded. A site login challenge or an explicit human workflow step still waits for that interaction. `resume_workflow` accepts only a held sign-in, confirm, or wall pause, checks its result, and continues the same run. It rejects tokens from failed runs or heal-approval pauses without replaying completed steps; use `run_workflow` to start a new run. Sign-in and wall pauses park the page and resume, and the remote window stays idle. A later run drops that park before it opens another page. Only a recorded confirm step holds the slot while its page waits for the owner. Its resume can pass unrelated queued calls. The slot releases at the held run's deadline or on local Kill; queued calls still have their own 55-second timeout.
-
-Known gaps: the waiting banner has no local Continue. The owner completes the site action, then the remote agent calls `resume_workflow`. Ship matching registry and desktop versions together; older Macs may still enforce the removed approvals. The recorder still turns some purchase-label clicks into human confirms; a follow-up must keep requested clicks distinct from requested pauses. A premature wall resume can also show a later prompt deadline than the held run actually has; that mismatch remains deferred. The injected remote resume runner bypasses the production resume path; broader remote lifecycle proof remains a known gap. A resume banner can show the relay job id instead of the workflow name; its follow-up must read `workflowId` from the resume entry.
-
-### Drivers
-
-`workflowDriver` is unchanged. Absent, unknown, and `cdp-live` still mean Playwright there. The remote path picks a driver with `remoteDriverKind`. Extension runs only when the workflow says `extension`, and a missing extension link returns "extension is not connected" instead of falling through. `cdp-live` runs only when the workflow says `cdp-live`. It goes through `run_workflow` with the app's live runner, `replayLiveWorkflow` in `desktop/src/cdp-live/live-replay.ts`, and does not launch Bao's browser. Without that runner it returns `failed`. The default remote run is still the Playwright catalog replay, on the library's throwaway `chrome-profile`.
-
-### Jobs
-
-`JobStore` is the small interface. `MemoryJobStore` is the in-process impl. `PgJobStore` is the durable impl on the registry database that already exists: PGlite when `DATABASE_URL` is unset, Postgres when it is set. No new service. Rows are `agent_jobs`, plus `relay_tokens` and `relay_pair_codes`. A redelivery uses `delivery: "again"`. If the Mac already wrote the result file, it sends that file and does not start the browser. If the process died before the file existed, the job runs again.
-
-The socket lives in the Node process that accepted the upgrade. `instrumentation.ts` patches `http.Server.prototype.emit` so `next start` can upgrade `/api/agent/relay` without a custom server. The pathname has to be exactly `/api/agent/relay`. A second instance does not see that socket. The process that holds it sends a job when the Mac says ready, or sends the same running job again. There is no poll pump. The MCP caller can read the stored result from another registry process, including its screenshot. Durable state is the row. `POST /api/agent/poll` does not claim jobs.
-
-### WebSocket and long-poll
-
-Measured on this machine, in one process, with no external service. The device answered `run_workflow` immediately. Five trials, medians:
-
-| path | delivery | round trip |
-| --- | --- | --- |
-| WebSocket, same process | 1 ms | 1 ms |
-| Long-poll already inside its 200 ms sleep | 187 ms | 188 ms |
-
-The poll number is the rest of that 200 ms sleep plus the result POST, measured before the long-poll was removed. A WebSocket on the same process skips the sleep. The long-poll routes now return 404. A Mac without `relay.json` does not dial.
-
-A throwaway library profile replayed `https://books.toscrape.com/` through the relay. The workflow driver was absent, so the run used Playwright. Round trip 1168 ms, outcome ok. A second pass set the workflow to `cdp-live` and pointed `BAO_CDP_PORT_FILE` at a copy of `DevToolsActivePort` under the temp directory, from a Chrome started with its own user-data dir. Round trip 469 ms, outcome ok. `workflowDriver` still reported Playwright for that document. The test did not read a profile under the home directory. No captcha solving and no fingerprint spoofing.
-
-Hermetic coverage is `desktop/test/replay/relay.test.ts` (pairing, revoke, cross-account isolation, reconnect resume, secret masking, flag-off 404, the latency line). The durable store check is `web/src/lib/relay-job.test.ts` (two `PgJobStore` objects, one PGlite directory). The books replay is `desktop/test/live/relay-books.test.ts` and is not part of `npm run test:v1`.
-
-## 2026-10-24 — Remote MCP for a cloud agent
-
-The long-poll in this section was removed. What follows is the record of that path.
-
-A cloud agent runs a saved workflow in the user's local Chrome by calling the registry. Bao desktop dialed out with its device token and long-polled `/api/agent/poll`. The 2026-10-27 section adds `get_run` and a WebSocket for a Mac that has paired a relay token. Without that token, the Mac long-polled. The Chrome extension stays behind the native-messaging bridge and never calls the registry.
-
-Remote MCP stays off unless the registry process has `BAO_REMOTE_MCP=1`. Without that, `POST /mcp`, `GET /mcp`, and `/api/agent/*` (mint, revoke, audit, poll, result) return 404 `{ "error": "remote_disabled" }`. This Mac has a matching switch, off by default: Settings → Remote access → Let AI agents run my workflows, stored as `remoteMcp` in `settings.json`. `BAO_REMOTE_MCP=1` on the Bao process turned the long-poll on as well. The switch is not synced to other devices. While it is off, Bao does not dial the registry and does not show Allow, Deny, Kill, or the remote-running line. With the registry flag and the Mac switch both on, the behavior below is unchanged. Job arguments and the screenshot waiter live in memory in one Node process, so a production deploy needs a long-lived server before the flag is turned on.
-
-The registry serves `POST /mcp` (streamable HTTP, JSON responses). The tools at this date were `search_workflows`, `describe_workflow`, `run_workflow`, and `resume_workflow`. `get_run` was added with the relay spike. Auth is `Authorization: Bearer bao_at_…` or `X-Bao-Agent-Token`. Minting is `POST /api/agent/tokens` with a signed-in session and `{ deviceId, label }`. The token is shown once, stored as a sha256 hash, bound to that one device, and revoked with `POST /api/agent/tokens/:id/revoke`. A job is inserted for that device only. `deviceId` or `X-Bao-Device` for a different device is HTTP 403 and an audit row `forbidden`. It is not queued, so the other Mac's poll never sees it.
-
-A device counted as online while `agent_poll_at` was inside the last 2 seconds. The poll loop and a heartbeat during a job keep that fresh. A paired WebSocket also counts as online. Anything else returns `{ outcome: "device_offline" }` immediately.
-
-`run_workflow` starts on the paired Mac without an Allow / Deny prompt or a fixed local-approval policy. A click on Send, Pay, Apply, or Place Order runs like any other requested click. Bao does not add a local approval based on the button's label. A recorded `confirm` step with `human: true` remains a human operation: the person acts on the site, then `resume_workflow` checks the postcondition when one exists. Without a postcondition, explicit resume signals that the person has acted. Login and bot walls still return `needs_human`. Nothing solves a captcha or spoofs a fingerprint.
-
-While a remote run is in progress the window says "Remote agent running" and Kill cancels it. Each job writes an audit row (agent token id, workflow, device, outcome, timestamps). The row drops named cookie, password, secret, and authorization fields. Other owner data, including credential-shaped values, resume fields, and screenshot bytes remain. The audit API returns the newest 50 rows and a `nextCursor`; pass it as `cursor` to fetch older rows.
-
-`bao mcp` now writes newline-delimited JSON, which is what the MCP stdio spec requires. A Content-Length request is still read, so an older client is not stuck. Replies are JSON lines only.
-
-Cursor can point a cloud agent at a running registry with:
-
-```json
-{
-  "mcpServers": {
-    "bao": {
-      "url": "http://127.0.0.1:3000/mcp",
-      "headers": { "Authorization": "Bearer bao_at_…" }
-    }
-  }
-}
-```
-
-The mint response includes that object as `mcp`, with the real origin and token. This spike runs the registry locally (`npm --prefix web run build && npm --prefix web run start`) on PGlite. It does not deploy. The in-memory job waiter that returns a screenshot lives in one Node process, so a multi-instance serverless deploy would need a follow-up before `/mcp` can wait on a Mac.
-
 ## 2026-10-23 — Extension driver
 
 A workflow can run on `driver: extension` or `driver: playwright`. Absent stays Playwright, so an old workflow is unchanged. `validateWorkflow` rejects any other driver string. How to load it is [extension.md](extension.md).
@@ -485,16 +407,13 @@ Example workflows (a fixture sign-in, a row pick, a username, a file upload, Wik
 
 The operational steps for the default `bao mcp` server are in [Agent quickstart](agent-quickstart.md).
 
-`bao mcp` lists `get_run`, `list_runs`, `agent_browser`, and `finish_task`. With the [Replay switch](#replay-switch) on, it also lists the three workflow tools below, no matter how many workflows you add. They run inside `bao mcp` without a running Bao app. MCP Apps hosts also get the reader tools described in [Read-only MCP run viewer](mcp-viewer.md), which owns UI negotiation, visibility, and privacy limits. The older live-driver tools have been removed. `bao mcp-live` remains an alias. [Direct MCP commands](agent-browser-engine.md#direct-mcp-commands) describes the pass-through, recording, cleanup, and raw evidence.
+`bao mcp` lists `get_run`, `list_runs`, `start_task`, `agent_browser`, and `finish_task`. They run inside `bao mcp` without a running Bao app. MCP Apps hosts also get the reader tools described in [Read-only MCP run viewer](mcp-viewer.md), which owns UI negotiation, visibility, and privacy limits. The older live-driver tools have been removed. `bao mcp-live` remains an alias. [Direct MCP commands](agent-browser-engine.md#direct-mcp-commands) describes the pass-through, recording, cleanup, and raw evidence.
 
 | Tool | What it returns |
 | --- | --- |
-| `search_workflows` | At most 5 ranked hits from this Mac, workflows synced from your other devices, and marketplace listings, subject to [workflow search eligibility](workflow-schema.md#document). Each hit includes its input schema, a source (`this Mac`, the device name, or `marketplace`), and the last green time in the local zone. A marketplace time this Mac has not replayed is labeled `publisher green`. When the score is tied, this Mac comes first, then another device, then marketplace. The response also includes `damagedWorkflows`, with a `file` name and `reason` for each unreadable or invalid local workflow; those files do not prevent other hits from appearing. |
-| `describe_workflow` | The steps, the input schema, a `bao://workflow/<id>` link, the same source, and the last green time. Secret defaults and inferred text/value checks matching a known secret or token/card/SSN shape are omitted. Explicit notes and checks stay unchanged. |
-| `run_workflow` | `ok`, `needs_human`, `needs_signin`, or `failed`. Ordinary workflows replay in the [chosen browser](agent-browser-engine.md#workflow-reuse), subject to the [selected engine's workflow limits](agent-browser-engine.md#pick-an-engine-and-profile). A file that is not [schema v4](workflow-schema.md) is not loaded. Supported pass-through tasks save workflows that replay through the current browser engine. An `extension` workflow returns `failed` with the reason and does not run. A workflow that is not on this Mac is installed here before replay. A requested marketplace listing installs and runs without a per-listing or per-site Bao approval. Site login challenges and explicit human workflow steps still wait for their requested interaction. A passed run stamps the last green time, and the next search shows it. A human step returns immediately with `status`, `run_id`, `step`, `reason`, `ask`, `deadline`, and `resume_token`. Pass that token to continue the same run. `cancel: true` stops it and applies nothing. `rerun: true` reuses saved inputs under the [saved-file replay rules](permissions.md#secret-text-in-saved-files). |
-| `get_run` | A saved MCP report, or an outcome built from a stored capture or replay run when no report exists. See the lookup rules below. |
+| `get_run` | An outcome built from a stored run. See the lookup rules below. |
 | `list_runs` | Five recently updated stored runs per page, with run id, name, time, status, and `nextOffset` for paging. Pass a listed id to `get_run` to read its outcome. |
-| `agent_browser` | The step result in [Direct MCP commands](agent-browser-engine.md#direct-mcp-commands), which also owns browser choices. The session records commands and [pass-through evidence](agent-browser-engine.md#evidence) in Runs. Supported single-page tasks save replayable workflows when the session ends; other tasks stay capture-only with a reason. It does not block final clicks. |
+| `agent_browser` | The step result in [Direct MCP commands](agent-browser-engine.md#direct-mcp-commands), which also owns browser choices. The session records commands and [pass-through evidence](agent-browser-engine.md#evidence) in Runs. It does not block final clicks. |
 
 ### Replay switch
 
@@ -502,42 +421,16 @@ Saved-workflow replay is off until you turn on **Settings → Replay → Replay 
 
 While it is off:
 
-- The app has two places, Runs and Settings. Workflows, Record, the heal review, the command palette's workflow entries, and a run's re-run buttons do not show. Settings leaves out Runs and heals, Remote access, and AI help, and its Technical details leave out Sync and the extension's Chrome sites.
-- The app answers 403 with `Replay is off. Turn on Replay in Bao Settings to use saved workflows.` to a request that starts a replay or a recording, imports a workflow, opens a workflow link, or pairs a remote device. A `bao://receipt/<run id>` link still opens.
-- This Mac does not dial the registry for remote runs, whatever `remoteMcp` and `BAO_REMOTE_MCP` say. A connection that is open when the switch goes off closes within two seconds. A remote request that arrives before that gets `failed` with the same sentence and starts nothing. A run already in progress is not cancelled.
-- `bao mcp` does not list `search_workflows`, `describe_workflow`, or `run_workflow`, and answers a call to one with that same sentence. Its instructions, tool descriptions, and results do not mention workflows or replay.
-
-`agent_browser` records a run the same way with the switch on or off, and `finish_task` still saves an eligible workflow in the Library. Only the line that reports the save is left out. `bao mcp` reads the switch on each request. An agent that already listed its tools sees the change the next time it connects.
+- The app has two places, Runs and Settings. Workflows, Record, the heal review, the command palette's workflow entries, and a run's re-run buttons do not show. Settings leaves out Runs and heals and AI help, and its Technical details leave out Sync and the extension's Chrome sites.
+- The app answers 403 with `Replay is off. Turn on Replay in Bao Settings to use saved workflows.` to a request that starts a replay or a recording, imports a workflow, or opens a workflow link. A `bao://receipt/<run id>` link still opens.
 
 `BAO_REPLAY=1` turns Replay on for a Library that has saved no choice. The test runners set it; see [Desktop tests](../desktop/test/README.md).
 
-`search_workflows` and `describe_workflow` set `required` from `supply`: `saved` is not required, and `must` is. They do not read a login step or a saved secret to decide that flag. Inputs bound to `autocomplete="one-time-code"` fields never use saved defaults; see the [saved-file replay rules](permissions.md#secret-text-in-saved-files).
+Use Bao's tools to find runs, not folder browsing. Catalog success and error replies replace the old `libraries` array with `library.active.path`, the one selected Library, and `library.inactive`, other roots with recognized data. Each inactive root has its path, `state: "not_used_or_searched"`, data-file counts in `contents`, and `lastUpdated`, the latest data-file mtime in ISO 8601 (or null if no file could be inspected). Paths under the user's home use `~`. Bao resolves this identity at MCP startup; an explicit `--home` or `BAO_HOME` leaves `inactive` empty. Bao does not search, merge, migrate, or delete inactive roots. Catalog errors return `isError: true` with `{ error, library }` in their text content. Native `agent_browser` output stays unchanged, apart from a snapshot that asks for `find` or `diff`.
 
-Use Bao's tools to find runs and workflows, not folder browsing. Catalog success and error replies replace the old `libraries` array with `library.active.path`, the one selected Library, and `library.inactive`, other roots with recognized data. Each inactive root has its path, `state: "not_used_or_searched"`, data-file counts in `contents`, and `lastUpdated`, the latest data-file mtime in ISO 8601 (or null if no file could be inspected). Paths under the user's home use `~`. Bao resolves this identity at MCP startup; an explicit `--home` or `BAO_HOME` leaves `inactive` empty. Bao does not search, merge, migrate, or delete inactive roots. Catalog errors return `isError: true` with `{ error, library }` in their text content. Native `agent_browser` output stays unchanged, apart from a snapshot that asks for `find` or `diff`.
-
-`get_run` takes `run_id` and reads `reports/<run_id>.json` in the selected library first. Only when that report is absent does it read `runs/<run_id>.json`; a corrupt report returns an error rather than falling back. Lookup does not rewrite either file. The app's Runs view lists stored records in `runs/`, not report-only records, and skips unreadable or invalid run records.
+`get_run` takes `run_id` and reads `runs/<run_id>.json` in the selected library. Lookup does not rewrite the file. The app's Runs view lists stored records in `runs/` and skips unreadable or invalid run records.
 
 For a stored-only run, `status` keeps the saved spelling, using the envelope's status when present. `outcome` maps `passed`, `ok`, and `completed` to `ok`; `needs-sign-in` to `needs_signin`; and `paused`, `running`, and `idle` to `needs_human`. `needs_signin`, `needs_approval`, and `needs_human` keep their names. `recording` maps to `recording`; `failed`, `timed-out`, `timeout`, and `stopped` map to `failed`. Unrecognized statuses, including an empty string, return `unknown` with the raw `status`, not an error. On an `ok` outcome, `step` is the saved envelope step, else the stored failure step, else the last step with an id, or absent when the run has no steps. A recording capture points `step` at the stopped step and includes no reason or ask. Any other outcome uses the envelope step, else the stored failure step, else the stopped step. An `ok` outcome's reason is the envelope reason, else the stored failure reason, and not a failed step's reason. Any other non-recording outcome uses the envelope reason, then the stored failure, then the stopped step. A recording run includes no reason. Ask comes from the envelope, and for an outcome other than `ok` falls back to that reason. Outputs and step statuses are retained, but these receipts have empty `readBack` strings. Capture receipts also keep each command's label, target, native command, arguments, and exit code. When set, they also keep `afterShot` (the page picture file), `afterShotError` (why that picture is missing), and `shotNote` (the fallback note). `native.screenshots` stays native screenshot copies only. Native stdout and stderr each include only their first 1,000 characters, with `stdoutTruncated`, `stdoutLength`, `stderrTruncated`, and `stderrLength` recording truncation and original lengths. A capture's `link` is `bao://receipt/<runId>`, which opens that exact run in Bao's Runs view without a saved workflow. `nativeOutputNote` points to that link for full output. Saved-workflow receipts and workflow links stay unchanged. `pageClass` is included only when the final saved page classification is `bot_wall` or `login_wall`. A capture whose opening call named a Chrome profile also returns `profileChoice`. [Choose the Chrome profile](agent-browser-engine.md#choose-the-chrome-profile) owns that field.
-
-A missing secret or file, or a heal that is waiting for approval, is `needs_human` and does not leave the device. A sign-in ask is `needs_signin`. A run that fails at a sign-in step is also `needs_signin`: a sign-in handoff, a sensitive step, or a step whose caption, input name, or target names log in, sign in, or password. That outcome has no deadline and no held page, and Bao stores and shows the run as Failed. Its resume token passed to `run_workflow` starts a fresh run with the same inputs after the owner signs in. A confirm ask is `needs_human`. Neither blocks the tool call, and neither is a bare string. Pass the resume token after the person acts to continue that same run. `cancel: true` with the token stops the run and leaves the page unpressed. If a live run pauses again, it keeps the same resume token with the current step and deadline. Bao deletes that token when the live run finishes, is cancelled, or times out. While the person has the page, step screenshots and trail capture pause. The trail records handoff start and end with the local zone.
-
-In the earlier catalog-only spike, a scripted client searched for "sign in", described `agent-sign-in`, and ran it as grace. That historical tool list stayed at four catalog names. Search returned four hits, under the cap of five, and each hit included its input schema. The run result was:
-
-```json
-{
-  "outcome": "ok",
-  "workflowId": "agent-sign-in",
-  "receipts": [
-    { "id": "user", "status": "passed", "readBack": "grace" },
-    { "id": "pass", "status": "passed", "readBack": "[secret]" },
-    { "id": "go", "status": "passed", "readBack": "Welcome grace" }
-  ],
-  "stops": [],
-  "link": "bao://workflow/agent-sign-in"
-}
-```
-
-The password never appears in that result. The full redacted exchange is the live-test artifact `agent-transcript.json`.
 
 ## Deploy
 

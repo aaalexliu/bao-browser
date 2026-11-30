@@ -32,8 +32,6 @@ delete env.NODE_PATH;
 delete env.NODE_OPTIONS;
 for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "CURSOR_API_KEY"]) delete env[key];
 env.BAO_HEAL_CURSOR_ACCOUNT = "0";
-// Replay is off in a new library, which drops the workflow tools. The library check below reads through search_workflows.
-env.BAO_REPLAY = "1";
 
 const started = Date.now();
 const child = spawn(launcher, [], { cwd: agentDir, env, stdio: ["pipe", "pipe", "pipe"] });
@@ -82,12 +80,11 @@ try {
   check(init.result?.serverInfo?.name === "bao", `initialize did not name the bao server: ${JSON.stringify(init)}`);
   child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
   const names = ((await request("tools/list")).result?.tools || []).map((item) => item.name);
-  const expected = ["search_workflows", "describe_workflow", "run_workflow", "get_run", "list_runs", "agent_browser", "finish_task"];
+  const expected = ["get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
   check(names.length === expected.length && expected.every((name) => names.includes(name)), `unexpected tools/list: ${names.join(", ")}`);
-  const search = await tool("search_workflows", { query: "launcher" });
-  const ids = (JSON.parse(search.text).hits || []).map((hit) => hit.id);
-  check(ids.includes("launcher-home"), `search did not read the app's library: ${search.text}`);
-  check(!ids.includes("launcher-cwd"), `search read the agent's .bao-mcp library: ${search.text}`);
+  const runs = await tool("list_runs");
+  const active = JSON.parse(runs.text).library?.active?.path;
+  check(active === "~/Library/Application Support/bao", `list_runs did not use the app's library, or used the agent's .bao-mcp library: ${runs.text}`);
   const proxy = await tool("agent_browser", { command: "snapshot", args: [] });
   check(proxy.isError && proxy.text.includes("start agent-browser with open"), `proxy command without a session: ${proxy.text}`);
   child.stdin.end();

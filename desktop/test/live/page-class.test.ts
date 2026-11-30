@@ -14,7 +14,6 @@ import test from "node:test";
 import type { Browser, Page } from "playwright";
 import { testChromium as chromium } from "../../src/test-browser.js";
 import { startApp } from "../../src/app/server";
-import { getRun, runWorkflow } from "../../src/mcp/catalog";
 import { launchOwnedChrome, pinTestBrowser } from "../../src/launch";
 import { makeAsk } from "../../src/v1/human-ask";
 import { writePendingPrompt } from "../../src/v1/pending-prompt";
@@ -146,8 +145,6 @@ test("local fixtures classify each wall and dismiss clutter with no heal", { tim
   const base = `http://127.0.0.1:${port}`;
   const profile = await mkdtemp(path.join(tmpdir(), "bao-class-"));
   const context = await launchOwnedChrome({ userDataDir: profile, headless: true });
-  const library = new Library(mkdtempSync(path.join(tmpdir(), "bao-class-lib-")));
-  let token = "";
   try {
     const page = context.pages()[0] || await context.newPage();
     const walls = ["/recaptcha", "/hcaptcha", "/turnstile", "/cloudflare", "/akamai", "/imperva", "/perimeterx", "/datadome", "/human", "/blocked"];
@@ -190,25 +187,7 @@ test("local fixtures classify each wall and dismiss clutter with no heal", { tim
     assert.notEqual(ads.result.pausedKind, "wall");
     assert.equal((ads.result.pageClasses || []).some((note) => note.class === "bot_wall"), false);
 
-    library.save(workflow(`${base}/imperva`, "imperva"));
-    const outcome = await runWorkflow(library, { id: "imperva" });
-    token = outcome.resume_token || outcome.resume || "";
-    assert.equal(outcome.status, "needs_human", JSON.stringify(outcome));
-    assert.match(outcome.reason || "", /bot check/);
-    assert.match(outcome.reason || "", /Continue/);
-    assert.equal(outcome.pageClass?.class, "bot_wall");
-    assert.equal(outcome.pageClass?.vendor, "Imperva");
-    assert.ok((outcome.pageClass?.evidence.length || 0) > 0);
-    const stored = library.readRun(outcome.run_id || "");
-    assert.equal(stored.status, "needs_human");
-    assert.equal((stored.heals as unknown[]).length, 0);
-    assert.equal(stored.modelCalls, 0);
-    const fetched = getRun(library, outcome.run_id || "");
-    assert.equal(fetched.status, "needs_human");
-    assert.equal(fetched.pageClass?.class, "bot_wall");
-    assert.match(fetched.reason || "", /bot check/);
   } finally {
-    if (token) await runWorkflow(library, { resume: token, cancel: true }).catch(() => undefined);
     await context.close().catch(() => undefined);
     await rm(profile, { recursive: true, force: true }).catch(() => undefined);
     await new Promise<void>((resolve) => server.close(() => resolve()));

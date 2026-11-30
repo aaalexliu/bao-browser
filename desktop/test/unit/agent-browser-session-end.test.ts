@@ -7,12 +7,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { AgentBrowserWorkflow } from "../../src/engines/agent-browser-workflow";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
-import { closeRetainedChrome, launchOwnedChrome, launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
+import { closeRetainedChrome, launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
 import * as cdpSocket from "../../src/cdp-live/socket";
 import { Library } from "../../src/v1/store";
-import { loadState, saveState } from "../../src/v1/sync";
 import { laneChildEnv, scaledMs } from "../runtime";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 
@@ -238,46 +235,6 @@ function client(env: NodeJS.ProcessEnv, agent: boolean, group: boolean) {
   };
 }
 
-test("a failed finish does not save a replayable task or repeat the agent's reason", { timeout: scaledMs(60_000) }, async (t) => {
-  pinTestBrowser();
-  const root = await mkdtemp(path.join(tmpdir(), "bao-failed-save-"));
-  const home = path.join(root, "home");
-  const profile = path.join(root, "profile");
-  await mkdir(home, { recursive: true });
-  const server = createServer((_req, res) => {
-    res.end("<!doctype html><title>Grocery</title><button data-testid=\"chosen\">Add blueberries</button>");
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("fixture server has no port");
-  const url = `http://127.0.0.1:${address.port}/`;
-  const context = await launchOwnedChrome({ userDataDir: profile, headless: true });
-  t.after(async () => {
-    await context.close();
-    server.close();
-    await rm(root, { recursive: true, force: true });
-  });
-  const page = context.pages()[0] ?? await context.newPage();
-  const endpoint = await readDevToolsActivePort(path.join(profile, "DevToolsActivePort"));
-  const session = await context.newCDPSession(page);
-  const info = await session.send("Target.getTargetInfo") as { targetInfo: { targetId: string } };
-  await session.detach();
-  const workflow = new AgentBrowserWorkflow(home, "run-failed-save", async () => ({
-    ...endpoint, targetId: info.targetInfo.targetId, targetIds: [info.targetInfo.targetId],
-  }));
-  const success = { stdout: "", stderr: "", exitCode: 0 };
-  await workflow.record("open", [url], "open", async () => {
-    await page.goto(url);
-    return success;
-  }, () => false);
-  await workflow.record("click", ['[data-testid="chosen"]'], "click", async () => {
-    await page.locator('[data-testid="chosen"]').click();
-    return success;
-  }, () => false);
-  assert.equal(workflow.finish(true), "Not saved as a workflow: the task failed.");
-  assert.equal(new Library(home).list().workflows.length, 0);
-});
-
 if (process.env.BAO_SESSION_END_FAILURE_PROBE) {
   test("kept-copy failure probe", { timeout: scaledMs(60_000) }, async (t) => {
     const f = await fixture("close");
@@ -475,10 +432,9 @@ for (const keepOpen of [false, true]) {
     const result = await c.request("tools/call", { name: "finish_task", arguments: { run_id: c.run, outcome: "passed", reason: "Verified the task result." } });
     assert.equal(result.isError, false);
     assert.match(result.content![0]!.text, /^Passed: Verified the task result\. \d+ steps? in \d+ s\.$/);
-    const receipt = result.structuredContent as { summary: string; workflow: string; run_id: string; status: string; browser: string[] };
-    assert.match(receipt.workflow, /^Not saved as a workflow: /);
+    const receipt = result.structuredContent as { summary: string; run_id: string; status: string; browser: string[] };
     assert.deepEqual(receipt.browser, [COPY_DEFAULT]);
-    assert.deepEqual(result.content!.map((block) => block.text), [receipt.summary, `Run ${runId} · passed · bao://receipt/${runId}`, receipt.workflow, COPY_DEFAULT],
+    assert.deepEqual(result.content!.map((block) => block.text), [receipt.summary, `Run ${runId} · passed · bao://receipt/${runId}`, COPY_DEFAULT],
       "text clients get words only, with the run id to continue and the browser Bao used");
     assert.equal(receipt.run_id, runId);
     assert.equal(receipt.status, "passed");
@@ -634,23 +590,17 @@ for (const outcome of ["failed-task", "failed-command", "owner-wait"] as const) 
       assert.ok(steps.some(step => step.status === "failed"), "recovered command errors remain in the receipt");
     }
     assert.equal(pidsForDataDir(copy).length, 0, c.diagnostics());
-    assert.equal(f.library.list().workflows.length, 0, "failed tasks cannot save a replayable workflow");
     if (outcome === "failed-task") {
       const texts = result.content!.map((block) => block.text);
-      const workflow = texts.find((text) => text.startsWith("Not saved as a workflow:"));
       assert.equal(texts.filter((text) => text.includes("The requested item was unavailable")).length, 1, texts.join("\n"));
-      assert.equal(workflow, "Not saved as a workflow: command-1 (open): open options cannot be replayed.");
-      assert.equal(workflow.includes("The requested item was unavailable"), false);
-      assert.equal(workflow.endsWith(".."), false);
-      const receipt = result.structuredContent as { reason?: string; workflow?: string; summary?: string };
+      const receipt = result.structuredContent as { reason?: string; summary?: string };
       assert.equal(receipt.reason, "The requested item was unavailable.");
-      assert.equal(receipt.workflow, workflow);
       assert.match(receipt.summary ?? "", /^Failed: The requested item was unavailable\. /);
     }
   });
 }
 
-test("a failed finish_task on a saveable open and click says the task failed, once", { timeout: scaledMs(90_000) }, async (t) => {
+test("a failed finish_task after an open and a click names the agent's reason once", { timeout: scaledMs(90_000) }, async (t) => {
   const server = createServer((_req, res) => {
     res.end("<!doctype html><title>Grocery</title><button data-testid=\"chosen\">Add blueberries</button>");
   });
@@ -671,14 +621,10 @@ test("a failed finish_task on a saveable open and click says the task failed, on
   const result = await c.request("tools/call", { name: "finish_task", arguments: { run_id: c.run, outcome: "failed", reason } });
   assert.equal(result.isError, false, c.diagnostics());
   const texts = result.content!.map((block) => block.text);
-  const workflow = texts.find((text) => text.startsWith("Not saved as a workflow:"));
-  assert.equal(workflow, "Not saved as a workflow: the task failed.", "a saveable task must not repeat the agent's reason or end in '..'");
   assert.equal(texts.filter((text) => text.includes(reason)).length, 1, texts.join("\n"));
   assert.match(texts[0] ?? "", /^Failed: The page may be a sign-in\. /);
-  const receipt = result.structuredContent as { workflow?: string; reason?: string };
-  assert.equal(receipt.workflow, workflow);
+  const receipt = result.structuredContent as { reason?: string };
   assert.equal(receipt.reason, reason);
-  assert.equal(f.library.list().workflows.length, 0);
 });
 
 test("a failed open from another chat does not name the run it ended", { timeout: scaledMs(60_000) }, async (t) => {
@@ -735,8 +681,6 @@ test("after the newer task finishes, the older chat's named commands stay closed
   assert.notEqual(newer, older);
   const finished = await c.request("tools/call", { name: "finish_task", arguments: { run_id: newer, outcome: "passed", reason: "Chat B finished." } });
   assert.equal(finished.isError, false);
-  const workflow = (finished.structuredContent as { workflow?: string }).workflow;
-  assert.match(workflow ?? "", /^(Saved workflow: |Not saved as a workflow: )/);
   const closed = `This run's browser session ended and cannot continue. Report that to the owner. Run ${older} is not Bao's open browser session. The browser now belongs to another task, so stop here.`;
   const runs = f.library.listRuns().length;
   for (const arguments_ of [
@@ -754,7 +698,7 @@ test("after the newer task finishes, the older chat's named commands stay closed
     assert.equal(reply.run_id, older);
     const sentence = arguments_.command === "wait_for_owner" ? "This wait ended. This session cannot continue." : "This run ended. This session cannot continue.";
     assert.deepEqual(result.content!.map((block) => block.text), [sentence, `Run ${older} · closed`, closed], arguments_.command);
-    assert.equal(result.content!.some((block) => block.text === workflow || block.text.includes(newer)), false);
+    assert.equal(result.content!.some((block) => block.text.includes(newer)), false);
   }
   const late = await c.request("tools/call", { name: "finish_task", arguments: { outcome: "failed", reason: "older chat", run_id: older } });
   assert.equal(late.isError, false);
@@ -884,84 +828,6 @@ for (const [signal, repeat] of [["SIGINT", false], ["SIGTERM", false], ["SIGHUP"
     });
   }
 }
-
-test("a stopped MCP cleans up its proxy even while a catalog request is stuck", { timeout: scaledMs(45_000) }, async (t) => {
-  const f = await fixture();
-  t.after(() => f.close());
-  let received!: () => void;
-  const requested = new Promise<void>(resolve => { received = resolve; });
-  const server = createServer((req) => { req.resume(); received(); });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  assert.ok(address && typeof address !== "string");
-  saveState(f.home, { ...loadState(f.home), server: `http://127.0.0.1:${address.port}`, deviceToken: "fixture" });
-  try {
-    const c = f.start();
-    await c.request("initialize");
-    assert.equal((await c.call("open")).isError, false);
-    const copy = await f.copy();
-    c.send("tools/call", { name: "search_workflows", arguments: {} });
-    await requested;
-    await c.stop();
-    assert.equal(pidsForDataDir(copy).length, 0);
-    await assert.rejects(access(copy), /ENOENT/);
-    assert.equal(f.library.listRuns()[0]!.status, "passed");
-    const next = f.start();
-    await next.request("initialize");
-    assert.equal((await next.call("open")).isError, false);
-    await next.close();
-  } finally {
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  }
-});
-
-test("close near the stop deadline closes a retained window before a queued catalog call finishes", { timeout: scaledMs(45_000) }, async (t) => {
-  const f = await fixture();
-  t.after(() => f.close());
-  let received!: () => void;
-  let reply: (() => void) | undefined;
-  const requested = new Promise<void>(resolve => { received = resolve; });
-  const server = createServer((req, res) => {
-    req.resume();
-    if (reply) { res.end("{}"); return; }
-    reply = () => res.end("{}");
-    received();
-  });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  assert.ok(address && typeof address !== "string");
-  saveState(f.home, { ...loadState(f.home), server: `http://127.0.0.1:${address.port}`, deviceToken: "fixture" });
-  try {
-    f.library.updateSettings({ keepAgentBrowserOpen: true });
-    const c = f.start();
-    await c.request("initialize");
-    assert.equal((await c.call("open")).isError, false);
-    const copy = await f.copy();
-    c.send("tools/call", { name: "search_workflows", arguments: {} });
-    await requested;
-    const stopped = c.stop();
-    await until(async () => {
-      const contents = await readFile(path.join(copy, "lease.json"), "utf8");
-      try { return (JSON.parse(contents) as { state?: unknown }).state === "retained"; }
-      catch (error) {
-        // keepOpen rewrites the lease while this assertion polls it.
-        if (error instanceof SyntaxError) return false;
-        throw error;
-      }
-    });
-    await delay(11_500);
-    c.send("tools/call", { name: "agent_browser", arguments: { command: "close", run_id: c.run } });
-    await until(() => access(copy).then(() => false, () => true));
-    assert.equal(pidsForDataDir(copy).length, 0);
-    reply?.();
-    await stopped;
-  } finally {
-    reply?.();
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  }
-});
 
 test("keep-open finishes the run and the next session reclaims only that home's retained window", { timeout: scaledMs(60_000) }, async (t) => {
   let other: Awaited<ReturnType<typeof fixture>> | undefined;

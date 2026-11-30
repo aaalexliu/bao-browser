@@ -32,17 +32,17 @@ const workflow = (startUrl: string, id = "choice"): WorkflowV2 => (testWorkflow(
   }],
 }));
 
-test("agent and workflow tools offer the same named browser choices, and only run_workflow's schema names Running Chrome as the default", () => {
+test("agent_browser offers the named browser choices and its schema sets no default", () => {
   assert.equal(browserChoice(undefined), "current");
   assert.equal(DEFAULT_BROWSER, "current");
   for (const choice of BROWSER_CHOICES) assert.equal(browserChoice(choice), choice);
   assert.throws(() => browserChoice("other"), /browser=current \(default\).*browser=bao.*browser=copy/);
-  for (const name of ["agent_browser", "run_workflow"]) {
-    const tool = TOOLS.find((entry) => entry.name === name)!;
+  {
+    const tool = TOOLS.find((entry) => entry.name === "agent_browser")!;
     const schema = tool.inputSchema as { properties: { browser: { enum: readonly string[]; default?: string; description: string } } };
     assert.deepEqual(schema.properties.browser.enum, BROWSER_CHOICES);
-    // A host fills a schema default into every call, and agent_browser takes browser only on open, so only run_workflow has one.
-    assert.equal(schema.properties.browser.default, name === "run_workflow" ? "current" : undefined);
+    // A host fills a schema default into every call, and agent_browser takes browser only on open, so it has none.
+    assert.equal(schema.properties.browser.default, undefined);
     for (const value of Object.values(BROWSER_OPTIONS)) {
       assert.ok(tool.description.includes(value.description));
       assert.ok(schema.properties.browser.description.includes(value.description));

@@ -8,21 +8,19 @@ interface SettingsView {
   helper?: ShellState["helper"];
   chromeAccess?: ShellState["chromeAccess"];
   model?: ShellState["model"];
-  relay?: { paired?: boolean };
   sites: SavedSite[];
 }
 
 const sections = [
   ["runs", "redo", "Runs and heals"],
   ["perm", "hand", "Mac permissions"],
-  ["remote", "remote", "Remote access"],
   ["logins", "key", "Logins"],
   ["ai", "sparkle", "AI help"],
   ["replay", "play", "Replay"],
 ] as const;
 
 /** Settings groups that only tune saved-workflow replay. They show while the Replay switch is on. */
-const replayOnly: ReadonlySet<string> = new Set(["runs", "remote", "ai"]);
+const replayOnly: ReadonlySet<string> = new Set(["runs", "ai"]);
 
 function replayOn(view: SettingsView): boolean {
   return view.settings?.replay === true;
@@ -33,7 +31,6 @@ function icon(name: string): string {
     redo: '<path d="M12.5 5.5A5.25 5.25 0 1 0 13 9"/><path d="M13 2.5v3.25H9.75"/>',
     hand: '<path d="M5.25 8.5V3.75a1 1 0 0 1 2 0V7.5M7.25 7V2.75a1 1 0 0 1 2 0V7M9.25 7V3.75a1 1 0 0 1 2 0v4.5M11.25 6.5a1 1 0 0 1 2 0v2.75a4.75 4.75 0 0 1-4.75 4.75h-.4a4.1 4.1 0 0 1-3.3-1.66L2.9 9.85a1 1 0 0 1 1.5-1.3l.85.95"/>',
     eye: '<path d="M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8Z"/><circle cx="8" cy="8" r="1.75"/>',
-    remote: '<rect x="2.25" y="2.75" width="11.5" height="7.5" rx="1.5"/><path d="M5.5 13.25h5M8 10.25v3"/>',
     key: '<circle cx="5.25" cy="10.75" r="2.5"/><path d="m7 9 6-6M11 5l1.5 1.5M9.5 6.5 11 8"/>',
     sparkle: '<path d="M8 2.25 9.3 6.7l4.45 1.3-4.45 1.3L8 13.75 6.7 9.3 2.25 8l4.45-1.3Z"/>',
     folder: '<path d="M2.25 4.75a1 1 0 0 1 1-1h3l1.5 1.5h5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9.5a1 1 0 0 1-1-1Z"/>',
@@ -56,16 +53,11 @@ function sourceLabel(view: SettingsView): string {
   return view.settings?.healSource ? { none: "None", "cursor-account": "Cursor account", "api-key": "API key" }[view.settings.healSource.kind] : modelLabel(view.model);
 }
 
-function remoteLabel(view: SettingsView): string {
-  return view.settings?.remoteMcp ? view.relay?.paired ? "On, paired" : "On, not paired" : "Off";
-}
-
 export function settingsIndex(view: SettingsView): string {
   const mac = view.helper?.platform === "darwin";
   const summaries = [
     "Heal policy, waits",
     !mac ? "Mac only" : chromeDenied(view) ? "Chrome's folder not allowed" : view.helper?.accessibility ? "Device Control and Data Access allowed" : "Optional for Running Chrome and native apps",
-    remoteLabel(view),
     `${view.sites.length} ${view.sites.length === 1 ? "site" : "sites"} from your Chrome`,
     sourceLabel(view),
     replayOn(view) ? "On" : "Off",
@@ -124,11 +116,7 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
       `<span class="settings-permission${view.helper?.accessibility && mac ? " allowed" : ""}">${view.helper?.accessibility && mac ? "✓ " : ""}${accessibility}</span>${mac ? '<button type="button" class="mac-permissions-setup">Set up</button>' : ''}`, "hand")
       + row(`<b>Screen Recording</b><p>${mac ? "Lets Bao's helper capture app windows for pictures and native-app control. Chrome screenshots do not need it." : "Mac window capture uses this permission on macOS. It does not apply on Linux."}</p>`,
         `<span class="settings-permission">${mac ? "Not checked" : "Mac only"}</span>${mac ? '<a id="screen-recording-settings" class="button" href="x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture">Open System Settings</a>' : ""}`, "eye"))}
-    ${!replay ? "" : group("remote", "Remote access", row(
-      `<label id="remote-label" for="remote-mcp">Let AI agents run my workflows</label><p id="remote-help">An agent on another device can ask to run a workflow on this ${mac ? "Mac" : "computer"}. Off until you turn it on.</p>`,
-      `<span id="remote-state">${remoteLabel(view)}</span><input class="settings-switch" id="remote-mcp" type="checkbox" role="switch" data-setting="remoteMcp" aria-describedby="remote-help remote-state"${settings.remoteMcp ? " checked" : ""}>`)
-      + row(`<b>Connect another device</b><p id="relay-status">${view.relay?.paired ? "Connected. Revoke to disconnect this computer." : "Not paired. Enter a pairing code from your other device."}</p>`, `<div class="settings-pairing"><label>Pairing code <input id="relay-code" data-settings-draft type="text" autocomplete="off" spellcheck="false"></label><div class="row"><button id="relay-pair" type="button">Pair</button><button id="relay-revoke" type="button"${view.relay?.paired ? "" : " disabled"}>Revoke</button></div></div>`))}
-    ${group("logins", "Logins", sites + row(`<p>Bring in one site's login from your Chrome, so runs start signed in.</p>`, `<button type="button" data-screen="logins">Import a login…</button>`))}
+    ${group("logins", "Logins", sites + row(`<p>Bring in one site's login from your Chrome, so runs start signed in.</p>`, `<button id="import-login" type="button" data-screen="logins">Import a login…</button>`))}
     ${!replay ? "" : group("ai", "AI help", row(`<label for="ai-source">Use AI to suggest heals</label><p id="ai-help">Only when a page changes. Saved steps run without AI.</p>`, `<select id="ai-source" data-settings-draft aria-describedby="ai-help">${[["none", "None"], ["cursor-account", "Cursor account"], ["api-key", "API key…"]].map(([value, label]) => `<option value="${value}"${sourceKind(view) === value ? " selected" : ""}>${label}</option>`).join("")}</select>`)
       + `<form id="ai-key-form" class="settings-ai-key"${sourceKind(view) === "api-key" ? "" : " hidden"}>
         <label for="ai-provider">Provider</label><select id="ai-provider" data-settings-draft><option value="openai">OpenAI</option><option value="anthropic"${settings.healSource?.kind === "api-key" && settings.healSource.provider === "anthropic" ? " selected" : ""}>Anthropic</option></select>
@@ -136,7 +124,7 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
         <button type="submit">Save API key</button>
       </form>`)}
     ${group("replay", "Replay", row(
-      `<label id="replay-label" for="replay-switch">Replay saved workflows</label><p id="replay-help">Shows Workflows and Record, and lets agents find and run saved workflows. An agent sees the change the next time it connects.</p>`,
+      `<label id="replay-label" for="replay-switch">Replay saved workflows</label><p id="replay-help">Shows Workflows and Record.</p>`,
       `<span id="replay-state">${replay ? "On" : "Off"}</span><input class="settings-switch" id="replay-switch" type="checkbox" role="switch" data-setting="replay" aria-describedby="replay-help replay-state"${replay ? " checked" : ""}>`))}
     <p id="settings-feedback" role="status"></p>
     <details class="settings-advanced" id="settings-advanced"><summary>Technical details</summary>${advanced}</details>

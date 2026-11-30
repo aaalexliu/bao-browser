@@ -10,13 +10,9 @@ import { launchOwnedChrome } from "../../src/launch";
 import { getRun, type WorkflowOutcome } from "../../src/mcp/catalog";
 import { guideCrops } from "../../src/v1/guide";
 import { blankPng } from "../../src/v1/redacted-png";
-import { createRemoteAgent } from "../../src/v1/remote-agent";
-import { saveRelay } from "../../src/v1/relay-link";
 import type { WorkflowV2 } from "../../src/v1/schema";
 import { shotFile } from "../../src/v1/shots";
 import { Library, type StoredRun } from "../../src/v1/store";
-import { MemoryJobStore } from "../../../web/src/lib/relay-job";
-import { createRelay, listenRelay, MemoryDirectory } from "../../../web/src/lib/relay";
 import { scaledMs } from "../runtime";
 import { openEvidence } from "../run-evidence";
 
@@ -31,10 +27,6 @@ const stored: StoredRun = {
   id: "run-imported", kind: "capture", workflowId: "cloud", status: "passed", at: 1234,
   heals: [], steps: [{ id: "note", status: "passed" }], outputs, video: "run-imported.webm",
 };
-const report: WorkflowOutcome = {
-  runId: stored.id, run_id: stored.id, workflowId: stored.workflowId, outcome: "ok", status: "completed",
-  receipts: [{ id: "note", status: "passed", readBack: "Imported cloud run" }], stops: [], link: "bao://workflow/cloud", outputs,
-};
 
 function mcp(home: string, user: string, id: string): WorkflowOutcome {
   const call = spawnSync(process.execPath, [cli, "mcp", "--home", home], {
@@ -46,51 +38,6 @@ function mcp(home: string, user: string, id: string): WorkflowOutcome {
   const reply = JSON.parse(call.stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } };
   assert.equal(reply.result.isError, false, reply.result.content[0]?.text);
   return JSON.parse(reply.result.content[0]!.text) as WorkflowOutcome;
-}
-
-async function remoteGetRun(library: Library): Promise<void> {
-  let connected!: () => void;
-  let failed!: (error: Error) => void;
-  const connection = new Promise<void>((resolve, reject) => { connected = resolve; failed = reject; });
-  class Directory extends MemoryDirectory {
-    override async relayFromToken(token: string) {
-      const principal = await super.relayFromToken(token);
-      connected();
-      return principal;
-    }
-  }
-  const directory = new Directory();
-  directory.addDevice("mac", "owner");
-  const issued = await directory.issueCode("owner", Date.now());
-  const paired = await directory.claimCode(issued.code, "Mac", "mac");
-  const agentToken = await directory.mintAgent("owner", "mac");
-  assert.ok(agentToken);
-  const relay = createRelay({ store: new MemoryJobStore(), directory, enabled: () => true });
-  const server = await listenRelay(relay);
-  saveRelay(library.root, { server: server.origin, token: paired.token, tokenId: paired.tokenId, deviceId: paired.deviceId });
-  library.updateSettings({ remoteMcp: true });
-  const agent = createRemoteAgent({ library, prompts: {}, stop() {}, clearStop() {} });
-  const timeout = setTimeout(() => failed(new Error("remote agent did not connect")), 5000);
-  agent.start();
-  try {
-    await connection;
-    const response = await fetch(`${server.origin}/mcp`, {
-      method: "POST", headers: { authorization: `Bearer ${agentToken.token}`, "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_run", arguments: { run_id: stored.id } } }),
-      signal: AbortSignal.timeout(5000),
-    });
-    assert.equal(response.status, 200);
-    const reply = await response.json() as { result: { content: { text: string }[] } };
-    const result = JSON.parse(reply.result.content[0]!.text) as { runId: string; status: string; outputs: unknown };
-    assert.equal(result.runId, stored.id);
-    assert.equal(result.status, "passed");
-    assert.deepEqual(result.outputs, outputs);
-  } finally {
-    clearTimeout(timeout);
-    await agent.stop();
-    library.updateSettings({ remoteMcp: false });
-    await server.close();
-  }
 }
 
 test("runs/stored: every run lookup finds an imported run with a temp HOME", async (t) => {
@@ -114,7 +61,6 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
       const app = await startApp({ home: library.root, port: 0 });
       const base = `http://127.0.0.1:${app.port}`;
       const surfaces: Record<string, () => void | Promise<void>> = {
-        "remote MCP get_run": () => remoteGetRun(library),
         "guide run picture lookup": () => assert.deepEqual(guideCrops(library.root, workflow).get("note"), crop),
         "CLI MCP get_run": () => {
           const result = mcp(library.root, process.env.HOME!, stored.id);
@@ -188,35 +134,6 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
         }
         rmSync(root, { recursive: true, force: true });
       }
-});
-
-test("paired records deduplicate history and preserve stored metadata and the full MCP report", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "bao-run-pair-"));
-  try {
-    const library = new Library(root);
-    library.saveRun(stored);
-    mkdirSync(path.join(root, "reports"));
-    const paused: WorkflowOutcome = {
-      ...report, outcome: "needs_signin", status: "needs_signin", ask: "Sign in", step: "login",
-      resume: "r_resume", resume_token: "r_resume", deadline: "No timeout",
-    };
-    writeFileSync(path.join(root, "reports", `${stored.id}.json`), JSON.stringify(paused));
-    assert.deepEqual(library.listRuns(), [stored]);
-    assert.deepEqual(getRun(library, stored.id), paused);
-    const decision = { ts: 1, healId: "heal", decision: "keep" as const };
-    library.appendDecision(stored.id, decision);
-    assert.deepEqual(library.readRun(stored.id).decisions, [decision]);
-    assert.equal(library.listRuns().length, 1);
-    assert.deepEqual(getRun(library, stored.id), paused);
-    rmSync(path.join(root, "runs", `${stored.id}.json`));
-    assert.throws(() => library.readRun(stored.id), /run not found/);
-    assert.deepEqual(library.listRuns(), []);
-    assert.deepEqual(getRun(library, stored.id), paused);
-    assert.equal(guideCrops(root, workflow).size, 0);
-    assert.equal(readFileSync(path.join(root, "reports", `${stored.id}.json`), "utf8"), JSON.stringify(paused));
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });
 
 for (const [status, outcome] of [
