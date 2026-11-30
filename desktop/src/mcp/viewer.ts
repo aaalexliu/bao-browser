@@ -57,6 +57,8 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   let fromHistory = false;
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
   let tornDown = false;
+  /** The run card's picture: the newest step picture it asked for, and the last one it got for this run. */
+  let runPicture: { key: string; data?: { mimeType: string; data: string } } | undefined;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   const pictures = new Map<string, Pictures>();
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value?: string, className?: string): HTMLElementTagNameMap[K] => {
@@ -143,6 +145,19 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       void show("inspect_run", { run_id: view.run.id, step_offset: view.stepOffset, workflow_offset: view.workflow?.offset ?? 0 }, true)
         .catch((err: Error) => error(err));
     }, LIVE_MS);
+  }
+  /** Reads the newest step's picture only when the step changes. The last picture stays on the card until the new one arrives. */
+  function loadRunPicture(runId: string, picture: { stepId: string; phase: string } | null | undefined): void {
+    if (!picture || !canRead) return;
+    const key = `${runId}/${picture.stepId}/${picture.phase}`;
+    if (runPicture?.key === key) return;
+    runPicture = { key, ...(runPicture?.key.startsWith(`${runId}/`) && runPicture.data ? { data: runPicture.data } : {}) };
+    void tool("open_browser_picture", { run_id: runId, step_id: picture.stepId, phase: picture.phase }).then((reply) => {
+      const found = reply._meta?.baoPictures?.pictures[0];
+      if (runPicture?.key !== key || !found) return;
+      runPicture = { key, data: { mimeType: found.mimeType, data: found.data } };
+      if (!browserCall && current && "run" in current && current.run.id === runId) render();
+    }).catch(() => undefined);
   }
   async function inspect(runId: string, stepOffset = 0, workflowOffset = 0): Promise<void> {
     await show("inspect_run", { run_id: runId, step_offset: stepOffset, workflow_offset: workflowOffset });
@@ -461,14 +476,17 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
         nav.append(button("Recent runs", async () => { expanded = false; await show("list_runs", {}); }));
         header.append(nav);
       }
+      loadRunPicture(view.run.id, view.latest?.picture);
+      const shown = view.latest?.picture && runPicture?.key.startsWith(`${view.run.id}/`) ? runPicture.data : undefined;
+      if (shown) {
+        const figure = el("figure", undefined, "run-picture"); const image = el("img");
+        image.src = `data:${shown.mimeType};base64,${shown.data}`; image.alt = `The page after step ${view.latest!.index}`;
+        figure.append(image); root.append(figure);
+      }
       const summary = el("section", undefined, "summary");
-      const steps = view.finish.steps;
-      const counted = `${steps} ${steps === 1 ? "step" : "steps"}`;
       if (view.live) {
-        if (view.latest) {
-          summary.append(sentence(el("p", undefined, "browser-caption"), view.latest.parts));
-          summary.append(el("p", [`${counted} so far`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
-        } else summary.append(el("p", "Starting. No steps yet.", "browser-caption"));
+        summary.append(view.latest ? sentence(el("p", undefined, "browser-caption"), view.latest.parts) : el("p", "Starting. No steps yet.", "browser-caption"));
+        if (view.latest) summary.append(el("p", [`Step ${view.latest.index}`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
       } else {
         summary.append(el("p", view.reason ? `${word}: ${view.reason.replace(/\.$/, "")}` : word, "browser-caption"));
         finishBlock(summary, view.finish);
@@ -606,6 +624,8 @@ button:hover{background:var(--soft)}
 button:disabled{opacity:.5;cursor:wait}
 :focus-visible{outline-offset:2px}
 .status{display:inline-block;font-size:.75rem;font-weight:var(--medium);padding:2px 8px;border-radius:var(--border-radius-full,999px);background:var(--soft);color:var(--fg);overflow-wrap:anywhere}
+.run-picture{margin:12px 0 0}
+.run-picture img{width:100%;max-height:320px;object-fit:cover;object-position:top}
 .summary,.step{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:12px}
 aside{padding:10px 12px;margin-top:12px;background:var(--soft);border-radius:var(--radius)}
 .pictures{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px}

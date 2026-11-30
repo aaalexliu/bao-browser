@@ -64,7 +64,7 @@ export const BROWSER_RESULT_SCHEMA = {
 
 const unavailable = (reason: string): CardPicture => ({ kind: "unavailable", reason });
 
-function latestPicture(steps: readonly Partial<RecordedAgentBrowserCommand>[], end: number): CardPicture | undefined {
+export function latestPicture(steps: readonly Partial<RecordedAgentBrowserCommand>[], end: number): CardPicture | undefined {
   for (let i = Math.min(end, steps.length) - 1; i >= 0; i--) {
     const step = steps[i]!;
     if (!step.id) continue;

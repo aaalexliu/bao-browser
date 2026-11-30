@@ -7,7 +7,7 @@ import { BROWSER_PICTURE_BYTES, shotFile, shotFormat } from "../v1/shots";
 import { Library, secretInputNames, type StoredRun } from "../v1/store";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import { personParts, type SummaryPart } from "../engines/agent-browser-describe";
-import { finishCard, stepCard, type BrowserToolCard, type CardPicture } from "./tool-card";
+import { finishCard, latestPicture, stepCard, type BrowserToolCard, type CardPicture } from "./tool-card";
 
 export const VIEW_RECORD_BYTES = 2 * 1024 * 1024;
 export const VIEW_PICTURE_BYTES = 512 * 1024;
@@ -147,12 +147,18 @@ function runView(
     ? Array.from({ length: Math.max(0, Math.min(STEP_PAGE_SIZE, total - stepOffset)) }, (_, i) => total - 1 - stepOffset - i)
     : Array.from({ length: Math.max(0, Math.min(STEP_PAGE_SIZE, total - stepOffset)) }, (_, i) => stepOffset + i);
   const steps = pageIndexes.map((index) => stepView(run.steps[index], index));
-  const last = run.steps.at(-1);
-  const lastView = last === undefined ? undefined : stepView(last, run.steps.length - 1);
+  // A command still running has no sentence or picture yet, so a live card shows the newest step that ended.
+  let lastAt = run.steps.length - 1;
+  while (lastAt >= 0 && run.kind === "capture" && record(run.steps[lastAt]).status === "pending") lastAt--;
+  const last = lastAt < 0 ? undefined : run.steps[lastAt];
+  const lastView = last === undefined ? undefined : stepView(last, lastAt);
   const parts = record(record(last).summary).parts;
+  const picture = latestPicture(run.steps.map(record) as Partial<RecordedAgentBrowserCommand>[], lastAt + 1);
   const latest = lastView && {
     index: lastView.index, status: lastView.status,
     parts: Array.isArray(parts) && parts.length ? parts as SummaryPart[] : [lastView.label || "Step"],
+    /** The newest page picture at or before this step. The app reads it again only when this changes. */
+    picture: picture?.kind === "captured" && isViewerId(picture.stepId) ? { stepId: picture.stepId, phase: picture.phase } : null,
   };
   return {
     view: "receipt", run: summary(run, workflow),

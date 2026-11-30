@@ -388,7 +388,7 @@ test("capture receipts preserve recording, owner handoff, and finished outcomes 
     assert.equal(view.run.status, "recording");
     assert.equal(view.run.name, "Browser task");
     assert.equal(view.live, true);
-    assert.deepEqual(view.latest, { index: 1, status: f.step.status, parts: f.step.summary!.parts }, "the card's latest step is the step's own sentence");
+    assert.deepEqual(view.latest, { index: 1, status: f.step.status, parts: f.step.summary!.parts, picture: { stepId: f.step.id, phase: "after" } }, "the card's latest step is the step's own sentence");
     assert.equal(view.finish.steps, 1);
     f.recording.noteTask("Weekly groceries");
     assert.equal(inspectRunView(library, { run_id: f.recording.id }).run.name, "Weekly groceries", "a task named on open names the run while it records");
@@ -420,6 +420,28 @@ test("capture receipts preserve recording, owner handoff, and finished outcomes 
     assert.equal(outcome.reason, "Native command failed");
     assert.equal(outcome.link, `bao://receipt/${failed.recording.id}`);
   } finally { await failed.close(); }
+});
+
+test("a live run view names the newest ended step's picture and skips a command still running", async () => {
+  const f = await recorded();
+  try {
+    const library = new Library(f.home);
+    const view = () => inspectRunView(library, { run_id: f.recording.id });
+    await f.recording.actionPicture(f.step, png, target);
+    await f.recording.complete(f.step, native, f.home, async () => png);
+    const clicked = { stepId: f.step.id, phase: "after" };
+    assert.deepEqual(view().latest?.picture, clicked, "the card shows the page after the newest step");
+    const picture = callViewerTool(library, "open_browser_picture", { run_id: f.recording.id, step_id: clicked.stepId, phase: clicked.phase });
+    assert.deepEqual(Buffer.from(picture._meta.baoPictures!.pictures[0]!.data, "base64"), png, "the app reads that picture by the names the view gives");
+
+    const signIn = f.recording.begin("open", ["https://accounts.example.com/signin"]);
+    assert.deepEqual(view().latest, { index: 1, status: "passed", parts: f.step.summary!.parts, picture: clicked }, "a command still running has no sentence yet");
+    const halted = [{ stdout: JSON.stringify({ outcome: "halted", instruction: "Call wait_for_owner." }), stderr: "", exitCode: 0 }];
+    await f.recording.complete(signIn, halted, f.home, async () => png, undefined, true, { owner: { url: "https://accounts.example.com/signin", title: "Sign in" } });
+    const waiting = view();
+    assert.equal(waiting.latest?.index, 2);
+    assert.deepEqual(waiting.latest?.picture, clicked, "a sign-in page has no picture, so the card keeps the last one");
+  } finally { await f.close(); }
 });
 
 test("oversized replay records fail the size check before JSON parsing in both receipt readers", async () => {
