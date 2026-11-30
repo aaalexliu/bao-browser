@@ -37,7 +37,8 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, "page.png") });
     // The past run: 7 steps over 7 s with 4 full page reads, 41,000 tokens of output in all.
-    app.library.saveRun(recorded("run-past", "Add NYT restaurants to a Maps list", 1_000, [
+    // It ran 6 minutes ago, when a run list would also give its age.
+    app.library.saveRun(recorded("run-past", "Add NYT restaurants to a Maps list", Date.now() - 360_000, [
       { command: "snapshot", label: "Read the page", tokens: 9_000, picture: "page.png" },
       { command: "click", label: 'Click "Add a place"', tokens: 500, picture: "page.png" },
       { command: "snapshot", label: "Read the page", tokens: 10_000, picture: "page.png" },
@@ -62,6 +63,9 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
     const heading = plan.locator("#receipt-plan-heading a");
     assert.equal(await heading.textContent(), "Add NYT restaurants to a Maps list");
     assert.equal(await heading.getAttribute("href"), "/?run=run-past");
+    const kicker = await plan.locator(".receipt-quiet").first().textContent() ?? "";
+    assert.match(kicker, /^The agent read that run, from .+\d [AP]M [A-Z]+, and said what it would do differently before it started\.$/);
+    assert.doesNotMatch(kicker, /ago/, "the past run's clock, without a relative age beside it");
     assert.deepEqual(await plan.locator(".receipt-compare tbody tr").evaluateAll((rows) => rows.map((row) => [...row.children].map((cell) => cell.textContent))), [
       ["Time", "7 s", "→", "3 s", "4 s less"],
       ["Steps", "7", "→", "3", "4 fewer"],
