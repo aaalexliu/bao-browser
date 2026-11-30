@@ -92,40 +92,16 @@ send() {
   done
   die "Claude did not send \"$1\" to the gateway"
 }
-# How far below the top of Claude's window the chat message that reads $1 sits, in points. The sidebar lists
-# the chat under the same words inside a button, so skip that one.
-message_offset() {
-  local message window
-  message=$(vx agent-desktop find --app Claude --role statictext --name "$1" --exact |
-    jq -er '[.data.matches[] | select(all(.path[]; startswith("button:") | not))] | last | .bounds.y') || return 1
-  window=$(vx agent-desktop list-windows --app Claude | jq -er '[.data[] | select(.title == "Claude")][0].bounds.y') || return 1
-  echo $(( ${message%.*} - ${window%.*} ))
-}
-
-# Scrolls the chat until the message that reads $1 sits near the top of the window, or until the chat stops
-# moving with that message still on screen. Either way the card under the message is whole. The wheel works
-# over the chat's right margin, not over a card.
-frame() {
-  local offset last=""
-  for _ in $(seq 1 60); do
-    offset=$(message_offset "$1") || return 1
-    echo "frame \"$1\": offset $offset" >&2
-    ((offset >= 0 && offset < 300)) && return 0
-    if ((offset < 0)); then
-      vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=3 > /dev/null
-    else
-      [[ $offset == "$last" ]] && return 0
-      last=$offset
-      vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=-3 > /dev/null
-    fi
-    sleep 1
-  done
-  return 1
-}
-
 # The page after turn 1's last call, command-7 (start_task's open is command-1), is the picture the card should show.
 picture_asked() { vx sh -c "grep open_browser_picture ~/proof/state/mcp-in.jsonl | grep -qF '\"step_id\":\"$1\"'"; }
 names=(1-one-card 2-owner-wait)
+# Claude can redraw its window under a new id, so look it up for each shot.
+shoot() {
+  local window
+  window=$(claude_window)
+  vx screencapture -x -o -l "${window#w-}" "/tmp/$1.png"
+  vx cat "/tmp/$1.png" > "$out/$1.png"
+}
 for turn in 1 2; do
   prompt="Bao card proof, card $turn"
   say "turn $turn (${names[$((turn - 1))]}): sending \"$prompt\""
@@ -133,9 +109,15 @@ for turn in 1 2; do
   deadline=$((SECONDS + 300))
   # Claude asks before it runs a tool; "Allow for this task" takes two presses of its shortcut.
   until vx sh -c "test -e ~/proof/state/held-$turn"; do
-    ((SECONDS < deadline)) || die "turn $turn never came back to the gateway; see $out/gateway.log"
-    if allow=$(button "Allow once" 2> /dev/null); then vx agent-desktop click "$allow" > /dev/null || true
+    if ((SECONDS >= deadline)); then
+      vx agent-desktop find --app Claude --role button > "$out/buttons.json" 2>&1 || true
+      die "turn $turn never came back to the gateway; see $out/gateway.log and $out/buttons.json"
+    fi
+    if allow=$(button "Allow once" 2> /dev/null); then
+      echo "pressing Allow once ($allow)" >&2
+      vx agent-desktop click "$allow" > /dev/null || echo "Allow once click failed" >&2
     elif button "Allow for this task" > /dev/null 2>&1; then
+      echo "pressing Allow for this task" >&2
       vx agent-desktop press shift+cmd+return --headed > /dev/null
       sleep 1
       vx agent-desktop press shift+cmd+return --headed > /dev/null
@@ -149,11 +131,19 @@ for turn in 1 2; do
     # The card reads the run every 3 s; give it two reads after the sign-in stop.
     sleep 10
   fi
-  # The one card sits under turn 1's message.
-  frame "Bao card proof, card 1" || die "could not scroll the card whole into Claude's window; see $out/last-screen.png"
-  window=$(claude_window)
-  vx screencapture -x -o -l "${window#w-}" "/tmp/turn-$turn.png"
-  vx cat "/tmp/turn-$turn.png" > "$out/${names[$((turn - 1))]}.png"
+  # The one card sits in turn 1, at the top of the chat. The chat's title repeats turn 1's words, so scroll to
+  # the top instead of looking the message up.
+  for _ in $(seq 1 25); do vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=3 > /dev/null; done
+  sleep 2
+  shoot "${names[$((turn - 1))]}"
+  if ((turn == 1)); then
+    # Claude folds the calls that draw no card into one "Working on it" row; open it to show them.
+    if row=$(vx agent-desktop find --app Claude --name "Working on it" | jq -er '.data.matches[0].ref_id'); then
+      vx agent-desktop click "$row" > /dev/null || echo "could not open the folded calls" >&2
+      sleep 3
+      shoot 1b-calls-opened
+    else echo "found no folded calls row" >&2; fi
+  fi
   vx sh -c "touch ~/proof/state/release-$turn"
   until_ok 60 gateway_has "text \"Card $turn is drawn.\"" || die "Claude did not finish turn $turn"
 done
