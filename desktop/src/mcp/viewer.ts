@@ -485,15 +485,13 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       }
       const summary = el("section", undefined, "summary");
       if (view.live) {
-        // During an owner wait, what Bao asks of the owner is the main line.
-        const line = view.ask ?? view.latest?.parts;
-        summary.append(line ? sentence(el("p", undefined, "browser-caption"), line) : el("p", "Starting. No steps yet.", "browser-caption"));
+        summary.append(view.latest ? sentence(el("p", undefined, "browser-caption"), view.latest.parts) : el("p", "Starting. No steps yet.", "browser-caption"));
         if (view.latest) summary.append(el("p", [`Step ${view.latest.index}`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
       } else {
         summary.append(el("p", view.reason ? `${word}: ${view.reason.replace(/\.$/, "")}` : word, "browser-caption"));
         finishBlock(summary, view.finish);
       }
-      if (view.handoff?.ask && !view.ask) {
+      if (view.handoff?.ask) {
         const handoff = el("aside"); handoff.append(el("strong", "Needs you in Bao"), el("p", view.handoff.ask));
         if (view.handoff.deadline) handoff.append(el("p", `Deadline: ${view.handoff.deadline}`, "muted"));
         summary.append(handoff);

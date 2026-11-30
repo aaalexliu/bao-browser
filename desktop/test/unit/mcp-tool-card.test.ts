@@ -422,7 +422,7 @@ test("capture receipts preserve recording, owner handoff, and finished outcomes 
   } finally { await failed.close(); }
 });
 
-test("a live run view names the newest ended step's picture, skips a command still running, and leads with the owner's ask during a wait", async () => {
+test("a live run view names the newest ended step's picture and skips a command still running", async () => {
   const f = await recorded();
   try {
     const library = new Library(f.home);
@@ -431,7 +431,6 @@ test("a live run view names the newest ended step's picture, skips a command sti
     await f.recording.complete(f.step, native, f.home, async () => png);
     const clicked = { stepId: f.step.id, phase: "after" };
     assert.deepEqual(view().latest?.picture, clicked, "the card shows the page after the newest step");
-    assert.equal(view().ask, null);
     const picture = callViewerTool(library, "open_browser_picture", { run_id: f.recording.id, step_id: clicked.stepId, phase: clicked.phase });
     assert.deepEqual(Buffer.from(picture._meta.baoPictures!.pictures[0]!.data, "base64"), png, "the app reads that picture by the names the view gives");
 
@@ -439,23 +438,10 @@ test("a live run view names the newest ended step's picture, skips a command sti
     assert.deepEqual(view().latest, { index: 1, status: "passed", parts: f.step.summary!.parts, picture: clicked }, "a command still running has no sentence yet");
     const halted = [{ stdout: JSON.stringify({ outcome: "halted", instruction: "Call wait_for_owner." }), stderr: "", exitCode: 0 }];
     await f.recording.complete(signIn, halted, f.home, async () => png, undefined, true, { owner: { url: "https://accounts.example.com/signin", title: "Sign in" } });
-    f.recording.ownerWaiting(true);
     const waiting = view();
     assert.equal(waiting.latest?.index, 2);
     assert.deepEqual(waiting.latest?.picture, clicked, "a sign-in page has no picture, so the card keeps the last one");
-    assert.deepEqual(waiting.ask, signIn.summary!.parts);
-    assert.match(JSON.stringify(waiting.ask), /Your turn: sign in/);
-    f.recording.ownerWaiting(false);
-    assert.equal(view().ask, null, "the ask ends with the wait");
   } finally { await f.close(); }
-
-  const plain = await recorded();
-  try {
-    await plain.recording.complete(plain.step, native, plain.home, async () => png);
-    plain.recording.ownerWaiting(true);
-    const ask = inspectRunView(new Library(plain.home), { run_id: plain.recording.id }).ask;
-    assert.ok(ask?.length === 1 && typeof ask[0] === "string" && /waiting for you/.test(ask[0]), "a wait with no sign-in step asks in Bao's own words");
-  } finally { await plain.close(); }
 });
 
 test("oversized replay records fail the size check before JSON parsing in both receipt readers", async () => {

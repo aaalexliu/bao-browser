@@ -152,8 +152,7 @@ function runView(
   while (lastAt >= 0 && run.kind === "capture" && record(run.steps[lastAt]).status === "pending") lastAt--;
   const last = lastAt < 0 ? undefined : run.steps[lastAt];
   const lastView = last === undefined ? undefined : stepView(last, lastAt);
-  const summaryOf = record(record(last).summary);
-  const parts = summaryOf.parts;
+  const parts = record(record(last).summary).parts;
   const picture = latestPicture(run.steps.map(record) as Partial<RecordedAgentBrowserCommand>[], lastAt + 1);
   const latest = lastView && {
     index: lastView.index, status: lastView.status,
@@ -161,16 +160,11 @@ function runView(
     /** The newest page picture at or before this step. The app reads it again only when this changes. */
     picture: picture?.kind === "captured" && isViewerId(picture.stepId) ? { stepId: picture.stepId, phase: picture.phase } : null,
   };
-  const waiting = run.kind === "capture" && run.status === "needs_human";
-  const ownerAsk = summaryOf.owner && Array.isArray(parts) && parts.length ? parts as SummaryPart[] : undefined;
-  const envelopeAsk = text(run.envelope?.ask);
   return {
     view: "receipt", run: summary(run, workflow),
     /** True while a browser session still records into this run. The app reads the run again until it ends. */
     live: run.kind === "capture" && ["recording", "needs_human"].includes(run.status),
     latest: latest ?? null,
-    /** While the owner has the turn, what Bao asks of him: the card's main line. */
-    ask: waiting ? ownerAsk ?? (envelopeAsk ? [envelopeAsk] : null) : null,
     /** The outcome, done list, step counts and duration, the same summary the finish_task card shows. */
     finish: finishCard(run).finish!,
     reason: recording ? undefined : text(run.envelope?.reason) || text(failure.reason) || text(stopped?.reason),
