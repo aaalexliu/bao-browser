@@ -256,15 +256,16 @@ test("a live run card keeps reading the run after a receipt page read beats its 
   await page.close();
 });
 
-test("a live run card shows the newest step's picture and reads it again only when the step changes", async (t) => {
+test("a live run card shows the newest step's picture, reads it again only when the step changes, and leads with the owner's ask during a wait", async (t) => {
   pinTestBrowser();
   const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
   t.after(() => browser.close());
   type Args = { run_id?: string; step_id?: string; phase?: string };
-  const recording = (index: number, caption: string, picture: { stepId: string; phase: string } | null) => ({
+  const recording = (index: number, caption: string, picture: { stepId: string; phase: string } | null, ask: string[] | null = null) => ({
     ...receipt("Add NYT restaurants to a Google Maps list"),
-    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: "recording", stepCount: index, modelCalls: null },
-    live: true, latest: { index, status: "passed", parts: [caption], picture },
+    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: ask ? "needs_human" : "recording", stepCount: index, modelCalls: null },
+    live: true, latest: { index, status: "passed", parts: [caption], picture }, ask,
+    handoff: ask ? { status: "needs_human", ask: "Bao is waiting for you to sign in or clear the check in its browser window.", reason: "owner_signin" } : null,
     finish: { ...finish, outcome: "recording", steps: index, duration: "1 min 20 s" },
   });
   const pictureReply = (id: number, stepId: string, data: string) => ({ jsonrpc: "2.0", id, result: { _meta: { baoPictures: {
@@ -297,6 +298,15 @@ test("a live run card shows the newest step's picture and reads it again only wh
   assert.equal(await shown(page), "data:image/png;base64,AAAA", "the last picture stays until the new one arrives");
   await deliver(page, pictureReply(second.id, "command-24", "BBBB"));
   assert.equal(await shown(page), "data:image/png;base64,BBBB");
+
+  await page.clock.runFor(3_100);
+  const wait = (await named(page, "inspect_run"))[2]!;
+  await deliver(page, { jsonrpc: "2.0", id: wait.id, result: { _meta: { baoViewer: recording(25, "Opened Google Maps", { stepId: "command-24", phase: "after" }, ["Your turn: sign in to google.com in Bao's Chrome window"]) } } });
+  assert.equal(await page.locator("header .status").textContent(), "Waiting for you");
+  assert.equal(await page.locator(".browser-caption").textContent(), "Your turn: sign in to google.com in Bao's Chrome window", "the ask is the main line");
+  assert.equal(await page.getByText("Needs you in Bao", { exact: true }).count(), 0, "the ask is not said twice");
+  assert.equal(await shown(page), "data:image/png;base64,BBBB", "a wait keeps the last picture");
+  assert.equal((await named(page, "open_browser_picture")).length, 2);
   await page.close();
 });
 
