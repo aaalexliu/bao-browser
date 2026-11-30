@@ -172,6 +172,7 @@ export class Library {
       ...(typeof saved.chromeProfile === "string" ? { chromeProfile: saved.chromeProfile } : {}),
       ...(typeof saved.keepAgentBrowserOpen === "boolean" ? { keepAgentBrowserOpen: saved.keepAgentBrowserOpen } : {}),
       ...(typeof saved.runningChromeExtension === "boolean" ? { runningChromeExtension: saved.runningChromeExtension } : {}),
+      ...(saved.welcomeTour === "finished" || saved.welcomeTour === "skipped" ? { welcomeTour: saved.welcomeTour } : {}),
     };
   }
 
