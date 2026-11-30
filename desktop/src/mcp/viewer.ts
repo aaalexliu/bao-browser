@@ -214,6 +214,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     const name = context.toolInfo?.tool?.name;
     if (typeof name === "string" && name) return name;
     if (!toolArgs) return undefined;
+    if ("url" in toolArgs) return "start_task";
     if ("command" in toolArgs) return "agent_browser";
     if ("outcome" in toolArgs) return "finish_task";
     if ("run_id" in toolArgs) return "get_run";
@@ -236,7 +237,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     pictureLoading = false; pictureError = false; expanded = false; clearError(); render();
     if (key && canRead) void loadCard(key);
   }
-  /** Route a tool result. A browser step or finished task always draws its own card, never run history. */
+  /** Route a tool result. A browser step or finished task always draws its own card, never run history. start_task's result names its run, and the card follows that run. */
   function receive(reply: ToolReply): void {
     const data = reply._meta?.baoViewer;
     if (data) { ++viewRequest; fromHistory = false; browserCall = undefined; cardKey = undefined; current = data; clearError(); render(); return; }
@@ -568,6 +569,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       const params = message.params as { arguments?: unknown } | undefined;
       toolArgs = params?.arguments && typeof params.arguments === "object" ? params.arguments as Record<string, unknown> : {};
       if (!current && !browserCall && typeof toolArgs.command === "string") root.textContent = `Bao is running ${toolArgs.command}…`;
+      else if (!current && !browserCall && typeof toolArgs.url === "string") root.textContent = "Bao is opening the page…";
     } else if (message.method === "ui/notifications/tool-result") {
       if (userRequest === undefined && message.params && typeof message.params === "object") receive(message.params as ToolReply);
     } else if (message.method === "ui/notifications/host-context-changed") {
