@@ -95,12 +95,14 @@ send() {
 # The page after turn 1's last call, command-7 (start_task's open is command-1), is the picture the card should show.
 picture_asked() { vx sh -c "grep open_browser_picture ~/proof/state/mcp-in.jsonl | grep -qF '\"step_id\":\"$1\"'"; }
 names=(1-one-card 2-owner-wait)
-# Claude can redraw its window under a new id, so look it up for each shot.
+# Claude can redraw its window under a new id, so look it up for each shot, and try again when the id went stale.
 shoot() {
   local window
-  window=$(claude_window)
-  vx screencapture -x -o -l "${window#w-}" "/tmp/$1.png"
-  vx cat "/tmp/$1.png" > "$out/$1.png"
+  for _ in 1 2 3; do
+    window=$(claude_window) && vx screencapture -x -o -l "${window#w-}" "/tmp/$1.png" && vx cat "/tmp/$1.png" > "$out/$1.png" && return 0
+    sleep 2
+  done
+  die "could not shoot Claude's window for $1"
 }
 for turn in 1 2; do
   prompt="Bao card proof, card $turn"
