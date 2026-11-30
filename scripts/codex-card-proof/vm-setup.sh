@@ -47,6 +47,9 @@ command = "$proof/bao-mcp.sh"
 default_tools_approval_mode = "approve"
 EOF
 launchctl setenv PROOF_API_KEY scripted-proof
+# bao-vm keeps a Terminal window from its setup; open the CLI's window alone.
+defaults write com.apple.Terminal NSQuitAlwaysKeepsWindows -bool false
+rm -rf "$HOME/Library/Saved Application State/com.apple.Terminal.savedState"
 
 # The first Chrome start in a fresh clone takes longer than the 15 seconds Bao gives it, so start it once here.
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"

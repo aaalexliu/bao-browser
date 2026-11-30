@@ -77,7 +77,9 @@ stand_in() {
   state="state-$1"
 }
 logged() { vx sh -c "grep -qF '$1' ~/proof/$state/responses.log"; }
-clip() { vx sh -c "printf '%s' '$1' | pbcopy && test \"\$(pbpaste)\" = '$1'"; }
+# Types into the text target $1 with real keystrokes. The VM shares its clipboard with this Mac, so the script never
+# pastes: a paste would replace this Mac's clipboard, and two proof VMs at once would paste each other's messages.
+type_into() { vx agent-desktop type --headed --interval-ms 15 "$1" "$2" > /dev/null; }
 
 # The Codex app. Its first start asks a few setup questions; skip them.
 app_button() { vx agent-desktop find --app ChatGPT --role "${2:-button}" --name "$1" --exact | jq -er '[.data.matches[] | select(.ref_id != null)][0].ref_id'; }
@@ -94,16 +96,16 @@ app_shot() {
   vx screencapture -x -o -l "${window#w-}" /tmp/shot.png
   vx cat /tmp/shot.png > "$out/$1.png"
 }
-# Pastes the message into the composer once it is empty, and checks it landed before sending: the composer keeps a
+# Types the message into the composer once it is empty, and checks it landed before sending: the composer keeps a
 # message typed while a turn still runs.
 app_send() {
   local ref
-  clip "$1" || die "could not put \"$1\" on the VM's clipboard"
   for attempt in 1 2 3; do
     ref=$(composer)
     vx agent-desktop click "$ref" > /dev/null
     vx agent-desktop press cmd+a --headed > /dev/null
-    vx agent-desktop press cmd+v --headed > /dev/null
+    vx agent-desktop press delete --headed > /dev/null
+    type_into "$(composer)" "$1" || true
     sleep 1
     if vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | startswith($m)' > /dev/null; then
       vx agent-desktop press return --headed > /dev/null
@@ -165,15 +167,14 @@ stand_in cli
 cli=/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex
 vx sh -c "printf '#!/bin/sh\ncd ~/proof/work && PROOF_API_KEY=scripted-proof exec $cli\n' > ~/proof/codex.command && chmod +x ~/proof/codex.command"
 vx open -a Terminal /Users/admin/proof/codex.command
-terminal_window() { vx agent-desktop list-windows --app Terminal | jq -er '[.data[]? | select(.title != "")][0].id'; }
+terminal_window() { vx agent-desktop list-windows --app Terminal | jq -er '[.data[]? | select(.title | test("codex"))][0].id'; }
 until_ok 60 terminal_window || die "Terminal did not open"
 window=$(terminal_window)
 vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 > /dev/null
 vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200 --height 1760 > /dev/null || true
+terminal_text() { vx agent-desktop find --app Terminal --role textarea | jq -er '.data.matches[0].ref_id'; }
 cli_send() {
-  clip "$1" || die "could not put \"$1\" on the VM's clipboard"
-  vx agent-desktop focus-window --app Terminal > /dev/null 2>&1 || true
-  vx agent-desktop press cmd+v --headed > /dev/null
+  type_into "$(terminal_text)" "$1" || die "could not type \"$1\" into Terminal"
   sleep 1
   vx agent-desktop press return --headed > /dev/null
 }
