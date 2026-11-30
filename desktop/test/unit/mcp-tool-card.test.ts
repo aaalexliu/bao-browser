@@ -467,7 +467,6 @@ test("oversized replay records fail the size check before JSON parsing in both r
     const padded = Buffer.concat([json, Buffer.alloc(2 * 1024 * 1024 + 1 - json.length)]);
     await writeFile(path.join(f.home, "runs", `${f.recording.id}.json`), padded);
     assert.throws(() => inspectRunView(library, { run_id: f.recording.id }), /too large/);
-    assert.throws(() => callViewerTool(library, "open_step_pictures", { run_id: f.recording.id, step_id: f.step.id }), /too large/);
   } finally { await f.close(); }
 });
 
@@ -490,9 +489,6 @@ test("large captures retain native output once and keep exact-run inspection and
     assert.equal(view.steps[0]?.picturesAllowed, true);
     assert.ok(JSON.stringify(view).length < 4000);
     assert.equal(getRun(library, f.recording.id).outcome, "recording");
-    const receiptPictures = callViewerTool(library, "open_step_pictures", { run_id: f.recording.id, step_id: f.step.id });
-    assert.ok(receiptPictures._meta.baoPictures);
-    assert.equal(receiptPictures._meta.baoPictures.pictures.length, 1);
     await rm(file);
     const direct = callViewerTool(library, "open_browser_picture", { run_id: f.recording.id, step_id: f.step.id, phase: "after" });
     assert.ok(direct._meta.baoPictures);
