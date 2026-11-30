@@ -164,7 +164,7 @@ test("a recording run's card leads with its task and latest step, reads the run 
   assert.equal(await page.locator("h1").textContent(), "Life Time Sep–Nov 2026 receipts");
   assert.equal(await page.locator("header .status").textContent(), "Recording");
   assert.equal(await page.locator(".browser-caption").textContent(), "Read the page Transaction Details");
-  assert.equal(await page.getByText("29 steps so far · 7 min 9 s", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("Step 29 · 7 min 9 s", { exact: true }).count(), 1);
   const body = await page.locator("body").innerText();
   for (const gone of ["Model calls", "run-fixture", "Read-only run viewer", "Reads the same Library", "Browser capture"]) assert.ok(!body.includes(gone), gone);
   for (const name of ["History", "Refresh", "Recent runs"]) assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0, name);
@@ -178,7 +178,7 @@ test("a recording run's card leads with its task and latest step, reads the run 
   assert.deepEqual((first.params as unknown as { arguments: unknown }).arguments, { run_id: "run-fixture", step_offset: 0, workflow_offset: 0 });
   await deliver(page, { jsonrpc: "2.0", id: first.id, result: { _meta: { baoViewer: recording(30, ["Clicked ", { cite: "Download" }, " (button)"]) } } });
   assert.equal(await page.locator(".browser-caption").textContent(), "Clicked Download (button)");
-  assert.equal(await page.getByText("30 steps so far · 7 min 9 s", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("Step 30 · 7 min 9 s", { exact: true }).count(), 1);
   assert.equal(await page.getByRole("button", { name: "Inspect receipt", exact: true }).evaluate((node) => node === document.activeElement), true, "a live redraw keeps focus");
 
   await page.clock.runFor(3_000);
@@ -253,5 +253,59 @@ test("a live run card keeps reading the run after a receipt page read beats its 
   await page.clock.runFor(30_000);
   assert.equal(await count(page), 5, "a run the chat replaced is not read again");
   assert.equal(await page.locator("h1").textContent(), "Another run");
+  await page.close();
+});
+
+test("a live run card shows the newest step's picture, reads it again only when the step changes, and leads with the owner's ask during a wait", async (t) => {
+  pinTestBrowser();
+  const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
+  t.after(() => browser.close());
+  type Args = { run_id?: string; step_id?: string; phase?: string };
+  const recording = (index: number, caption: string, picture: { stepId: string; phase: string } | null, ask: string[] | null = null) => ({
+    ...receipt("Add NYT restaurants to a Google Maps list"),
+    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: ask ? "needs_human" : "recording", stepCount: index, modelCalls: null },
+    live: true, latest: { index, status: "passed", parts: [caption], picture }, ask,
+    handoff: ask ? { status: "needs_human", ask: "Bao is waiting for you to sign in or clear the check in its browser window.", reason: "owner_signin" } : null,
+    finish: { ...finish, outcome: "recording", steps: index, duration: "1 min 20 s" },
+  });
+  const pictureReply = (id: number, stepId: string, data: string) => ({ jsonrpc: "2.0", id, result: { _meta: { baoPictures: {
+    runId: "run-fixture", stepId, pictures: [{ phase: "after", mimeType: "image/png", data }] } } } });
+  const named = async (page: Page, name: string) => (await page.evaluate(() => (window as unknown as HostWindow).baoCalls)).filter((call) => call.params.name === name);
+  const argsOf = (call: Call) => (call.params as unknown as { arguments: Args }).arguments;
+  const shown = (page: Page) => page.locator(".run-picture img").getAttribute("src");
+  const page = await mount(browser, {}, true);
+
+  await deliver(page, result(recording(23, "Clicked Ambassadors Clubhouse (cell)", { stepId: "command-23", phase: "after" })));
+  const first = (await calls(page, 1))[0]!;
+  assert.equal(first.params.name, "open_browser_picture");
+  assert.deepEqual(argsOf(first), { run_id: "run-fixture", step_id: "command-23", phase: "after" });
+  await deliver(page, pictureReply(first.id, "command-23", "AAAA"));
+  assert.equal(await shown(page), "data:image/png;base64,AAAA");
+  assert.equal(await page.locator(".browser-caption").textContent(), "Clicked Ambassadors Clubhouse (cell)");
+  assert.equal(await page.getByText("Step 23 · 1 min 20 s", { exact: true }).count(), 1);
+
+  await page.clock.runFor(3_100);
+  const same = (await named(page, "inspect_run"))[0]!;
+  await deliver(page, { jsonrpc: "2.0", id: same.id, result: { _meta: { baoViewer: recording(23, "Clicked Ambassadors Clubhouse (cell)", { stepId: "command-23", phase: "after" }) } } });
+  assert.equal((await named(page, "open_browser_picture")).length, 1, "the same step's picture is not read again");
+
+  await page.clock.runFor(3_100);
+  const next = (await named(page, "inspect_run"))[1]!;
+  await deliver(page, { jsonrpc: "2.0", id: next.id, result: { _meta: { baoViewer: recording(24, "Typed a note", { stepId: "command-24", phase: "after" }) } } });
+  const second = (await named(page, "open_browser_picture"))[1]!;
+  assert.deepEqual(argsOf(second), { run_id: "run-fixture", step_id: "command-24", phase: "after" });
+  assert.equal(await page.locator(".browser-caption").textContent(), "Typed a note");
+  assert.equal(await shown(page), "data:image/png;base64,AAAA", "the last picture stays until the new one arrives");
+  await deliver(page, pictureReply(second.id, "command-24", "BBBB"));
+  assert.equal(await shown(page), "data:image/png;base64,BBBB");
+
+  await page.clock.runFor(3_100);
+  const wait = (await named(page, "inspect_run"))[2]!;
+  await deliver(page, { jsonrpc: "2.0", id: wait.id, result: { _meta: { baoViewer: recording(25, "Opened Google Maps", { stepId: "command-24", phase: "after" }, ["Your turn: sign in to google.com in Bao's Chrome window"]) } } });
+  assert.equal(await page.locator("header .status").textContent(), "Waiting for you");
+  assert.equal(await page.locator(".browser-caption").textContent(), "Your turn: sign in to google.com in Bao's Chrome window", "the ask is the main line");
+  assert.equal(await page.getByText("Needs you in Bao", { exact: true }).count(), 0, "the ask is not said twice");
+  assert.equal(await shown(page), "data:image/png;base64,BBBB", "a wait keeps the last picture");
+  assert.equal((await named(page, "open_browser_picture")).length, 2);
   await page.close();
 });
