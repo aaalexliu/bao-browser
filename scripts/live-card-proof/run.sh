@@ -133,7 +133,10 @@ for turn in 1 2; do
   fi
   # The one card sits in turn 1, at the top of the chat. The chat's title repeats turn 1's words, so scroll to
   # the top instead of looking the message up.
-  # Claude drops wheel events sent back to back, so pace them.
+  # The sign-in page brings Bao's Chrome window to the front, over the chat; bring Claude back first. Claude drops
+  # wheel events sent back to back, so pace them.
+  vx open -a Claude
+  sleep 2
   for _ in $(seq 1 40); do vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=3 > /dev/null; sleep 0.5; done
   sleep 2
   shoot "${names[$((turn - 1))]}"
