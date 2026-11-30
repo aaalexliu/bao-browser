@@ -252,7 +252,7 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
     await page.goto(`http://127.0.0.1:${app.port}`);
     await page.locator('#rail [data-place="settings"]').click();
     await page.locator("#set-perm").waitFor();
-    assert.deepEqual(await page.locator(".settings-heading").allTextContents(), ["Mac permissions", "Logins"]);
+    assert.deepEqual(await page.locator(".settings-heading").allTextContents(), ["Mac permissions", "Logins", "Welcome tour"]);
     assert.equal(await page.locator("#replay-switch, #heal-auto, #ai-source, #act-minutes, #promote-after").count(), 0);
     assert.equal(await page.locator("#save-settings").count(), 0);
     assert.equal(await page.locator("#remote-permission").count(), 0);

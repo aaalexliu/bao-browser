@@ -11,6 +11,7 @@ interface SettingsView {
 const sections = [
   ["perm", "hand", "Mac permissions"],
   ["logins", "key", "Logins"],
+  ["tour", "flag", "Welcome tour"],
 ] as const;
 
 function icon(name: string): string {
@@ -19,6 +20,7 @@ function icon(name: string): string {
     eye: '<path d="M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8Z"/><circle cx="8" cy="8" r="1.75"/>',
     key: '<circle cx="5.25" cy="10.75" r="2.5"/><path d="m7 9 6-6M11 5l1.5 1.5M9.5 6.5 11 8"/>',
     folder: '<path d="M2.25 4.75a1 1 0 0 1 1-1h3l1.5 1.5h5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9.5a1 1 0 0 1-1-1Z"/>',
+    flag: '<path d="M3.75 14V2.75M3.75 3h8.5l-1.75 3 1.75 3h-8.5"/>',
     globe: '<circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c1.6 1.6 2.4 3.5 2.4 5.75S9.6 12.15 8 13.75C6.4 12.15 5.6 10.25 5.6 8S6.4 3.85 8 2.25Z"/>',
   };
   return `<span class="settings-icon"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${shapes[name]}</svg></span>`;
@@ -29,6 +31,7 @@ export function settingsIndex(view: SettingsView): string {
   const summaries = [
     !mac ? "Mac only" : chromeDenied(view) ? "Chrome's folder not allowed" : view.helper?.accessibility ? "Device Control and Data Access allowed" : "Optional for Running Chrome and native apps",
     `${view.sites.length} ${view.sites.length === 1 ? "site" : "sites"} from your Chrome`,
+    view.settings?.welcomeTour === "finished" ? "Finished" : view.settings?.welcomeTour === "skipped" ? "Skipped" : "Not finished",
   ];
   const shown = sections.map((section, i) => [...section, summaries[i]] as const);
   return `<header class="pane-bar"><button id="sidebar-toggle" type="button" aria-label="Show sidebar" aria-haspopup="dialog" aria-controls="sidebar-dialog">${shellIcon("sidebar")}</button><h1>Settings</h1></header>
@@ -76,6 +79,9 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
       + row(`<b>Screen Recording</b><p>${mac ? "Lets Bao's helper capture app windows for pictures and native-app control. Chrome screenshots do not need it." : "Mac window capture uses this permission on macOS. It does not apply on Linux."}</p>`,
         `<span class="settings-permission">${mac ? "Not checked" : "Mac only"}</span>${mac ? '<a id="screen-recording-settings" class="button" href="x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture">Open System Settings</a>' : ""}`, "eye"))}
     ${group("logins", "Logins", sites + row(`<p>Bring in one site's login from your Chrome, so runs start signed in.</p>`, `<button id="import-login" type="button" data-screen="logins">Import a login…</button>`))}
+    ${group("tour", "Welcome tour", row(
+      `<p>What Bao does, and the Mac permissions it needs.</p>`,
+      `<button id="show-welcome-tour" type="button">Show the welcome tour</button>`, "flag"))}
     <p id="settings-feedback" role="status"></p>
     <details class="settings-advanced" id="settings-advanced"><summary>Technical details</summary>${advanced}</details>
   </section>`;

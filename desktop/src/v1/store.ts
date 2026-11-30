@@ -17,6 +17,8 @@ export interface Settings {
    * Not ready: off unless set to true in settings.json, and no screen offers it.
    */
   runningChromeExtension?: boolean;
+  /** How the window's welcome tour ended. Absent until then, so the first open shows it. */
+  welcomeTour?: "finished" | "skipped";
 }
 
 export interface StoredRun {
