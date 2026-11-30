@@ -120,7 +120,7 @@ app_shot() {
   shoot "$1" app_window
 }
 # Types the message into the composer once it is empty, and checks it landed before sending: the composer keeps a
-# message typed while a turn still runs.
+# message typed while a turn still runs. The message has gone once the composer no longer holds it.
 app_send() {
   local ref
   # Under load an agent-desktop call can time out, so a failed step only costs an attempt.
@@ -131,13 +131,19 @@ app_send() {
     vx agent-desktop press delete --headed > /dev/null || true
     type_into "$(composer)" "$1" || true
     sleep 1
-    if vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | startswith($m)' > /dev/null; then
-      vx agent-desktop press return --headed > /dev/null || true
-      return 0
+    if composer_has "$1"; then
+      # Under load the app can miss a Return and keep the message in the composer, so press it until the message leaves.
+      for press in 1 2 3 4; do
+        vx agent-desktop press return --headed > /dev/null || true
+        until_ok 20 sent "$1" && return 0
+      done
     fi
   done
-  die "the Codex app's composer did not take \"$1\""
+  die "the Codex app did not send \"$1\""
 }
+composer_has() { vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | startswith($m)' > /dev/null; }
+# A composer read that fails, as under load, does not count as sent.
+sent() { vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | type == "string" and (startswith($m) | not)' > /dev/null; }
 # How many times Bao listed its tools to a connection that asked for MCP Apps: once for each chat once Bao is ready.
 bao_ready_count() { vx sh -c 'grep "\"result\":{\"tools\":" ~/proof/mcp-out.jsonl 2> /dev/null | grep -c "\"name\":\"inspect_run\""' || true; }
 
