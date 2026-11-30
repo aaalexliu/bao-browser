@@ -20,15 +20,13 @@ export function scrollArgs(args: readonly string[]): { direction: string; amount
 }
 
 const GROUP = "bao-scroll-measure";
+const PROBE = "data-bao-scroll-probe";
 
 /** The page's own scroller, which agent-browser moves when a scroll names no element. */
-const PAGE = "[document.scrollingElement]";
+const PAGE = "document.scrollingElement";
 
-/**
- * The element agent-browser resolved for a selector or ref, found by the border box it reported, open shadow roots included.
- * Only that element counts, so a panel a scroll handler moves along with it does not change the distance.
- */
-function named(box: ShotBox): string {
+/** Every element whose border box is the one agent-browser reported for the selector or ref, open shadow roots included. */
+function sameBox(box: ShotBox): string {
   return `((box) => {
   const found = [];
   const near = (a, b) => Math.abs(a - b) < 1;
@@ -40,11 +38,11 @@ function named(box: ShotBox): string {
     }
   };
   walk(document);
-  return found.length ? found : undefined;
+  return found;
 })(${JSON.stringify(box)})`;
 }
 
-const POSITIONS = "function () { return this.map((element) => [element.scrollLeft, element.scrollTop]); }";
+const POSITION = "function () { return [this.scrollLeft, this.scrollTop]; }";
 
 const POLL_MS = 100;
 /** A scroll that has not moved by now did not happen. Smooth scrolling can start a frame or two late. */
@@ -52,54 +50,70 @@ const NOTHING_AFTER_MS = 400;
 const SETTLE_LIMIT_MS = 2000;
 
 /**
- * Runs a scroll, then reads how far the page, or the element at `target`, moved once smooth scrolling settles.
- * The scroll runs whether or not the page can be read; a page Bao cannot read gives no measurement.
+ * The element a scroll names: its border box as agent-browser reported it, and a way to read an attribute on the element
+ * agent-browser resolves for the same selector or ref.
  */
-export async function measureScroll(send: CdpSend, run: () => Promise<AgentBrowserCommandResult>, target?: ShotBox): Promise<{ result: AgentBrowserCommandResult; scrolled?: ScrollMove }> {
-  const held = await hold(send, target ? named(target) : PAGE).catch(() => undefined);
+export interface NamedElement {
+  box: ShotBox;
+  attribute: (name: string) => Promise<string | undefined>;
+}
+
+/**
+ * Runs a scroll, then reads how far the page, or the element it names, moved once smooth scrolling settles.
+ * Only that one element counts, so a panel a scroll handler moves along with it does not change the distance.
+ * The scroll runs whether or not Bao can find the element; then there is no measurement.
+ */
+export async function measureScroll(send: CdpSend, run: () => Promise<AgentBrowserCommandResult>, named?: NamedElement): Promise<{ result: AgentBrowserCommandResult; scrolled?: ScrollMove }> {
+  const held = await hold(send, named).catch(() => undefined);
   try {
     const result = await run();
     if (!held || result.exitCode !== 0) return { result };
     const scrolled = await settle(held.read, held.before).catch(() => undefined);
     return scrolled ? { result, scrolled } : { result };
   } finally {
-    if (held) await send("Runtime.releaseObjectGroup", { objectGroup: GROUP }).catch(() => undefined);
+    await send("Runtime.releaseObjectGroup", { objectGroup: GROUP }).catch(() => undefined);
   }
 }
 
-/** Bao keeps the elements themselves, not their order, so a list that grows or reorders as it scrolls still compares. */
-async function hold(send: CdpSend, expression: string): Promise<{ read: () => Promise<number[][]>; before: number[][] }> {
-  const { result } = await send<{ result: { objectId?: string } }>("Runtime.evaluate", { expression, objectGroup: GROUP });
-  const objectId = result.objectId;
+/** Bao keeps the element itself, not its place in the page, so a list that grows or reorders as it scrolls still compares. */
+async function hold(send: CdpSend, named: NamedElement | undefined): Promise<{ read: () => Promise<number[]>; before: number[] }> {
+  const objectId = named ? await identify(send, named) : (await send<{ result: { objectId?: string } }>("Runtime.evaluate", { expression: PAGE, objectGroup: GROUP })).result.objectId;
   if (!objectId) throw new Error("no element to measure");
-  const read = async () => (await send<{ result: { value: number[][] } }>("Runtime.callFunctionOn", { objectId, functionDeclaration: POSITIONS, returnByValue: true })).result.value;
+  const read = async () => (await send<{ result: { value: number[] } }>("Runtime.callFunctionOn", { objectId, functionDeclaration: POSITION, returnByValue: true })).result.value;
   return { read, before: await read() };
 }
 
-async function settle(read: () => Promise<number[][]>, before: number[][]): Promise<ScrollMove> {
+/**
+ * The element agent-browser resolved. One element with its box is that element. When several share the box, such as a
+ * wrapper and the list inside it, Bao marks each with its index, asks agent-browser which mark its element carries, and
+ * removes the marks.
+ */
+async function identify(send: CdpSend, named: NamedElement): Promise<string | undefined> {
+  const call = async (objectId: string, functionDeclaration: string, args: unknown[] = []) =>
+    (await send<{ result: { objectId?: string; value?: unknown } }>("Runtime.callFunctionOn", { objectId, functionDeclaration, arguments: args.map((value) => ({ value })), objectGroup: GROUP })).result;
+  const found = (await send<{ result: { objectId?: string } }>("Runtime.evaluate", { expression: sameBox(named.box), objectGroup: GROUP })).result.objectId;
+  if (!found) return undefined;
+  const count = (await call(found, "function () { return this.length; }")).value;
+  if (count === 1) return (await call(found, "function () { return this[0]; }")).objectId;
+  if (typeof count !== "number" || count === 0) return undefined;
+  await call(found, "function (name) { this.forEach((element, index) => element.setAttribute(name, String(index))); }", [PROBE]);
+  let index: number;
+  try { index = Number(await named.attribute(PROBE)); }
+  finally { await call(found, "function (name) { this.forEach((element) => element.removeAttribute(name)); }", [PROBE]); }
+  if (!Number.isInteger(index) || index < 0 || index >= count) return undefined;
+  return (await call(found, "function (index) { return this[index]; }", [index])).objectId;
+}
+
+async function settle(read: () => Promise<number[]>, before: number[]): Promise<ScrollMove> {
   const started = Date.now();
   let last = await read();
   for (;;) {
     await delay(POLL_MS);
     const now = await read();
-    const move = largest(before, now);
-    const still = same(last, now);
+    const move = { x: (now[0] ?? 0) - (before[0] ?? 0), y: (now[1] ?? 0) - (before[1] ?? 0) };
+    const still = now[0] === last[0] && now[1] === last[1];
     const waited = Date.now() - started;
     if (still && (move.x !== 0 || move.y !== 0 || waited >= NOTHING_AFTER_MS) || waited >= SETTLE_LIMIT_MS) return move;
     last = now;
   }
-}
-
-function largest(before: number[][], after: number[][]): ScrollMove {
-  let best: ScrollMove = { x: 0, y: 0 };
-  after.forEach(([x = 0, y = 0], index) => {
-    const [x0 = 0, y0 = 0] = before[index] ?? [];
-    const move = { x: x - x0, y: y - y0 };
-    if (Math.max(Math.abs(move.x), Math.abs(move.y)) > Math.max(Math.abs(best.x), Math.abs(best.y))) best = move;
-  });
-  return best;
-}
-
-function same(a: number[][], b: number[][]): boolean {
-  return a.length === b.length && a.every(([x, y], index) => b[index]![0] === x && b[index]![1] === y);
 }
