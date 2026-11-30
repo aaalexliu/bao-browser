@@ -2,7 +2,7 @@
 
 ## Direct MCP commands
 
-`bao mcp` exposes `agent_browser` and `finish_task`. Call `finish_task` before the final chat reply for every completed, failed, or cancelled browser task. A long-lived MCP connection has no conversation-turn-end event, so a final answer alone cannot release the browser.
+`bao mcp` exposes `start_task`, `agent_browser` and `finish_task`. Start each task with `start_task`: it is a first `agent_browser` `open` with no `run_id`, taking `url` and the same `browser`, `profile`, `profile_reason`, `task`, `prompts` and `why`, and it returns the same result. In MCP Apps hosts it also draws the run's one live card, described in [Run card](mcp-viewer.md#run-card); `agent_browser` calls draw none. Call `finish_task` before the final chat reply for every completed, failed, or cancelled browser task. A long-lived MCP connection has no conversation-turn-end event, so a final answer alone cannot release the browser.
 
 ```json
 {"name":"finish_task","arguments":{"run_id":"run-...","outcome":"passed","reason":"Verified the requested change on the page.","task":"Add milk"}}

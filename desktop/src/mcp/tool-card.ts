@@ -183,12 +183,14 @@ export function pageShotLine(step: { failedToStart?: boolean; afterShotError?: s
   return line;
 }
 
+/** card "run": start_task's result, whose key names the run so the app draws the live run card, not this step's card. */
 export function browserToolResult(command: string, results: AgentBrowserCommandResult[],
-  evidence?: StepEvidence, activeRunId?: string, error?: string, options: { args?: readonly string[]; owner?: OwnerWaitPage; current?: boolean } = {}) {
+  evidence?: StepEvidence, activeRunId?: string, error?: string, options: { args?: readonly string[]; owner?: OwnerWaitPage; current?: boolean; card?: "step" | "run" } = {}) {
   const runId = evidence?.runId ?? activeRunId ?? null;
   const card = stepCard(runId, evidence?.step, { command, args: options.args, results, error, owner: options.owner, current: options.current, steps: evidence?.steps, lastPicture: evidence?.lastPicture });
   const shot = pageShotLine(evidence?.step);
   const measured = scrollMeasureLine(evidence?.step);
+  const runCard = options.card === "run" && runId !== null;
   return {
     content: [
       { type: "text", text: card.caption },
@@ -196,7 +198,7 @@ export function browserToolResult(command: string, results: AgentBrowserCommandR
       ...(measured === undefined ? [] : [{ type: "text", text: measured }]),
       ...(shot === undefined ? [] : [{ type: "text", text: shot }]),
       ...(error === undefined ? [] : [{ type: "text", text: error }]),
-      cardKey(card),
+      runCard ? { type: "text", text: JSON.stringify({ run_id: runId, card: "run" }) } : cardKey(card),
     ],
     structuredContent: { command, status: card.status, run_id: runId, step_id: card.stepId, ...(error === undefined ? {} : { error }) },
     _meta: { baoToolCard: card },

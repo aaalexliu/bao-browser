@@ -3,12 +3,13 @@
 // so the proof needs no Claude account, no API key and no model.
 //
 // Usage: node gateway.mjs <port> <plan.json> <state dir>
-// plan.json: [{ "tool": "agent_browser" | "finish_task" | ..., "input": { ... } }, ...], one tool call per card.
+// plan.json: one entry per chat turn. An entry is one tool call, { "tool": "agent_browser" | "finish_task" | ..., "input": { ... } },
+// or { "turn": [call, call, ...] }, several calls Claude makes one after another in the same turn.
 //
-// After Claude sends back the result of tool call k, the gateway writes <state dir>/held-k and waits for
-// <state dir>/release-k before it answers, so the caller can screenshot the card that result drew while it
-// is the last thing in the chat. It logs each reply to <state dir>/gateway.log: `call k <tool> <input>` for
-// the tool call that draws card k, and `text "..."` for the rest.
+// After Claude sends back the result of turn k's last call, the gateway writes <state dir>/held-k and waits for
+// <state dir>/release-k before it answers, so the caller can screenshot what that turn drew while it is the
+// last thing in the chat. It logs each reply to <state dir>/gateway.log: `call k <tool> <input>` for each tool
+// call of turn k, and `text "..."` for the rest. Every call after the first names the run the last result named.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -16,6 +17,8 @@ import path from "node:path";
 
 const [port, planFile, stateDir] = process.argv.slice(2);
 const plan = JSON.parse(readFileSync(planFile, "utf8"));
+// Every tool call in order, with the turn it belongs to and whether it ends that turn.
+const calls = plan.flatMap((entry, index) => (entry.turn ?? [entry]).map((call, at, all) => ({ ...call, turn: index + 1, last: at === all.length - 1 })));
 const MODEL = "claude-sonnet-4-5";
 
 const log = (line) => appendFileSync(path.join(stateDir, "gateway.log"), `${new Date().toISOString()} ${line}\n`);
@@ -30,16 +33,17 @@ function reply(body) {
   const toolName = (name) => tools.find((tool) => tool === name || tool.endsWith(`__${name}`));
   if (!toolName("agent_browser")) return { step: -1, text: "Bao card proof" };
   const messages = body.messages ?? [];
-  const step = messages.filter((m) => m.role === "assistant").flatMap(blocks).filter((b) => b.type === "tool_use").length;
+  const made = messages.filter((m) => m.role === "assistant").flatMap(blocks).filter((b) => b.type === "tool_use").length;
   const last = blocks(messages.at(-1) ?? { content: [] });
-  if (last.some((b) => b.type === "tool_result")) return { step, held: true, text: `Card ${step} is drawn.` };
+  const done = calls[made - 1];
+  if (last.some((b) => b.type === "tool_result") && (!done || done.last)) return { step: done?.turn ?? made, held: true, text: `Card ${done?.turn ?? made} is drawn.` };
   const results = messages.flatMap(blocks).filter((b) => b.type === "tool_result").map(textOf);
   const runId = results.map((text) => /"run_id":"([^"]+)"/.exec(text)?.[1]).filter(Boolean).at(-1);
-  const next = plan[step];
-  if (!next?.tool) return { step, text: next?.text ?? "The plan is done." };
+  const next = calls[made];
+  if (!next?.tool) return { step: made, text: next?.text ?? "The plan is done." };
   const input = { ...next.input };
-  if (runId && input.command !== "open") input.run_id ??= runId;
-  return { step, tool: toolName(next.tool), input };
+  if (runId && next.tool !== "start_task") input.run_id ??= runId;
+  return { step: next.turn - 1, tool: toolName(next.tool), input };
 }
 
 function events(body, next) {

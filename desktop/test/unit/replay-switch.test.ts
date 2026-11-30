@@ -20,7 +20,7 @@ interface Reply {
 }
 
 const REPLAY_TOOL_NAMES = ["search_workflows", "describe_workflow", "run_workflow"];
-const FIRST_RUN_TOOL_NAMES = ["get_run", "list_runs", "agent_browser", "finish_task"];
+const FIRST_RUN_TOOL_NAMES = ["get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
 
 /** A home that has saved no Replay choice, in a process the test runner's BAO_REPLAY does not reach. */
 async function freshHome(t: test.TestContext, name: string): Promise<{ root: string; library: string; env: NodeJS.ProcessEnv }> {
