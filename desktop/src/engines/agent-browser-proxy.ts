@@ -989,6 +989,7 @@ export class AgentBrowserProxy {
       const target = command === "click" || command === "fill" || files ? fileOperands(args).selector : undefined;
       if (target) {
         await this.captureTarget(session, step, target);
+        if ((command === "click" || command === "fill") && !/^@?e\d+$/.test(target.trim())) context.element = await this.selectorElement(session, target);
         if (this.waitOf(session) !== "off") {
           const opened = await this.settleWall(session, { retry: true });
           if (opened && this.moved?.site) {
@@ -2201,6 +2202,40 @@ export class AgentBrowserProxy {
       // A disconnect aborts the box read. That abort is the command's result.
       if (session.abort.signal.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       // Missing action evidence must not change the native command.
+    }
+  }
+
+  /**
+   * The role and accessible name of the element a CSS selector such as `:focus` matches, from Chrome's accessibility tree.
+   * A ref's come from the latest snapshot instead. A read that fails leaves the step's sentence quoting the selector.
+   */
+  private async selectorElement(session: Session, selector: string): Promise<{ role: string; name?: string } | undefined> {
+    const targetId = session.agentTarget;
+    if (!targetId) return undefined;
+    const deadline = Date.now() + 2000;
+    const remaining = () => Math.max(1, deadline - Date.now());
+    let cdp: CdpSocket | undefined;
+    let attached: string | undefined;
+    try {
+      cdp = await this.connectSession(session, { timeoutMs: remaining(), signal: session.abort.signal });
+      ({ sessionId: attached } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining()));
+      // A window behind other apps can match no `:focus`, so that selector falls back to the page's focused element.
+      const { result } = await cdp.send<{ result: { objectId?: string } }>("Runtime.evaluate", {
+        expression: `((selector) => { try { const found = document.querySelector(selector); if (found) return found; } catch {} return selector.trim() === ":focus" ? document.activeElement : null; })(${JSON.stringify(selector)})`,
+      }, attached, remaining());
+      if (!result.objectId) return undefined;
+      const { nodes } = await cdp.send<{ nodes: { ignored?: boolean; role?: { value?: unknown }; name?: { value?: unknown } }[] }>(
+        "Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false }, attached, remaining());
+      const node = nodes.find((item) => !item.ignored);
+      const role = typeof node?.role?.value === "string" ? node.role.value : undefined;
+      const name = typeof node?.name?.value === "string" ? node.name.value.trim() : "";
+      return role && (name || role !== "generic") ? { role, ...(name ? { name } : {}) } : undefined;
+    } catch (error) {
+      if (session.abort.signal.aborted) throw error;
+      return undefined;
+    } finally {
+      if (session.kind === "copy") cdp?.close();
+      else if (attached) await cdp?.send("Target.detachFromTarget", { sessionId: attached }, undefined, 2000).catch(() => undefined);
     }
   }
 

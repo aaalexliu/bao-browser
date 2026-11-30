@@ -44,6 +44,8 @@ export interface StepContext {
   transfer?: FileTransfer;
   /** How far a scroll moved the page or element, as Bao measured it. */
   scrolled?: ScrollMove;
+  /** The role and accessible name of the element a click or fill selector matched, read before the command ran. */
+  element?: { role: string; name?: string };
 }
 
 export interface RecordedAgentBrowserCommand {
@@ -201,6 +203,8 @@ export class AgentBrowserRun {
     step.native.results = results;
     if (context.transfer) step.transfer = context.transfer;
     if (context.scrolled) step.scrolled = context.scrolled;
+    const target = this.targets.get(step.id);
+    if (target && context.element) this.targets.set(step.id, { ...target, ...context.element });
     const snap = step.native.command === "snapshot"
       ? results.map((result) => snapshotText(result.stdout)).find((text) => text.includes("[ref=")) || results.find((result) => result.stderr.includes("[ref="))?.stderr
       : undefined;
@@ -218,7 +222,7 @@ export class AgentBrowserRun {
     }
     const summary = describeStep({
       command: step.native.command, args: step.native.args, results, error: step.native.error,
-      snapshot: this.snapshot, seen: this.seenOn(context.page?.url), page: context.page, previousPage: context.previousPage, owner: context.owner, current: context.current, at: step.endedAt,
+      snapshot: this.snapshot, element: context.element, seen: this.seenOn(context.page?.url), page: context.page, previousPage: context.previousPage, owner: context.owner, current: context.current, at: step.endedAt,
       ...(step.scrolled ? { scrolled: step.scrolled } : {}),
     });
     step.summary = context.moved ? { ...summary, parts: [`${context.moved} `, ...summary.parts], text: `${context.moved} ${summary.text}` } : summary;
