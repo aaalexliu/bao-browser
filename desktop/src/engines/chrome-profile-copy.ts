@@ -329,7 +329,7 @@ export async function openCopiedChromeForProxy(options: {
 
 /** The installed Chrome keeps its keychain identity; no helper, toggle, or native input is used. */
 export async function openCopiedChrome(options: {
-  sourceRoot: string; directory: string; home: string; loadExtensions?: boolean;
+  sourceRoot: string; directory: string; home: string; loadExtensions?: boolean; appendArgs?: string[];
 }): Promise<{ target: { kind: "bao"; portFile: string }; parkedTargetId: string; close(): Promise<void>; closed: Promise<void>; bytes: number; copyMs: number }> {
   const copy = await copyChromeProfile(options);
   let context: BrowserContext | undefined;
@@ -338,7 +338,7 @@ export async function openCopiedChrome(options: {
     context = await launchOwnedChrome({
       userDataDir: copy.userDataDir, headless: false, childHome: userInfo().homedir,
       loadExtensions: options.loadExtensions === true, preserveRestoredTabs: true,
-      args: copy.launchArgs,
+      args: copy.launchArgs, appendArgs: options.appendArgs,
     });
     const closed = new Promise<void>((resolve) => context!.once("close", () => resolve()));
     const parkedPage = context.pages().find((page) => !page.isClosed())!;
