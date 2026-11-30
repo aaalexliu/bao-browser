@@ -800,15 +800,32 @@ test("finish_task carries an ended owner wait in both text and the model receipt
   }
 });
 
+test("the Codex CLI's 3-line preview of a text result shows its sentence, whether it shows the first lines or the last", () => {
+  const lines = (result: { content: { text: string }[] }) => result.content.flatMap((block) => block.text.replace(/\n+$/, "").split("\n"));
+  const tree = "- heading \"Fruit stand\" [level=1, ref=e1]\n- button \"Add blueberries\" [ref=e2]\n- button \"Add strawberries\" [ref=e3]\n";
+  const read = 'Read the page "Fruit stand": 2 buttons.';
+  const snapshot = lines(textToolResult([{ stdout: tree, stderr: "", exitCode: 0 }], read, [], [], "run-1"));
+  assert.equal(snapshot[0], read, "the inline view shows the first 3 lines");
+  assert.equal(snapshot.at(-1), read, "the default view shows the last 3 lines");
+  assert.ok(snapshot.includes('- button "Add strawberries" [ref=e3]'), "the model still reads the whole tree");
+  const clicked = 'Clicked "Add blueberries" (button).';
+  assert.deepEqual(lines(textToolResult([{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }], clicked, [], [], "run-1")), [clicked, "Run run-1", "✓ Done"],
+    "a result that fits in 3 lines says its sentence once");
+  const passed = "Passed: Added blueberries. 4 steps in 1 min 26 s.";
+  const card: BrowserToolCard = { command: "finish_task", status: "complete", style: "finish", caption: passed, parts: [passed], runId: "run-1", stepId: null,
+    picture: { kind: "unavailable", reason: "No page picture." } };
+  assert.deepEqual(lines(finishToolResult(card, { run_id: "run-1", status: "passed", link: "bao://receipt/run-1" }, false)), [passed, "Run run-1 · passed · bao://receipt/run-1"]);
+});
+
 test("an owner wait and finish_task carry the browser lines in structuredContent, which Codex and Claude Code read instead of text", () => {
   const browser = ['Browser: Bao profile, Chrome profile "Default".', 'If the site asks for a sign-in that did not carry over, the fallback is the owner\'s running Chrome.'];
   const wait = textToolResult([{ stdout: JSON.stringify({ outcome: "waiting", instruction: "Keep waiting." }), stderr: "", exitCode: 0 }],
     "Waited for the owner.", ["Current Chrome: note.", ...browser], browser, "run-1");
   assert.deepEqual(wait.structuredContent, { summary: "Waited for the owner.", outcome: "waiting", instruction: "Keep waiting.", run_id: "run-1", browser });
-  assert.deepEqual(wait.content.map((block) => block.text), ["Waited for the owner.", "Run run-1 · waiting", "Keep waiting.", "Current Chrome: note.", ...browser]);
+  assert.deepEqual(wait.content.map((block) => block.text), ["Waited for the owner.", "Run run-1 · waiting", "Keep waiting.", "Current Chrome: note.", ...browser, "Waited for the owner."]);
   const plain = textToolResult([{ stdout: "snapshot\n", stderr: "", exitCode: 0 }], "Read the page.", browser, browser, "run-1");
   assert.equal("structuredContent" in plain, false, "an ordinary result keeps its words in text blocks");
-  assert.deepEqual(plain.content.map((block) => block.text), ["Read the page.", "Run run-1", "snapshot\n", ...browser], "an ordinary result names its run after the sentence");
+  assert.deepEqual(plain.content.map((block) => block.text), ["Read the page.", "Run run-1", "snapshot\n", ...browser, "Read the page."], "an ordinary result names its run after the sentence");
   const finished = finishToolResult(undefined, { run_id: "run-1", status: "passed" }, false, browser.slice(0, 1));
   assert.deepEqual(finished.structuredContent, { summary: "No browser task was open.", run_id: "run-1", status: "passed", browser: browser.slice(0, 1) });
   const native = "x".repeat(1000);
