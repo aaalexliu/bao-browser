@@ -5,7 +5,7 @@ import { buildLocators, matchLocator } from "../v1/locators";
 import { leafTexts, smallestChange } from "../v1/recorder";
 import type { Identity, StepLocator } from "../v1/schema";
 import { Library } from "../v1/store";
-import { handedBack } from "../../../shared/takeover-overlay";
+import { handedBack, isActing } from "../../../shared/takeover-overlay";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import { fileOperands } from "../v1/file-operands";
 
@@ -137,6 +137,8 @@ export class AgentBrowserWorkflow {
       return result;
     }
     if (command === "scroll") block("it scrolled the page, which Bao cannot replay yet");
+    if (command === "find" && isActing(command, args)) block("it acted through find, which Bao cannot replay yet");
+    if (command === "eval") block("it ran a page expression, which Bao cannot replay");
     if (command === "tab" && ["new", "close"].includes(args[0] ?? "")) block("it used a second tab");
     const action = ["open", "click", "fill", "press"].includes(command);
     const expectedArgs = command === "fill" ? 2 : 1;

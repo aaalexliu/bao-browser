@@ -4,7 +4,7 @@ import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from ".
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import { scrollArgs, type ScrollMove } from "./scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
-import { handedBack, HANDED_BACK } from "../../../shared/takeover-overlay";
+import { findAction, handedBack, HANDED_BACK } from "../../../shared/takeover-overlay";
 
 /** A sentence piece. `cite` is text copied from the page; `value` is text the agent supplied. */
 export type SummaryPart = string | { cite: string } | { value: string };
@@ -289,6 +289,91 @@ function describeScroll(facts: StepFacts, done: (parts: SummaryPart[], extra?: s
   return done([`Scrolled ${move.went} ${px(move.distance)} px`], `${on}.`);
 }
 
+/** Words of an argv list that are not flags or the values of the named value flags. */
+function operands(args: readonly string[], valueFlags: readonly string[] = []): string[] {
+  return args.filter((arg, i) => !arg.startsWith("-") && !(i > 0 && valueFlags.includes(args[i - 1]!)));
+}
+
+function flagValue(args: readonly string[], flag: string): string | undefined {
+  const i = args.indexOf(flag);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+const WAIT_VALUE_FLAGS = ["--url", "--load", "--fn", "--text", "--state", "--timeout"];
+
+/** What a wait waited for: text, an address, a load state, an expression, an element, or a time. */
+function waitTarget(args: readonly string[]): SummaryPart[] {
+  const text = flagValue(args, "--text");
+  if (text !== undefined) return [{ value: text }];
+  const url = flagValue(args, "--url");
+  if (url !== undefined) return ["the address to match ", { value: url }];
+  const load = flagValue(args, "--load");
+  if (load !== undefined) return [`the page to reach ${load}`];
+  const fn = flagValue(args, "--fn");
+  if (fn !== undefined) return [{ value: fn }, " to be true"];
+  const [target] = operands(args, WAIT_VALUE_FLAGS);
+  if (target === undefined) return ["the page"];
+  if (/^\d+$/.test(target)) return [`${Number(target) >= 1000 && Number(target) % 1000 === 0 ? `${Number(target) / 1000} s` : `${target} ms`}`];
+  const state = flagValue(args, "--state");
+  return [{ value: target }, ...(state === "hidden" || state === "detached" ? [" to go away"] : [])];
+}
+
+function waitParts(args: readonly string[]): SummaryPart[] {
+  const [target] = operands(args, WAIT_VALUE_FLAGS);
+  const words = waitTarget(args);
+  return target !== undefined && /^\d+$/.test(target) && flagValue(args, "--text") === undefined ? ["Waited ", ...words] : ["Waited for ", ...words];
+}
+
+const FIND_VERBS: Record<string, string> = { click: "Clicked ", check: "Checked ", hover: "Hovered over ", text: "Read the text of " };
+const FIND_MARKS: Record<string, string> = { click: "Clicked", fill: "Typed here", check: "Checked", hover: "Hovered" };
+
+/** The element a find names: its name and role for a role locator, the text it matched, or the selector. */
+function findTarget(args: readonly string[]): SummaryPart[] {
+  const words = operands(args, ["--name"]);
+  const [locator, value] = words;
+  const name = flagValue(args, "--name");
+  if (locator === "role") return name !== undefined ? [{ value: name }, ` (${value ?? "element"})`] : [`the ${value ?? "element"}`];
+  if (locator === "nth") return [{ value: words[2] ?? "" }, ` number ${Number(value) + 1}`];
+  if (locator === "testid") return [{ value: value ?? "" }, " (test id)"];
+  return value !== undefined ? [{ value }] : ["the element"];
+}
+
+function findParts(args: readonly string[]): SummaryPart[] {
+  const action = findAction(args);
+  if (action === "fill") {
+    const words = operands(args, ["--name"]);
+    const text = words[(words[0] === "nth" ? 3 : 2) + 1] ?? "";
+    return ["Typed ", { value: text }, " into ", ...findTarget(args)];
+  }
+  return [FIND_VERBS[action] ?? "Found ", ...findTarget(args)];
+}
+
+/** The expression an eval ran, decoded when it came as base64 with -b. */
+function evalExpression(args: readonly string[]): string {
+  const [script = ""] = operands(args);
+  if (!args.includes("-b") && !args.includes("--base64")) return script;
+  return Buffer.from(script, "base64").toString("utf8");
+}
+
+/** What a get read, such as the text of an element or the page title. */
+function getRead(args: readonly string[], snapshot?: string): SummaryPart[] | undefined {
+  const [what, target, name] = operands(args);
+  if (what === "title") return ["the page title"];
+  if (what === "url") return ["the page address"];
+  if (target === undefined) return undefined;
+  const of = elementParts(elementFor(target, snapshot), target);
+  switch (what) {
+    case "text": return ["the text of ", ...of];
+    case "html": return ["the HTML of ", ...of];
+    case "value": return ["the value of ", ...of];
+    case "attr": return name !== undefined ? [{ value: name }, " of ", ...of] : ["an attribute of ", ...of];
+    case "count": return ["how many match ", ...of];
+    case "box": return ["where ", ...of, " is"];
+    case "styles": return ["the styles of ", ...of];
+    default: return undefined;
+  }
+}
+
 /** Describe a finished pass-through step. Facts come from native output and Chrome's own page metadata. */
 export function describeStep(facts: StepFacts): StepSummary {
   const { command, args, results } = facts;
@@ -326,12 +411,16 @@ export function describeStep(facts: StepFacts): StepSummary {
   const error = failed ? failureText(results, facts.error) : undefined;
   const element = command === "click" || command === "fill" ? elementFor(args[0], facts.snapshot) ?? facts.element : undefined;
   if (failed) {
-    const verb: Record<string, string> = { open: "open", snapshot: "read the page", click: "click", fill: "type into", press: "press", scroll: "scroll", tab: "change tabs", screenshot: "take a screenshot", upload: "upload", download: "download", close: facts.current ? "close Bao's task tab" : "close the window", wait_for_owner: "wait for you" };
+    const verb: Record<string, string> = { open: "open", snapshot: "read the page", click: "click", fill: "type into", press: "press", scroll: "scroll", tab: "change tabs", screenshot: "take a screenshot", upload: "upload", download: "download", wait: "wait", find: "find", get: "read", eval: "run", close: facts.current ? "close Bao's task tab" : "close the window", wait_for_owner: "wait for you" };
     const files = fileNames(command, args);
     const target: SummaryPart[] = command === "open" && args[0] ? [" ", { value: args[0] }]
       : command === "click" || command === "fill" ? [" ", ...elementParts(element, args[0])]
         : command === "press" && args[0] ? [` ${args[0]}`]
-          : files ? [" ", { value: files }] : [];
+          : files ? [" ", { value: files }]
+            : command === "wait" ? [" for ", ...waitTarget(args)]
+              : command === "find" ? [" ", ...findTarget(args)]
+                : command === "eval" ? [" ", { value: evalExpression(args) }]
+                : command === "get" && getRead(args, facts.snapshot) ? [" ", ...getRead(args, facts.snapshot)!] : [];
     const parts: SummaryPart[] = [`Could not ${verb[command] ?? command}`, ...target];
     // The native error follows in its own block, so the sentence does not repeat it.
     return { parts: cardParts(parts), text: `${summaryText(parts)}.`, error, ...(page ? { page } : {}) };
@@ -368,6 +457,13 @@ export function describeStep(facts: StepFacts): StepSummary {
     case "screenshot": return done(page?.title ? ["Took a screenshot of ", { cite: page.title }] : ["Took a screenshot of the page"]);
     case "upload": return done(["Uploaded ", { value: fileNames(command, args) ?? "a file" }], moved(facts));
     case "download": return done(["Downloaded ", { value: fileNames(command, args) ?? "a file" }], moved(facts));
+    case "wait": return done(waitParts(args));
+    case "find": return done(findParts(args), moved(facts), FIND_MARKS[findAction(args)] ? { mark: FIND_MARKS[findAction(args)] } : {});
+    case "eval": return done(["Ran ", { value: evalExpression(args) }, " in the page"], moved(facts));
+    case "get": {
+      const read = getRead(args, facts.snapshot);
+      return done(read ? ["Read ", ...read] : ["Read the page"]);
+    }
     case "close": {
       const leftOpen = facts.results.some((result) => result.exitCode === 0 && result.stdout.trim() === CURRENT_CHROME_LEFT_OPEN);
       if (leftOpen) return { parts: [CURRENT_CHROME_LEFT_OPEN.replace(/\.$/, "")], text: CURRENT_CHROME_LEFT_OPEN };

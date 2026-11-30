@@ -474,6 +474,23 @@ test("finished native captures explain why unsupported actions cannot become wor
   } finally { await f.close(); }
 });
 
+test("an acting find or an eval keeps a finished capture from saving as a workflow", { skip: !binary, timeout: scaledMs(120_000) }, async () => {
+  const f = await fixture();
+  try {
+    for (const [command, args, reason] of [
+      ["find", ["testid", "chosen", "click"], /: it acted through find, which Bao cannot replay yet\./],
+      ["eval", ["document.title"], /: it ran a page expression, which Bao cannot replay\./],
+    ] as const) {
+      await passed(f, "open", [f.url]);
+      await passed(f, command, [...args]);
+      const closing = await passed(f, "close");
+      assert.match(closing, /Not saved as a workflow:/);
+      assert.match(closing, reason);
+      assert.equal(f.library.list().workflows.length, 0);
+    }
+  } finally { await f.close(); }
+});
+
 test("on a copy the agent downloads a file or a PDF Chrome shows, uploads it through the upload button, and the run and saved workflow name each file", { skip: !binary, timeout: scaledMs(120_000) }, async () => {
   const f = await fixture();
   try {
