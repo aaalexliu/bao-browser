@@ -6,6 +6,7 @@ import type { ChromeProfileQuestion } from "../engines/browser-pick";
 import { agentProfileRetry, agentProfileText } from "../engines/profile-tabs";
 import { handedBack, isActing } from "../../../shared/takeover-overlay";
 import type { StoredRun } from "../v1/store";
+import { runTotals } from "../v1/run-totals";
 
 type Target = NonNullable<RecordedAgentBrowserCommand["target"]>;
 
@@ -128,21 +129,21 @@ export function finishCard(run: StoredRun): BrowserToolCard {
   const steps = run.steps.filter((step): step is Partial<RecordedAgentBrowserCommand> => !!step && typeof step === "object");
   const commands = steps.map((step) => step.native?.command);
   const tally = (name: string) => commands.filter((command) => command === name).length;
-  const ends = steps.map((step) => step.endedAt).filter((value): value is number => typeof value === "number");
+  const took = runTotals(run).durationMs;
   const status = run.envelope?.status || run.status;
   const reason = (run.envelope?.reason || "").trim();
   const done = Array.isArray(run.done) ? run.done.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
   const finish: FinishSummary = {
     outcome: status, reason, ...(run.task ? { task: run.task } : {}), done, steps: steps.length,
-    ...(ends.length && Number.isFinite(run.at) ? { duration: duration(Math.max(0, Math.max(...ends) - run.at)) } : {}),
+    ...(took !== null ? { duration: duration(took) } : {}),
     pageLoads: tally("open"), reads: tally("snapshot"), clicks: tally("click"), typed: tally("fill"),
     failedSteps: steps.filter((step) => step.status === "failed").length,
   };
   const word = status === "passed" ? "Passed" : status === "failed" ? "Failed" : status === "recording" ? "Still recording" : status;
   const lead = reason ? `${word}: ${reason.replace(/\.$/, "")}` : word;
   const list = done.length ? ` Done: ${done.join("; ")}.` : "";
-  const took = finish.duration ? ` in ${finish.duration}` : "";
-  const caption = `${lead}.${list} ${finish.steps} ${finish.steps === 1 ? "step" : "steps"}${took}.`;
+  const inTime = finish.duration ? ` in ${finish.duration}` : "";
+  const caption = `${lead}.${list} ${finish.steps} ${finish.steps === 1 ? "step" : "steps"}${inTime}.`;
   return {
     command: "finish_task", status: status === "passed" ? "complete" : status === "failed" ? "failed" : "waiting", style: "finish",
     caption, parts: [reason ? `${word}: ${reason.replace(/\.$/, "")}` : word], runId: run.id, stepId: null,

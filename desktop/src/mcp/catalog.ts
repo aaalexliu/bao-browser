@@ -6,6 +6,7 @@ import { receiptLink } from "../app/deeplink";
 import { scrubSaved } from "../../../shared/outbound-secrets";
 import type { WorkflowReceipt } from "../v1/schema";
 import type { Library } from "../v1/store";
+import { runTotals, type RunTotals } from "../v1/run-totals";
 
 export type OutcomeName = "ok" | "needs_human" | "needs_signin" | "needs_approval" | "failed";
 
@@ -57,22 +58,61 @@ const runOutcomes = {
   failed: "failed", "timed-out": "failed", timeout: "failed", stopped: "failed",
 } as const satisfies Record<NonNullable<WorkflowOutcome["status"]> | "recording", OutcomeName | "recording">;
 
-export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "outcome" | "status" | "receipts" | "stops"> & {
+/** Steps per get_run page. A row is short, so a 255-step run takes six reads. */
+export const RUN_STEP_PAGE = 50;
+
+/** One step as get_run lists it: what it did, where, how it ended, how long it took, and how much text Bao returned for it. */
+export interface RunStepRow {
+  number: number;
+  id: string;
+  /** The step's sentence, the same words that led its result, such as Clicked "Save" (button). */
+  action: string;
+  command?: string;
+  args?: string[];
+  url?: string;
+  status: string;
+  durationMs?: number;
+  error?: string;
+  why?: string;
+  outputTokens?: number;
+}
+
+function stepRow(item: unknown, index: number): RunStepRow {
+  const step = (item && typeof item === "object" ? item : {}) as Partial<RecordedAgentBrowserCommand> & { label?: string; reason?: string };
+  const native = step.native;
+  const failed = step.status === "failed";
+  const stderr = native?.results?.map((result) => result.stderr.trim()).find(Boolean);
+  const error = failed ? native?.error || stderr || step.reason : undefined;
+  return {
+    number: index + 1,
+    id: String(step.id ?? ""),
+    action: (step.summary?.text || step.caption?.text || step.label || native?.command || "Step").slice(0, 300),
+    ...(native ? { command: native.command, args: native.args } : {}),
+    ...(step.summary?.page?.url ? { url: step.summary.page.url } : {}),
+    status: String(step.status ?? "unknown"),
+    ...(typeof step.startedAt === "number" && typeof step.endedAt === "number" ? { durationMs: Math.max(0, step.endedAt - step.startedAt) } : {}),
+    ...(error ? { error: error.slice(0, 500) } : {}),
+    ...(step.why ? { why: step.why } : {}),
+    ...(typeof step.outputTokens === "number" ? { outputTokens: step.outputTokens } : {}),
+  };
+}
+
+export function getRun(library: Library, runId: string, stepOffset = 0): Omit<WorkflowOutcome, "outcome" | "status" | "receipts" | "stops"> & {
   outcome: OutcomeName | "recording" | "unknown";
   status?: string;
   stops: { stepId: string; outcome: OutcomeName | "unknown"; reason: string }[];
   nativeOutputNote?: string;
   profileChoice?: { directory: string; reason?: string };
+  task?: string;
   prompts?: string[];
+  done?: string[];
   files?: FileFact[];
-  receipts: (WorkflowReceipt & Partial<Pick<RecordedAgentBrowserCommand, "label" | "target" | "afterShot" | "afterShotError" | "shotNote">> & {
-    native?: Omit<RecordedAgentBrowserCommand["native"], "results"> & {
-      results: (RecordedAgentBrowserCommand["native"]["results"][number] & {
-        stdoutTruncated: boolean; stdoutLength: number; stderrTruncated: boolean; stderrLength: number;
-      })[];
-    };
-  })[];
+  totals: RunTotals;
+  steps: RunStepRow[];
+  stepOffset: number;
+  nextStepOffset: number | null;
 } {
+  if (!Number.isSafeInteger(stepOffset) || stepOffset < 0) throw new Error("step_offset must be a whole number from 0");
   const stored = library.readRun(runId);
   const envelope = stored.envelope;
   const status = envelope?.status ?? stored.status;
@@ -87,47 +127,28 @@ export function getRun(library: Library, runId: string): Omit<WorkflowOutcome, "
   const reason = recording ? undefined : envelope?.reason || failure?.reason || stoppedStep?.reason;
   const step = recording ? stoppedStep?.id : envelope?.step || failure?.stepId || stoppedStep?.id || lastStep?.id;
   const lastClass = stored.pageClasses?.[stored.pageClasses.length - 1];
-  const receipts = stored.steps.flatMap((item) => {
-    const receipt = item as Partial<RecordedAgentBrowserCommand>;
-    return receipt?.id && receipt.status ? [{
-      id: receipt.id, status: receipt.status, readBack: "",
-      ...(stored.kind === "capture" ? {
-        ...(receipt.label !== undefined ? { label: receipt.label } : {}),
-        ...(receipt.target !== undefined ? { target: receipt.target } : {}),
-        ...(receipt.afterShot !== undefined ? { afterShot: receipt.afterShot } : {}),
-        ...(receipt.afterShotError !== undefined ? { afterShotError: receipt.afterShotError } : {}),
-        ...(receipt.shotNote !== undefined ? { shotNote: receipt.shotNote } : {}),
-        ...(receipt.native !== undefined ? { native: {
-          ...receipt.native,
-          results: receipt.native.results.map((result) => ({
-            ...result,
-            stdout: result.stdout.slice(0, 1000),
-            stderr: result.stderr.slice(0, 1000),
-            stdoutTruncated: result.stdout.length > 1000,
-            stdoutLength: result.stdout.length,
-            stderrTruncated: result.stderr.length > 1000,
-            stderrLength: result.stderr.length,
-          })),
-        } } : {}),
-      } : {}),
-    }] : [];
-  });
+  const page = stored.steps.slice(stepOffset, stepOffset + RUN_STEP_PAGE).map((item, index) => stepRow(item, stepOffset + index));
   return scrubSaved({
     outcome,
     reason,
     runId: stored.id,
     run_id: stored.id,
     workflowId: stored.workflowId,
-    receipts,
+    ...(stored.task ? { task: stored.task } : {}),
     stops: outcome !== "ok" && outcome !== "recording" && step ? [{ stepId: step, outcome, reason: reason || "" }] : [],
     link: receiptLink(stored.id),
     ...(stored.savedValues ? { savedValues: stored.savedValues } : {}),
     ...(stored.profileChoice ? { profileChoice: stored.profileChoice } : {}),
     ...(stored.prompts ? { prompts: stored.prompts } : {}),
+    ...(stored.done ? { done: stored.done } : {}),
     ...(stored.files ? { files: stored.files } : {}),
+    totals: runTotals(stored),
+    steps: page,
+    stepOffset,
+    nextStepOffset: stepOffset + RUN_STEP_PAGE < stored.steps.length ? stepOffset + RUN_STEP_PAGE : null,
     pageLeftOpen: stored.pageLeftOpen,
     status,
-    ...(stored.kind === "capture" ? { nativeOutputNote: `For full native output, open ${receiptLink(stored.id)}.` } : {}),
+    ...(stored.kind === "capture" ? { nativeOutputNote: `get_run leaves out native output. For it, open ${receiptLink(stored.id)}.` } : {}),
     step,
     ask: recording ? undefined : envelope?.ask || (outcome !== "ok" ? reason : undefined),
     deadline: envelope?.deadline,

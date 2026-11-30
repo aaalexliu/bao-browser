@@ -210,7 +210,7 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
       const data = JSON.parse(history.result?.content?.[0]?.text || "null") as HistoryPayload;
       assert.deepEqual(data.library, { active: { path: client.home }, inactive: [] });
       assert.equal(data.runs.length, 1);
-      assert.deepEqual(data.runs[0], { id: run.id, workflowId: run.workflowId, name: "Download October receipt", status: "passed", at: run.at, kind: "capture", stepCount: 0, modelCalls: null });
+      assert.deepEqual(data.runs[0], { id: run.id, workflowId: run.workflowId, name: "Download October receipt", status: "passed", at: run.at, kind: "capture", stepCount: 0, modelCalls: null, hosts: [] });
       const receipt = await client.request("tools/call", { name: "get_run", arguments: { run_id: data.runs[0].id } });
       assert.equal(receipt.result?.isError, false);
       assert.equal(receiptPayload(client.home, receipt).run_id, run.id);

@@ -59,27 +59,6 @@ test("get_run on a passed capture points at the last step, not an earlier failur
   }
 });
 
-test("get_run receipts show a kept page picture, a fallback note, and a missing picture", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "bao-polish-receipt-"));
-  try {
-    const library = new Library(root);
-    library.saveRun(capture("run-shots", "passed", [
-      command("command-1", "passed", { afterShot: "command-1-after.jpg" }),
-      command("command-2", "passed", { afterShot: "command-2-after.jpg", shotNote: "The active tab could not be pictured, so Bao kept a picture of its task tab." }),
-      command("command-3", "passed", { afterShotError: "Page screenshot unavailable: cdp timeout Page.captureScreenshot." }),
-    ]));
-    const receipts = getRun(library, "run-shots").receipts;
-    assert.equal(receipts[0]?.afterShot, "command-1-after.jpg");
-    assert.equal(receipts[0]?.afterShotError, undefined);
-    assert.equal(receipts[0]?.shotNote, undefined);
-    assert.equal(receipts[1]?.shotNote, "The active tab could not be pictured, so Bao kept a picture of its task tab.");
-    assert.equal(receipts[2]?.afterShotError, "Page screenshot unavailable: cdp timeout Page.captureScreenshot.");
-    assert.equal(receipts[2]?.afterShot, undefined);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test("a passed capture viewer points at the last step and does not headline an earlier failure", () => {
   const steps = [
     { id: "command-4", label: "click", caption: { text: "click" }, status: "failed" as const, reason: "Native command failed." },
