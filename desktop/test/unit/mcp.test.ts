@@ -96,7 +96,7 @@ interface Reply {
     resources?: { uri: string; mimeType: string }[];
     contents?: { uri: string; mimeType: string; text: string; _meta?: unknown }[];
     structuredContent?: { command: string; status: string; error?: string; run_id: string | null; step_id: string | null };
-    _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; modelCalls: number | null }; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] } };
+    _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; modelCalls: number | null }; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
     tools?: { name: string; description?: string; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
     instructions?: string;
     serverInfo?: { name?: string };
@@ -290,6 +290,7 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     assert.equal(tools.find((tool) => tool.name === "list_runs")?._meta?.ui?.resourceUri, VIEWER_URI);
     assert.deepEqual(tools.find((tool) => tool.name === "open_step_pictures")?._meta?.ui?.visibility, ["app"]);
     assert.deepEqual(tools.find((tool) => tool.name === "open_browser_picture")?._meta?.ui?.visibility, ["app"]);
+    assert.deepEqual(tools.find((tool) => tool.name === "open_step_thumbnails")?._meta?.ui?.visibility, ["app"]);
     assert.equal(tools.find((tool) => tool.name === "agent_browser")?._meta?.ui?.resourceUri, VIEWER_URI);
     assert.equal(tools.find((tool) => tool.name === "finish_task")?._meta?.ui?.resourceUri, VIEWER_URI);
     assert.deepEqual(tools.find((tool) => tool.name === "open_browser_card")?._meta?.ui?.visibility, ["app"]);
@@ -334,6 +335,8 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     const detail = await mcp.request("tools/call", { name: "inspect_run", arguments: { run_id: run.id } });
     assert.equal(detail.result?._meta?.baoViewer?.run?.id, run.id);
     assert.equal(detail.result?._meta?.baoPictures, undefined);
+    const thumbnails = await mcp.request("tools/call", { name: "open_step_thumbnails", arguments: { run_id: run.id, step_ids: [] } });
+    assert.deepEqual(thumbnails.result?._meta?.baoThumbnails, { runId: run.id, thumbnails: [] });
     const invalid = await mcp.request("tools/call", { name: "inspect_run", arguments: { run_id: "../outside" } });
     assert.equal(invalid.result?.isError, true);
     assert.doesNotMatch(invalid.result?.content?.[0]?.text || "", new RegExp(mcp.home));

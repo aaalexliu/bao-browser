@@ -6,7 +6,7 @@ import type { WorkflowV2 } from "../v1/schema";
 import { BROWSER_PICTURE_BYTES, shotFile, shotFormat } from "../v1/shots";
 import { Library, secretInputNames, type StoredRun } from "../v1/store";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
-import type { SummaryPart } from "../engines/agent-browser-describe";
+import { personParts, type SummaryPart } from "../engines/agent-browser-describe";
 import { finishCard, stepCard, type BrowserToolCard, type CardPicture } from "./tool-card";
 
 export const VIEW_RECORD_BYTES = 2 * 1024 * 1024;
@@ -44,6 +44,23 @@ function text(value: unknown, limit = 500): string | undefined {
 
 function count(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function order(value: unknown): "oldest" | "newest" {
+  if (value === undefined || value === "oldest") return "oldest";
+  if (value === "newest") return "newest";
+  throw new Error("Invalid step order");
+}
+
+/** The picture a step list shows for a step: the one its card shows, so a click or a fill keeps its boxed before picture, else the page after it. */
+function stepPicture(step: Record<string, unknown>): { stepId: string; phase: "before" | "after"; target?: RecordedAgentBrowserCommand["target"] } | null {
+  if (!isViewerId(step.id)) return null;
+  const command = record(step.native).command;
+  const target = step.target as RecordedAgentBrowserCommand["target"] | undefined;
+  if ((command === "click" || command === "fill") && step.status !== "failed" && step.beforeShot && target) return { stepId: step.id, phase: "before", target };
+  if (step.afterShot) return { stepId: step.id, phase: "after" };
+  if (step.beforeShot) return { stepId: step.id, phase: "before" };
+  return null;
 }
 
 function workflowFor(library: Library, run: StoredRun): WorkflowV2 | undefined {
@@ -94,6 +111,7 @@ function runView(
   readBackText: (value: unknown) => string | undefined,
 ) {
   const stepOffset = offset(args.step_offset);
+  const stepOrder = order(args.step_order);
   const workflowOffset = offset(args.workflow_offset);
   const recording = run.kind === "capture" && (run.envelope?.status || run.status) === "recording";
   const failure = record(recording ? undefined : run.failure);
@@ -103,6 +121,8 @@ function runView(
     const step = record(item);
     const definition = workflow?.steps.find((candidate) => candidate.id === step.id);
     const native = record(step.native);
+    const stepSummary = record(step.summary);
+    const ended = typeof step.endedAt === "number" ? step.endedAt : step.startedAt;
     const readBacks = results.filter((result) => result.stepId === step.id).map((receipt) =>
       `Read back ${text(receipt.source, 60) || "value"}: expected ${readBackText(receipt.expected) || ""}, saw ${readBackText(receipt.actual) || ""}. ${receipt.pass ? "matches" : "does not match"}.`);
     return {
@@ -113,9 +133,20 @@ function runView(
       result: readBacks.length ? readBacks.join("\n") : readBackText(step.readBack),
       durationMs: typeof step.startedAt === "number" && typeof step.endedAt === "number" ? Math.max(0, step.endedAt - step.startedAt) : null,
       picturesAllowed: isViewerId(step.id),
+      command: text(native.command, 40),
+      /** The step's sentence, the same words its card leads with, when the step recorded one. */
+      parts: Array.isArray(stepSummary.parts) && stepSummary.parts.length ? personParts(stepSummary.parts as SummaryPart[]) : null,
+      /** When the step ended, in ms after the run started. */
+      atMs: typeof ended === "number" && Number.isFinite(run.at) ? Math.max(0, ended - run.at) : null,
+      url: text(record(stepSummary.page).url, 2000),
+      picture: stepPicture(step),
     };
   };
-  const steps = run.steps.slice(stepOffset, stepOffset + STEP_PAGE_SIZE).map((item, index) => stepView(item, stepOffset + index));
+  const total = run.steps.length;
+  const pageIndexes = stepOrder === "newest"
+    ? Array.from({ length: Math.max(0, Math.min(STEP_PAGE_SIZE, total - stepOffset)) }, (_, i) => total - 1 - stepOffset - i)
+    : Array.from({ length: Math.max(0, Math.min(STEP_PAGE_SIZE, total - stepOffset)) }, (_, i) => stepOffset + i);
+  const steps = pageIndexes.map((index) => stepView(run.steps[index], index));
   const last = run.steps.at(-1);
   const lastView = last === undefined ? undefined : stepView(last, run.steps.length - 1);
   const parts = record(record(last).summary).parts;
@@ -151,6 +182,36 @@ function readPicture(library: Library, runId: string, name: string, maxBytes: nu
     if (format) return { mimeType: format === "png" ? "image/png" : "image/jpeg", data: bytes.toString("base64") };
   } catch {}
   return undefined;
+}
+
+/** CSS pixels a step list row gives its picture, times two for a Retina display. */
+export const THUMBNAIL_WIDTH = 192;
+
+/** Small JPEGs of the pictures a step list shows, for at most one page of steps. A step with no readable picture has none. */
+export async function openStepThumbnails(library: Library, args: Record<string, unknown>) {
+  const runId = viewerId(args.run_id);
+  if (!Array.isArray(args.step_ids) || args.step_ids.length > STEP_PAGE_SIZE) throw new Error("Invalid step ids");
+  const ids = args.step_ids.map(viewerId);
+  const run = readViewerRun(library, runId);
+  const steps = new Map(run.steps.map(record).map((step) => [step.id, step]));
+  const { default: sharp } = await import("sharp");
+  const thumbnails: { stepId: string; mimeType: string; data: string }[] = [];
+  for (const id of ids) {
+    const step = steps.get(id);
+    const picture = step && stepPicture(step);
+    if (!picture) continue;
+    for (const format of ["jpg", "png"] as const) {
+      let bytes: Buffer;
+      try { bytes = readLibraryFile(library.root, ["shots", "runs", runId, shotFile(picture.stepId, picture.phase, format)], BROWSER_PICTURE_BYTES); }
+      catch { continue; }
+      try {
+        const small = await sharp(bytes, { limitInputPixels: 40_000_000 }).resize({ width: THUMBNAIL_WIDTH, withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer();
+        thumbnails.push({ stepId: id, mimeType: "image/jpeg", data: small.toString("base64") });
+      } catch {}
+      break;
+    }
+  }
+  return { runId, thumbnails };
 }
 
 export function openBrowserPicture(library: Library, args: Record<string, unknown>) {
