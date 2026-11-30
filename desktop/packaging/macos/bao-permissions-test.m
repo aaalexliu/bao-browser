@@ -3,9 +3,38 @@
  *                                   TCC check runs. mac-launch.test.ts starts it twice.
  *   bao-permissions-test drag APP   builds the docked guide the way Allow does, presses a point on it,
  *                                   moves 12 pt, and prints the file each press hands to AppKit's drag,
- *                                   or "none". AppKit's real drag is not started. */
+ *                                   or "none". AppKit's real drag is not started.
+ *   bao-permissions-test allow      presses Allow on Device Control and Data Access the way the tour does,
+ *                                   and prints what it asked of macOS, one line each: "check" (a grant
+ *                                   check), "prompt" (macOS's prompt) or "open URL". Nothing reaches
+ *                                   macOS: this file stands in for both calls and for openURL. */
 #import "bao-permissions.m"
 #import <objc/runtime.h>
+
+static NSMutableArray<NSString *> *asked;
+
+/* These replace the framework's: the linker binds bao-permissions.m's calls to this file's definitions. */
+Boolean AXIsProcessTrusted(void) {
+  [asked addObject:@"check"];
+  return false;
+}
+
+Boolean AXIsProcessTrustedWithOptions(CFDictionaryRef options) {
+  BOOL prompt = options && CFDictionaryGetValue(options, kAXTrustedCheckOptionPrompt) == kCFBooleanTrue;
+  [asked addObject:prompt ? @"prompt" : @"check"];
+  return false;
+}
+
+@interface NSWorkspace (BaoOpenProbe)
+- (BOOL)bao_openURL:(NSURL *)url;
+@end
+
+@implementation NSWorkspace (BaoOpenProbe)
+- (BOOL)bao_openURL:(NSURL *)url {
+  [asked addObject:[@"open " stringByAppendingString:url.absoluteString]];
+  return YES;
+}
+@end
 
 static NSURL *dragged;
 
@@ -37,6 +66,23 @@ static NSString *dragFrom(BaoPermissions *guide, CGFloat x) {
 }
 
 int main(int argc, char *argv[]) {
+  if (argc > 1 && strcmp(argv[1], "allow") == 0) {
+    @autoreleasepool {
+      asked = [NSMutableArray array];
+      method_exchangeImplementations(
+        class_getInstanceMethod(NSWorkspace.class, @selector(openURL:)),
+        class_getInstanceMethod(NSWorkspace.class, @selector(bao_openURL:)));
+      [NSApplication sharedApplication];
+      BaoPermissions *tour = [BaoPermissions new];
+      tour.appPath = @"/Applications/Bao.app";
+      tour.guideOnly = YES;
+      tour.dock = 1;
+      [tour openGuide];
+      [tour.guide close];
+      for (NSString *line in asked) printf("%s\n", line.UTF8String);
+    }
+    return 0;
+  }
   if (argc > 2 && strcmp(argv[1], "drag") == 0) {
     @autoreleasepool {
       method_exchangeImplementations(
