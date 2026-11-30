@@ -10,7 +10,6 @@ import { personParts, type SummaryPart } from "../engines/agent-browser-describe
 import { finishCard, latestPicture, stepCard, type BrowserToolCard, type CardPicture } from "./tool-card";
 
 export const VIEW_RECORD_BYTES = 2 * 1024 * 1024;
-export const VIEW_PICTURE_BYTES = 512 * 1024;
 export { BROWSER_PICTURE_BYTES };
 const PAGE_SIZE = 5;
 const STEP_PAGE_SIZE = 20;
@@ -267,22 +266,4 @@ export function openBrowserCard(library: Library, args: Record<string, unknown>)
   const main = cardPicture(library, runId, card.stepId, card.picture);
   const lastSeen = cardPicture(library, runId, card.stepId, card.lastSeen);
   return { card, pictures: { ...(main ? { main } : {}), ...(lastSeen ? { lastSeen } : {}) } };
-}
-
-export function openStepPictures(library: Library, args: Record<string, unknown>) {
-  const runId = viewerId(args.run_id);
-  const stepId = viewerId(args.step_id);
-  const run = readViewerRun(library, runId);
-  const recorded = run.steps.map(record).find((item) => item.id === stepId);
-  if (!recorded) throw new Error("Step not found in this run");
-  const pictures: { phase: string; mimeType: string; data: string }[] = [];
-  for (const phase of ["before", "after"] as const) {
-    const names = [recorded[`${phase}Shot`], shotFile(stepId, phase, "png"), shotFile(stepId, phase, "jpg")];
-    for (const name of names) {
-      if (typeof name !== "string") continue;
-      const picture = readPicture(library, runId, name, run.kind === "capture" ? BROWSER_PICTURE_BYTES : VIEW_PICTURE_BYTES);
-      if (picture) { pictures.push({ phase, ...picture }); break; }
-    }
-  }
-  return { runId, stepId, pictures };
 }

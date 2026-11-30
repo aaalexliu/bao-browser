@@ -210,7 +210,7 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
       const receipt = await client.request("tools/call", { name: "get_run", arguments: { run_id: data.runs[0].id } });
       assert.equal(receipt.result?.isError, false);
       assert.equal(receiptPayload(client.home, receipt).run_id, run.id);
-      for (const name of ["inspect_run", "open_step_pictures"]) assert.equal((await client.tool(name)).text, "unknown tool");
+      for (const name of ["inspect_run", "open_step_thumbnails"]) assert.equal((await client.tool(name)).text, "unknown tool");
     }
     assert.deepEqual(await legacy.tool("agent_browser", { command: "snapshot" }), { text: "start agent-browser with open before sending commands", isError: true });
     assert.equal((await legacy.request("resources/list")).error?.code, -32601);
@@ -280,7 +280,6 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     assert.deepEqual(tools.map((tool) => tool.name), [...TOOL_NAMES, ...VIEWER_TOOLS.map((tool) => tool.name)]);
     for (const name of TOOL_NAMES) assert.deepEqual(tools.find((tool) => tool.name === name)?._meta?.ui?.visibility, name === "list_runs" ? ["model", "app"] : ["model"]);
     assert.equal(tools.find((tool) => tool.name === "list_runs")?._meta?.ui?.resourceUri, VIEWER_URI);
-    assert.deepEqual(tools.find((tool) => tool.name === "open_step_pictures")?._meta?.ui?.visibility, ["app"]);
     assert.deepEqual(tools.find((tool) => tool.name === "open_browser_picture")?._meta?.ui?.visibility, ["app"]);
     assert.deepEqual(tools.find((tool) => tool.name === "open_step_thumbnails")?._meta?.ui?.visibility, ["app"]);
     assert.equal(tools.find((tool) => tool.name === "start_task")?._meta?.ui?.resourceUri, VIEWER_URI, "start_task owns the run's one card");

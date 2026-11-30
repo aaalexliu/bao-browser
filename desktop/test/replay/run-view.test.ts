@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { mock } from "node:test";
 import Ajv from "ajv";
-import { inspectRunView, listRunViews, openStepPictures, VIEW_PICTURE_BYTES, VIEW_RECORD_BYTES } from "../../src/mcp/run-view";
+import { inspectRunView, listRunViews, openBrowserPicture, VIEW_RECORD_BYTES } from "../../src/mcp/run-view";
 import { callViewerTool, VIEWER_TOOLS } from "../../src/mcp/viewer-tools";
 import { shotFile } from "../../src/v1/shots";
 import { Library, type StoredRun } from "../../src/v1/store";
@@ -72,7 +72,7 @@ function assertEvidence(library: Library, run: StoredRun, reason: string): void 
   assert.equal(detail.handoff?.ask, "Review private-value");
   assert.equal(detail.handoff?.reason, reason);
   assert.equal(detail.steps[0]?.durationMs, 100);
-  assert.equal(openStepPictures(library, { run_id: run.id, step_id: "preview" }).pictures.length, 2);
+  assert.equal(openBrowserPicture(library, { run_id: run.id, step_id: "preview", phase: "after" }).pictures.length, 1);
   const reply = callViewerTool(library, "inspect_run", { run_id: run.id });
   assert.deepEqual(reply._meta.baoViewer, detail);
   assert.deepEqual(JSON.parse(reply.content[0]!.text), JSON.parse(JSON.stringify(detail)));
@@ -223,7 +223,7 @@ test("capture runs open recorded pictures without a saved workflow", (t) => {
   assert.equal(detail.steps[0]?.reason, "Filled the field");
   assert.equal(detail.steps[0]?.picturesAllowed, true);
   assert.equal(detail.workflow, null);
-  assert.equal(openStepPictures(library, { run_id: run.id, step_id: "command-1" }).pictures.length, 1);
+  assert.deepEqual(detail.steps[0]?.picture, { stepId: "command-1", phase: "after" });
 });
 
 test("history, run steps, and workflow steps page independently with bounded text", (t) => {
@@ -256,7 +256,7 @@ test("viewer validates record IDs and page offsets before deriving paths", (t) =
   const { library, run } = fixture(t);
   for (const id of ["", ".", "../run-fixture", "/tmp/run", "x/y", "x\\y", "..", "x..y", "x\u0000y", "a".repeat(129), 123, null]) {
     assert.throws(() => inspectRunView(library, { run_id: id }), /Invalid viewer id/);
-    assert.throws(() => openStepPictures(library, { run_id: run.id, step_id: id }), /Invalid viewer id/);
+    assert.throws(() => openBrowserPicture(library, { run_id: run.id, step_id: id, phase: "after" }), /Invalid viewer id/);
   }
   for (const offset of [-1, 0.5, "1", Infinity, 1_000_001, null]) {
     assert.throws(() => listRunViews(library, { offset }), /Invalid viewer page/);
@@ -268,19 +268,19 @@ test("stored dotted and other supported Library IDs work across history, tools, 
   const { library, run, workflow, shots, png } = fixture(t);
   const ajv = new Ajv();
   const inspectSchema = ajv.compile(VIEWER_TOOLS.find((tool) => tool.name === "inspect_run")!.inputSchema);
-  const pictureSchema = ajv.compile(VIEWER_TOOLS.find((tool) => tool.name === "open_step_pictures")!.inputSchema);
+  const pictureSchema = ajv.compile(VIEWER_TOOLS.find((tool) => tool.name === "open_browser_picture")!.inputSchema);
   for (const id of ["wf-my.flow", "saved report", "%2e%2e"]) {
     const stepId = `${id}-step.1`;
     library.save(testWorkflow({ ...workflow, id, steps: [{ ...workflow.steps[0]!, id: stepId }] }));
     library.saveRun({ ...run, workflowId: id, steps: [{ id: stepId, status: "passed" }] });
     writeFileSync(path.join(shots, shotFile(stepId, "after")), png);
     assert.equal(inspectSchema({ run_id: run.id }), true);
-    assert.equal(pictureSchema({ run_id: run.id, step_id: stepId }), true);
+    assert.equal(pictureSchema({ run_id: run.id, step_id: stepId, phase: "after" }), true);
     assert.ok(listRunViews(library, {}).runs.some((item) => item.workflowId === id && item.name === workflow.name));
     const detail = inspectRunView(library, { run_id: run.id });
     assert.equal(detail.workflow?.id, id);
     assert.equal(detail.steps[0]?.label, "Preview report");
-    assert.equal(openStepPictures(library, { run_id: run.id, step_id: stepId }).pictures.length, 1);
+    assert.equal(openBrowserPicture(library, { run_id: run.id, step_id: stepId, phase: "after" }).pictures.length, 1);
   }
 });
 
@@ -303,29 +303,7 @@ test("unreadable workflow links do not hide run evidence while linked run and im
   assertEvidence(library, run, reason);
   const image = path.join(root, "outside.png"); writeFileSync(image, png);
   for (const phase of ["before", "after"]) { const file = path.join(shots, `preview-${phase}.png`); rmSync(file); symlinkSync(image, file); }
-  assert.deepEqual(openStepPictures(library, { run_id: run.id, step_id: "preview" }).pictures, []);
+  assert.deepEqual(openBrowserPicture(library, { run_id: run.id, step_id: "preview", phase: "before" }).pictures, []);
   rmSync(shots, { recursive: true }); symlinkSync(root, shots);
-  assert.deepEqual(openStepPictures(library, { run_id: run.id, step_id: "preview" }).pictures, []);
-});
-
-test("pictures honor stored filenames, format and size bounds, and recorded step membership", (t) => {
-  const { library, run, shots, png } = fixture(t);
-  const reply = callViewerTool(library, "open_step_pictures", { run_id: run.id, step_id: "preview" });
-  assert.equal(reply._meta.baoPictures?.pictures.length, 2);
-  assert.match(reply.content[0]!.text, /host app/);
-  assert.throws(() => openStepPictures(library, { run_id: run.id, step_id: "not-recorded" }), /Step not found/);
-  for (const phase of ["before", "after"]) rmSync(path.join(shots, `preview-${phase}.png`));
-  writeFileSync(path.join(shots, "0-before.png"), png);
-  writeFileSync(path.join(shots, "0-after.png"), png);
-  library.saveRun({ ...run, steps: [{ id: "preview", status: "passed", beforeShot: "0-before.png", afterShot: "0-after.png" }] });
-  assert.equal(openStepPictures(library, { run_id: run.id, step_id: "preview" }).pictures.length, 2);
-  truncateSync(path.join(shots, "0-before.png"), VIEW_PICTURE_BYTES + 1);
-  writeFileSync(path.join(shots, "0-after.png"), "not an image");
-  assert.deepEqual(openStepPictures(library, { run_id: run.id, step_id: "preview" }).pictures, []);
-  for (const name of ["../0-after.png", "nested/0-after.png", "nested\\0-after.png", ".", "..", ""]) {
-    library.saveRun({ ...run, steps: [{ id: "preview", status: "passed", beforeShot: name, afterShot: name }] });
-    assert.deepEqual(openStepPictures(library, { run_id: run.id, step_id: "preview" }).pictures, []);
-  }
-  writeFileSync(path.join(shots, "preview-after.png"), png);
-  assert.equal(openStepPictures(library, { run_id: run.id, step_id: "preview" }).pictures.length, 1);
+  assert.deepEqual(openBrowserPicture(library, { run_id: run.id, step_id: "preview", phase: "before" }).pictures, []);
 });
