@@ -299,3 +299,34 @@ test("a live run card shows the newest step's picture and reads it again only wh
   assert.equal(await shown(page), "data:image/png;base64,BBBB");
   await page.close();
 });
+
+test("start_task's result in a host that drops _meta draws the live run card for its run, not a step card", async (t) => {
+  pinTestBrowser();
+  const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
+  t.after(() => browser.close());
+  const page = await mount(browser, {}, true);
+  await deliver(page, { jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { url: "https://www.google.com/maps", task: "Add NYT restaurants to a Google Maps list" } } });
+  assert.equal(await page.locator("#root").textContent(), "Bao is opening the page…");
+  await deliver(page, { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content: [
+    { type: "text", text: "Went to \"Google Maps\"." }, { type: "text", text: "✓ Google Maps\n  https://www.google.com/maps" },
+    { type: "text", text: JSON.stringify({ run_id: "run-fixture", card: "run" }) },
+  ] } });
+  const read = (await calls(page, 1))[0]!;
+  assert.equal(read.params.name, "inspect_run");
+  assert.deepEqual((read.params as unknown as { arguments: unknown }).arguments, { run_id: "run-fixture" });
+  const live = {
+    ...receipt("Add NYT restaurants to a Google Maps list"),
+    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: "recording", stepCount: 1, modelCalls: null },
+    live: true, latest: { index: 1, status: "passed", parts: ["Went to ", { cite: "Google Maps" }], picture: null }, ask: null, finish: { ...finish, outcome: "recording", steps: 1, duration: "3 s" },
+  };
+  await deliver(page, { jsonrpc: "2.0", id: read.id, result: { _meta: { baoViewer: live } } });
+  assert.equal(await page.locator("h1").textContent(), "Add NYT restaurants to a Google Maps list");
+  assert.equal(await page.locator("header .status").textContent(), "Recording");
+  assert.equal(await page.locator(".browser-caption").textContent(), "Went to Google Maps");
+  await page.clock.runFor(3_100);
+  const next = (await calls(page, 2))[1]!;
+  assert.equal(next.params.name, "inspect_run", "the card follows the run by itself");
+  const names = (await page.evaluate(() => (window as unknown as HostWindow).baoCalls)).map((call) => call.params.name);
+  assert.ok(!names.includes("open_browser_card"), "no step card");
+  await page.close();
+});

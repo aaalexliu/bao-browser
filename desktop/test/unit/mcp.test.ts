@@ -26,7 +26,7 @@ interface HistoryPayload {
   runs: { id: string }[];
 }
 
-const names = ["search_workflows", "describe_workflow", "run_workflow", "get_run", "list_runs", "agent_browser", "finish_task"];
+const names = ["search_workflows", "describe_workflow", "run_workflow", "get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
 const retired = ["live_session_start", "live_snapshot", "live_click", "live_type", "live_key", "live_select", "live_scroll", "live_navigate", "live_read", "live_screenshot", "live_tabs", "live_switch_tab", "live_stop"];
 const workflow: WorkflowV2 = testWorkflow({ schema: "bao.workflow/v4", id: "saved", name: "Saved workflow", createdAt: 1, startUrl: "https://example.test/", inputs: [], steps: [] });
 
@@ -96,7 +96,7 @@ interface Reply {
     resources?: { uri: string; mimeType: string }[];
     contents?: { uri: string; mimeType: string; text: string; _meta?: unknown }[];
     structuredContent?: { command: string; status: string; error?: string; run_id: string | null; step_id: string | null };
-    _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; modelCalls: number | null }; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
+    _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; name?: string; modelCalls: number | null }; live?: boolean; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
     tools?: { name: string; description?: string; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
     instructions?: string;
     serverInfo?: { name?: string };
@@ -291,7 +291,8 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     assert.deepEqual(tools.find((tool) => tool.name === "open_step_pictures")?._meta?.ui?.visibility, ["app"]);
     assert.deepEqual(tools.find((tool) => tool.name === "open_browser_picture")?._meta?.ui?.visibility, ["app"]);
     assert.deepEqual(tools.find((tool) => tool.name === "open_step_thumbnails")?._meta?.ui?.visibility, ["app"]);
-    assert.equal(tools.find((tool) => tool.name === "agent_browser")?._meta?.ui?.resourceUri, VIEWER_URI);
+    assert.equal(tools.find((tool) => tool.name === "start_task")?._meta?.ui?.resourceUri, VIEWER_URI, "start_task owns the run's one card");
+    assert.equal(tools.find((tool) => tool.name === "agent_browser")?._meta?.ui?.resourceUri, undefined, "agent_browser calls draw no card");
     assert.equal(tools.find((tool) => tool.name === "finish_task")?._meta?.ui?.resourceUri, VIEWER_URI);
     assert.deepEqual(tools.find((tool) => tool.name === "open_browser_card")?._meta?.ui?.visibility, ["app"]);
     const schema = tools.find((tool) => tool.name === "agent_browser")?.outputSchema;
@@ -558,10 +559,16 @@ else process.stdout.write('native success');
     const shotText = (shot.result?.content ?? []).map((block) => block.text ?? "").join("\n");
     assert.equal(shot.result?.isError, false, shotText);
     assert.match(shotText, /CHAT_A_MARKER/);
-    const uiOpen = await ui.request("tools/call", { name: "agent_browser", arguments: { command: "open", args: [url], browser: "copy" } }, 60_000);
+    const uiOpen = await ui.request("tools/call", { name: "start_task", arguments: { url, browser: "copy", task: "Read the marker" } }, 60_000);
     assert.equal(uiOpen.result?.isError, false);
     uiRun = uiOpen.result?.structuredContent?.run_id ?? "";
     assert.match(uiRun, /^run-/);
+    const runKey = uiOpen.result!.content!.map((block) => block.text ?? "").find((text) => text.includes('"card"'));
+    assert.deepEqual(JSON.parse(runKey ?? "null"), { run_id: uiRun, card: "run" }, "a host that drops _meta reads the run card's run from content");
+    assert.equal(uiOpen.result?._meta?.baoViewer?.run?.id, uiRun);
+    assert.equal(uiOpen.result?._meta?.baoViewer?.run?.name, "Read the marker");
+    assert.equal(uiOpen.result?._meta?.baoViewer?.live, true, "the card follows the run while it records");
+    assert.equal(uiOpen.result?._meta?.baoToolCard, undefined, "start_task draws the run card, not the open step's card");
     const bad = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "open", args: [url], browser: "chrome" } });
     const badText = (bad.result?.content ?? []).map((block) => block.text ?? "").join("\n");
     assert.equal(bad.result?.isError, true);
