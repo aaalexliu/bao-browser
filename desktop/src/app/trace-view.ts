@@ -38,7 +38,7 @@ export function stepAt(run: TraceRun, time: number): number {
   return found;
 }
 
-/** The newest picture a step kept by a time, for a run with no video. */
+/** The newest picture a step kept by a time. */
 export function shotAt(run: TraceRun, time: number): string {
   let found = "";
   for (const step of run.steps || []) {
@@ -65,13 +65,12 @@ function timeline(run: TraceRun): string {
     const waited = step.native?.command === "wait_for_owner" ? " owner" : "";
     return `<button type="button" class="bar ${esc(step.status)}${waited}" data-step="${index}" style="left:${at(step.startedAt)};width:${((ended - step.startedAt) / total) * 100}%" aria-label="${esc(`Step ${index + 1}: ${stepTitle(step)}`)}">${index + 1}</button>`;
   }).join("");
-  const video = run.video ? `<video muted playsinline preload="auto" src="/api/runs/${encodeURIComponent(run.id)}/video"></video>` : `<img alt="">`;
-  return `<section id="timeline" aria-label="Timeline" data-origin="${origin}" data-end="${end}"${run.video ? ` data-video-origin="${run.videoStartedAt ?? origin}"` : ""}>
+  return `<section id="timeline" aria-label="Timeline" data-origin="${origin}" data-end="${end}">
     <div class="ticks">${ticks}</div>
     <div class="film" aria-hidden="true"></div>
     <div class="bars">${bars}</div>
     <div class="cursor" hidden></div>
-    <div class="preview" hidden>${video}<span class="time"></span><span class="name"></span></div>
+    <div class="preview" hidden><img alt=""><span class="time"></span><span class="name"></span></div>
   </section>`;
 }
 
@@ -101,7 +100,6 @@ function metadata(run: TraceRun, index: RunRecordIndex): string {
     ${row("Browser", receiptBrowsers(run))}
     ${row("Steps", `${steps.length}, ${index.steps.length} with a step record`)}
     ${row("Network", index.harBytes === undefined ? "No run.har" : `<a href="/api/runs/${encodeURIComponent(run.id)}/run.har" download="${esc(run.id)}.har">run.har</a>, ${esc(byteSize(index.harBytes))}`)}
-    ${row("Video", run.video ? `Tab video${run.videoTruncated ? ", cut at the capture limit" : ""}` : "None. The timeline shows the steps' pictures.")}
   </dl>`;
 }
 

@@ -143,9 +143,7 @@ async function playerNow(page: import("playwright-core").Page) {
     const row = current[0]?.getBoundingClientRect();
     const pane = list.getBoundingClientRect();
     const picture = document.querySelector<HTMLImageElement>("#player-picture")!;
-    const video = document.querySelector<HTMLVideoElement>("#player-video");
     return {
-      video: video && !video.hidden ? { time: video.currentTime, paused: video.paused, rate: video.playbackRate } : null,
       count: document.querySelector("#player-count")!.textContent,
       toggle: document.querySelector("#player-toggle")!.getAttribute("aria-label"),
       picture: picture.hidden ? "" : (picture.getAttribute("src") || "").split("/").pop(),
@@ -295,81 +293,33 @@ test("with reduced motion the player does not start by itself", { timeout: scale
   }
 });
 
-test("a run with a video plays it in the player, and one whose video is gone plays its pictures", { timeout: scaledMs(90_000) }, async () => {
+test("a run with a video plays its step pictures, and a step picked past the video's end stays picked", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-receipt-film-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  // A short window keeps the player below the fold, under what got done and the last page.
-  const page = await browser.newPage({ viewport: { width: 1280, height: 440 } });
-  const reach = (count: string) => page.waitForFunction((text) => document.querySelector("#player-count")?.textContent === text, count);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" });
   try {
-    // Steps start 0 s, 1 s, 2 s and 5.8 s into the video. Step 3 ends at 2.5 s, so 2.5 s to 5.8 s is idle.
-    const starts = [0, 1_000, 2_000, 5_800];
-    const filmed = (id: string) => {
-      const run = recorded(id, 4);
-      return { ...run, video: `${id}.webm`, videoStartedAt: 10_000, steps: run.steps.map((step, index) => ({ ...step, startedAt: 10_000 + starts[index]!, endedAt: 10_500 + starts[index]! })) };
-    };
+    // Steps start a second apart, so the seven-second video covers only steps 1 to 7.
     mkdirSync(path.join(home, "videos"), { recursive: true });
     writeFileSync(path.join(home, "videos", "film.webm"), Buffer.from(SEVEN_SECONDS_WEBM, "base64"));
-    for (const id of ["film", "lost"]) {
-      const shots = path.join(home, "shots", "runs", id);
-      mkdirSync(shots, { recursive: true });
-      await page.goto(`http://127.0.0.1:${app.port}/fixture`);
-      await page.screenshot({ path: path.join(shots, "page.png") });
-    }
-    app.library.saveRun(filmed("film") as never);
-    app.library.saveRun(filmed("lost") as never);
+    const shots = path.join(home, "shots", "runs", "film");
+    mkdirSync(shots, { recursive: true });
+    await page.goto(`http://127.0.0.1:${app.port}/fixture`);
+    await page.screenshot({ path: path.join(shots, "shot-1.png") });
+    for (let n = 2; n <= 40; n++) copyFileSync(path.join(shots, "shot-1.png"), path.join(shots, `shot-${n}.png`));
+    app.library.saveRun({ ...recorded("film", 40, (n) => `shot-${n}.png`), video: "film.webm", videoStartedAt: 1_000 } as never);
     await page.goto(`http://127.0.0.1:${app.port}/`);
-
     await page.locator('[data-open-run="film"]').click();
-    await page.locator("#receipt-player").waitFor();
-    await page.locator("#player-video").evaluate((node) => {
-      const seen: number[] = [];
-      (window as unknown as { filmTimes: number[] }).filmTimes = seen;
-      node.addEventListener("timeupdate", () => seen.push((node as HTMLVideoElement).currentTime));
-    });
-    await page.waitForFunction(() => (document.querySelector(".receipt-proof img") as HTMLImageElement | null)?.naturalWidth);
-    const waiting = await playerNow(page);
-    assert.deepEqual([waiting.count, waiting.toggle, waiting.picture, waiting.video?.paused], ["1 / 4", "Play", "", true], "the stage holds the video, not a step picture");
-
     await page.locator("#receipt-player").evaluate((node) => node.scrollIntoView());
-    await reach("2 / 4");
-    const second = await playerNow(page);
-    assert.equal(second.toggle, "Pause", "in view, the video plays by itself");
-    assert.ok(second.video!.time >= 0.9 && second.video!.time < 2, `step 2 is on while the video is in its second: ${second.video!.time}`);
-    assert.deepEqual(second.current, [2]);
-    await reach("4 / 4");
-    const times = await page.evaluate(() => (window as unknown as { filmTimes: number[] }).filmTimes);
-    assert.deepEqual(times.filter((time) => time > 3 && time < 5.7), [], "playing jumps the idle time between step 3 and step 4");
-    assert.ok(times.some((time) => time >= 2 && time < 2.6), "and plays step 3 itself");
-    await page.waitForFunction(() => document.querySelector("#player-toggle")?.getAttribute("aria-label") === "Play");
-    assert.equal((await playerNow(page)).count, "4 / 4", "it stops when the video ends");
+    await page.waitForFunction(() => document.querySelector("#player-count")?.textContent === "1 / 40");
 
-    await page.locator('.receipt-list li[data-step="2"] button').click();
-    await reach("2 / 4");
-    await page.waitForFunction(() => Math.abs((document.querySelector("#player-video") as HTMLVideoElement).currentTime - 1) < 0.2);
-    assert.equal((await playerNow(page)).video!.paused, true, "a step row seeks the paused video to that step's start");
-    await page.locator('.player-mark[data-receipt-step="3"]').click();
-    await reach("3 / 4");
-    await page.waitForFunction(() => Math.abs((document.querySelector("#player-video") as HTMLVideoElement).currentTime - 2) < 0.2);
-    await page.locator("#player-speed").click();
-    assert.equal((await playerNow(page)).video!.rate, 2, "the speed button sets the video's rate");
-    await page.locator("#player-toggle").click();
-    await reach("4 / 4");
-    await page.waitForFunction(() => document.querySelector("#player-toggle")?.getAttribute("aria-label") === "Play");
-    await page.locator("#player-toggle").click();
-    await reach("1 / 4");
-    assert.equal((await playerNow(page)).toggle, "Pause", "Play at the end starts the video again");
-
-    await page.locator('[data-open-run="lost"]').click();
-    await page.locator("#run-receipt h2").filter({ hasText: "Run of 4" }).waitFor();
-    await page.waitForFunction(() => document.getElementById("run-host")?.dataset.run === "lost" && (document.querySelector("#player-video") as HTMLVideoElement | null)?.hidden === true);
-    await page.locator("#receipt-player").evaluate((node) => node.scrollIntoView());
-    await reach("2 / 4");
-    const pictures = await playerNow(page);
-    assert.deepEqual([pictures.picture, pictures.video, pictures.toggle], ["page.png", null, "Pause"], "with no video file, the player shows the step pictures and still plays");
+    await page.locator("#player-seek").fill("30");
+    await page.waitForTimeout(scaledMs(1_000));
+    const picked = await playerNow(page);
+    assert.deepEqual([picked.count, picked.picture, picked.current], ["30 / 40", "shot-30.png", [30]], "the bar lands on the picked step");
+    assert.equal(await page.locator("#receipt-player video").count(), 0, "the player has no video");
   } finally {
     await browser.close(); await app.close();
     if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
