@@ -17,7 +17,7 @@ Bao does not migrate or delete old Library folders (`workflows/`, `trails/`, `pr
 
 ## The PRs that removed it
 
-- [bao-browser#461](https://github.com/aaalexliu/bao-browser/pull/461): `search_workflows`, `describe_workflow`, `run_workflow`, `finish_task` saving a workflow, the marketplace review, and the remote relay for cloud agents with Settings > Remote access.
+- [bao-browser#469](https://github.com/aaalexliu/bao-browser/pull/469): `search_workflows`, `describe_workflow`, `run_workflow`, `finish_task` saving a workflow, the marketplace review, and the remote relay for cloud agents with Settings > Remote access.
 
 ## Where the old docs were
 
