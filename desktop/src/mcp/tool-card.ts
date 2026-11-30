@@ -6,6 +6,7 @@ import type { ChromeProfileQuestion } from "../engines/browser-pick";
 import { agentProfileRetry, agentProfileText } from "../engines/profile-tabs";
 import { handedBack } from "../../../shared/takeover-overlay";
 import type { StoredRun } from "../v1/store";
+import { isActing } from "../../../shared/takeover-overlay";
 
 type Target = NonNullable<RecordedAgentBrowserCommand["target"]>;
 
@@ -102,8 +103,8 @@ export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand
     const lastSeen = step.beforeShot && step.target ? { kind: "captured" as const, phase: "before" as const, target: step.target } : latestPicture(steps, before);
     return { ...base, style: "pair", picture: now, ...(lastSeen ? { lastSeen } : {}), error: summary.error ?? "The command failed." };
   }
-  // A read or a screenshot leaves the page as it was, so its card is the sentence alone. The run receipt keeps its picture.
-  if (command === "snapshot" || command === "screenshot") {
+  // A read, a wait, or a screenshot leaves the page as it was, so its card is the sentence alone. The run receipt keeps its picture.
+  if (command === "snapshot" || command === "screenshot" || command === "wait" || command === "get" || (command === "find" && !isActing(command, step.native.args))) {
     return { ...base, style: "text", picture: unavailable("A read leaves the page as it was.") };
   }
   if ((command === "click" || command === "fill") && step.beforeShot && step.target) {

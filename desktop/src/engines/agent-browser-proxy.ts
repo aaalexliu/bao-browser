@@ -44,7 +44,7 @@ import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./agent-b
 import { errorText, readPage, type PageCapture } from "./step-page";
 import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./scroll-measure";
 
-export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait_for_owner", "close"] as const;
+export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "wait_for_owner", "close"] as const;
 export type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
 export interface AgentBrowserCommandResult { stdout: string; stderr: string; exitCode: number }
 
@@ -71,6 +71,9 @@ export function validateAgentBrowserCommand(command: unknown, args: unknown): as
   if (args.some((arg) => FIXED_OPTIONS.has(arg.split("=", 1)[0]!))) {
     throw new Error("Bao fixes the agent-browser session, browser, headed mode, profile, lifetime, and download folder");
   }
+  if (command === "get" && args.includes("cdp-url")) throw new Error("get cdp-url is not available: Bao owns the browser connection");
+  if (command === "eval" && args.includes("--stdin")) throw new Error("eval --stdin is not available: pass the expression as the argument, or base64 with -b");
+  if (command === "wait" && args.includes("--download")) throw new Error("wait --download is not available: use command=download, which saves the file in this run's downloads folder");
 }
 
 export const AGENT_BROWSERS = BROWSER_CHOICES;
@@ -238,8 +241,8 @@ function parseTabArgs(args: readonly string[]): ParsedTab {
 
 const opensTab = (command: string, args: readonly string[]) => (command === "tab" && parseTabArgs(args).action === "new") || (command === "click" && args.includes("--new-tab"));
 
-/** A command that can open a tab while the native daemon is running it: open, click, press, tab new, or click --new-tab. */
-const canOpenTab = (command: string, args: readonly string[]) => command === "open" || command === "click" || command === "press" || (command === "tab" && parseTabArgs(args).action === "new");
+/** A command that can open a tab while the native daemon is running it: open, click, press, eval, an acting find, or tab new. */
+const canOpenTab = (command: string, args: readonly string[]) => command === "open" || command === "click" || command === "press" || command === "eval" || (command === "find" && isActing(command, args)) || (command === "tab" && parseTabArgs(args).action === "new");
 
 type TabRef = { kind: "id"; id: number } | { kind: "label"; name: string } | { kind: "target"; id: string } | { kind: "invalid"; message: string };
 
@@ -2335,7 +2338,7 @@ export class AgentBrowserProxy {
       const blocked = await this.holdMutation(session, command, args);
       if (blocked) return blocked;
     }
-    if (!this.passing && this.overlayOn(session) && this.takeover && (isActing(command) || command === "screenshot")) {
+    if (!this.passing && this.overlayOn(session) && this.takeover && (isActing(command, args) || command === "screenshot")) {
       this.passing = true;
       try {
         await this.announceStep(session, command);
