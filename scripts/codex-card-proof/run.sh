@@ -57,6 +57,7 @@ cleanup() {
   vx sh -c 'cd ~/proof && tar -cf - state-*/*.log state-*/*.jsonl mcp-*.jsonl' 2>/dev/null | tar -C "$out" -xf - 2>/dev/null || true
 }
 trap cleanup EXIT
+trap 'echo "codex-card-proof: line $LINENO failed: $BASH_COMMAND" >&2' ERR
 
 say "copying the Codex app and this checkout's Bao into the VM"
 if [[ $(vx defaults read /Applications/ChatGPT.app/Contents/Info.plist CFBundleShortVersionString 2> /dev/null) != "$app_version" ]]; then
@@ -100,15 +101,16 @@ app_shot() {
 # message typed while a turn still runs.
 app_send() {
   local ref
-  for attempt in 1 2 3; do
-    ref=$(composer)
-    vx agent-desktop click "$ref" > /dev/null
-    vx agent-desktop press cmd+a --headed > /dev/null
-    vx agent-desktop press delete --headed > /dev/null
+  # Under load an agent-desktop call can time out, so a failed step only costs an attempt.
+  for attempt in 1 2 3 4 5; do
+    ref=$(composer) || { sleep 2; continue; }
+    vx agent-desktop click "$ref" > /dev/null || true
+    vx agent-desktop press cmd+a --headed > /dev/null || true
+    vx agent-desktop press delete --headed > /dev/null || true
     type_into "$(composer)" "$1" || true
     sleep 1
     if vx agent-desktop find --app ChatGPT --role textfield | jq -e --arg m "$1" '.data.matches[0].value | startswith($m)' > /dev/null; then
-      vx agent-desktop press return --headed > /dev/null
+      vx agent-desktop press return --headed > /dev/null || true
       return 0
     fi
   done
@@ -125,21 +127,21 @@ deadline=$((SECONDS + 180))
 onboarded() { composer > /dev/null 2>&1 && ! app_button Engineering radiobutton > /dev/null 2>&1 && ! app_button Skip > /dev/null 2>&1; }
 until onboarded; do
   ((SECONDS < deadline)) || die "the Codex app did not get past its first-start questions"
-  if ref=$(app_button Engineering radiobutton 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null; fi
+  if ref=$(app_button Engineering radiobutton 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null || true; fi
   for name in Continue Skip "Go to ChatGPT"; do
-    if ref=$(app_button "$name" 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null; sleep 2; fi
+    if ref=$(app_button "$name" 2> /dev/null); then vx agent-desktop click "$ref" > /dev/null || true; sleep 2; fi
   done
   sleep 2
 done
 window=$(app_window)
-vx agent-desktop move-window --app ChatGPT --window-id "$window" --x 0 --y 30 > /dev/null
+vx agent-desktop move-window --app ChatGPT --window-id "$window" --x 0 --y 30 > /dev/null || true
 vx agent-desktop resize-window --app ChatGPT --window-id "$window" --width 1200 --height 1760 > /dev/null || true
 vx agent-desktop dismiss-all-notifications > /dev/null 2>&1 || true
 
 # Codex starts Bao for each new chat and leaves out a server still starting from the turn, so a first message opens
 # the chat and the cards start once Bao is ready.
 ready=$(bao_ready_count)
-vx agent-desktop press cmd+n --headed > /dev/null
+vx agent-desktop press cmd+n --headed > /dev/null || true
 sleep 2
 app_send "Bao card proof, warm up"
 until_ok 120 logged 'text "Bao card proof"' || die "the Codex app did not reach the stand-in; see $out/state-app/responses.log"
@@ -170,13 +172,13 @@ vx open -a Terminal /Users/admin/proof/codex.command
 terminal_window() { vx agent-desktop list-windows --app Terminal | jq -er '[.data[]? | select(.title | test("codex"))][0].id'; }
 until_ok 60 terminal_window || die "Terminal did not open"
 window=$(terminal_window)
-vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 > /dev/null
+vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 > /dev/null || true
 vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200 --height 1760 > /dev/null || true
 terminal_text() { vx agent-desktop find --app Terminal --role textarea | jq -er '.data.matches[0].ref_id'; }
 cli_send() {
   type_into "$(terminal_text)" "$1" || die "could not type \"$1\" into Terminal"
   sleep 1
-  vx agent-desktop press return --headed > /dev/null
+  vx agent-desktop press return --headed > /dev/null || true
 }
 cli_shot() {
   local window
