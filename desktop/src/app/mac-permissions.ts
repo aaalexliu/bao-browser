@@ -85,7 +85,7 @@ export function openPermissionWindow(app: string, grant?: MacGrant): Promise<Per
 
 export function accessibilityMissing(opened: boolean): string {
   return opened
-    ? `${ACCESSIBILITY_BLOCK}. Bao opened its permission window. Drag Bao into the list, then turn it on.`
+    ? `${ACCESSIBILITY_BLOCK}. Bao opened its permission window. Click Allow, then turn on Bao in the list.`
     : `${ACCESSIBILITY_BLOCK}. On this Mac, run bao setup.`;
 }
 

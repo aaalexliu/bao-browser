@@ -24,7 +24,8 @@ static NSString *const kAccessibilityTitle = @"Device Control and Data Access";
 static NSString *const kAccessibilityPurpose = @"Ticks Chrome's remote-debugging box and presses Chrome's Allow, so agents can use the Chrome you're signed in to.";
 static NSString *const kFilesTitle = @"Google Chrome's data";
 static NSString *const kFilesPurpose = @"Finds your running Chrome and its profiles, and copies a site's sign-in into Bao's own browser when you ask.";
-static NSString *const kDragLine = @"Drag Bao into the list above, then turn it on";
+/* Bao is usually listed already (see allowAccessibility), but a person can remove its row, so the line covers both. */
+static NSString *const kDragLine = @"Turn on Bao in the list above. Not there? Drag Bao in.";
 static NSString *const kFilesLine = @"Under Bao, turn on Google Chrome";
 
 static NSString *bundlePath(void) {
@@ -268,7 +269,7 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 @property(strong) NSTimer *timer;
 @property int seam;
 @property int dock;
-@property BOOL prompted;
+@property BOOL asked;
 @property BOOL filesTouched;
 @property BOOL primed;
 @property BOOL accessWasOn;
@@ -299,7 +300,7 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
     [self refreshGuide:self.dock == 2 ? files : access];
     return;
   }
-  [self.accessibilityCard showAllowed:access button:self.prompted ? @"Open" : @"Allow"];
+  [self.accessibilityCard showAllowed:access button:self.asked ? @"Open" : @"Allow"];
   [self.filesCard showAllowed:files button:self.filesTouched ? @"Open" : @"Allow"];
   if (self.primed && self.seam == 0 && ((access && !self.accessWasOn) || (files && !self.filesWasOn))) {
     [NSApp activateIgnoringOtherApps:YES];
@@ -346,11 +347,10 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   else [self allowAccessibility:nil];
 }
 - (void)allowAccessibility:(id)sender {
-  if (!self.prompted && self.seam == 0) {
-    self.prompted = YES;
-    NSDictionary *opts = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
-    AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
-  }
+  /* Checking the grant puts Bao in the pane's list, switched off (macOS 27.2). No macOS prompt: that one
+   * would open as well as the pane, and the pane would cover it, left with no answer. */
+  self.asked = YES;
+  if (self.seam == 0) AXIsProcessTrusted();
   [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:kAccessibilityURL]];
   self.dock = 1;
   [self showGuide];
