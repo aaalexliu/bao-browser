@@ -79,16 +79,24 @@ vx agent-desktop move-window --app Claude --window-id "$window" --x 0 --y 30 > /
 vx agent-desktop resize-window --app Claude --window-id "$window" --width 1150 --height 1760 > /dev/null || true
 textfield() { vx agent-desktop find --app Claude --role textfield | jq -er '.data.matches[0].ref_id'; }
 gateway_has() { vx sh -c "grep -qF '$1' ~/proof/state/gateway.log"; }
+# Whether the person's latest message to the gateway reads $1 exactly.
+gateway_got() { vx sh -c "grep ' person ' ~/proof/state/gateway.log | tail -1 | grep -qF '\"$1\"'"; }
 # One card per turn: Claude pins each new message to the top of the chat, so the card drawn after it sits
-# whole under it. The message box can take a while to accept input, so try three times.
+# whole under it. The message box can take a while to accept input, so try three times. The VM shares its
+# clipboard with this Mac, so type the message: a paste would replace this Mac's clipboard, and two proof VMs at
+# once would paste each other's messages. --interval-ms sends real keystrokes, which Electron apps take where plain
+# `type` does not.
 send() {
-  vx sh -c "printf '%s' '$1' | pbcopy"
   for attempt in 1 2 3; do
     vx agent-desktop click "$(textfield)" > /dev/null
     vx agent-desktop press cmd+a --headed > /dev/null
-    vx agent-desktop press cmd+v --headed > /dev/null
+    vx agent-desktop press delete --headed > /dev/null
+    vx agent-desktop type --headed --interval-ms 15 "$(textfield)" "$1" > /dev/null || continue
     vx agent-desktop press return --headed > /dev/null
-    until_ok 120 gateway_has "$2" && return 0
+    if until_ok 120 gateway_has "$2"; then
+      gateway_got "$1" && return 0
+      die "Claude sent another message than \"$1\"; see $out/gateway.log"
+    fi
   done
   die "Claude did not send \"$1\" to the gateway"
 }
