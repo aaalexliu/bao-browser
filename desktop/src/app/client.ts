@@ -1251,6 +1251,12 @@ const statePoller = createStatePoller({
   visible: () => document.visibilityState === "visible",
 });
 document.addEventListener("visibilitychange", statePoller.visibilityChanged);
+/** The window came to the front: the server looks for a newer release, at most once every five minutes. */
+function windowShown(): void {
+  if (document.visibilityState === "visible") void fetch("/api/update/check", { method: "POST" }).catch(() => undefined);
+}
+window.addEventListener("focus", windowShown);
+document.addEventListener("visibilitychange", windowShown);
 void refresh().catch(() => undefined);
 // Read the agents once at open, so the Connect page and Settings draw with them.
 void loadAgents();
