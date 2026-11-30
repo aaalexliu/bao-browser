@@ -20,7 +20,7 @@ Bao does not migrate or delete old Library folders (`workflows/`, `trails/`, `pr
 - [bao-browser#469](https://github.com/aaalexliu/bao-browser/pull/469): `search_workflows`, `describe_workflow`, `run_workflow`, `finish_task` saving a workflow, the marketplace review, and the remote relay for cloud agents with Settings > Remote access.
 - [bao-browser#478](https://github.com/aaalexliu/bao-browser/pull/478): the `web/` registry, sync (`bao sync`, Settings > Technical details > Sync, scheduled backups, conflict drafts), and the marketplace with Share > Publish to marketplace.
 - [bao-browser#479](https://github.com/aaalexliu/bao-browser/pull/479): the `desktop/test/replay` test lane, `npm run test:desktop:replay` and the `replay-suite` CI job. The deleted files and their last measured times are in `docs/ci-test-selection.md`, "Replay lane".
-- PR B (this change): the code. The Workflows place, Record, Capture, Teach, Guide me, heal and heal review, re-run, workflow links and imports, the replay engine and its window video, the extension's workflow driver and recorder, evals and proofs, Settings > Replay and its groups, `BAO_REPLAY`, `BAO_REPLAY_VIDEO`, `BAO_HEAL_*` and the Cursor-account model path.
+- [bao-browser#482](https://github.com/aaalexliu/bao-browser/pull/482): the code. The Workflows place, Record, Capture, Teach, Guide me, heal and heal review, re-run, workflow links and imports, the replay engine and its window video, the extension's workflow driver and recorder, evals and proofs, Settings > Replay and its groups, `BAO_REPLAY`, `BAO_REPLAY_VIDEO`, `BAO_HEAL_*` and the Cursor-account model path.
 
 ## Where the old docs were
 
