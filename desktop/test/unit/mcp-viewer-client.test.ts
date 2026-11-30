@@ -256,8 +256,18 @@ test("See all N steps opens the steps newest first with the newest selected, loa
   assert.equal(await page.locator(".step-row[aria-current=true]").evaluate((node) => node === document.activeElement), true);
   await findCall(page, "open_browser_picture", { step_id: "command-22" });
 
-  const before = await callCount(page);
+  let before = await callCount(page);
   await page.locator(".steps-items").evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  const failedPage = await findCall(page, "inspect_run", { step_order: "newest", step_offset: 20 }, before);
+  await deliver(page, { jsonrpc: "2.0", id: failedPage.id, error: { message: "Page read failed" } });
+  assert.equal(await page.getByRole("alert").textContent(), "Page read failed");
+  assert.equal(await page.getByText("Loading steps…", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("Showing 20 of 25", { exact: true }).count(), 1, "the loaded rows stay");
+  before = await callCount(page);
+  await page.waitForTimeout(300);
+  const pageReads = () => page.evaluate((from) => (window as unknown as HostWindow).baoCalls.slice(from).filter((call) => call.params.name === "inspect_run").length, before);
+  assert.equal(await pageReads(), 0, "a failed page is not read again by itself");
+  await page.getByRole("button", { name: "Load older steps", exact: true }).click();
   const older = await findCall(page, "inspect_run", { step_order: "newest", step_offset: 20 }, before);
   await answer(page, older, shopRun(25, stepRows(5, 1), false));
   assert.equal(await page.getByText("Showing 25 of 25", { exact: true }).count(), 1);
@@ -292,8 +302,12 @@ test("while the run records, new steps join the top of the list, or wait behind 
   assert.equal(await page.locator(".step-row[aria-current=true] .step-meta").textContent(), "Step 27 · click · 0:27", "the selection follows the newest step");
 
   const list = page.locator(".steps-items");
+  await page.locator(".step-row").nth(1).focus();
   await list.evaluate((node) => { node.scrollTop = 200; });
   const shown = await metas(page);
+  const thumbs = await findCall(page, "open_step_thumbnails");
+  await deliver(page, { jsonrpc: "2.0", id: thumbs.id, result: { _meta: { baoThumbnails: { runId: "run-fixture", thumbnails: [{ stepId: "command-27", mimeType: "image/png", data: PNG }] } } } });
+  assert.equal(await list.evaluate((node) => node.scrollTop), 200, "a redraw keeps the focused row's place without scrolling to it");
   from = await callCount(page);
   await page.clock.runFor(3_100);
   await answer(page, await findCall(page, "inspect_run", { step_order: "newest", step_offset: 0 }, from), shopRun(30, stepRows(30, 11)));
@@ -411,5 +425,28 @@ test("start_task's result in a host that drops _meta draws the live run card for
   assert.equal(next.params.name, "inspect_run", "the card follows the run by itself");
   const names = (await page.evaluate(() => (window as unknown as HostWindow).baoCalls)).map((call) => call.params.name);
   assert.ok(!names.includes("open_browser_card"), "no step card");
+  await page.close();
+});
+
+test("more new steps than one page keep the person's selected step and leave no step out", async (t) => {
+  pinTestBrowser();
+  const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
+  t.after(() => browser.close());
+  const page = await mount(browser, {}, true);
+  await deliver(page, result(shopRun(25)));
+  await page.getByRole("button", { name: "See all 25 steps", exact: true }).click();
+  await answer(page, await findCall(page, "inspect_run", { step_order: "newest" }), shopRun(25, stepRows(25, 6)));
+  await page.locator(".step-row").nth(1).click();
+  assert.equal(await page.locator(".steps-detail .browser-caption").textContent(), "Clicked Item 24");
+
+  const from = await callCount(page);
+  await page.clock.runFor(3_100);
+  await answer(page, await findCall(page, "inspect_run", { step_order: "newest", step_offset: 0 }, from), shopRun(50, stepRows(50, 31)));
+  await answer(page, await findCall(page, "inspect_run", { step_order: "newest", step_offset: 20 }, from), shopRun(50, stepRows(30, 11)));
+  await page.waitForFunction(() => document.querySelectorAll(".step-row").length === 45);
+  const shown = await metas(page);
+  assert.deepEqual(shown.map((meta) => Number(/Step (\d+)/.exec(meta)![1])), Array.from({ length: 45 }, (_, i) => 50 - i), "steps 50 to 6 with none missing");
+  assert.equal(await page.locator(".step-row[aria-current=true] .step-meta").textContent(), "Step 24 · click · 0:24", "the person's pick stays selected");
+  assert.equal(await page.locator(".steps-detail .browser-caption").textContent(), "Clicked Item 24");
   await page.close();
 });
