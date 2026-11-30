@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { frameRpc } from "../../src/mcp/frame";
 import { validateAgentBrowserCommand } from "../../src/engines/agent-browser-proxy";
+import { commandWords, parseBatch } from "../../src/engines/agent-browser-batch";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { scaledMs } from "../runtime";
@@ -14,7 +15,7 @@ import { scaledMs } from "../runtime";
 // The pinned native agent-browser, staged with desktop/packaging/stage-agent-browser.mjs. Without it the browser tests skip.
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
-interface Result { content: { type: string; text: string }[]; isError: boolean }
+interface Result { content: { type: string; text: string }[]; isError: boolean; structuredContent?: unknown }
 
 function mcp(env: NodeJS.ProcessEnv) {
   const child = spawn(process.execPath, [path.resolve(__dirname, "../../src/app/cli.js"), "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
@@ -76,13 +77,27 @@ function note() {
 }
 </script>`;
 
+/** A page whose "Add note" button appears 1.5 s after typing a name, and opens a focused note box. */
+const DELAYED_PAGE = `<!doctype html><title>Delayed fixture</title>
+<input id="name" aria-label="Name" oninput="setTimeout(() => { document.querySelector('#place').innerHTML = '<button onclick=note()>Add note</button>'; }, 1500)">
+<div id="place"></div><p id="saved"></p>
+<script>
+function note() {
+  const box = document.createElement('textarea');
+  box.setAttribute('aria-label', 'Note');
+  box.oninput = () => { document.querySelector('#saved').textContent = 'Note: ' + box.value; };
+  document.querySelector('#place').append(box);
+  box.focus();
+}
+</script>`;
+
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), "bao-native-commands-"));
   const sourceRoot = path.join(root, "source");
   await mkdir(path.join(sourceRoot, "Default"), { recursive: true });
   await writeFile(path.join(sourceRoot, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Native commands fixture" } } } }));
   await writeFile(path.join(sourceRoot, "Default", "Preferences"), "{}");
-  const server: Server = createServer((_req, res) => res.end(PLACES_PAGE));
+  const server: Server = createServer((req, res) => res.end(req.url === "/delayed" ? DELAYED_PAGE : PLACES_PAGE));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
@@ -113,12 +128,12 @@ test("wait, find, get, and eval run natively, record as steps, and lead with a s
     await client.request("initialize");
     assert.equal((await client.call("open", [f.url], { browser: "bao" })).isError, false);
     const calls: [string, string[], RegExp][] = [
-      ["fill", ["#q", "Lungi"], /^Typed "Lungi" into "#q"\./],
+      ["fill", ["#q", "Lungi"], /^Typed "Lungi" into "Search for a place to add" \(text field\)\./],
       ["wait", ["--text", "Lungi 1136"], /^Waited for "Lungi 1136"\./],
       ["find", ["role", "button", "click", "--name", "Lungi"], /^Clicked "Lungi" \(button\)\./],
       ["wait", ["--text", "Add note"], /^Waited for "Add note"\./],
       ["find", ["role", "button", "click", "--name", "Add note"], /^Clicked "Add note" \(button\)\./],
-      ["fill", [":focus", "Indian, open late"], /^Typed "Indian, open late" into ":focus"\./],
+      ["fill", [":focus", "Indian, open late"], /^Typed "Indian, open late" into "Note" \(text field\)\./],
       ["get", ["text", "#saved"], /^Read the text of "#saved"\./],
       ["eval", ["document.title"], /^Ran "document.title" in the page\./],
     ];
@@ -134,6 +149,54 @@ test("wait, find, get, and eval run natively, record as steps, and lead with a s
     const steps = run.steps as RecordedAgentBrowserCommand[];
     assert.deepEqual(steps.map((step) => [step.native.command, step.native.args]), [["open", [f.url]], ...calls.map(([command, args]) => [command, args])]);
     assert.ok(steps.every((step) => !step.native.isError), "every step passed");
+  } finally {
+    await client.close();
+    await f.cleanup();
+  }
+});
+
+test("a batch splits each command line as a shell does and refuses what cannot run inside it", () => {
+  assert.deepEqual(commandWords(`find role button click --name "Add note"`), ["find", "role", "button", "click", "--name", "Add note"]);
+  assert.deepEqual(commandWords(`fill :focus 'It'"'"'s "great"' x\\ y ""`), ["fill", ":focus", `It's "great"`, "x y", ""]);
+  assert.throws(() => commandWords(`fill #q "open`), /unclosed double quote/);
+  assert.deepEqual(parseBatch(["--bail", "fill #q Lungi", "wait 1000"]), { bail: true, commands: [{ command: "fill", args: ["#q", "Lungi"] }, { command: "wait", args: ["1000"] }] });
+  assert.throws(() => parseBatch(["close"]), /close cannot run inside a batch/);
+  assert.throws(() => parseBatch(["--json", "snapshot"]), /only --bail/);
+  assert.throws(() => parseBatch(["get cdp-url"]), /get cdp-url is not available/);
+  assert.throws(() => parseBatch(["pdf page.pdf"]), /unknown agent-browser command/);
+});
+
+test("one batch --bail call records each of its commands as its own step", { skip: !binary, timeout: scaledMs(120_000) }, async () => {
+  const f = await fixture();
+  const client = mcp(f.env);
+  try {
+    await client.request("initialize");
+    assert.equal((await client.call("open", [`${f.url}delayed`], { browser: "bao" })).isError, false);
+    const result = await client.call("batch", ["--bail", "fill #name 'Lungi 1136'", "wait --text 'Add note'", "find role button click --name 'Add note'", "fill :focus 'Indian, open late'"]);
+    assert.equal(result.isError, false, JSON.stringify(result));
+    const text = result.content.map((block) => block.text);
+    assert.equal(result.structuredContent, undefined, "Claude Code would show the model structuredContent instead of this text");
+    assert.equal(text[0], "Ran 4 commands in one call.");
+    assert.ok(text.includes(`1. Typed "Lungi 1136" into "Name" (text field).`), JSON.stringify(text));
+    assert.ok(text.includes(`2. Waited for "Add note".`), JSON.stringify(text));
+    assert.ok(text.some((line) => line.startsWith(`3. Clicked "Add note" (button).`)), JSON.stringify(text));
+    assert.ok(text.includes(`4. Typed "Indian, open late" into "Note" (text field).`), JSON.stringify(text));
+    const run = f.library.listRuns().find((candidate) => candidate.status === "recording");
+    assert.ok(run);
+    const steps = (run.steps as RecordedAgentBrowserCommand[]).slice(1);
+    assert.deepEqual(steps.map((step) => [step.native.command, step.native.args]), [
+      ["fill", ["#name", "Lungi 1136"]], ["wait", ["--text", "Add note"]], ["find", ["role", "button", "click", "--name", "Add note"]], ["fill", [":focus", "Indian, open late"]],
+    ]);
+    assert.ok(steps.every((step) => !step.native.isError), "every step passed");
+    const saved = await client.call("get", ["text", "#saved"]);
+    assert.ok(saved.content.some((block) => block.text.includes("Note: Indian, open late")), JSON.stringify(saved));
+    const stopped = await client.call("batch", ["--bail", "find role button click --name 'Delete place'", "get title"]);
+    assert.equal(stopped.isError, true, "a text-only client sees a failed batch as an error, as it does a failed lone call");
+    const lines = stopped.content.map((block) => block.text);
+    assert.equal(lines[0], "Ran 1 of 2 commands in one call, then stopped.");
+    assert.ok(lines.includes(`1. Could not find "Delete place" (button).`), JSON.stringify(lines));
+    assert.ok(lines.includes("Not run: get title."), JSON.stringify(lines));
+    assert.equal((f.library.listRuns().find((candidate) => candidate.status === "recording")!.steps as unknown[]).length, 7, "the failed find is step 7, and the command --bail skipped records no step");
   } finally {
     await client.close();
     await f.cleanup();
