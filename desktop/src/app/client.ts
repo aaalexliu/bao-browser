@@ -61,6 +61,8 @@ let tourPage = "";
 const tourAsked = new Set<MacGrant>();
 /** The task the owner is writing on the tour's last page, kept when a state poll redraws the page. */
 let tourTask = "";
+/** The note under the tour's last Copy, kept when a state poll redraws the page. */
+let tourNote: { box: "sample" | "task"; text: string } | undefined;
 /** The agent rows the tour's Connect page and Settings show, read when either opens. */
 let agents: AgentRow[] | undefined;
 try {
@@ -407,20 +409,30 @@ function bindTour(): void {
     task.value = tourTask;
     task.oninput = () => { tourTask = task.value; };
   }
-  const copied = document.getElementById("tour-copied");
+  // Each Copy's note shows under its own box, and only the last one shows. A redraw keeps it.
+  const showNote = () => {
+    for (const box of ["sample", "task"] as const) {
+      const note = document.getElementById(`tour-${box}-copied`);
+      if (note) note.textContent = tourNote?.box === box ? tourNote.text : "";
+    }
+  };
+  showNote();
   tour.querySelectorAll<HTMLButtonElement>("[data-tour-copy]").forEach((button) => {
     button.onclick = async () => {
-      if (!copied) return;
-      const prompt = button.dataset.tourCopy === "sample" ? firstPrompt : agentPrompt(tourTask);
+      const box = button.dataset.tourCopy === "sample" ? "sample" : "task";
+      const prompt = box === "sample" ? firstPrompt : agentPrompt(tourTask);
       if (!prompt) {
-        copied.textContent = "Write a task first.";
+        tourNote = { box, text: "Write a task first." };
+        showNote();
         task?.focus();
         return;
       }
-      copied.textContent = await navigator.clipboard.writeText(prompt).then(
+      const text = await navigator.clipboard.writeText(prompt).then(
         () => "Copied. Paste it in your agent.",
         () => "Bao couldn't copy. Select the text and press ⌘C.",
       );
+      tourNote = { box, text };
+      showNote();
     };
   });
 }

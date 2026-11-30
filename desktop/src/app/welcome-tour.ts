@@ -121,10 +121,11 @@ export const welcomeTourPages: readonly TourPage[] = [
       <div class="tour-try">
         <p class="tour-try-label">Start with this one</p>
         <div class="tour-prompt"><code id="tour-sample">${esc(firstPrompt)}</code><button type="button" data-tour-copy="sample" aria-describedby="tour-sample">Copy</button></div>
+        <p class="tour-note" id="tour-sample-copied" role="status"></p>
         <label class="tour-try-label" for="tour-task">Or write your own</label>
         <div class="tour-prompt"><textarea id="tour-task" rows="2" placeholder="check my order status on amazon.com" aria-describedby="tour-task-help"></textarea><button type="button" data-tour-copy="task">Copy for your agent</button></div>
         <p class="tour-note" id="tour-task-help">Bao adds "Use Bao to" at the start.</p>
-        <p class="tour-note" id="tour-copied" role="status"></p>
+        <p class="tour-note" id="tour-task-copied" role="status"></p>
       </div>`,
   },
 ];
