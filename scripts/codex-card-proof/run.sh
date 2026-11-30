@@ -183,14 +183,18 @@ vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200
 terminal_text() { vx agent-desktop find --app Terminal --role textarea | jq -er '.data.matches[0].ref_id'; }
 requests() { vx sh -c "cat ~/proof/$state/requests.jsonl 2> /dev/null | wc -l" | tr -d ' '; }
 # Press Return again until the message reaches the stand-in: a Return the CLI read as part of a paste adds a new line.
+# Under load a keystroke can time out mid-message, so clear the line with Ctrl-U and type it again.
 cli_send() {
   local before
   before=$(requests)
-  type_into "$(terminal_text)" "$1" || die "could not type \"$1\" into Terminal"
-  for attempt in 1 2 3 4; do
-    sleep 2
-    vx agent-desktop press return --headed > /dev/null || true
-    until_ok 15 test "$(requests)" -gt "$before" && return 0
+  for attempt in 1 2 3; do
+    vx agent-desktop press ctrl+u --headed > /dev/null || true
+    type_into "$(terminal_text)" "$1" || true
+    for press in 1 2; do
+      sleep 2
+      vx agent-desktop press return --headed > /dev/null || true
+      until_ok 15 test "$(requests)" -gt "$before" && return 0
+    done
   done
   die "the Codex CLI did not send \"$1\""
 }
