@@ -315,6 +315,33 @@
     #runs-welcome { max-width: 62ch; padding-block: 32px; }
     #runs-welcome h3 { margin-block-start: 20px; font-size: 1.625rem; line-height: 1.3; }
     #runs-welcome p { color: var(--quiet); font-size: 0.9375rem; line-height: 1.5; }
+    #app[data-tour="true"] { grid-template-columns: 212px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+    #app[data-tour="true"] :is(#screen-list, #detail-bar) { display: none; }
+    #app[data-tour="true"] #main { min-height: 100%; display: grid; }
+    #welcome-tour { display: grid; place-items: center; padding: 56px 24px 32px; }
+    .tour-card { width: min(560px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+    .tour-card .bao-mark { width: 96px; height: 96px; margin-block-end: 8px; filter: drop-shadow(0 6px 16px rgba(185, 82, 10, .25)); }
+    .tour-card h2 { margin: 0; font-size: 1.625rem; line-height: 1.25; letter-spacing: -0.01em; text-wrap: balance; }
+    .tour-card h2:focus { outline: none; }
+    .tour-lede { margin: 0; max-width: 46ch; color: var(--quiet); font-size: 0.9375rem; line-height: 1.5; text-wrap: pretty; }
+    :is(.tour-steps, .tour-rows) { list-style: none; margin: 10px 0 0; padding: 0; width: 100%; text-align: start; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+    :is(.tour-steps, .tour-rows) > li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; }
+    :is(.tour-steps, .tour-rows) > li + li { border-block-start: 1px solid var(--line); }
+    :is(.tour-steps, .tour-rows) b { font-size: var(--text-lg); font-weight: 600; }
+    :is(.tour-steps, .tour-rows) p { margin: 2px 0 0; color: var(--quiet); line-height: 1.45; }
+    .tour-glyph { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: color-mix(in oklab, var(--accent) 12%, transparent); color: var(--accent); }
+    .tour-glyph svg { width: 20px; height: 20px; }
+    .tour-tag { display: inline-block; margin-inline-start: 4px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--quiet); font-size: var(--text-xs); line-height: 1.5; vertical-align: 1px; }
+    .tour-rows button { min-width: 76px; }
+    .tour-allowed { color: var(--ok); font-weight: 600; white-space: nowrap; }
+    .tour-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-block-start: 18px; }
+    .tour-actions button.primary { min-width: 180px; height: 36px; font-weight: 600; }
+    .tour-note { margin: 0; color: var(--quiet); font-size: var(--text-sm); }
+    .tour-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; margin-block-start: 10px; }
+    .tour-foot > :first-child { justify-self: start; }
+    .tour-dots { display: flex; gap: 6px; }
+    .tour-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line); }
+    .tour-dots i.on { width: 18px; background: var(--accent); }
     #run-receipt h2 { font-size: 1.625rem; line-height: 1.3; }
     :is(#run-receipt, .receipt-more) p { max-width: 65ch; line-height: 1.5; }
     .receipt-kicker { color: var(--quiet); margin-block: 0 8px; }
@@ -784,6 +811,7 @@
     }
     @media (max-width: 1060px) {
       #app { grid-template-columns: 296px minmax(0, 1fr); }
+      #app[data-tour="true"] { grid-template-columns: minmax(0, 1fr); }
       #app > #rail { display: none; }
       #sidebar-toggle { display: inline-flex; }
       [data-bao-native] #screen-list { padding-block-start: 52px; }

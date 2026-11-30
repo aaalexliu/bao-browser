@@ -284,7 +284,9 @@ export async function startApp(opts: {
         const fromEnv = /^(.*\.app)\/Contents\/MacOS\/bao$/.exec(process.env.BAO_RESPONSIBLE_EXE || "")?.[1];
         const running = fromEnv || appBundleOf(__filename);
         if (!running) return json(res, { error: "Run bao setup on this Mac." }, 409);
-        const opened = await openPermissionWindow(running);
+        const body = await readBody(req) as { grant?: unknown } | null;
+        const grant = body?.grant === "accessibility" || body?.grant === "chrome" ? body.grant : undefined;
+        const opened = await openPermissionWindow(running, grant);
         return json(res, opened.opened ? { opened: true } : { opened: false, line: opened.line });
       }
       if (req.method === "GET" && url.pathname === "/api/chrome-profiles") {
@@ -310,7 +312,7 @@ export async function startApp(opts: {
         }
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {
-        const body = await readBody(req) as { chromeProfile?: string; keepAgentBrowserOpen?: unknown };
+        const body = await readBody(req) as { chromeProfile?: string; keepAgentBrowserOpen?: unknown; welcomeTour?: unknown };
         const patch: Partial<Settings> = {};
         if (body.keepAgentBrowserOpen !== undefined) {
           if (typeof body.keepAgentBrowserOpen !== "boolean") return json(res, { error: "keepAgentBrowserOpen must be a boolean" }, 400);
@@ -321,6 +323,7 @@ export async function startApp(opts: {
           if (body.chromeProfile && !choices.some((entry) => entry.directory === body.chromeProfile)) return json(res, { error: "choose an existing Chrome profile" }, 400);
           patch.chromeProfile = body.chromeProfile;
         }
+        if (body.welcomeTour === "finished" || body.welcomeTour === "skipped") patch.welcomeTour = body.welcomeTour;
         if (!Object.keys(patch).length) return json(res, { error: "settings" }, 400);
         return json(res, library.updateSettings(patch));
       }

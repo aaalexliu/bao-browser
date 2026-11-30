@@ -20,6 +20,7 @@ test("the Runs primary Import control retains AA contrast in both themes", { tim
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage();
   await page.addInitScript(() => localStorage.setItem("bao-theme", new URL(location.href).searchParams.get("theme") || "light"));

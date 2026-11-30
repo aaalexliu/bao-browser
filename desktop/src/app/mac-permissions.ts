@@ -42,13 +42,17 @@ export function readMacGrants(app: string, env: NodeJS.ProcessEnv = process.env)
   }
 }
 
-export function openPermissionWindow(app: string): Promise<PermissionWindowResult> {
+/** A grant the welcome tour asks for one at a time. */
+export type MacGrant = "accessibility" | "chrome";
+
+/** Opens the window with both cards, or with a grant, only that grant's System Settings pane and its drag guide. */
+export function openPermissionWindow(app: string, grant?: MacGrant): Promise<PermissionWindowResult> {
   const bao = permissionBinary(app);
   if (!existsSync(bao)) return Promise.resolve({ opened: false, line: PERMISSION_HEADLESS });
   return new Promise((resolve) => {
     let child: ChildProcess;
     try {
-      child = spawn(bao, ["--permissions"], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(bao, grant ? ["--permissions", "--guide", "--dock", grant] : ["--permissions"], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       resolve({ opened: false, line: error instanceof Error ? error.message : PERMISSION_HEADLESS });
       return;

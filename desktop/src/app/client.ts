@@ -5,6 +5,8 @@ import { shellScreen, shellScreens, type Screen } from "./shell-navigation";
 import type { OpenedView } from "./deeplink";
 import { bindDesktopMcp, desktopMcpSettings } from "./desktop-mcp-view";
 import { settingsIndex, settingsScreen } from "./settings-view";
+import { shownTourPages, tourGrants, welcomeTourView } from "./welcome-tour";
+import type { MacGrant } from "./mac-permissions";
 import { expandControlKey } from "../v1/visible-copy";
 import type { inspectRunView } from "../mcp/run-view";
 import { stepRecordBody } from "./step-record-html";
@@ -52,6 +54,10 @@ let theme: "light" | "dark" = "light";
 let login: LoginForm = emptyLogin();
 let pendingSeek: number | undefined;
 let seenOpen = "";
+/** The welcome tour page on screen in place of the Runs page, or empty while the tour is closed. */
+let tourPage = "";
+/** Grants whose Allow the tour sent to System Settings, so the row offers Open Settings next. */
+const tourAsked = new Set<MacGrant>();
 try {
   theme = localStorage.getItem("bao-theme") === "dark" ? "dark" : "light";
 } catch { /* private mode */ }
@@ -124,7 +130,11 @@ async function loadState(): Promise<void> {
   // `/?run=<id>` opens that run's receipt. The trace view links back with it.
   const asked = firstLoad ? new URLSearchParams(location.search).get("run") : null;
   if (asked && state.runs?.some((run) => run.id === asked)) selectRun(asked);
-  else if (screen === "runs" && !opened) selectDefaultRun();
+  else if (screen === "runs" && !opened && !tourPage) selectDefaultRun();
+  // First open: a Library that never finished or skipped the tour, with no runs yet.
+  if (firstLoad && screen === "runs" && !opened && !asked && !state.settings?.welcomeTour && !state.runs?.length) {
+    tourPage = shownTourPages(tourGrants(state))[0]!.id;
+  }
   const key = JSON.stringify({
     pending: state.pendingImport,
     settings: state.settings,
@@ -135,6 +145,8 @@ async function loadState(): Promise<void> {
     })),
     day: new Date().toDateString(),
     helper: state.helper,
+    chromeAccess: state.chromeAccess?.state,
+    tourPage,
     live: state.liveSession ? { status: state.liveSession.status, updatedAt: state.liveSession.updatedAt, n: state.liveSession.audit.length } : null,
     update: state.update,
     // Step selection stays out of this key. The run viewer owns it, and a poll rebuild would drop the video seek.
@@ -168,6 +180,9 @@ function render(focusDetail = true): void {
   const focusSelector = !focusedNav ? "" : focused?.id ? `#${focused.id}` : focused?.dataset.screen ? `#${focusedNav.id} button[data-screen="${focused.dataset.screen}"]` : "";
   const runsScroll = document.getElementById("runs")?.scrollTop || 0;
   const runsPlace = shellScreens[shellScreen(screen)].place === "runs";
+  const touring = screen === "runs" && Boolean(tourPage) && !initialConnectionError;
+  const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.id ? `#${focused.id}` : focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : "" : "";
+  document.getElementById("app")!.dataset.tour = String(touring);
   document.getElementById("app")!.dataset.runsDetail = screen === "run" || screen === "live" ? "true" : "false";
   document.getElementById("content")!.classList.toggle("runs-content", runsPlace);
   document.getElementById("content")!.classList.toggle("settings-content", screen === "settings");
@@ -196,6 +211,7 @@ function render(focusDetail = true): void {
   const keepRun = screen === "run" && document.getElementById("run-host")?.dataset.run === openRun;
   if (!keepRun) {
     const body = initialConnectionError ? connectionError()
+      : touring ? welcomeTourView(tourPage, tourGrants(state), tourAsked)
       : screen === "runs" ? runsWelcome(Boolean(state.runs?.length))
       : screen === "live" ? liveSessionView(state.liveSession, livePageFromQuery(location.search))
       : screen === "run" ? `<section id="run-host"><p class="meta">Loading run…</p></section>`
@@ -212,6 +228,7 @@ function render(focusDetail = true): void {
     if (input && edited) input.dataset.settingsEdited = "true";
   }
   bind();
+  if (tourFocus && !focused?.isConnected) document.querySelector<HTMLElement>(`#welcome-tour ${tourFocus}`)?.focus({ preventScroll: true });
   if (settingsFocus && !focused?.isConnected) {
     document.getElementById(settingsFocus)?.focus({ preventScroll: true, ...(settingsFocusVisible ? { focusVisible: true } : {}) });
   }
@@ -257,7 +274,7 @@ function settings(): string {
 
 function navigate(next: Screen): void {
   screen = next;
-  if (screen === "runs") selectDefaultRun();
+  if (screen === "runs" && !tourPage) selectDefaultRun();
   renderKey = "";
   if (screen === "logins") void loadSaved();
   if (screen === "settings") {
@@ -302,9 +319,60 @@ function bindSettings(): void {
   if (feedback) feedback.textContent = settingsFeedback;
 }
 
+/** Shows a tour page and moves focus to its title, so a screen reader reads the new page. */
+function showTourPage(id: string): void {
+  tourPage = id;
+  renderKey = "";
+  render();
+  document.getElementById("tour-title")?.focus({ preventScroll: true });
+}
+
+/** Finish or Skip: hide the tour and save how it ended, so the next open goes straight to Runs. */
+async function endTour(how: "finished" | "skipped"): Promise<void> {
+  tourPage = "";
+  if (screen === "runs") selectDefaultRun();
+  renderKey = "";
+  render();
+  focusMain();
+  await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ welcomeTour: how }) }).catch(() => undefined);
+  await refresh().catch(() => undefined);
+}
+
+function bindTour(): void {
+  const tour = document.getElementById("welcome-tour");
+  const show = document.getElementById("show-welcome-tour");
+  if (show) show.onclick = () => {
+    tourPage = shownTourPages(tourGrants(state))[0]!.id;
+    navigate("runs");
+    document.getElementById("tour-title")?.focus({ preventScroll: true });
+  };
+  if (!tour) return;
+  const pages = shownTourPages(tourGrants(state));
+  const at = Math.max(0, pages.findIndex((page) => page.id === tourPage));
+  tour.querySelectorAll<HTMLButtonElement>("[data-tour]").forEach((button) => {
+    button.onclick = () => {
+      const action = button.dataset.tour;
+      if (action === "skip") void endTour("skipped");
+      else if (action === "back") showTourPage(pages[at - 1]?.id ?? pages[0]!.id);
+      else if (at === pages.length - 1) void endTour("finished");
+      else showTourPage(pages[at + 1]!.id);
+    };
+  });
+  tour.querySelectorAll<HTMLButtonElement>("[data-tour-allow]").forEach((button) => {
+    button.onclick = async () => {
+      const grant = button.dataset.tourAllow as MacGrant;
+      tourAsked.add(grant);
+      await fetch("/api/mac-permissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grant }) }).catch(() => undefined);
+      renderKey = "";
+      render();
+    };
+  });
+}
+
 function bind(): void {
   bindDesktopMcp();
   bindSettings();
+  bindTour();
   const retry = document.getElementById("retry-state");
   if (retry) retry.onclick = () => { void refresh().catch(() => document.getElementById("retry-state")?.focus()); };
   const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;

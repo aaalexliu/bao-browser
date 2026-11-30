@@ -55,6 +55,6 @@ int main(int argc, char *argv[]) {
     }
     return 0;
   }
-  BaoPermissionsOpts opts = {0, 1, 0, 0, NULL};
+  BaoPermissionsOpts opts = {0, 1, 0, 0, NULL, 0};
   return bao_permissions_show(&opts);
 }

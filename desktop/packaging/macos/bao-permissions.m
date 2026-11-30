@@ -273,6 +273,10 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 @property BOOL primed;
 @property BOOL accessWasOn;
 @property BOOL filesWasOn;
+/* Started from the welcome tour in Bao's window: no card window, only the pane and its guide. */
+@property BOOL guideOnly;
+@property BOOL settingsSeen;
+@property int settingsMisses;
 @property(copy) NSString *appPath;
 @property(copy) NSString *shotPath;
 @end
@@ -291,6 +295,10 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 - (void)refresh {
   BOOL access = [self accessibilityOn];
   BOOL files = [self filesOn];
+  if (self.guideOnly) {
+    [self refreshGuide:self.dock == 2 ? files : access];
+    return;
+  }
   [self.accessibilityCard showAllowed:access button:self.prompted ? @"Open" : @"Allow"];
   [self.filesCard showAllowed:files button:self.filesTouched ? @"Open" : @"Allow"];
   if (self.primed && self.seam == 0 && ((access && !self.accessWasOn) || (files && !self.filesWasOn))) {
@@ -303,6 +311,39 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   self.filesWasOn = files;
   self.primed = YES;
   [self placeGuide];
+}
+/* The tour's row turns to Allowed by itself, so once the grant is on the guide's work is done:
+ * bring Bao's window back and quit. Quit too when Settings closes, so the guide never floats alone. */
+- (void)refreshGuide:(BOOL)granted {
+  if (granted && self.seam == 0) {
+    [self raiseBao];
+    [NSApp terminate:nil];
+    return;
+  }
+  if (NSIsEmptyRect(settingsFrame())) {
+    self.settingsMisses += 1;
+    /* 0.5 s ticks: 20 s for Settings to open, 2 s once it has shown. */
+    if (self.settingsMisses >= (self.settingsSeen ? 4 : 40)) [NSApp terminate:nil];
+    return;
+  }
+  self.settingsSeen = YES;
+  self.settingsMisses = 0;
+  [self placeGuide];
+}
+/* Bao's own window, the app with this bundle id that is not this copy. */
+- (void)raiseBao {
+  NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
+  if (bundle.length == 0) return;
+  for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle]) {
+    if (app.processIdentifier == getpid() || app.activationPolicy != NSApplicationActivationPolicyRegular) continue;
+    [app activateWithOptions:0];
+  }
+}
+- (void)openGuide {
+  self.settingsSeen = NO;
+  self.settingsMisses = 0;
+  if (self.dock == 2) [self allowFiles:nil];
+  else [self allowAccessibility:nil];
 }
 - (void)allowAccessibility:(id)sender {
   if (!self.prompted && self.seam == 0) {
@@ -359,6 +400,17 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   [self.guide orderFront:nil];
 }
 - (void)focus:(NSNotification *)note {
+  if (self.guideOnly) {
+    int dock = [note.userInfo[@"dock"] intValue];
+    if ([note.userInfo[@"guide"] boolValue] && dock) {
+      self.dock = dock;
+      [self openGuide];
+      return;
+    }
+    /* Settings or bao setup asked for the whole window. */
+    self.guideOnly = NO;
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+  }
   if (self.window.miniaturized) [self.window deminiaturize:nil];
   [NSApp activateIgnoringOtherApps:YES];
   [self.window makeKeyAndOrderFront:nil];
@@ -401,7 +453,7 @@ int bao_permissions_show(const BaoPermissionsOpts *opts) {
     return 0;
   }
   if (!opts->shot && !claimWindow()) {
-    [NSDistributedNotificationCenter.defaultCenter postNotificationName:kFocusNote object:nil userInfo:nil deliverImmediately:YES];
+    [NSDistributedNotificationCenter.defaultCenter postNotificationName:kFocusNote object:nil userInfo:@{@"dock": @(opts->dock), @"guide": @(opts->guide != 0)} deliverImmediately:YES];
     printf("%s\n", kAlreadyOpen.UTF8String);
     fflush(stdout);
     return 0;
@@ -413,10 +465,12 @@ int bao_permissions_show(const BaoPermissionsOpts *opts) {
     BaoPermissions *controller = [BaoPermissions new];
     controller.seam = opts->seam;
     controller.dock = opts->dock;
+    controller.guideOnly = opts->guide && opts->dock;
     controller.appPath = bundlePath();
     app.delegate = controller;
     [NSDistributedNotificationCenter.defaultCenter addObserver:controller selector:@selector(focus:) name:kFocusNote object:nil suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
-    [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+    /* The guide alone needs no Dock icon: Bao's window already has one. */
+    [app setActivationPolicy:controller.guideOnly ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 560, 280) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
     window.title = @"Bao";
     window.delegate = controller;
@@ -442,11 +496,15 @@ int bao_permissions_show(const BaoPermissionsOpts *opts) {
     controller.filesCard = files;
     [window.contentView addSubview:access];
     [window.contentView addSubview:files];
-    [controller refresh];
     [window center];
-    [app activateIgnoringOtherApps:YES];
-    [window makeKeyAndOrderFront:nil];
-    if (opts->dock) {
+    if (controller.guideOnly) {
+      [controller openGuide];
+    } else {
+      [controller refresh];
+      [app activateIgnoringOtherApps:YES];
+      [window makeKeyAndOrderFront:nil];
+    }
+    if (opts->dock && !controller.guideOnly) {
       NSString *url = opts->dock == 2 ? kFilesURL : kAccessibilityURL;
       [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
       [controller showGuide];

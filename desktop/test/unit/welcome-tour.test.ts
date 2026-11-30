@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test, { type TestContext } from "node:test";
+import type { Page } from "playwright";
+import { startApp } from "../../src/app/server";
+import { testChromium } from "../../src/test-browser";
+import { scaledMs } from "../runtime";
+
+/** A fresh Library and a page on its app, as Bao's window sees it on first open. */
+async function openApp(t: TestContext, name: string): Promise<{ root: string; app: Awaited<ReturnType<typeof startApp>>; page: Page; url: string }> {
+  const root = await mkdtemp(path.join(tmpdir(), name));
+  const saved = { HOME: process.env.HOME, BAO_RESPONSIBLE_EXE: process.env.BAO_RESPONSIBLE_EXE };
+  process.env.HOME = root;
+  const app = await startApp({ home: path.join(root, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(root, "profiles") });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    await rm(root, { recursive: true, force: true });
+  });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" });
+  return { root, app, page, url: `http://127.0.0.1:${app.port}` };
+}
+
+const tourTitle = (page: Page) => page.locator("#welcome-tour h2").innerText();
+
+test("first open shows the welcome tour in place of Runs; Skip saves that and the next open goes straight to Runs", { timeout: scaledMs(60_000) }, async (t) => {
+  const { app, page, url } = await openApp(t, "bao-tour-skip-");
+  await page.goto(url);
+  await page.locator("#welcome-tour").waitFor();
+  assert.equal(await tourTitle(page), "Welcome to Bao");
+  assert.equal(await page.locator("#runs-welcome").count(), 0);
+  assert.equal(await page.locator('#welcome-tour [data-tour="next"]').innerText(), "Get started");
+  await page.locator('#welcome-tour [data-tour="next"]').click();
+  assert.equal(await tourTitle(page), "How Bao works");
+  await page.locator('#welcome-tour [data-tour="skip"]').click();
+  await page.locator("#runs-welcome").waitFor();
+  assert.equal(await page.locator("#welcome-tour").count(), 0);
+  await waitFor(() => app.library.settings().welcomeTour === "skipped");
+
+  await page.reload();
+  await page.locator("#runs-welcome").waitFor();
+  assert.equal(await page.locator("#welcome-tour").count(), 0);
+});
+
+test("the Permissions rows follow the grants with no click, Allow opens that grant's guide, and Done unlocks once the required grant is on", { timeout: scaledMs(60_000) }, async (t) => {
+  const { root, app, page, url } = await openApp(t, "bao-tour-grants-");
+  // A Bao.app whose permission process writes the arguments the app gave it.
+  const bao = path.join(root, "Bao.app", "Contents", "MacOS", "bao");
+  const argsFile = path.join(root, "permission-args");
+  await mkdir(path.dirname(bao), { recursive: true });
+  await writeFile(bao, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(argsFile)}\n`);
+  await chmod(bao, 0o755);
+  process.env.BAO_RESPONSIBLE_EXE = bao;
+  // What macOS reports, as /api/state carries it on a Mac. The test flips these the way System Settings would.
+  const grants = { accessibility: false, chrome: "denied" as "denied" | "allowed" };
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json() as Record<string, unknown>;
+    await route.fulfill({ response, json: {
+      ...state,
+      helper: { label: "helper available", platform: "darwin", accessibility: grants.accessibility, screenCapture: false, capabilities: [] },
+      chromeAccess: { state: grants.chrome, root: "/Users/owner/Library/Application Support/Google/Chrome", message: "", app: "Bao", certSigned: true },
+    } });
+  });
+  await page.goto(url);
+  await page.locator("#welcome-tour").waitFor();
+  await page.locator('#welcome-tour [data-tour="next"]').click();
+  await page.locator('#welcome-tour [data-tour="next"]').click();
+  assert.equal(await tourTitle(page), "Allow Bao to use your Chrome");
+  assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), "Page 3 of 3");
+  const access = page.locator('.tour-row[data-grant="accessibility"]');
+  const chrome = page.locator('.tour-row[data-grant="chrome"]');
+  const done = page.locator('#welcome-tour [data-tour="next"]');
+  assert.match(await access.innerText(), /Device Control and Data Access\s+Required/);
+  assert.match(await chrome.innerText(), /Google Chrome's data\s+Optional/);
+  assert.equal(await done.innerText(), "Done");
+  assert.equal(await done.isDisabled(), true);
+  assert.equal(await page.locator("#tour-locked").innerText(), "Allow Device Control and Data Access to continue.");
+  assert.equal(await page.locator('#welcome-tour [data-tour="skip"]').isVisible(), true);
+
+  await access.getByRole("button", { name: "Allow" }).click();
+  await access.getByRole("button", { name: "Open Settings" }).waitFor();
+  await waitFor(async () => (await readFile(argsFile, "utf8").catch(() => "")).includes("--permissions --guide --dock accessibility"));
+
+  grants.accessibility = true;
+  await access.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });
+  assert.equal(await done.isDisabled(), false);
+  assert.equal(await chrome.getByRole("button", { name: "Allow" }).count(), 1);
+  grants.chrome = "allowed";
+  await chrome.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });
+
+  await done.click();
+  await page.locator("#runs-welcome").waitFor();
+  await waitFor(() => app.library.settings().welcomeTour === "finished");
+});
+
+test("Settings > Show the welcome tour opens it again after it was finished", { timeout: scaledMs(60_000) }, async (t) => {
+  const { app, page, url } = await openApp(t, "bao-tour-again-");
+  app.library.updateSettings({ welcomeTour: "finished" });
+  await page.goto(url);
+  await page.locator("#runs-welcome").waitFor();
+  assert.equal(await page.locator("#welcome-tour").count(), 0);
+  await page.locator('#rail [data-place="settings"]').click();
+  assert.match(await page.locator('[data-settings-jump="tour"]').innerText(), /Finished/);
+  await page.getByRole("button", { name: "Show the welcome tour" }).click();
+  await page.locator("#welcome-tour").waitFor();
+  assert.equal(await tourTitle(page), "Welcome to Bao");
+  // The page title keeps focus through the next state poll, so a screen reader stays on the new page.
+  await page.waitForResponse("**/api/state");
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator("#tour-title").evaluate((title) => title === document.activeElement), true);
+  await page.locator('#welcome-tour [data-tour="next"]').click();
+  await page.waitForResponse("**/api/state");
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "How Bao works");
+});
+
+test("a sign-in import waiting for the owner stays in view above the tour", { timeout: scaledMs(60_000) }, async (t) => {
+  const { page, url } = await openApp(t, "bao-tour-import-");
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json() as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...state, pendingImport: { id: "tour-import", phase: "confirm", domain: "example.test", message: "Import the fixture sign-in." } } });
+  });
+  await page.goto(url);
+  await page.locator("#welcome-tour").waitFor();
+  assert.equal(await page.locator("#act-bar").isVisible(), true);
+  assert.match(await page.locator("#act-bar").innerText(), /import example\.test/);
+});
+
+async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
+  const end = Date.now() + scaledMs(10_000);
+  while (!(await check())) {
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
