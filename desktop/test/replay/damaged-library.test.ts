@@ -117,16 +117,11 @@ test("Show in Finder opens this Library’s workflow folder with a recoverable f
   }
 });
 
-test("MCP search returns good workflows and damaged-file reasons", async () => {
+test("MCP get_run reads a run while the Library has a damaged file", async () => {
   const f = fixture();
   const client = McpClient.start({ ...process.env, HOME: f.home, BAO_HOME: f.home, BAO_HEAL_CURSOR_ACCOUNT: "0" });
   try {
     await client.handshake();
-    const result = await client.call("search_workflows", { query: "Workflow" });
-    assert.equal(result.isError, false);
-    const listing = JSON.parse(result.text) as { hits: { id: string }[]; damagedWorkflows: unknown[] };
-    assert.deepEqual(listing.hits.map((hit) => hit.id).sort(), ["newer", "older"]);
-    assert.deepEqual(listing.damagedWorkflows, damage);
     const run = await client.call("get_run", { run_id: "past-run" });
     assert.equal(run.isError, false);
     assert.equal(readFileSync(f.file, "utf8"), f.bytes);

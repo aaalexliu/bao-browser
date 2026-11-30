@@ -1152,7 +1152,6 @@ test("an open that names a run a newer task ended leaves the open session alone"
     assert.equal(f.proxy.hasSession(), true);
     assert.equal(library.listRuns().length, runs, "naming the ended run starts no new run");
     assert.equal((await f.calls()).length, sent, "naming the ended run sends no native command");
-    assert.equal(f.proxy.lastWorkflowOutcome, undefined);
     assert.equal(library.readRun(older).envelope?.reason, "A newer task opened, so Bao ended this session.");
     assert.equal((await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, newer))[0]!.stdout, "snapshot unchanged\n");
   } finally { await f.close(); }
@@ -1170,7 +1169,6 @@ test("after the newer task finishes, a command that names the ended run stays cl
     assert.notEqual(newer, older);
     assert.equal(await f.proxy.finishTask({ outcome: "passed", reason: "chat B finished" }, newer), newer);
     assert.equal(f.proxy.hasSession(), false);
-    assert.match(f.proxy.lastWorkflowOutcome ?? "", /^(Saved workflow: |Not saved as a workflow: )/);
     const runs = library.listRuns().length;
     const sent = (await f.calls()).length;
     const closed = closedFor(older);
@@ -1179,7 +1177,6 @@ test("after the newer task finishes, a command that names the ended run stays cl
       const reply = JSON.parse(result[0]!.stdout) as { outcome: string; instruction: string };
       assert.equal(reply.outcome, "closed", command);
       assert.equal(reply.instruction, closed, command);
-      assert.equal(f.proxy.lastWorkflowOutcome, undefined, command);
       assert.equal(f.proxy.hasSession(), false, command);
       assert.equal(f.proxy.refused?.runId, older, command);
     }

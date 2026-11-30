@@ -10,7 +10,6 @@ import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { connectCdp } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as launches from "../../src/launch";
-import { Library } from "../../src/v1/store";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { scaledMs } from "../runtime";
 
@@ -72,7 +71,6 @@ test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keep
     const clicked = await proxy.execute("click", ['[data-testid="go"]'], undefined, false, undefined, {}, proxy.activeRunId);
     assert.equal(clicked[0]!.exitCode, 0, clicked[0]!.stdout + clicked[0]!.stderr);
     await proxy.finishTask({ outcome: "passed", reason: "Clicked Go." }, proxy.activeRunId);
-    assert.match(proxy.lastWorkflowOutcome ?? "", /^Saved workflow:/);
   } finally {
     proxy.disconnect();
     await proxy.close();
@@ -204,8 +202,6 @@ main().catch((error) => { console.error(error); process.exitCode = 1; });
     assert.ok(first, "the fake native executable ran");
     assert.deepEqual([first.command, first.args[0], first.args.includes("--json")], ["network", "har", false], "the unbounded first native call starts HAR, then the workflow tab read runs");
     assert.ok(first.sleptMs >= 5_000, `first native call slept ${first.sleptMs} ms`);
-    assert.match(proxy.lastWorkflowOutcome ?? "", /^Saved workflow:/);
-    assert.equal(new Library(home).list().workflows.length, 1);
   } finally {
     proxy.disconnect();
     await proxy.close();

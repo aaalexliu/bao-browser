@@ -9,6 +9,7 @@ import test from "node:test";
 import { frameRpc } from "../../src/mcp/frame";
 import { startApp } from "../../src/app/server";
 import { resolveHome, resolveLibraryIdentity } from "../../src/home";
+import { Library } from "../../src/v1/store";
 import { testChromium } from "../../src/test-browser.js";
 
 const cli = path.join(process.cwd(), "desktop/dist/desktop/src/app/cli.js");
@@ -223,8 +224,8 @@ test("an explicit --home or BAO_HOME wins over legacy libraries that hold data",
     assert.equal(resolved, dirs.fromEnv);
     assert.deepEqual(lines, []);
 
-    const called = await mcpCall(dirs.cwdA, ["--home", dirs.flagged], childEnv(dirs.user), "search_workflows", { query: "keep" }, platform);
-    assert.deepEqual(called.payload.hits, []);
+    const called = await mcpCall(dirs.cwdA, ["--home", dirs.flagged], childEnv(dirs.user), "list_runs", {}, platform);
+    assert.deepEqual(called.payload.runs, []);
     assert.equal("libraries" in called.payload, false);
     assert.deepEqual(called.payload.library, { active: { path: dirs.flagged }, inactive: [] });
     assert.equal(called.stderr, "");
@@ -270,9 +271,9 @@ test("status stays quiet when the resolved home is the only library", async () =
 
 test("bao mcp passes --home through without putting the directory on the tool result", async () => {
   const dirs = layout();
-  const called = await mcpCall(dirs.cwdA, ["--home", dirs.flagged], childEnv(dirs.user, { BAO_HOME: dirs.fromEnv }), "run_workflow", {});
+  const called = await mcpCall(dirs.cwdA, ["--home", dirs.flagged], childEnv(dirs.user, { BAO_HOME: dirs.fromEnv }), "list_runs", {});
   assert.equal("home" in called.payload, false);
-  assert.equal(called.payload.outcome, "failed");
+  assert.deepEqual(called.payload.runs, []);
   assert.equal(existsSync(path.join(dirs.cwdA, ".bao-mcp")), false);
   assert.equal(existsSync(path.join(dirs.fromEnv, "workflows")), false);
   assert.equal(existsSync(path.join(dirs.flagged, "workflows")), true);
@@ -280,8 +281,8 @@ test("bao mcp passes --home through without putting the directory on the tool re
   for (const platform of ["linux", "darwin"] as const) {
     const homeDirs = layout();
     const expected = platformDefault(homeDirs.user, platform);
-    const left = await mcpCall(homeDirs.cwdA, [], childEnv(homeDirs.user), "run_workflow", {}, platform);
-    const right = await mcpCall(homeDirs.cwdB, [], childEnv(homeDirs.user), "run_workflow", {}, platform);
+    const left = await mcpCall(homeDirs.cwdA, [], childEnv(homeDirs.user), "list_runs", {}, platform);
+    const right = await mcpCall(homeDirs.cwdB, [], childEnv(homeDirs.user), "list_runs", {}, platform);
     assert.equal("home" in left.payload, false);
     assert.equal("home" in right.payload, false);
     assert.equal(existsSync(path.join(expected, "workflows")), true);
@@ -292,22 +293,12 @@ test("bao mcp passes --home through without putting the directory on the tool re
 
 test("get_run returns the stored run without a home path", async () => {
   const dirs = layout();
-  const stored = {
-    outcome: "ok",
-    status: "ok",
-    workflowId: "wf",
-    runId: "run-1",
-    receipts: [],
-    stops: [],
-    link: "bao://workflow/wf",
-  };
-  mkdirSync(path.join(dirs.flagged, "reports"), { recursive: true });
-  writeFileSync(path.join(dirs.flagged, "reports", "run-1.json"), `${JSON.stringify(stored)}\n`);
+  new Library(dirs.flagged).saveRun({ id: "run-1", workflowId: "wf", at: 1, steps: [], heals: [], status: "passed" });
   const called = await mcpCall(dirs.cwdA, ["--home", dirs.flagged], childEnv(dirs.user), "get_run", { run_id: "run-1" });
   assert.equal("home" in called.payload, false);
-  assert.equal(called.payload.status, "ok");
+  assert.equal(called.payload.status, "passed");
   assert.equal(called.payload.runId, "run-1");
-  assert.equal(JSON.parse(readFileSync(path.join(dirs.flagged, "reports", "run-1.json"), "utf8")).home, undefined);
+  assert.equal(JSON.parse(readFileSync(path.join(dirs.flagged, "runs", "run-1.json"), "utf8")).home, undefined);
 });
 
 test("mcp keeps a legacy workflow directory and does not create the new library", async () => {
@@ -316,7 +307,7 @@ test("mcp keeps a legacy workflow directory and does not create the new library"
   const fresh = platformDefault(dirs.user, "darwin");
   mkdirSync(path.join(legacy, "workflows"), { recursive: true });
   writeFileSync(path.join(legacy, "workflows", "keep.json"), "{\"id\":\"keep\"}\n");
-  const called = await mcpCall(dirs.cwdA, [], childEnv(dirs.user), "run_workflow", {}, "darwin");
+  const called = await mcpCall(dirs.cwdA, [], childEnv(dirs.user), "list_runs", {}, "darwin");
   assert.equal("home" in called.payload, false);
   assert.equal(called.stderr.trim(), `bao: no workflows in ${fresh}; using ${legacy}`);
   assert.equal(readFileSync(path.join(legacy, "workflows", "keep.json"), "utf8"), "{\"id\":\"keep\"}\n");
@@ -462,14 +453,13 @@ test("darwin bao open finds server.json that exists only under the legacy direct
   }
 });
 
-test("darwin mcp search reads the legacy workflow and does not create the new library", async () => {
+test("darwin mcp uses the legacy library and does not create the new library", async () => {
   const dirs = layout();
   const legacy = path.join(dirs.user, ".local", "share", "bao");
   plantWorkflow(legacy, "keep");
   const fresh = path.join(dirs.user, "Library", "Application Support", "bao");
-  const called = await mcpCall(dirs.cwdA, [], childEnv(dirs.user), "search_workflows", { query: "keep" }, true);
-  const hits = called.payload.hits as { id: string }[];
-  assert.ok(hits.some((hit) => hit.id === "keep"));
+  const called = await mcpCall(dirs.cwdA, [], childEnv(dirs.user), "list_runs", {}, true);
+  assert.deepEqual(called.payload.library, { active: { path: "~/.local/share/bao" }, inactive: [] });
   assert.equal("home" in called.payload, false);
   assert.equal(JSON.stringify(called.payload).includes(dirs.user), false);
   for (const name of ["workflows", "runs", "shots", "trails", "promotions"]) {
@@ -477,42 +467,29 @@ test("darwin mcp search reads the legacy workflow and does not create the new li
   }
 });
 
-test("darwin catalog replies identify the active Library and do not search inactive workflows", async () => {
+test("darwin run replies identify the active Library and do not read inactive data", async () => {
   const dirs = layout();
   const legacy = path.join(dirs.user, ".local", "share", "bao");
   const fresh = path.join(dirs.user, "Library", "Application Support", "bao");
   plantWorkflow(legacy, "keep");
   plantWorkflow(fresh, "fresh");
-  mkdirSync(path.join(fresh, "reports"), { recursive: true });
-  writeFileSync(path.join(fresh, "reports", "run-1.json"), `${JSON.stringify({
-    outcome: "ok",
-    status: "ok",
-    workflowId: "fresh",
-    runId: "run-1",
-    receipts: [],
-    stops: [],
-    link: "bao://workflow/fresh",
-  })}\n`);
+  new Library(fresh).saveRun({ id: "run-1", workflowId: "fresh", at: 1, steps: [], heals: [], status: "passed" });
   const updated = new Date("2026-10-28T12:00:00.000Z");
   utimesSync(path.join(legacy, "workflows", "keep.json"), updated, updated);
   const env = childEnv(dirs.user);
-  const search = await mcpCall(dirs.cwdA, [], env, "search_workflows", { query: "" }, true);
-  const described = await mcpCall(dirs.cwdA, [], env, "describe_workflow", { id: "fresh" }, true);
-  const run = await mcpCall(dirs.cwdA, [], env, "run_workflow", {}, true);
+  const listed = await mcpCall(dirs.cwdA, [], env, "list_runs", {}, true);
   const got = await mcpCall(dirs.cwdA, [], env, "get_run", { run_id: "run-1" }, true);
   const expected = {
     active: { path: "~/Library/Application Support/bao" },
     inactive: [{ path: "~/.local/share/bao", state: "not_used_or_searched", contents: { workflows: 1 }, lastUpdated: updated.toISOString() }],
   };
-  for (const called of [search, described, run, got]) {
+  for (const called of [listed, got]) {
     assert.equal("home" in called.payload, false);
     assert.equal("libraries" in called.payload, false);
     assert.deepEqual(called.payload.library, expected);
     assert.equal(JSON.stringify(called.payload).includes(dirs.user), false);
   }
-  const hits = search.payload.hits as { id: string }[];
-  assert.ok(hits.some((hit) => hit.id === "fresh"));
-  assert.equal(hits.some((hit) => hit.id === "keep"), false);
+  assert.deepEqual((listed.payload.runs as { id: string }[]).map((run) => run.id), ["run-1"]);
 });
 
 test("stdio MCP distinguishes today's active run from an inactive October live session", async (t) => {
@@ -521,8 +498,7 @@ test("stdio MCP distinguishes today's active run from an inactive October live s
   const active = platformDefault(dirs.user, "darwin");
   const legacy = path.join(dirs.user, ".local", "share", "bao");
   plantWorkflow(active, "today");
-  mkdirSync(path.join(active, "reports"));
-  writeFileSync(path.join(active, "reports", "today-run.json"), JSON.stringify({ runId: "today-run", status: "ok" }));
+  new Library(active).saveRun({ id: "today-run", workflowId: "today", at: 1, steps: [], heals: [], status: "passed" });
   mkdirSync(path.join(legacy, "live-session"), { recursive: true });
   const session = path.join(legacy, "live-session", "session.json");
   const oldSession = JSON.stringify({ id: "october-live", status: "passed" });
@@ -533,11 +509,8 @@ test("stdio MCP distinguishes today's active run from an inactive October live s
     active: { path: "~/Library/Application Support/bao" },
     inactive: [{ path: "~/.local/share/bao", state: "not_used_or_searched", contents: { "live-session": 1 }, lastUpdated: updated.toISOString() }],
   };
-  const search = await mcpCall(dirs.cwdA, [], childEnv(dirs.user), "search_workflows", { query: "today" }, "darwin");
   const got = await mcpCall(dirs.cwdA, [], childEnv(dirs.user), "get_run", { run_id: "today-run" }, "darwin");
-  assert.deepEqual(search.payload.library, expected);
   assert.deepEqual(got.payload.library, expected);
-  assert.equal((search.payload.hits as { id: string }[])[0]?.id, "today");
   assert.equal(got.payload.runId, "today-run");
   assert.equal(readFileSync(session, "utf8"), oldSession);
   assert.equal(existsSync(path.join(legacy, "runs")), false);
@@ -897,7 +870,7 @@ test("an empty HOME is refused and does not create a library", async () => {
   assert.equal(existsSync(path.join(dirs.cwdA, "Library")), false);
   assert.equal(existsSync(path.join(dirs.cwdA, ".local")), false);
   await assert.rejects(
-    () => mcpCall(dirs.cwdA, [], env, "run_workflow", {}, "darwin"),
+    () => mcpCall(dirs.cwdA, [], env, "list_runs", {}, "darwin"),
     /absolute/,
   );
   assert.equal(existsSync(path.join(dirs.cwdA, "Library")), false);
@@ -919,7 +892,7 @@ test("a relative --home is refused and ~/ is one absolute library", async () => 
   assert.equal(fromEnv.code, 1);
   assert.match(fromEnv.stderr, /BAO_HOME/);
   await assert.rejects(
-    () => mcpCall(dirs.cwdA, ["--home", "rel-lib"], env, "run_workflow", {}),
+    () => mcpCall(dirs.cwdA, ["--home", "rel-lib"], env, "list_runs", {}),
     /absolute/,
   );
   assert.equal(existsSync(path.join(dirs.cwdA, "rel-lib")), false);

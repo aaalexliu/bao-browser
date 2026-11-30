@@ -86,9 +86,7 @@ import { RUNNING_CHROME_EXTENSION_OFF } from "../extension/running-chrome";
 import { workflowDriver, type Gesture } from "../extension/protocol";
 import { CDP_LIVE_SERVER_REFUSAL, EXTENSION_NOT_CONNECTED, refusesOwnedBrowser, replayRefusal } from "../cdp-live/launch-guard";
 import { defaultConfigHome } from "../extension/install-host";
-import { createRemoteAgent } from "../v1/remote-agent";
-import { clearRelay, loadRelay, relayStatus, saveRelay } from "../v1/relay-link";
-import { keepMine, loadState, openConflict, pairDevice, publishWorkflow, resolveConflict, restoreScheduledBackup, revealBackup, runScheduledBackup, setBackupSchedule, setCategoryEnabled, syncAll, syncStatus, workflowShare } from "../v1/sync";
+import { keepMine, openConflict, pairDevice, publishWorkflow, resolveConflict, restoreScheduledBackup, revealBackup, runScheduledBackup, setBackupSchedule, setCategoryEnabled, syncAll, syncStatus, workflowShare } from "../v1/sync";
 import { draftVersion, listVersions, promoteVersion, restoreVersion, versionDocument } from "../v1/versions";
 import { stepTitle, stepInputName, stepCheck, stepSensitive, parseWorkflow, type HealMode, type ReplayArgs, type WorkflowStep, type WorkflowV2 } from "../v1/schema";
 
@@ -229,7 +227,7 @@ const sourceRoot =
   process.cwd();
 /** A stored page is another site's markup. It runs no script and loads nothing but what the archive wrote into it. */
 /** The posts that start a replay or a recording, or bring a workflow in. They answer 403 while the Replay switch is off. */
-const REPLAY_STARTS = new Set(["/api/replay", "/api/sessions", "/api/workflows/import", "/api/open/install", "/api/remote/pair"]);
+const REPLAY_STARTS = new Set(["/api/replay", "/api/sessions", "/api/workflows/import", "/api/open/install"]);
 const ARCHIVE_PAGE_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; frame-src data:";
 const publicDir = process.env.BAO_PUBLIC || path.join(sourceRoot, "desktop/src/app/public");
 
@@ -474,38 +472,6 @@ export async function startApp(opts: {
       capture.resume();
     },
   };
-  const remote = createRemoteAgent({
-    library,
-    extensionLinked: () => Boolean(extensionLink?.connected()),
-    prompts,
-    stop: () => { apply({ type: "stop" }); },
-    clearStop: () => { apply({ type: "clear-stop" }); },
-    runners: {
-      extension: async (id, inputs) => {
-        if (!extensionLink?.connected()) return { outcome: "failed", workflowId: id, reason: EXTENSION_NOT_CONNECTED };
-        const workflow = library.read(id);
-        const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-        const result = await runExtension(library, workflow, inputs, notices, runId, prompts, extensionLink) as {
-          status?: string;
-          runId?: string;
-          outputs?: unknown;
-          failure?: { reason?: string };
-          reason?: string;
-        };
-        if (result.status === "passed" || result.status === "failed") clearPromptFor(library.root, runId);
-        const status = result.status || "failed";
-        const outcome = status === "passed" ? "ok" : status === "paused" ? "needs_human" : "failed";
-        return {
-          outcome,
-          status,
-          workflowId: id,
-          runId: result.runId,
-          outputs: result.outputs,
-          reason: result.failure?.reason || result.reason,
-        };
-      },
-    },
-  });
   const sessions = new Map<string, FreezeSession>();
   const pendings = new Map<string, { user: string; exp: number }>();
   let applyClicks = 0;
@@ -666,8 +632,6 @@ export async function startApp(opts: {
           update: updater.view(),
           opened,
           saveSheet: saveSheetState(),
-          remote: remote.view(),
-          relay: relayStatus(library.root),
           liveSession: readLiveSessionFile(library.root),
         });
       }
@@ -1025,7 +989,7 @@ export async function startApp(opts: {
         }
       }
       if (req.method === "PUT" && url.pathname === "/api/settings") {
-        const body = await readBody(req) as { heal?: Settings["heal"]; promoteAfter?: number; actTimeoutMin?: number; circuitLimit?: number; syncServer?: string; remoteMcp?: boolean; replay?: unknown; pageEngine?: string; chromeProfile?: string; chromeProfileExtensions?: unknown; keepAgentBrowserOpen?: unknown; healSource?: unknown };
+        const body = await readBody(req) as { heal?: Settings["heal"]; promoteAfter?: number; actTimeoutMin?: number; circuitLimit?: number; syncServer?: string; replay?: unknown; pageEngine?: string; chromeProfile?: string; chromeProfileExtensions?: unknown; keepAgentBrowserOpen?: unknown; healSource?: unknown };
         const patch: Partial<Settings> = {};
         if (body.healSource !== undefined) {
           const source = body.healSource as Partial<{ kind: string; provider: string; key: string }> | null;
@@ -1070,7 +1034,6 @@ export async function startApp(opts: {
           patch.circuitLimit = Math.round(body.circuitLimit);
         }
         if (typeof body.syncServer === "string") patch.syncServer = body.syncServer;
-        if (typeof body.remoteMcp === "boolean") patch.remoteMcp = body.remoteMcp;
         if (typeof body.replay === "boolean") patch.replay = body.replay;
         if (!Object.keys(patch).length) return json(res, { error: "settings" }, 400);
         return json(res, library.updateSettings(patch));
@@ -1495,55 +1458,6 @@ export async function startApp(opts: {
           return json(res, { error: "This run is no longer waiting for that action." }, 409);
         }
         apply({ type: "continue" });
-        return json(res, { ok: true });
-      }
-      if (req.method === "POST" && url.pathname === "/api/remote/pair") {
-        const body = await readBody(req) as { code?: string; server?: string };
-        const code = String(body.code || "").trim();
-        if (!code) return json(res, { error: "code" }, 400);
-        const sync = loadState(library.root);
-        const server = String(body.server || sync.server || "").replace(/\/$/, "");
-        if (!server) return json(res, { error: "no registry" }, 400);
-        if (!sync.deviceId) return json(res, { error: "pair the device first" }, 400);
-        const claimed = await fetch(`${server}/api/agent/pair/claim`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            code,
-            name: sync.deviceName || "Mac",
-            deviceId: sync.deviceId,
-          }),
-        });
-        const payload = await claimed.json().catch(() => ({ error: "pair failed" })) as { token?: string; tokenId?: string; deviceId?: string; error?: string };
-        if (!claimed.ok || !payload.token || !payload.deviceId) {
-          return json(res, { error: payload.error || "pair failed" }, claimed.status || 400);
-        }
-        saveRelay(library.root, {
-          server,
-          token: payload.token,
-          deviceId: payload.deviceId,
-          tokenId: payload.tokenId,
-        });
-        return json(res, { paired: true, deviceId: payload.deviceId });
-      }
-      if (req.method === "POST" && url.pathname === "/api/remote/revoke") {
-        const link = loadRelay(library.root);
-        if (link) {
-          await fetch(`${link.server}/api/agent/pair/revoke`, {
-            method: "POST",
-            headers: { authorization: `Bearer ${link.token}` },
-          }).catch(() => undefined);
-        }
-        clearRelay(library.root);
-        return json(res, { ok: true });
-      }
-      if (req.method === "POST" && url.pathname === "/api/remote/continue") {
-        const body = await readBody(req) as { resume?: string; stepId?: string };
-        if (typeof body.resume === "string" && typeof body.stepId === "string") remote.continue(body.resume, body.stepId);
-        return json(res, { ok: true });
-      }
-      if (req.method === "POST" && url.pathname === "/api/remote/kill") {
-        remote.kill();
         return json(res, { ok: true });
       }
       if (req.method === "POST" && url.pathname === "/api/replay/cancel") {
@@ -1977,7 +1891,6 @@ export async function startApp(opts: {
   });
   syncPending();
   await new Promise<void>((resolve) => server.listen(opts.port ?? 0, "127.0.0.1", resolve));
-  remote.start();
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
   boundPort = port;
@@ -2814,7 +2727,6 @@ export async function startApp(opts: {
         }
       }
       replays.clear();
-      await remote.stop();
       relay?.close();
       await extensionLink?.close();
       await new Promise<void>((resolve, reject) => {

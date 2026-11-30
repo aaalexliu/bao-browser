@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
 import { resolveHome, serverPort } from "../home";
 import { pinTestBrowser } from "../launch";
-import { reviewWorkflow } from "../mcp/catalog";
 import { mcpMain } from "../mcp/server";
 import { mcpBaoMain } from "../proxy/mcp-bao";
 import { baoVersion } from "./bundle";
@@ -85,15 +83,6 @@ async function main(): Promise<void> {
       if (!code || !server) throw new Error("usage: bao sync pair CODE --server URL [--secret SECRET]");
       const secret = flag(rest, "--secret") || process.env.BAO_INVITE_SECRET;
       console.log(JSON.stringify(await pairDevice(library, { code, server, name: flag(rest, "--name"), secret }), null, 2));
-      return;
-    }
-    if (sub === "review") {
-      const id = positional(rest)[1];
-      if (!id) throw new Error("usage: bao sync review ID --inputs file.json");
-      const inputs = flag(rest, "--inputs") ? JSON.parse(readFileSync(flag(rest, "--inputs") || "", "utf8")) as Record<string, string> : {};
-      const result = await reviewWorkflow(library, id, inputs, { startUrl: flag(rest, "--start-url") });
-      console.log(JSON.stringify(result, null, 2));
-      if (!result.reviewed) process.exitCode = 1;
       return;
     }
     const mode = sub === "push" || sub === "pull" ? sub : "sync";
@@ -191,7 +180,7 @@ async function main(): Promise<void> {
     process.exitCode = result.code;
     return;
   }
-  console.error("usage: bao --version | bao serve [--home dir] [--port n] | bao status [--home dir] | bao mcp [--home dir] | bao agent config claude|codex [--write] [--app /Applications/Bao.app] | bao mcp-ax | bao remote-debugging on|off | bao import-login --from chrome --domain <host> [--profile <name>] | bao sync [pair CODE --server URL | push | pull | review ID --inputs file] | bao open bao://workflow/<id> | bao open bao://import/<id> | bao open bao://run/<id>?inputs=<json> | bao eval drivers | bao eval intent | bao eval heldout capture --dir dir | bao eval heldout --dir dir --out file | bao eval heldout --judge | bao eval nightly [--save-baseline] | bao eval judge-agree");
+  console.error("usage: bao --version | bao serve [--home dir] [--port n] | bao status [--home dir] | bao mcp [--home dir] | bao agent config claude|codex [--write] [--app /Applications/Bao.app] | bao mcp-ax | bao remote-debugging on|off | bao import-login --from chrome --domain <host> [--profile <name>] | bao sync [pair CODE --server URL | push | pull] | bao open bao://workflow/<id> | bao open bao://import/<id> | bao open bao://run/<id>?inputs=<json> | bao eval drivers | bao eval intent | bao eval heldout capture --dir dir | bao eval heldout --dir dir --out file | bao eval heldout --judge | bao eval nightly [--save-baseline] | bao eval judge-agree");
   process.exit(1);
 }
 

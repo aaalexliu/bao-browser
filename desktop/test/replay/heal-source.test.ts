@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { runWorkflow } from "../../src/mcp/catalog";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 import { resetCursorAccountCache } from "../../src/v1/cursor-account";
 import type { HealRecord, HealSource } from "../../src/v1/heal";
@@ -178,19 +177,15 @@ if (process.argv[2] === 'status') {
         }],
       });
       app.library.save(workflow);
-      for (const route of ["catalog", "app"] as const) {
+      {
+        const route = "app";
         const beforeCursor = (await cursorCalls()).length;
         const beforeVendor = vendorCalls.length;
-        let run: { status?: string; runId?: string; error?: string };
-        if (route === "app") {
-          const response = await realFetch(`http://127.0.0.1:${app.port}/api/replay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: workflow.id, args: {} }) });
-          run = await response.json() as typeof run;
-          assert.equal(response.ok, true, JSON.stringify(run));
-        } else {
-          run = await runWorkflow(app.library, { id: workflow.id });
-        }
+        const response = await realFetch(`http://127.0.0.1:${app.port}/api/replay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: workflow.id, args: {} }) });
+        const run = await response.json() as { status?: string; runId?: string; error?: string };
+        assert.equal(response.ok, true, JSON.stringify(run));
         const failed = choice.kind === "none" || !!failure;
-        assert.equal(run.status, failed ? "failed" : route === "app" ? "passed" : "ok", JSON.stringify(run));
+        assert.equal(run.status, failed ? "failed" : "passed", JSON.stringify(run));
         assert.ok(run.runId, JSON.stringify(run));
         const stored = app.library.readRun(run.runId);
         assert.equal(stored.status, failed ? "failed" : "passed");

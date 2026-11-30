@@ -26,7 +26,7 @@ interface HistoryPayload {
   runs: { id: string }[];
 }
 
-const names = ["search_workflows", "describe_workflow", "run_workflow", "get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
+const names = ["get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
 const retired = ["live_session_start", "live_snapshot", "live_click", "live_type", "live_key", "live_select", "live_scroll", "live_navigate", "live_read", "live_screenshot", "live_tabs", "live_switch_tab", "live_stop"];
 const workflow: WorkflowV2 = testWorkflow({ schema: "bao.workflow/v4", id: "saved", name: "Saved workflow", createdAt: 1, startUrl: "https://example.test/", inputs: [], steps: [] });
 
@@ -40,14 +40,11 @@ async function fixture(run: (client: McpClient, library: Library) => Promise<voi
   finally { await client.close(); rmSync(home, { recursive: true, force: true }); }
 }
 
-test("MCP advertises only catalog and pass-through tools, even after saving a workflow", async () => {
+test("MCP advertises only run and pass-through tools, even after saving a workflow", async () => {
   await fixture(async (client, library) => {
     assert.deepEqual(await client.handshake(), names);
     library.save(workflow);
     assert.deepEqual((await client.request("tools/list", {})).tools?.map((tool) => tool.name), names);
-    const result = await client.call("search_workflows", { query: "Saved" });
-    assert.equal(result.isError, false);
-    assert.equal((JSON.parse(result.text) as { hits: { id: string }[] }).hits[0]?.id, workflow.id);
   });
 });
 
@@ -198,10 +195,7 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
       assert.match(guidance!, /No browser choice needs a running Bao app/);
       assert.doesNotMatch(guidance!, /extension|Default when unset/);
     }
-    const search = await legacy.tool("search_workflows", { query: "missing" });
-    assert.equal(search.isError, false);
-    assert.deepEqual(JSON.parse(search.text), { damagedWorkflows: [], hits: [], library: { active: { path: legacy.home }, inactive: [] } });
-    assert.match(first.result?.instructions || "", /Use Bao's tools to find and read runs and workflows, not filesystem browsing/);
+    assert.match(first.result?.instructions || "", /Use Bao's tools to find and read runs, not filesystem browsing/);
     assert.match(first.result?.instructions || "", /Bao does not use or search those roots/);
     for (const client of [legacy, unsupported]) {
       const run = { id: "run-capture", workflowId: "agent-browser", kind: "capture" as const, at: 1_700_000_000_000, steps: [], heals: [], status: "passed", task: "Download October receipt" };
@@ -239,8 +233,6 @@ test("catalog errors identify the active Library and unsearched legacy data for 
     for (const capabilities of [{}, { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }]) {
       await mcp.request("initialize", { capabilities });
       for (const [name, args, message] of [
-        ["describe_workflow", { id: "inactive-only" }, "workflow not found"],
-        ["run_workflow", { id: "inactive-only" }, "workflow not found"],
         ["get_run", { run_id: "missing" }, "run not found"],
         ["list_runs", { offset: -1 }, "Invalid viewer page"],
       ] as const) {
