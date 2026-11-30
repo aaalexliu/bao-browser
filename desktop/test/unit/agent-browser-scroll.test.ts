@@ -12,11 +12,15 @@ import { laneChildEnv, scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
-// The body fills the window and cannot scroll. The list shows 300 px of its 4,000.
+// The body fills the window and cannot scroll. The list shows 300 px of its 4,000. A preview panel beside it follows
+// the list at twice its distance, so only the element the scroll names may count.
+const rows = Array.from({ length: 100 }, (_, index) => `<li>Place ${index + 1}</li>`).join("");
 const PAGE = `<!doctype html><title>Best restaurants</title>
-<style>html, body { margin: 0; height: 100%; overflow: hidden; } #places { height: 300px; overflow: auto; margin: 0; } li { height: 40px; }</style>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; } ul { height: 300px; overflow: auto; margin: 0; } li { height: 40px; }</style>
 <h1>Best restaurants</h1>
-<ul id="places" aria-label="Places">${Array.from({ length: 100 }, (_, index) => `<li>Place ${index + 1}</li>`).join("")}</ul>`;
+<ul id="places" aria-label="Places">${rows}</ul>
+<ul id="preview" aria-label="Preview">${rows}${rows}</ul>
+<script>places.onscroll = () => { preview.scrollTop = places.scrollTop * 2; };</script>`;
 
 test("a scroll result says how far the page or the named element moved, and says when nothing moved", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-scroll-"));
@@ -52,7 +56,8 @@ test("a scroll result says how far the page or the named element moved, and says
     await client.handshake();
     await command("open", [site]);
     assert.deepEqual(await scroll(["down", "500"]), ["Nothing moved: scrolling down left the page where it was.", "Bao measured the scroll: nothing moved."]);
-    assert.deepEqual(await scroll(["down", "500", "--selector", "#places"]), ["Scrolled down 500 px on \"Best restaurants\".", "Bao measured the scroll: 500 px down."]);
+    assert.deepEqual(await scroll(["down", "500", "--selector", "#places"]), ["Scrolled down 500 px on \"Best restaurants\".", "Bao measured the scroll: 500 px down."],
+      "the preview moved 1,000 px with the list, and only the list counts");
     // 4,000 px of places, 300 shown, 500 already scrolled: 3,200 px are left of the 5,000 asked.
     assert.deepEqual(await scroll(["down", "5000", "--selector", "#places"]), ["Scrolled down 3,200 px of the 5,000 asked on \"Best restaurants\"; it can go no further.",
       "Bao measured the scroll: 3,200 px down of the 5,000 asked; it can go no further."]);
