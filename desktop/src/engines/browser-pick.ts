@@ -157,7 +157,7 @@ export function pickLine(pick: BrowserPick): string {
       : `Bao imports no sign-ins: ${pick.unread ?? "it could not read Chrome's profiles."}`}`;
     case "copy": return `${head} ${chrome} User data: ${pick.userDataDir}, a copy of Chrome profile ${from(pick.profile)}.`;
     case "current": return `${head} ${chrome} User data: ${pick.userDataDir}. Profile: ${from(pick.profile)}. ${pick.background
-      ? "Bao's task tab opened in the background." : "Chrome opened Bao's task tab in front, in a window of that profile."}`;
+      ? "Bao's task tab opened in a background window." : "Chrome opened Bao's task tab in front, in a window of that profile."}`;
   }
 }
 

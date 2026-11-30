@@ -991,7 +991,7 @@ test("a copy that stops for sign-in names the Running Chrome fallback on the sam
     t.mock.method(currentChrome, "openCurrentChrome", async () => ({ pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root: f.sourceRoot,
       endpoint: { port: await trapPort(), browserPath: "/devtools/browser/owner" }, cdp: owner, closed: owner.disconnected, isClosed: () => detached, detach: () => owner.close() }));
     assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/"], "current", false, "Profile 2", {}, f.proxy.activeRunId))[0]!.exitCode, 0);
-    assert.equal(f.proxy.pickLines[0], `Browser: Running Chrome over remote debugging, fallback after a sign-in wall. Chrome app: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome. User data: ${f.sourceRoot}. Profile: "Profile 2" (Synthetic) in ${f.sourceRoot}, named by the agent. Bao's task tab opened in the background.`);
+    assert.equal(f.proxy.pickLines[0], `Browser: Running Chrome over remote debugging, fallback after a sign-in wall. Chrome app: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome. User data: ${f.sourceRoot}. Profile: "Profile 2" (Synthetic) in ${f.sourceRoot}, named by the agent. Bao's task tab opened in a background window.`);
     const runs = new Library(path.join(f.root, "home")).listRuns();
     assert.deepEqual(runs.map((run) => run.browser?.why).sort(), ["fallback after a sign-in wall", "named by the agent"]);
   } finally { await f.close(); }

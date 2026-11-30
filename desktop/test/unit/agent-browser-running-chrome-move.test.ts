@@ -366,7 +366,7 @@ for (const { wall, page, before, after } of [
   assert.ok(!savedSteps(h.home)[0]!.summary!.text.includes("running Chrome"), "the open before it ran in Bao's own browser");
   assert.deepEqual(h.proxy.pickLines, [
     `Browser: Running Chrome over remote debugging, fallback after a sign-in wall. Chrome app: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome. User data: ${h.sourceRoot}. `
-      + `Profile: "Default" (Owner) in ${h.sourceRoot}, the only profile. Bao's task tab opened in the background.`,
+      + `Profile: "Default" (Owner) in ${h.sourceRoot}, the only profile. Bao's task tab opened in a background window.`,
   ]);
   await assert.rejects(h.proxy.execute("open", [`${h.site}${page}`], "bao", false, undefined, {}, h.proxy.activeRunId), /close the current session before choosing a different browser/);
   assert.equal((await h.proxy.execute("open", [`${h.site}${page}`], "current", false, undefined, {}, h.proxy.activeRunId))[0]!.exitCode, 0);
@@ -1025,7 +1025,7 @@ test("an open that names no browser runs in the owner's running Chrome, and Bao 
   const [opened] = await h.proxy.execute("open", [`${h.site}/article`]);
   assert.equal(opened!.stdout, `✓ Article\n  ${h.site}/article\n`);
   assert.deepEqual(h.proxy.pickLines, [`Browser: Running Chrome over remote debugging, the default. Chrome app: ${OWNER_CHROME}. User data: ${h.sourceRoot}. `
-    + `Profile: "Default" (Owner) in ${h.sourceRoot}, the only profile. Bao's task tab opened in the background.`]);
+    + `Profile: "Default" (Owner) in ${h.sourceRoot}, the only profile. Bao's task tab opened in a background window.`]);
   assert.deepEqual(h.launched(), [], "no Bao profile and no sign-in import");
 });
 

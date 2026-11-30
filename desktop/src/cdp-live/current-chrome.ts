@@ -507,7 +507,8 @@ async function defaultContextProfile(cdp: CdpSocket): Promise<string | undefined
 
 /**
  * Opens Bao's task tab in a window of this Chrome profile, and never in another one. Chrome's debugging protocol opens tabs only
- * in its default context, the profile the owner used last. When that is the chosen profile, the tab opens in the background.
+ * in its default context, the profile the owner used last. When that is the chosen profile, the tab opens in a background window of
+ * its own, which Chrome keeps drawing for page pictures while the owner's window stays in front with its active tab.
  * Otherwise Chrome's own command line opens it with --profile-directory, in front, in a window of that profile.
  */
 export async function openTaskTab(chrome: Pick<CurrentChrome, "cdp" | "executable" | "root">, directory: string,
@@ -516,7 +517,7 @@ export async function openTaskTab(chrome: Pick<CurrentChrome, "cdp" | "executabl
   const { defaultBrowserContextId } = await chrome.cdp.send<{ defaultBrowserContextId?: string }>("Target.getBrowserContexts", {}, undefined, 5000);
   const inDefault = await defaultContextProfile(chrome.cdp).catch(() => undefined);
   if (defaultBrowserContextId && inDefault && path.isAbsolute(inDefault) && sameProfilePath(inDefault, wanted, chrome.root)) {
-    const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true }, undefined, 5000);
+    const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true, newWindow: true }, undefined, 5000);
     const { targetInfo } = await chrome.cdp.send<{ targetInfo: { browserContextId?: string } }>("Target.getTargetInfo", { targetId }, undefined, 5000);
     if (targetInfo.browserContextId === defaultBrowserContextId) return { targetId, background: true };
     // The owner switched profiles in between. Close the stray tab and let Chrome open one in the right profile.

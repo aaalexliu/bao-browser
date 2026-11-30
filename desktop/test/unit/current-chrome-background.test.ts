@@ -138,6 +138,8 @@ test("the owner's Chrome keeps its active tab while the agent works in a backgro
     const { targetInfos } = await probe.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets");
     const task = targetInfos.find(target => target.url === `${base}/task`)?.targetId;
     assert.ok(task, "the agent drove a task tab of its own");
+    const windowOf = async (targetId: string) => (await probe.send<{ windowId: number }>("Browser.getWindowForTarget", { targetId })).windowId;
+    assert.notEqual(await windowOf(task), await windowOf(owner), "the task tab opens in a window of its own, not the owner's");
     assert.deepEqual(await evaluate(probe, task, `new Promise(resolve => { const start = frames; setTimeout(() => resolve({
       text: out.textContent, visibility: document.visibilityState, painting: frames > start }), 300); })`),
     { text: "clicked, typed: Ada", visibility: "visible", painting: true }, "focus emulation keeps the background task tab live");
