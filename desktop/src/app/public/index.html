@@ -365,6 +365,24 @@
     .receipt-asked blockquote { margin: 0 0 8px; padding-inline-start: 10px; border-inline-start: 3px solid var(--line); max-width: 65ch; white-space: pre-wrap; overflow-wrap: anywhere; }
     .receipt-asked .receipt-quiet { margin-block-start: 0; }
     .receipt-goal > :last-child { margin-block-end: 0; }
+    .receipt-plan { margin-block: 24px 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+    .receipt-plan h3 { margin: 0 0 6px; font-size: 15px; }
+    .receipt-plan h3 a { color: var(--accent); }
+    .receipt-plan h4 { margin: 16px 0 4px; font-size: var(--text-md); font-weight: 600; color: var(--quiet); }
+    .receipt-compare { border-collapse: collapse; margin-block-start: 8px; font-variant-numeric: tabular-nums; }
+    .receipt-compare caption { caption-side: top; padding-block-end: 4px; text-align: start; color: var(--quiet); font-size: var(--text-sm); }
+    .receipt-compare th { padding: 4px 16px 4px 0; text-align: start; font-weight: 600; }
+    .receipt-compare td { padding: 4px 8px 4px 0; }
+    .receipt-compare .receipt-apart { padding-inline-start: 12px; color: var(--quiet); }
+    .receipt-changes { list-style: none; margin: 0; padding: 0; }
+    .receipt-changes > li { border-block-end: 1px solid var(--line); }
+    .receipt-changes > li:last-child { border-block-end: 0; }
+    .receipt-change > summary { cursor: pointer; padding-block: 8px; }
+    .receipt-change-count { margin-inline-start: 8px; color: var(--quiet); font-size: var(--text-sm); white-space: nowrap; }
+    #run-receipt .receipt-change p { margin: 0 0 8px; white-space: pre-wrap; }
+    .receipt-past-steps { list-style: none; margin: 0 0 12px; padding: 0; }
+    .receipt-past-step { display: grid; grid-template-columns: 56px 1.75rem minmax(0, 1fr) 5.5rem; align-items: center; gap: 10px; padding-block: 4px; }
+    .receipt-past-step.failed { color: var(--bad); }
     .receipt-top { display: grid; gap: 24px 32px; margin-block: 28px 32px; }
     @container receipt (min-width: 620px) {
       .receipt-top { grid-template-columns: minmax(0, 1fr) minmax(220px, 38%); align-items: start; }

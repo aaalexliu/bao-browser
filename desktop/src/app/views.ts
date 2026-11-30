@@ -15,6 +15,8 @@ import { shellPlaces, shellScreen, shellScreens, type Screen } from "./shell-nav
 import type { ImportLoginError } from "../v1/import-login-error";
 import { ownerWaitTimeout } from "../cdp-live/owner-wait";
 import { formatClock, formatTime, formatWhen } from "../v1/time";
+import { runTotals } from "../v1/run-totals";
+import type { RunPlan } from "../v1/store";
 import { stepTitle } from "../v1/schema";
 import { filmstripSpans, idleSkippedMs, idleSkips, skipLabel } from "../v1/filmstrip";
 import { notchCss, notchHtml } from "../../../shared/takeover-overlay";
@@ -41,6 +43,8 @@ export interface RunSummary {
   task?: string;
   /** The user's own messages for this task, word for word, as the agent passed them. */
   prompts?: string[];
+  /** The agent's changes against a past run of the same task. */
+  plan?: RunPlan;
   status: string;
   at?: number;
   modelCalls?: number;
@@ -1340,8 +1344,69 @@ function receiptInspector(view: ReceiptView, run: RunSummary, record?: ReceiptRe
   return `<h3 id="receipt-step-heading" tabindex="-1">Command inspector</h3><input id="receipt-search" type="search" aria-label="Search commands" placeholder="Search commands, targets, and values"><ol class="receipt-steps" start="1">${rows}</ol>`;
 }
 
+/** "10 min 32 s", or "4 s" under a minute. */
+function spanWords(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
+}
+
+/** 310k, 1.2k, or 940. */
+function tokenWords(count: number): string {
+  if (count >= 9_950) return `${Math.round(count / 1000)}k`;
+  if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(count);
+}
+
+/** One measured row: the past run's number, this run's, and how far apart, in the same words. A number Bao does not have reads "not counted". */
+function compareRow(label: string, past: number | null, now: number | null, words: (value: number) => string, unit = ""): string {
+  const shown = (value: number | null) => value === null ? "not counted" : `${words(value)}${unit}`;
+  const apart = past === null || now === null ? "" : past === now ? "same" : `${words(Math.abs(past - now))}${unit} ${now < past ? (label === "Time" ? "less" : "fewer") : "more"}`;
+  return `<tr><th scope="row">${esc(label)}</th><td>${esc(shown(past))}</td><td aria-hidden="true">→</td><td>${esc(shown(now))}</td><td class="receipt-apart">${esc(apart)}</td></tr>`;
+}
+
+/**
+ * The agent's changes against a past run of the same task, sent before it started, under a heading that links that run. Each
+ * change opens to its detail and the past steps it names, with their pictures; above them, time, steps and tool output of both runs.
+ */
+function receiptPlanHtml(run: RunSummary, past: RunSummary | null | undefined): string {
+  const plan = run.plan;
+  if (!plan?.changes.length) return "";
+  const pastName = past ? runName(past) : plan.pastRunId;
+  const link = past
+    ? `<a href="/?run=${esc(encodeURIComponent(past.id))}">${esc(pastName)}</a>`
+    : esc(pastName);
+  const when = past && typeof past.at === "number" ? ` from ${esc(formatWhen(past.at))}` : "";
+  const before = past ? runTotals(past) : undefined;
+  const now = runTotals(run);
+  const compare = before
+    ? `<table class="receipt-compare"><caption>Measured by Bao: the past run, then this one</caption><tbody>${compareRow("Time", before.durationMs, now.durationMs, spanWords)}${compareRow("Steps", before.steps, now.steps, String)}${compareRow("Tool output", before.outputTokens, now.outputTokens, tokenWords, " tokens")}</tbody></table>`
+    : `<p class="receipt-quiet">The past run is no longer in this Library, so Bao cannot compare the two runs.</p>`;
+  const rows = new Map(past ? receiptOutline(past as OutlineRun).chapters.flatMap((chapter) => chapter.rows.map((row) => [row.step, row] as const)) : []);
+  const changes = plan.changes.map((change, index) => {
+    const steps = change.steps.map((number) => {
+      const row = rows.get(number);
+      const picture = past ? imageRef(past.id, past.steps?.[number - 1]?.afterShot) : "";
+      const thumb = picture
+        ? `<button type="button" class="receipt-thumb has-picture" data-full-picture="${picture}" data-full-label="${esc(`Past run, step ${number}`)}" aria-label="${esc(`Open the picture of past step ${number}`)}"><img src="${picture}" alt="" loading="lazy"></button>`
+        : `<span class="receipt-thumb"></span>`;
+      return `<li class="receipt-past-step${row?.status === "failed" ? " failed" : ""}">${thumb}<span class="receipt-step-number">${number}</span><span class="receipt-step-line">${esc(keepStreet(row?.line ?? "Not in the past run's record"))}</span>${row ? receiptStatusHtml(row.status) : ""}</li>`;
+    }).join("");
+    const named = change.steps.length === 1 ? "1 past step" : `${change.steps.length} past steps`;
+    return `<li><details class="receipt-change" data-change="${index + 1}"><summary><span class="receipt-change-line">${esc(keepStreet(change.summary))}</span><span class="receipt-change-count">${named}</span></summary><p>${esc(change.detail)}</p><ol class="receipt-past-steps" aria-label="${esc(`Past steps for change ${index + 1}`)}">${steps}</ol></details></li>`;
+  }).join("");
+  return `<section class="receipt-plan" aria-labelledby="receipt-plan-heading">
+    <h3 id="receipt-plan-heading">Changes from ${link}</h3>
+    <p class="receipt-quiet">The agent read that run${when} and said what it would do differently before it started.</p>
+    ${compare}
+    <h4>Agent's changes</h4><ul class="receipt-changes">${changes}</ul>
+  </section>`;
+}
+
 /** What the receipt shows beside the run itself: which saved files are on this Mac now, and whether Details is open. */
 export interface ReceiptShown {
+  /** The past run the agent's plan names, when it has one: the stored run, or null when Bao could not read it. */
+  past?: RunSummary | null;
   /** By file, in the order the outline lists them. Absent when Bao could not check. */
   onDisk?: readonly boolean[];
   /** Whether the details under the steps are open. */
@@ -1379,6 +1444,7 @@ export function runReceipt(view: ReceiptView, name: string, run: RunSummary, rec
     <header class="receipt-goal"><p class="receipt-kicker"><span class="receipt-recorded-status${recordedKind ? ` run-state ${esc(recordedKind)}` : ""}">Recorded as ${esc(statusLabel(kind))}</span> · ${esc(at)}${meta}</p><h2>${esc(name)}</h2>${named}${said}${asked}
     ${spoken ? `<p class="receipt-reason">${summaryFromAgent(run, spoken, undefined) ? `<span class="receipt-label">Agent said</span> ` : ""}${esc(spoken)}</p>` : ask ? runWaiting(run) ? `<aside class="receipt-handoff"><h3>Needs you</h3><p>${esc(ownerStopText(ask))}</p>${view.handoff?.deadline ? `<p>Deadline: ${esc(view.handoff.deadline)}</p>` : ""}</aside>` : `<h3>${esc(statusLabel(kind))}</h3><p class="receipt-reason">${esc(ownerStopText(ask))}</p>` : ""}
     ${spoken || (isAgentBrowserSession(run) && ask && runWaiting(run)) || skipUnlabeled ? "" : unlabeled ? `<p class="receipt-reason">${esc(ownerStopText(unlabeled))}</p>` : ""}</header>
+    ${receiptPlanHtml(run, shown.past)}
     <div class="receipt-top">${receiptDoneHtml(run, outline, shown.onDisk)}${receiptProofHtml(run.id, outline)}</div>
     ${outline.chapters.length ? `<section class="receipt-run" aria-labelledby="receipt-steps-heading"><h3 id="receipt-steps-heading">Steps</h3>${receiptPlayerHtml(run, outline)}${receiptStepsHtml(run, outline)}</section>` : ""}
     <dialog id="receipt-picture" aria-label="Picture"><form method="dialog"><button type="submit">Close</button></form><img alt=""></dialog>
