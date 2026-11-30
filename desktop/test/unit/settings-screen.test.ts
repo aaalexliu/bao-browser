@@ -147,7 +147,9 @@ test("a settings load keeps the keyboard focus ring on the first control", { tim
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: false, accessibility: false }));
-  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  // A Mac with no agents, so the Agents rows hold no Connect button.
+  const agents = { app: path.join(home, "Bao.app"), probe: { home, env: { HOME: home, PATH: "" }, pathDirs: [], appDirs: [] } };
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles"), agents });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   let releaseLogins = (): void => {};
   let releaseHost = (): void => {};
@@ -174,7 +176,7 @@ test("a settings load keeps the keyboard focus ring on the first control", { tim
       await hostHeld;
       await route.continue();
     });
-    // With no Mac permission rows, Logins' Import button is the first control in Settings.
+    // With no Mac permission rows and no agents found, Logins' Import button is the first control in Settings.
     const readRing = () => page.evaluate(() => {
       const node = document.getElementById("import-login");
       return {
@@ -198,7 +200,9 @@ test("a settings load keeps the keyboard focus ring on the first control", { tim
         `Tab reached the first setting; focus was on ${ring.element}`,
       );
     }
+    const agentsRead = page.waitForResponse("**/api/agents");
     await page.goto(`http://127.0.0.1:${app.port}`);
+    await agentsRead;
     await openByKeyboard();
     const pane = await page.locator("#settings").elementHandle();
     const hostDone = page.waitForResponse("**/api/chrome-profiles");
@@ -252,7 +256,7 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
     await page.goto(`http://127.0.0.1:${app.port}`);
     await page.locator('#rail [data-place="settings"]').click();
     await page.locator("#set-perm").waitFor();
-    assert.deepEqual(await page.locator(".settings-heading").allTextContents(), ["Mac permissions", "Logins", "Welcome tour"]);
+    assert.deepEqual(await page.locator(".settings-heading").allTextContents(), ["Mac permissions", "Agents", "Logins", "Welcome tour"]);
     assert.equal(await page.locator("#replay-switch, #heal-auto, #ai-source, #act-minutes, #promote-after").count(), 0);
     assert.equal(await page.locator("#save-settings").count(), 0);
     assert.equal(await page.locator("#remote-permission").count(), 0);

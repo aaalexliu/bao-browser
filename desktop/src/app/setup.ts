@@ -404,7 +404,8 @@ export function applyTarget(target: Target, app: string, home: string, io: Agent
   }
 }
 
-const RESTART: Record<TargetId, string> = {
+/** What the owner restarts so a newly configured agent starts Bao. */
+export const RESTART: Record<TargetId, string> = {
   "claude-code": "start a new Claude Code session",
   codex: "restart Codex or ChatGPT",
   "claude-desktop": "quit and reopen Claude Desktop",

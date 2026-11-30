@@ -1,5 +1,7 @@
 import type { Settings } from "../v1/store";
 import { controlKey } from "../v1/visible-copy";
+import type { AgentRow } from "./agents";
+import { agentControl, agentName, agentStatus } from "./agents-view";
 import type { SavedSite } from "./logins-view";
 import { esc, htmlEsc, icon as shellIcon, type ShellState } from "./views";
 
@@ -8,16 +10,20 @@ interface SettingsView {
   helper?: ShellState["helper"];
   chromeAccess?: ShellState["chromeAccess"];
   sites: SavedSite[];
+  /** From /api/agents. Undefined until it answers. */
+  agents?: readonly AgentRow[];
 }
 
 const sections = [
   ["perm", "hand", "Mac permissions"],
+  ["agents", "agent", "Agents"],
   ["logins", "key", "Logins"],
   ["tour", "flag", "Welcome tour"],
 ] as const;
 
 function icon(name: string): string {
   const shapes: Record<string, string> = {
+    agent: '<path d="M2.5 3.75a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-2.75 2.5v-2.5h-.75a1 1 0 0 1-1-1Z"/><path d="M5.5 5.75h5M5.5 7.75h3"/>',
     hand: '<path d="M5.25 8.5V3.75a1 1 0 0 1 2 0V7.5M7.25 7V2.75a1 1 0 0 1 2 0V7M9.25 7V3.75a1 1 0 0 1 2 0v4.5M11.25 6.5a1 1 0 0 1 2 0v2.75a4.75 4.75 0 0 1-4.75 4.75h-.4a4.1 4.1 0 0 1-3.3-1.66L2.9 9.85a1 1 0 0 1 1.5-1.3l.85.95"/>',
     eye: '<path d="M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8Z"/><circle cx="8" cy="8" r="1.75"/>',
     key: '<circle cx="5.25" cy="10.75" r="2.5"/><path d="m7 9 6-6M11 5l1.5 1.5M9.5 6.5 11 8"/>',
@@ -32,12 +38,19 @@ export function settingsIndex(view: SettingsView): string {
   const mac = view.helper?.platform === "darwin";
   const summaries = [
     !mac ? "Mac only" : chromeDenied(view) ? "Chrome's folder not allowed" : view.helper?.accessibility ? "Device Control and Data Access allowed" : "Optional for Running Chrome and native apps",
+    agentsSummary(view.agents),
     `${view.sites.length} ${view.sites.length === 1 ? "site" : "sites"} from your Chrome`,
     view.settings?.welcomeTour === "finished" ? "Finished" : view.settings?.welcomeTour === "skipped" ? "Skipped" : "Not finished",
   ];
   const shown = sections.map((section, i) => [...section, summaries[i]] as const);
   return `<header class="pane-bar"><button id="sidebar-toggle" type="button" aria-label="Show sidebar" aria-haspopup="dialog" aria-controls="sidebar-dialog">${shellIcon("sidebar")}</button><h1>Settings</h1></header>
     <nav class="settings-index" aria-label="Settings sections">${shown.map(([id, glyph, title, summary], i) => `<a href="#set-${id}" data-settings-jump="${id}"${i === 0 ? ' aria-current="true"' : ""}>${icon(glyph)}<span><b>${title}</b><span class="settings-subtitle">${esc(summary)}</span></span></a>`).join("")}</nav>`;
+}
+
+function agentsSummary(agents: SettingsView["agents"]): string {
+  if (!agents) return "Connect your agent";
+  const connected = agents.filter((agent) => agent.state === "connected").length;
+  return connected ? `${connected} connected` : "None connected";
 }
 
 function chromeDenied(view: SettingsView): boolean {
@@ -80,9 +93,12 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
       `<span class="settings-permission${view.helper?.accessibility && mac ? " allowed" : ""}">${view.helper?.accessibility && mac ? "✓ " : ""}${accessibility}</span>${mac ? '<button type="button" class="mac-permissions-setup">Set up</button>' : ''}`, "hand")
       + row(`<b>Screen Recording</b><p>${mac ? "Lets Bao's helper capture app windows for pictures and native-app control. Chrome screenshots do not need it." : "Mac window capture uses this permission on macOS. It does not apply on Linux."}</p>`,
         `<span class="settings-permission">${mac ? "Not checked" : "Mac only"}</span>${mac ? '<a id="screen-recording-settings" class="button" href="x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture">Open System Settings</a>' : ""}`, "eye"))}
+    ${group("agents", "Agents", view.agents
+      ? view.agents.map((agent) => row(`${agentName(agent)}${agentStatus(agent)}`, agentControl(agent), "agent")).join("")
+      : row(`<p role="status">Looking for agents on this Mac…</p>`, ""))}
     ${group("logins", "Logins", sites + row(`<p>Bring in one site's login from your Chrome, so runs start signed in.</p>`, `<button id="import-login" type="button" data-screen="logins">Import a login…</button>`))}
     ${group("tour", "Welcome tour", row(
-      `<p>What Bao does, and the Mac permissions it needs.</p>`,
+      `<p>What Bao does, the Mac permissions it needs, and connecting your agent.</p>`,
       `<button id="show-welcome-tour" type="button">Show the welcome tour</button>`, "flag"))}
     <p id="settings-feedback" role="status"></p>
     <details class="settings-advanced" id="settings-advanced"><summary>Technical details</summary>${advanced}</details>
