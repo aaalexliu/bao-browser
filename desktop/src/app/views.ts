@@ -27,6 +27,7 @@ import { outputsHtml, type OutputValue } from "../v1/data-steps";
 import { datePreview } from "../v1/dates";
 import { tokenFields, type TokenInput } from "../v1/input-token";
 import { hasStrippedSecret } from "../../../shared/saved-secrets";
+import { notchCss, notchHtml } from "../../../shared/takeover-overlay";
 import { hostAccessLabel, hostAccessMode } from "../../../extension/src/host-grant";
 import { visibleCopy } from "../v1/visible-copy";
 import { tabSentence } from "../v1/caption";
@@ -2279,14 +2280,18 @@ function receiptStepsHtml(run: RunSummary, outline: ReceiptOutline): string {
   return `<div class="receipt-chapters"><div class="receipt-list">${chapters}</div></div>`;
 }
 
-/** The step player: one step's picture at a time, with a mark on the bar where each chapter starts. receipt-player.ts runs it and reads each step from its row in the step list. */
+/**
+ * The step player: one step's picture at a time, with a mark on the bar where each chapter starts. receipt-player.ts runs it and reads each step from its row in the step list.
+ * A step with no picture shows the last one before it, dimmed, under the notch Bao shows in Chrome.
+ */
 function receiptPlayerHtml(run: RunSummary, outline: ReceiptOutline): string {
   if (!receiptPlays(run)) return "";
   const total = run.steps!.length;
   const marks = outline.chapters.filter((chapter) => chapter.title).map((chapter) =>
     `<button type="button" class="player-mark" data-receipt-step="${chapter.start}" style="left:${(((chapter.start - 1) / (total - 1)) * 100).toFixed(2)}%" title="${esc(chapter.title)}" aria-label="${esc(`${chapter.title}, from step ${chapter.start}`)}"></button>`).join("");
   return `<section class="receipt-player" id="receipt-player" aria-label="Step player" data-steps="${total}">
-    <div class="player-stage"><img id="player-picture" alt="" hidden><p id="player-empty" hidden>No picture was recorded for this step.</p></div>
+    <style>${notchCss("#receipt-player")}</style>
+    <div class="player-stage"><img id="player-picture" alt="" hidden><div id="player-notch" hidden>${notchHtml(`<span class="activity" id="player-notch-line"></span><span id="player-notch-note"></span>`)}</div></div>
     <p class="player-caption"><span id="player-chapter"></span><span id="player-line"></span></p>
     <div class="player-controls">
       <button type="button" id="player-toggle" aria-label="Play"><svg class="player-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11l9-5.5z"/></svg><svg class="player-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/></svg></button>

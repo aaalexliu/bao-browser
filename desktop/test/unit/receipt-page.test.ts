@@ -147,7 +147,8 @@ async function playerNow(page: import("playwright-core").Page) {
       count: document.querySelector("#player-count")!.textContent,
       toggle: document.querySelector("#player-toggle")!.getAttribute("aria-label"),
       picture: picture.hidden ? "" : (picture.getAttribute("src") || "").split("/").pop(),
-      empty: document.querySelector<HTMLElement>("#player-empty")!.hidden ? "" : document.querySelector("#player-empty")!.textContent,
+      stale: picture.classList.contains("stale"),
+      notch: document.querySelector<HTMLElement>("#player-notch")!.hidden ? "" : document.querySelector("#player-notch")!.textContent,
       chapter: document.querySelector("#player-chapter")!.textContent,
       line: document.querySelector("#player-line")!.textContent,
       current: current.map((item) => Number(item.dataset.step)),
@@ -230,7 +231,7 @@ test("the player steps through a run by itself, and the step list follows it", {
     await page.locator('.receipt-list li[data-step="5"] button').click();
     await reach("5 / 40");
     const blind = await playerNow(page);
-    assert.deepEqual([blind.picture, blind.empty], ["", "No picture was recorded for this step."], "a step with no picture says so");
+    assert.deepEqual([blind.picture, blind.stale, blind.notch], ["shot-4.png", true, `BaoClicked "Row 5"No picture · showing step 4`], "a step with no picture shows the one before it, dimmed, under the notch");
 
     await page.locator('.receipt-chapter-head[data-receipt-step="11"]').click();
     await reach("11 / 40");
@@ -259,6 +260,47 @@ test("the player steps through a run by itself, and the step list follows it", {
     await page.locator("#run-receipt h2").filter({ hasText: "Run of 2" }).waitFor();
     await page.locator('[data-open-run="long"]').click();
     await reach("1 / 40");
+  } finally {
+    await browser.close(); await app.close();
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("steps with no picture show the last picture before them, or the run's first, dimmed under Bao's notch", { timeout: scaledMs(60_000) }, async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-receipt-notch-"));
+  const previousHome = process.env.HOME;
+  process.env.HOME = home;
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" });
+  try {
+    const shots = path.join(home, "shots", "runs", "gaps");
+    mkdirSync(shots, { recursive: true });
+    await page.goto(`http://127.0.0.1:${app.port}/fixture`);
+    await page.screenshot({ path: path.join(shots, "shot-3.png") });
+    copyFileSync(path.join(shots, "shot-3.png"), path.join(shots, "shot-6.png"));
+    // Steps 1, 2, 4 and 5 kept no picture.
+    app.library.saveRun(recorded("gaps", 6, (n) => n === 3 || n === 6 ? `shot-${n}.png` : undefined) as never);
+    await page.goto(`http://127.0.0.1:${app.port}/`);
+    await page.locator('[data-open-run="gaps"]').click();
+    await page.locator("#receipt-player").evaluate((node) => node.scrollIntoView());
+    const seen = [];
+    for (const step of [1, 2, 3, 4, 5, 6]) {
+      await page.locator(`.receipt-list li[data-step="${step}"] button`).click();
+      await page.waitForFunction((text) => document.querySelector("#player-count")?.textContent === text, `${step} / 6`);
+      const now = await playerNow(page);
+      seen.push([step, now.picture, now.stale, now.notch]);
+    }
+    assert.deepEqual(seen, [
+      [1, "shot-3.png", true, `BaoClicked "Row 1"No picture · showing step 3`],
+      [2, "shot-3.png", true, `BaoClicked "Row 2"No picture · showing step 3`],
+      [3, "shot-3.png", false, ""],
+      [4, "shot-3.png", true, `BaoClicked "Row 4"No picture · showing step 3`],
+      [5, "shot-3.png", true, `BaoClicked "Row 5"No picture · showing step 3`],
+      [6, "shot-6.png", false, ""],
+    ]);
+    assert.equal(await page.locator("#player-notch .notch .avatar svg").count(), 1, "the notch carries the Bao face");
   } finally {
     await browser.close(); await app.close();
     if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;

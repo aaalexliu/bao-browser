@@ -36,7 +36,9 @@ export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
 
   const stage = player.querySelector<HTMLElement>(".player-stage")!;
   const picture = player.querySelector<HTMLImageElement>("#player-picture")!;
-  const empty = player.querySelector<HTMLElement>("#player-empty")!;
+  const notch = player.querySelector<HTMLElement>("#player-notch")!;
+  const notchLine = player.querySelector<HTMLElement>("#player-notch-line")!;
+  const notchNote = player.querySelector<HTMLElement>("#player-notch-note")!;
   const chapter = player.querySelector<HTMLElement>("#player-chapter")!;
   const caption = player.querySelector<HTMLElement>("#player-line")!;
   const count = player.querySelector<HTMLElement>("#player-count")!;
@@ -54,16 +56,25 @@ export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
     list.scrollTo({ top: top - (list.clientHeight - row.offsetHeight) / 2, behavior: smooth && !calm ? "smooth" : "instant" });
   };
 
+  const pictured = [...rows].flatMap(([n, row]) => row.dataset.picture ? [n] : []);
+  /** The step whose picture the stage shows: the step's own, else the last one before it, else the run's first. */
+  const standIn = (step: number) => pictured.filter((n) => n <= step).pop() ?? pictured[0];
+
   const show = (step: number, scroll: "smooth" | "instant" | "none") => {
     state.step = Math.min(Math.max(1, step), total);
     const row = rows.get(state.step);
-    const src = row?.dataset.picture || "";
+    const shown = standIn(state.step);
+    const src = shown === undefined ? "" : rows.get(shown)!.dataset.picture!;
     if (src && picture.getAttribute("src") !== src) picture.src = src;
     picture.hidden = !src;
-    empty.hidden = Boolean(src);
+    const stale = shown !== state.step;
+    picture.classList.toggle("stale", stale);
+    notch.hidden = !stale;
     const line = row?.querySelector(".receipt-step-line")?.textContent || "";
-    const note = row?.dataset.pictureNote || "";
-    picture.alt = note || line;
+    notchLine.textContent = line;
+    notchNote.textContent = `No picture · showing step ${shown}`;
+    const note = stale ? "" : row?.dataset.pictureNote || "";
+    picture.alt = stale ? `No picture of step ${state.step}; step ${shown}'s picture` : note || line;
     caption.textContent = note ? `${line}. ${note}` : line;
     const section = row?.closest(".receipt-chapter");
     chapter.textContent = section?.querySelector(".receipt-chapter-title")?.textContent || "";
