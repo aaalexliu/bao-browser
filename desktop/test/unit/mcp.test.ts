@@ -85,6 +85,11 @@ test("closing stdin completes a queued catalog request with newline replies to h
 
 const cli = path.resolve(__dirname, "../../src/app/cli.js");
 
+/** What Claude Code and Codex hand the model for a tool result: structuredContent when the result has it, else the text blocks. */
+function modelReads(result: { structuredContent?: unknown; content?: { text?: string }[] }): string {
+  return result.structuredContent ? JSON.stringify(result.structuredContent) : (result.content ?? []).map((block) => block.text ?? "").join("\n");
+}
+
 function frame(msg: unknown): Buffer {
   return Buffer.from(frameRpc(msg, "json"));
 }
@@ -528,10 +533,11 @@ else process.stdout.write('native success');
     assert.match(shotText, /CHAT_A_MARKER/);
     const uiOpen = await ui.request("tools/call", { name: "start_task", arguments: { url, browser: "copy", task: "Read the marker" } }, 60_000);
     assert.equal(uiOpen.result?.isError, false);
-    uiRun = uiOpen.result?.structuredContent?.run_id ?? "";
-    assert.match(uiRun, /^run-/);
     const runKey = uiOpen.result!.content!.map((block) => block.text ?? "").find((text) => text.includes('"card"'));
+    uiRun = (JSON.parse(runKey ?? "null") as { run_id?: string } | null)?.run_id ?? "";
+    assert.match(uiRun, /^run-/);
     assert.deepEqual(JSON.parse(runKey ?? "null"), { run_id: uiRun, card: "run" }, "a host that drops _meta reads the run card's run from content");
+    assert.match(modelReads(uiOpen.result!), /Went to/, "Claude Code reads start_task's sentence");
     assert.equal(uiOpen.result?._meta?.baoViewer?.run?.id, uiRun);
     assert.equal(uiOpen.result?._meta?.baoViewer?.run?.name, "Read the marker");
     assert.equal(uiOpen.result?._meta?.baoViewer?.live, true, "the card follows the run while it records");
@@ -555,7 +561,8 @@ else process.stdout.write('native success');
     assert.match(againText, new RegExp(run));
     const uiAgain = await ui.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: uiRun } }, 30_000);
     assert.equal(uiAgain.result?.isError, false);
-    assert.equal(uiAgain.result?.structuredContent?.run_id, uiRun);
+    assert.match(modelReads(uiAgain.result!), /CHAT_A_MARKER/, "Claude Code in third-party Claude Desktop reads the snapshot text");
+    assert.match(modelReads(uiAgain.result!), new RegExp(uiRun));
   } finally {
     if (headed === undefined) delete process.env.BAO_HEADED;
     else process.env.BAO_HEADED = headed;
