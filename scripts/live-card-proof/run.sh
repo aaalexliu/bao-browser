@@ -133,7 +133,8 @@ for turn in 1 2; do
   fi
   # The one card sits in turn 1, at the top of the chat. The chat's title repeats turn 1's words, so scroll to
   # the top instead of looking the message up.
-  for _ in $(seq 1 25); do vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=3 > /dev/null; done
+  # Claude drops wheel events sent back to back, so pace them.
+  for _ in $(seq 1 40); do vx agent-desktop mouse-wheel --headed --x 1130 --y 900 --dy=3 > /dev/null; sleep 0.5; done
   sleep 2
   shoot "${names[$((turn - 1))]}"
   if ((turn == 1)); then
