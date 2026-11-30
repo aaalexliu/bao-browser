@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -101,6 +101,32 @@ test("a release Bao offers no update when the newest release is the same version
     assert.equal(u.view(), null, `release ${release}`);
     assert.equal(existsSync(s.downloads), false, `release ${release} is not downloaded`);
   }
+});
+
+test("Bao removes an unpacked update left beside the app when it starts", async (t) => {
+  const s = setup("0.3.6", "0.3.6");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  mkdirSync(path.join(path.dirname(s.app), ".bao-update-left", "Bao.app"), { recursive: true });
+  const { u } = updater(s, { trust: trust(s.app, true) });
+  t.after(() => u.close());
+  assert.deepEqual(readdirSync(path.dirname(s.app)), ["Bao.app"]);
+});
+
+// macOS runs a quarantined copy, and an app opened from a downloaded disk image, from a read-only AppTranslocation
+// folder whose listing fails (ERANGE on macOS 27). A folder this user can neither list nor write stands in for it.
+test("a release Bao starts from a folder it cannot list or write, and offers no update", async (t) => {
+  const s = setup("0.3.6", "0.3.9");
+  const folder = path.dirname(s.app);
+  chmodSync(folder, 0o111);
+  t.after(() => {
+    chmodSync(folder, 0o755);
+    rmSync(s.root, { recursive: true, force: true });
+  });
+  const { u } = updater(s, { trust: trust(s.app, true) });
+  t.after(() => u.close());
+  await u.check();
+  assert.equal(u.view(), null);
+  assert.equal(existsSync(s.downloads), false, "nothing is downloaded");
 });
 
 test("a release Bao offers a newer release once its download passes every check", { skip: needsDitto }, async (t) => {
