@@ -1,0 +1,12 @@
+2026-12-01T01:28:10.000Z driver: before: build run 46552651673, proof/ale-535-before-2 30a90ce7 = main 5be7a31c + version 0.3.8 TeamIdentifier=X5NS8BYVVK  source=Notarized Developer ID version 0.3.8
+bao 4799 home /tmp/ale535/rel/run-before/home/Library/Application Support/bao
+2026-12-01T01:28:12.000Z driver: Bao.app pid 12334 up; feed has 0.3.8
+2026-12-01T01:28:22.190Z feed: GET /release.json (version 0.3.8) from p12286 cnode p12727 cnode
+2026-12-01T01:28:32.000Z driver: feed now has the real 0.3.9 release
+2026-12-01T01:28:34.000Z driver: launch+25s: Finder is front
+2026-12-01T01:28:37.000Z driver: launch+25s: open Bao.app; front pid 12334
+2026-12-01T01:28:38.000Z driver: update: null
+2026-12-01T01:33:34.000Z driver: launch+5m20s: Finder is front
+2026-12-01T01:33:37.000Z driver: launch+5m20s: open Bao.app; front pid 12334
+2026-12-01T01:36:01.000Z driver: update: null
+2026-12-01T01:36:06.000Z driver: stopped

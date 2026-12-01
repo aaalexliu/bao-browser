@@ -1,0 +1,24 @@
+2026-12-01T01:36:07.000Z driver: after: build run 46552644099, proof/ale-535-after-2 07b21986 = PR head 7e864ca7 + version 0.3.8 TeamIdentifier=X5NS8BYVVK  source=Notarized Developer ID version 0.3.8
+bao 4799 home /tmp/ale535/rel/run-after/home/Library/Application Support/bao
+2026-12-01T01:36:10.000Z driver: Bao.app pid 18862 up; feed has 0.3.8
+2026-12-01T01:36:19.651Z feed: GET /release.json (version 0.3.8) from p18748 cnode p19131 cnode
+2026-12-01T01:36:30.000Z driver: feed now has the real 0.3.9 release
+2026-12-01T01:36:33.000Z driver: launch+25s: Finder is front
+2026-12-01T01:36:36.000Z driver: launch+25s: open Bao.app; front pid 18862
+2026-12-01T01:36:36.000Z driver: update: null
+2026-12-01T01:41:33.000Z driver: launch+5m20s: Finder is front
+bao update: the window came to the front; checking for a newer release
+2026-12-01T01:41:33.945Z feed: GET /release.json (version 0.3.9) from p18748 cnode p19131 cnode
+2026-12-01T01:41:34.017Z feed: GET /Bao-0.3.9-darwin-arm64.zip from p18748 cnode p19131 cnode
+2026-12-01T01:41:36.000Z driver: launch+5m20s: open Bao.app; front pid 18862
+bao update: Bao 0.3.9 is ready to install
+2026-12-01T01:41:39.000Z driver: update: {"version":"0.3.9","phase":"ready"}
+2026-12-01T01:41:55.000Z driver: launch+5m20s, again: Finder is front
+2026-12-01T01:41:58.000Z driver: launch+5m20s, again: open Bao.app; front pid 18862
+2026-12-01T01:42:03.000Z driver: update: {"version":"0.3.9","phase":"ready"}
+2026-12-01T01:47:02.000Z driver: launch+10m50s: Finder is front
+bao update: the window came to the front; checking for a newer release
+2026-12-01T01:47:03.303Z feed: GET /release.json (version 0.3.9) from p18748 cnode p19131 cnode
+2026-12-01T01:47:06.000Z driver: launch+10m50s: open Bao.app; front pid 18862
+2026-12-01T01:47:16.000Z driver: update: {"version":"0.3.9","phase":"ready"}
+2026-12-01T01:47:20.000Z driver: stopped
