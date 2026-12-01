@@ -7,7 +7,7 @@ import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
 
-test("the footer shows Update only for a checked release, and a click asks the server to install it", { timeout: scaledMs(60_000) }, async () => {
+test("the footer shows Update only for a checked release, a refusal shows as a note under it, and a click asks the server to install it", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-update-pill-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
@@ -24,11 +24,19 @@ test("the footer shows Update only for a checked release, and a click asks the s
     const page = await browser.newPage();
     page.setDefaultTimeout(8_000);
     let update: unknown = null;
-    let answer: { status: number; json: unknown } = { status: 200, json: { ok: true } };
+    let answer: { status: number; json: unknown } | "unreachable" = { status: 200, json: { ok: true } };
     const posts: string[] = [];
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
     await page.route("**/api/state", (route) => route.fulfill({ json: { ...state, update } }));
     await page.route("**/api/update", (route) => {
       posts.push(route.request().method());
+      if (answer === "unreachable") return route.abort();
+      // The server starts the swap and reports it in its state, as Updater.install does.
+      if (answer.status === 200) update = { version: "0.3.8", phase: "installing" };
       return route.fulfill(answer);
     });
     await page.goto(url);
@@ -58,28 +66,32 @@ test("the footer shows Update only for a checked release, and a click asks the s
     assert.ok(Math.abs((box.top + box.bottom) / 2 - (name.top + name.bottom) / 2) <= 1, "the pill is centered on the Bao line");
     assert.ok(box.bottom <= status.top + 1, "the status line runs below the pill, not under it");
 
+    const note = page.locator("#rail #update-note[role=status]");
+    assert.equal(await note.innerText(), "", "no note before a click");
     answer = { status: 409, json: { error: "Finish or stop the run first. Updating restarts Bao." } };
-    const shown = new Promise<string>((resolve) => page.once("dialog", (dialog) => {
-      resolve(dialog.message());
-      void dialog.dismiss();
-    }));
     await pill.click();
-    assert.equal(await shown, "Finish or stop the run first. Updating restarts Bao.");
-    await page.waitForFunction(() => {
-      const button = document.querySelector<HTMLButtonElement>("#update-app");
-      return button?.textContent === "Update" && !button.disabled;
-    });
+    await page.waitForFunction(() => document.querySelector("#update-note")?.textContent === "Finish or stop the run first. Updating restarts Bao.");
+    assert.equal(await pill.innerText(), "Update", "a refused click leaves the pill ready for another try");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "update-app", "focus stays on the pill");
+
+    answer = "unreachable";
+    await pill.click();
+    await page.waitForFunction(() => document.querySelector("#update-note")?.textContent === "Bao could not start the update. Try again.");
 
     answer = { status: 200, json: { ok: true } };
     await pill.click();
-    await page.waitForFunction(() => document.querySelector<HTMLButtonElement>("#update-app")?.disabled === true);
-    assert.equal(await pill.innerText(), "Updating…");
-    assert.deepEqual(posts, ["POST", "POST"]);
+    await page.waitForFunction(() => document.querySelector("#update-app")?.textContent === "Updating…");
+    assert.equal(await note.innerText(), "", "the note clears once the update starts");
+    assert.equal(await pill.getAttribute("aria-disabled"), "true");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "update-app", "focus stays on the pill while it updates");
+    await pill.click({ force: true }); // Playwright will not click an aria-disabled button on its own
+    await page.waitForTimeout(300); // room for a POST that should not come
+    assert.deepEqual(posts, ["POST", "POST", "POST"], "a click while updating sends nothing");
+    assert.deepEqual(dialogs, [], "no click opens a dialog");
 
-    update = { version: "0.3.8", phase: "installing" };
     await page.reload();
-    await page.waitForFunction(() => document.querySelector<HTMLButtonElement>("#update-app")?.disabled === true);
-    assert.equal(await pill.innerText(), "Updating…");
+    await page.waitForFunction(() => document.querySelector("#update-app")?.textContent === "Updating…");
+    assert.equal(await pill.getAttribute("aria-disabled"), "true");
   } finally {
     await browser.close();
     await app.close();
