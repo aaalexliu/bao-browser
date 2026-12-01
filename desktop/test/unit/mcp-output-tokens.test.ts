@@ -56,7 +56,8 @@ test("each step stores the o200k_base tokens of the text Bao returned for it, an
 
     await ui.request("initialize", { protocolVersion: "2024-11-05", capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }, clientInfo: { name: "scripted", version: "0" } });
     const started = await ui.call("start_task", { url, browser: "copy", task: "Read the menu" });
-    uiRun = started.result?.structuredContent?.run_id ?? "";
+    const runKey = started.result?.content?.map((block) => block.text ?? "").find((text) => text.includes('"card":"run"'));
+    uiRun = (JSON.parse(runKey ?? "null") as { run_id?: string } | null)?.run_id ?? "";
     assert.match(uiRun, /^run-/);
     assert.deepEqual(stepTokens(ui.library, uiRun), [tokens(started.result?.content ?? [])], "start_task counts the blocks an MCP Apps host hands the model");
   } finally {

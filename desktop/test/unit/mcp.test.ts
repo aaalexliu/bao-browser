@@ -85,6 +85,11 @@ test("closing stdin completes a queued catalog request with newline replies to h
 
 const cli = path.resolve(__dirname, "../../src/app/cli.js");
 
+/** What Claude Code and Codex hand the model for a tool result: structuredContent when the result has it, else the text blocks. */
+function modelReads(result: { structuredContent?: unknown; content?: { text?: string }[] }): string {
+  return result.structuredContent ? JSON.stringify(result.structuredContent) : (result.content ?? []).map((block) => block.text ?? "").join("\n");
+}
+
 function frame(msg: unknown): Buffer {
   return Buffer.from(frameRpc(msg, "json"));
 }
@@ -96,7 +101,7 @@ interface Reply {
     capabilities?: Record<string, unknown>;
     resources?: { uri: string; mimeType: string }[];
     contents?: { uri: string; mimeType: string; text: string; _meta?: unknown }[];
-    structuredContent?: { command: string; status: string; error?: string; run_id: string | null; step_id: string | null };
+    structuredContent?: unknown;
     _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; name?: string; modelCalls: number | null }; live?: boolean; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
     tools?: { name: string; description?: string; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
     instructions?: string;
@@ -289,24 +294,18 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     assert.equal(tools.find((tool) => tool.name === "agent_browser")?._meta?.ui?.resourceUri, undefined, "agent_browser calls draw no card");
     assert.equal(tools.find((tool) => tool.name === "finish_task")?._meta?.ui?.resourceUri, VIEWER_URI);
     assert.deepEqual(tools.find((tool) => tool.name === "open_browser_card")?._meta?.ui?.visibility, ["app"]);
-    const schema = tools.find((tool) => tool.name === "agent_browser")?.outputSchema;
-    assert.ok(schema);
-    assert.equal(schema.required.includes("results"), false);
-    assert.equal(Object.hasOwn(schema.properties, "results"), false);
+    for (const name of ["agent_browser", "start_task"]) assert.equal(tools.find((tool) => tool.name === name)?.outputSchema, undefined, `${name} declares no structured result for Claude Code to read in place of its text`);
     const browserError = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot" } });
     assert.equal(browserError.result?.isError, false);
-    assert.equal(browserError.result?.structuredContent?.status, "failed");
-    assert.equal(browserError.result?.structuredContent?.error, "start agent-browser with open before sending commands");
+    assert.equal(browserError.result?.structuredContent, undefined);
     assert.equal(browserError.result?._meta?.baoToolCard?.picture.kind, "unavailable");
-    assert.equal(browserError.result?.structuredContent?.run_id, null);
     assert.deepEqual(JSON.parse(browserError.result!.content!.at(-1)!.text!), { run_id: null, step_id: null, status: "failed" });
-    assert.equal(Object.hasOwn(browserError.result!.structuredContent!, "results"), false);
-    assert.notEqual(browserError.result?.content?.[0]?.text, browserError.result?.structuredContent?.error);
+    assert.notEqual(browserError.result?.content?.[0]?.text, "start agent-browser with open before sending commands");
     assert.equal(browserError.result?.content?.[1]?.text, "start agent-browser with open before sending commands");
     const invalidCommand = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "retired" } });
     assert.equal(invalidCommand.result?.isError, false);
-    assert.equal(invalidCommand.result?.structuredContent?.status, "failed");
-    assert.equal(invalidCommand.result?.content?.[1]?.text, invalidCommand.result?.structuredContent?.error);
+    assert.deepEqual(JSON.parse(invalidCommand.result!.content!.at(-1)!.text!), { run_id: null, step_id: null, status: "failed" });
+    assert.equal(invalidCommand.result?.content?.[1]?.text, "unknown agent-browser command");
     const resources = await mcp.request("resources/list");
     assert.equal(resources.result?.resources?.length, 1);
     assert.equal(resources.result?.resources?.[0]?.uri, VIEWER_URI);
@@ -528,10 +527,11 @@ else process.stdout.write('native success');
     assert.match(shotText, /CHAT_A_MARKER/);
     const uiOpen = await ui.request("tools/call", { name: "start_task", arguments: { url, browser: "copy", task: "Read the marker" } }, 60_000);
     assert.equal(uiOpen.result?.isError, false);
-    uiRun = uiOpen.result?.structuredContent?.run_id ?? "";
-    assert.match(uiRun, /^run-/);
     const runKey = uiOpen.result!.content!.map((block) => block.text ?? "").find((text) => text.includes('"card"'));
+    uiRun = (JSON.parse(runKey ?? "null") as { run_id?: string } | null)?.run_id ?? "";
+    assert.match(uiRun, /^run-/);
     assert.deepEqual(JSON.parse(runKey ?? "null"), { run_id: uiRun, card: "run" }, "a host that drops _meta reads the run card's run from content");
+    assert.match(modelReads(uiOpen.result!), /Went to/, "Claude Code reads start_task's sentence");
     assert.equal(uiOpen.result?._meta?.baoViewer?.run?.id, uiRun);
     assert.equal(uiOpen.result?._meta?.baoViewer?.run?.name, "Read the marker");
     assert.equal(uiOpen.result?._meta?.baoViewer?.live, true, "the card follows the run while it records");
@@ -555,7 +555,8 @@ else process.stdout.write('native success');
     assert.match(againText, new RegExp(run));
     const uiAgain = await ui.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: uiRun } }, 30_000);
     assert.equal(uiAgain.result?.isError, false);
-    assert.equal(uiAgain.result?.structuredContent?.run_id, uiRun);
+    assert.match(modelReads(uiAgain.result!), /CHAT_A_MARKER/, "Claude Code in third-party Claude Desktop reads the snapshot text");
+    assert.match(modelReads(uiAgain.result!), new RegExp(uiRun));
   } finally {
     if (headed === undefined) delete process.env.BAO_HEADED;
     else process.env.BAO_HEADED = headed;

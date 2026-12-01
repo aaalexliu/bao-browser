@@ -209,7 +209,7 @@ function client(env: NodeJS.ProcessEnv, agent: boolean, group: boolean) {
         ...(run ? { run_id: run } : {}), ...extra } });
       const structuredRun = result.structuredContent?.run_id;
       const named = typeof structuredRun === "string" && structuredRun ? structuredRun
-        : result.content?.map((block) => /^Run (\S+)(?: · \w+)?$/.exec(block.text ?? "")?.[1]).find(Boolean);
+        : result.content?.map((block) => /^Run (\S+)(?: · \w+)?$|^\{"run_id":"([^"]+)"/.exec(block.text ?? "")?.slice(1).find(Boolean)).find(Boolean);
       if (named) run = named;
       return result;
     },
@@ -883,7 +883,7 @@ test("MCP find and diff reach the agent result, and finish_task keeps the owner 
   assert.equal((await c.call("open", ["http://127.0.0.1/"])).isError, false);
   const rejected = await c.call("click", ["@e1"], { find: { text: "x" } });
   assert.equal(rejected.isError, false, "a UI host draws the failed card, so the result is not an error result");
-  assert.equal(rejected.structuredContent?.status, "failed");
+  assert.equal((JSON.parse(rejected.content?.at(-1)?.text ?? "null") as { status?: string } | null)?.status, "failed");
   assert.match(rejected.content?.map((block) => block.text).join("\n") ?? "", /only accepted on snapshot/);
   const found = await c.call("snapshot", [], { find: { text: "search", role: "button" } });
   assert.equal(found.isError, false);
