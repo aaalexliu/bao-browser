@@ -20,6 +20,7 @@ import * as profiles from "../../src/engines/chrome-profile-copy";
 import { consolePane, runConsoleLines, type RunSummary } from "../../src/app/views";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
+import { firstPage } from "../support/first-page";
 import { scaledMs } from "../runtime";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6S8AAAAASUVORK5CYII=", "base64");
@@ -271,7 +272,7 @@ test("live proxy keeps run identity across validation and owner-wall returns and
   const { portFile, closed, isClosed, close } = chrome;
   const endpoint = await readDevToolsActivePort(portFile);
   observer = await testChromium.connectOverCDP(`http://127.0.0.1:${endpoint.port}`);
-  const page = observer.contexts()[0]!.pages()[0]!;
+  const page = await firstPage(observer.contexts()[0]!);
   await page.goto("about:blank");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1200, deviceScaleFactor: 2, mobile: false });
