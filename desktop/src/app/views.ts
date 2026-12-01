@@ -233,14 +233,17 @@ export function rail(state: ShellState, screen: Screen = "runs"): string {
   const current = shellScreens[shellScreen(screen)].place;
   return `<button id="sidebar-close" type="button" aria-label="Close sidebar">Close</button>
     <nav aria-label="Places">${shellPlaces.map((place) => `<button type="button" data-place="${place.id}" data-screen="${place.screen}"${current === place.id ? ` class="on" aria-current="page"` : ""}>${icon(place.icon)} <span>${place.label}</span>${place.id === "runs" ? `<span class="place-count" id="attention" data-count="${count}" aria-label="${needsYouText(count, Boolean(state.runs?.length))}">${count || ""}</span>` : ""}</button>`).join("")}</nav>
-    <div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button>${updatePill(state.update)}</div>`;
+    <div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button>${updatePill(state.update)}</div>${state.update ? `<p id="update-note" class="update-note" role="status"></p>` : ""}`;
 }
 
-/** The Update pill beside the footer once a newer release is downloaded and checked. */
+/**
+ * The Update pill beside the footer once a newer release is downloaded and checked. While installing it stays
+ * focusable, so a keyboard owner keeps their place; the client ignores its clicks.
+ */
 function updatePill(update: UpdateView | undefined): string {
   if (!update) return "";
   const installing = update.phase === "installing";
-  return `<button type="button" id="update-app" class="update-pill" title="Bao ${esc(update.version)} is ready. Bao restarts to install it."${installing ? " disabled" : ""}>${installing ? "Updating…" : "Update"}</button>`;
+  return `<button type="button" id="update-app" class="update-pill" title="Bao ${esc(update.version)} is ready. Bao restarts to install it."${installing ? ' aria-disabled="true"' : ""}>${installing ? "Updating…" : "Update"}</button>`;
 }
 
 export function shellList(screen: Screen, state: ShellState, selectedRun = "", available = true): string {

@@ -63,6 +63,8 @@ const tourAsked = new Set<MacGrant>();
 let tourTask = "";
 /** The note under the tour's last Copy, kept when a state poll redraws the page. */
 let tourNote: { box: "sample" | "task"; text: string } | undefined;
+/** Why the last Update click did not start the update, shown under the footer until the next click. */
+let updateNote = "";
 /** The agent rows the tour's Connect page and Settings show, read when either opens. */
 let agents: AgentRow[] | undefined;
 try {
@@ -454,15 +456,21 @@ function bind(): void {
     };
   });
   const update = document.getElementById("update-app") as HTMLButtonElement | null;
+  const note = document.getElementById("update-note");
+  if (note) note.textContent = updateNote;
   if (update) update.onclick = async () => {
-    update.disabled = true;
-    update.textContent = "Updating…";
+    if (update.getAttribute("aria-disabled") === "true") return;
+    updateNote = "";
+    if (note) note.textContent = "";
     const response = await fetch("/api/update", { method: "POST" }).catch(() => null);
-    if (response?.ok) return;
-    const body = await response?.json().catch(() => null) as { error?: string } | null;
-    update.disabled = false;
-    update.textContent = "Update";
-    alert(body?.error || "Bao could not start the update. Try again.");
+    if (!response?.ok) {
+      const body = await response?.json().catch(() => null) as { error?: string } | null;
+      updateNote = body?.error || "Bao could not start the update. Try again.";
+      if (note) note.textContent = updateNote;
+    }
+    // The server's state says Updating… once it starts, and drops a pill whose update is gone.
+    renderKey = "";
+    await refresh().catch(() => undefined);
   };
   const importLogin = document.querySelector<HTMLButtonElement>('#settings [data-screen="logins"]');
   if (importLogin) importLogin.onclick = () => navigate("logins");
