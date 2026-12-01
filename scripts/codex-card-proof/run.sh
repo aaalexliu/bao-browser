@@ -220,6 +220,15 @@ cli_send() {
   die "the Codex CLI did not send \"$1\""
 }
 logged_or_missed() { logged "$1" || test "$(misses)" -gt "$2"; }
+# Terminal sizes its window in whole character cells and keeps it above the Dock, so asking for 1200x1760 at (0, 30)
+# gives 1199x1699 points: 166x110 cells and 2398x3398 px shots. resize-window then exits 1 because it checks for the
+# size it asked for, and a move or resize can also miss a window that just opened, so read the window's bounds back.
+terminal_bounds() { vx agent-desktop list-windows --app Terminal | jq -er --arg id "$1" '.data[] | select(.id == $id) | .bounds | "\(.width | floor)x\(.height | floor) at (\(.x | floor), \(.y | floor))"'; }
+place_terminal() {
+  vx agent-desktop move-window --app Terminal --window-id "$1" --x 0 --y 30 > /dev/null || true
+  vx agent-desktop resize-window --app Terminal --window-id "$1" --width 1200 --height 1760 > /dev/null || true
+  test "$(terminal_bounds "$1")" = "1199x1699 at (0, 30)"
+}
 no_cli_window() { ! terminal_window > /dev/null 2>&1; }
 # One CLI pass: shots named $1-<n>-<name>.png, the CLI started with the flags after $1.
 cli_pass() {
@@ -231,8 +240,8 @@ cli_pass() {
   vx open -a Terminal /Users/admin/proof/codex.command
   until_ok 60 terminal_window || die "Terminal did not open"
   window=$(terminal_window)
-  vx agent-desktop move-window --app Terminal --window-id "$window" --x 0 --y 30 > /dev/null || true
-  vx agent-desktop resize-window --app Terminal --window-id "$window" --width 1200 --height 1760 > /dev/null || true
+  until_ok 60 place_terminal "$window" ||
+    die "Terminal's window did not take 1199x1699 at (0, 30); it is $(terminal_bounds "$window" 2> /dev/null || echo gone)"
   sleep 10
   cli_send "Bao card proof, warm up" 'text "Bao card proof"'
   sleep 10
