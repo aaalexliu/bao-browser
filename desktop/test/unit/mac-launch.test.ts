@@ -93,7 +93,7 @@ test("a drag that starts on the Accessibility guide's text, away from Bao's icon
       path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
     const app = path.join(root, "Bao.app");
-    // x=40 is on Bao's icon; x=400 is on the guide's line, far right of it.
+    // x=40 is on Bao's icon; x=400 is on the card's Bao row, far right of the icon.
     const out = execFileSync(bin, ["drag", app], { encoding: "utf8", timeout: scaledMs(20_000) });
     assert.equal(out, `icon ${app}\ntext ${app}\nfiles none\n`);
   } finally {
