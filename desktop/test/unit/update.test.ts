@@ -233,15 +233,14 @@ test("a check still running when Update is clicked leaves the chosen update alon
   assert.equal(appVersion(s.app), "0.3.7");
 });
 
-test("Update refuses while a run would be cut off, and leaves the app alone", { skip: needsDitto }, async (t) => {
+test("Update refuses while work would be cut off, says why, and leaves the app alone", { skip: needsDitto }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   let quit = 0;
-  const { u } = updater(s, { trust: trust(s.app, true), busy: () => true, quit: () => { quit += 1; } });
+  const { u } = updater(s, { trust: trust(s.app, true), busy: () => "Finish the work first.", quit: () => { quit += 1; } });
   t.after(() => u.close());
   await u.check();
-  const result = u.install();
-  assert.equal(result.ok, false);
+  assert.deepEqual(u.install(), { ok: false, error: "Finish the work first." });
   assert.deepEqual(u.view(), { version: "0.3.7", phase: "ready" });
   assert.equal(quit, 0);
   assert.equal(appVersion(s.app), "0.3.6");

@@ -59,8 +59,8 @@ export interface UpdaterOptions {
   /** Where the release zip is cached, shared with the installer. */
   downloads?: string;
   trust?: Trust;
-  /** True while a local run or recording would be cut off by a restart. */
-  busy?: () => boolean;
+  /** Why a restart now would cut off work the app's server owns, or undefined. Update refuses with that text. */
+  busy?: () => string | undefined;
   /** Quits the running Bao.app. The swap starts once pid exits. */
   quit?: () => void;
   /** The pid the swap waits for. Defaults to the Bao window process that started this server; with neither, no update is offered. */
@@ -285,7 +285,8 @@ export function startUpdater(opts: UpdaterOptions): Updater {
     install() {
       if (!app || !update) return { ok: false, error: "No update is ready." };
       if (update.phase === "installing") return { ok: true };
-      if (opts.busy?.()) return { ok: false, error: "Finish or stop the run first. Updating restarts Bao." };
+      const busy = opts.busy?.();
+      if (busy) return { ok: false, error: busy };
       const { pid, stage, version } = update;
       update = { ...update, phase: "installing" };
       const child = spawn("/bin/sh", ["-c", SWAP_SCRIPT, "bao-update", String(pid), app, stage, opts.opener || "/usr/bin/open"], { detached: true, stdio: "ignore" });
