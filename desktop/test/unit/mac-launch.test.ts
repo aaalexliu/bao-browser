@@ -93,9 +93,35 @@ test("a drag that starts on the Accessibility guide's text, away from Bao's icon
       path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
     const app = path.join(root, "Bao.app");
-    // x=40 is on Bao's icon; x=400 is on the guide's line, far right of it.
+    // x=40 is on Bao's icon; x=400 is on the card's Bao row, far right of the icon.
     const out = execFileSync(bin, ["drag", app], { encoding: "utf8", timeout: scaledMs(20_000) });
     assert.equal(out, `icon ${app}\ntext ${app}\nfiles none\n`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the guide card sits in System Settings' right pane along its bottom, clear of the sidebar, as Hex's does", { skip: launcherSkip() }, () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-perm-place-")));
+  try {
+    const bin = path.join(root, "bao-permissions-test");
+    execFileSync("cc", [
+      "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
+      "-framework", "Foundation", "-framework", "AppKit", "-framework", "ApplicationServices",
+      path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
+    ], { stdio: "inherit", timeout: scaledMs(60_000) });
+    const place = (x: number, y: number, w: number, h: number) => {
+      const [cx, cy, cw, ch] = execFileSync(bin, ["place", String(x), String(y), String(w), String(h)], { encoding: "utf8" }).trim().split(" ").map(Number);
+      return { left: cx!, bottom: cy!, right: cx! + cw!, top: cy! + ch! };
+    };
+    // Settings on macOS 27.2 in a 1440x900 VM: 740 x 624 at x 350, its sidebar ending at x 582 (ALE-552).
+    const card = place(350, 187, 740, 624);
+    assert.ok(card.left >= 582 && card.right <= 1090, `the card leaves the right pane: ${JSON.stringify(card)}`);
+    assert.ok(card.bottom >= 187 && card.bottom <= 187 + 20, `the card is not along Settings' bottom: ${JSON.stringify(card)}`);
+    assert.ok(card.right - card.left >= 440, `the card is narrower than the list: ${JSON.stringify(card)}`);
+    // A window too narrow for a side-by-side pane still gets the card inside it.
+    const narrow = place(100, 100, 500, 400);
+    assert.ok(narrow.left >= 100 && narrow.right <= 600 && narrow.right - narrow.left >= 440, JSON.stringify(narrow));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -27,6 +27,15 @@ static NSString *const kFilesPurpose = @"Finds your running Chrome and its profi
 /* Bao is usually listed already (see allowAccessibility), but a person can remove its row, so the line covers both. */
 static NSString *const kDragLine = @"Turn on Bao in the list above. Not there? Drag Bao in.";
 static NSString *const kFilesLine = @"Under Bao, turn on Google Chrome";
+/* The guide is a rounded card, as Hex's is: a line on top and, in the Accessibility guide, a Bao row to drag. */
+static const CGFloat kGuideRadius = 16;
+static const CGFloat kGuideInset = 16;
+static const CGFloat kGuideTileHeight = 44;
+static const CGFloat kGuideLineBand = 48;
+/* System Settings' sidebar width, measured on macOS 27.2. The guide sits in the pane to its right, under the
+ * list it points to. Bao cannot read Settings' layout before it has the grant. */
+static const CGFloat kSettingsSidebar = 232;
+static const CGFloat kGuideMargin = 12;
 
 static NSString *bundlePath(void) {
   char buf[4096];
@@ -112,14 +121,21 @@ static NSRect settingsFrame(void) {
   return found;
 }
 
+/* Inside Settings' right pane, along its bottom edge, under the list. A Settings window too narrow for that
+ * gets the card across its whole width. */
+static NSRect guideFrame(NSRect settings, CGFloat height) {
+  CGFloat left = NSWidth(settings) - kSettingsSidebar >= 360 ? kSettingsSidebar + kGuideMargin : kGuideMargin;
+  return NSMakeRect(NSMinX(settings) + left, NSMinY(settings) + kGuideMargin, NSWidth(settings) - left - kGuideMargin, height);
+}
+
 /* Bao.app's own icon, from its CFBundleIconFile. */
 static void drawBaoIcon(NSString *appPath, NSRect rect) {
   NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:appPath];
   [icon drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 }
 
-/* The whole guide bar. In the Accessibility guide it is also the drag source for Bao.app,
- * so a drag that starts anywhere on the bar carries Bao, as Hex's bar does. */
+/* The guide card. In the Accessibility guide it is also the drag source for Bao.app,
+ * so a drag that starts anywhere on the card carries Bao, as Hex's card does. */
 @interface BaoGuideView : NSView <NSDraggingSource>
 @property(copy) NSString *line;
 @property(copy) NSString *appPath;
@@ -129,14 +145,15 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 @end
 
 @implementation BaoGuideView
-- (BOOL)isOpaque { return YES; }
+- (BOOL)isOpaque { return NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (BOOL)dark {
   NSString *name = [self.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
   return [name isEqualToString:NSAppearanceNameDarkAqua];
 }
+/* The row under the line that holds Bao's icon and name, the thing a person drags. */
 - (NSRect)tileRect {
-  return NSMakeRect(16, (NSHeight(self.bounds) - 48) / 2, 48, 48);
+  return NSMakeRect(kGuideInset, kGuideInset, NSWidth(self.bounds) - kGuideInset * 2, kGuideTileHeight);
 }
 - (void)resetCursorRects {
   if (self.draggable) [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor];
@@ -164,31 +181,41 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 }
 - (void)drawRect:(NSRect)dirty {
   BOOL dark = [self dark];
-  NSColor *bg = dark ? [NSColor colorWithCalibratedWhite:0.14 alpha:1] : [NSColor colorWithCalibratedWhite:0.96 alpha:1];
+  NSColor *bg = dark ? [NSColor colorWithCalibratedWhite:0.17 alpha:1] : NSColor.whiteColor;
   NSColor *fg = dark ? NSColor.whiteColor : [NSColor colorWithCalibratedWhite:0.1 alpha:1];
+  NSColor *edge = [NSColor colorWithCalibratedWhite:dark ? 1 : 0 alpha:dark ? 0.16 : 0.12];
+  /* The window is clear; the card is this rounded shape, so its corners show what lies behind. */
+  NSBezierPath *card = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5) xRadius:kGuideRadius yRadius:kGuideRadius];
   [bg setFill];
-  NSRectFill(self.bounds);
-  NSDictionary *arrowAttrs = @{
-    NSFontAttributeName: [NSFont systemFontOfSize:16 weight:NSFontWeightSemibold],
-    NSForegroundColorAttributeName: fg,
-  };
+  [card fill];
+  [edge setStroke];
+  card.lineWidth = 1;
+  [card stroke];
   NSDictionary *textAttrs = @{
-    NSFontAttributeName: [NSFont systemFontOfSize:14 weight:NSFontWeightMedium],
+    NSFontAttributeName: [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold],
     NSForegroundColorAttributeName: fg,
   };
-  CGFloat textX = 16;
-  if (self.draggable) {
-    drawBaoIcon(self.appPath, [self tileRect]);
-    textX = 76;
-  }
-  /* Center the arrow and the line on the bar's middle. */
-  CGFloat mid = NSHeight(self.bounds) / 2;
-  NSSize arrow = [@"↑" sizeWithAttributes:arrowAttrs];
-  [@"↑" drawAtPoint:NSMakePoint(textX, mid - arrow.height / 2) withAttributes:arrowAttrs];
-  CGFloat width = NSWidth(self.bounds) - textX - 22 - 16;
-  NSRect fit = [self.line boundingRectWithSize:NSMakeSize(width, 60) options:NSStringDrawingUsesLineFragmentOrigin attributes:textAttrs];
+  /* The line sits in the band above the tile, or in the middle of a card with no tile. */
+  CGFloat bandBottom = self.draggable ? NSMaxY([self tileRect]) : 0;
+  CGFloat mid = (bandBottom + NSHeight(self.bounds)) / 2;
+  NSString *text = [@"↑  " stringByAppendingString:self.line];
+  CGFloat width = NSWidth(self.bounds) - kGuideInset * 2;
+  NSRect fit = [text boundingRectWithSize:NSMakeSize(width, 60) options:NSStringDrawingUsesLineFragmentOrigin attributes:textAttrs];
   CGFloat height = ceil(NSHeight(fit));
-  [self.line drawInRect:NSMakeRect(textX + 22, mid - height / 2, width, height) withAttributes:textAttrs];
+  [text drawInRect:NSMakeRect(kGuideInset, mid - height / 2, width, height) withAttributes:textAttrs];
+  if (!self.draggable) return;
+  NSRect tile = [self tileRect];
+  NSBezierPath *row = [NSBezierPath bezierPathWithRoundedRect:tile xRadius:10 yRadius:10];
+  [[NSColor colorWithCalibratedWhite:dark ? 1 : 0 alpha:dark ? 0.1 : 0.07] setFill];
+  [row fill];
+  CGFloat icon = 30;
+  drawBaoIcon(self.appPath, NSMakeRect(NSMinX(tile) + 12, NSMidY(tile) - icon / 2, icon, icon));
+  NSDictionary *nameAttrs = @{
+    NSFontAttributeName: [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+    NSForegroundColorAttributeName: fg,
+  };
+  NSSize name = [@"Bao" sizeWithAttributes:nameAttrs];
+  [@"Bao" drawAtPoint:NSMakePoint(NSMinX(tile) + 12 + icon + 10, NSMidY(tile) - name.height / 2) withAttributes:nameAttrs];
 }
 @end
 
@@ -369,20 +396,24 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 }
 - (void)showGuide {
   if (!self.guide) {
-    self.guide = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 520, 76) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+    self.guide = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 480, 120) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
     self.guide.level = NSFloatingWindowLevel;
     self.guide.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
     self.guide.hidesOnDeactivate = NO;
     self.guide.floatingPanel = YES;
-    self.guide.opaque = YES;
+    self.guide.opaque = NO;
+    self.guide.backgroundColor = NSColor.clearColor;
     self.guide.hasShadow = YES;
     self.guide.movable = NO;
-    BaoGuideView *view = [[BaoGuideView alloc] initWithFrame:NSMakeRect(0, 0, 520, 76)];
+    BaoGuideView *view = [[BaoGuideView alloc] initWithFrame:NSMakeRect(0, 0, 480, 120)];
     self.guide.contentView = view;
   }
   BaoGuideView *view = (BaoGuideView *)self.guide.contentView;
   view.line = self.dock == 2 ? kFilesLine : kDragLine;
   view.draggable = self.dock == 1;
+  NSRect frame = self.guide.frame;
+  frame.size.height = [self guideHeight];
+  [self.guide setFrame:frame display:NO];
   view.appPath = self.appPath;
   view.toolTip = view.draggable ? @"Drag Bao into the list" : nil;
   [self.guide invalidateCursorRectsForView:view];
@@ -390,13 +421,15 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   [self placeGuide];
   [self.guide orderFront:nil];
 }
+- (CGFloat)guideHeight {
+  return kGuideLineBand + (self.dock == 1 ? kGuideTileHeight + kGuideInset : 0);
+}
 - (void)placeGuide {
   if (!self.guide || self.dock == 0) return;
   NSRect settings = settingsFrame();
   if (NSIsEmptyRect(settings)) return;
-  CGFloat width = MIN(MAX(NSWidth(settings) - 24, 360), NSWidth(settings) - 16);
-  NSRect frame = NSMakeRect(NSMinX(settings) + 12, NSMinY(settings) + 8, width, 76);
-  [self.guide setFrame:frame display:YES];
+  [self.guide setFrame:guideFrame(settings, [self guideHeight]) display:YES];
+  [self.guide invalidateShadow];
   [self.guide orderFront:nil];
 }
 - (void)focus:(NSNotification *)note {
