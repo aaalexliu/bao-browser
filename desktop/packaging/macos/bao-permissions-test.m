@@ -7,7 +7,9 @@
  *   bao-permissions-test allow      presses Allow on Device Control and Data Access the way the tour does,
  *                                   and prints what it asked of macOS, one line each: "check" (a grant
  *                                   check), "prompt" (macOS's prompt) or "open URL". Nothing reaches
- *                                   macOS: this file stands in for both calls and for openURL. */
+ *                                   macOS: this file stands in for both calls and for openURL.
+ *   bao-permissions-test place X Y W H   prints where the guide card goes over a System Settings window with
+ *                                   that frame (Cocoa screen points), as "x y w h". */
 #import "bao-permissions.m"
 #import <objc/runtime.h>
 
@@ -81,6 +83,12 @@ int main(int argc, char *argv[]) {
       [tour.guide close];
       for (NSString *line in asked) printf("%s\n", line.UTF8String);
     }
+    return 0;
+  }
+  if (argc > 5 && strcmp(argv[1], "place") == 0) {
+    NSRect settings = NSMakeRect(atof(argv[2]), atof(argv[3]), atof(argv[4]), atof(argv[5]));
+    NSRect card = guideFrame(settings, 108);
+    printf("%g %g %g %g\n", NSMinX(card), NSMinY(card), NSWidth(card), NSHeight(card));
     return 0;
   }
   if (argc > 2 && strcmp(argv[1], "drag") == 0) {

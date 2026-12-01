@@ -112,6 +112,11 @@ static NSRect settingsFrame(void) {
   return found;
 }
 
+static NSRect guideFrame(NSRect settings, CGFloat height) {
+  CGFloat width = MIN(MAX(NSWidth(settings) - 24, 360), NSWidth(settings) - 16);
+  return NSMakeRect(NSMinX(settings) + 12, NSMinY(settings) + 8, width, height);
+}
+
 /* Bao.app's own icon, from its CFBundleIconFile. */
 static void drawBaoIcon(NSString *appPath, NSRect rect) {
   NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:appPath];
@@ -394,9 +399,7 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   if (!self.guide || self.dock == 0) return;
   NSRect settings = settingsFrame();
   if (NSIsEmptyRect(settings)) return;
-  CGFloat width = MIN(MAX(NSWidth(settings) - 24, 360), NSWidth(settings) - 16);
-  NSRect frame = NSMakeRect(NSMinX(settings) + 12, NSMinY(settings) + 8, width, 76);
-  [self.guide setFrame:frame display:YES];
+  [self.guide setFrame:guideFrame(settings, 76) display:YES];
   [self.guide orderFront:nil];
 }
 - (void)focus:(NSNotification *)note {
