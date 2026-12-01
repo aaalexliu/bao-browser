@@ -54,7 +54,8 @@ async function evaluate<T>(cdp: CdpSocket, sessionId: string, expression: string
 }
 
 /** A page is its HTML, or a handler that answers, or never answers, the request itself. */
-export async function ownerChrome(t: TestContext, pages: Record<string, string | ((response: ServerResponse) => void)> = {}): Promise<OwnerChrome> {
+export async function ownerChrome(t: TestContext, pages: Record<string, string | ((response: ServerResponse) => void)> = {},
+  appOptions: Partial<Parameters<typeof startApp>[0]> = {}): Promise<OwnerChrome> {
   const dirs = applyHermeticApp("owner-chrome");
   const root = path.dirname(dirs.home);
   const extension = path.join(root, "extension");
@@ -69,7 +70,7 @@ export async function ownerChrome(t: TestContext, pages: Record<string, string |
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const app = await startApp({ home: dirs.home, extensionHost: true, extensionConfigHome: dirs.nativeHostHome,
+  const app = await startApp({ ...appOptions, home: dirs.home, extensionHost: true, extensionConfigHome: dirs.nativeHostHome,
     extensionHostDirs: [path.join(profile, "NativeMessagingHosts")] });
   // The extension route is gated off by default.
   app.library.updateSettings({ runningChromeExtension: true });

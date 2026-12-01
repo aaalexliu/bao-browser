@@ -32,7 +32,7 @@ import { RUNNING_CHROME_EXTENSION_OFF } from "../extension/running-chrome";
 import { defaultConfigHome } from "../extension/install-host";
 import { baoUserHome, showOnce } from "../home";
 import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./bundle";
-import { startUpdater } from "./update";
+import { startUpdater, type UpdaterOptions } from "./update";
 import { DesktopMcpInstaller } from "./desktop-mcp-config";
 import { AgentConnector, windowProbe } from "./agents";
 import type { Probe } from "./setup";
@@ -76,6 +76,8 @@ export async function startApp(opts: {
   desktopMcpLauncher?: string;
   /** The Bao.app Connect points agents at, and where to look for agents. Tests pass a synthetic Mac. */
   agents?: { app: string; probe: Probe };
+  /** Tests pass a synthetic Bao.app, release feed, trust and window. */
+  update?: Omit<UpdaterOptions, "busy">;
 }): Promise<App> {
   opts = { ...opts, home: path.resolve(opts.home) };
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
@@ -108,7 +110,15 @@ export async function startApp(opts: {
   const relay = extensionLink ? createCdpRelay(extensionLink) : undefined;
   let pending: PendingImport | undefined;
   let importing = false;
-  const updater = startUpdater({ app: appBundleOf(__filename) });
+  /** Imports from Settings > Login sites still in flight. */
+  let loginImports = 0;
+  // A restart ends this process, and with it a run on Running Chrome through the relay and a sign-in import.
+  // An agent run on any other route lives in its own bao-mcp process and outlives the restart.
+  const busy = (): string | undefined =>
+    relay?.driving() ? "Finish or stop the run first. Updating restarts Bao."
+    : importOpen(pending) || loginImports > 0 ? "Finish or cancel the sign-in import first. Updating restarts Bao."
+    : undefined;
+  const updater = startUpdater({ app: appBundleOf(__filename), ...opts.update, busy });
   let opened: OpenedView | null = null;
   let receiptRequest = 0;
   /** The Bao profile window a Chrome sign-in import writes cookies into. */
@@ -188,9 +198,7 @@ export async function startApp(opts: {
         catch (err) { return json(res, { error: safeImportError(err) }, 400); }
         const bound = boundLoginSite(`https://${domain}/`, chromeUserData, body.profile, settingsDirectory());
         if (bound) return json(res, { error: bound }, 400);
-        if (pending && (pending.phase === "confirm" || pending.phase === "pick" || pending.phase === "running")) {
-          return json(res, publicPending(pending));
-        }
+        if (pending && importOpen(pending)) return json(res, publicPending(pending));
         pending = {
           id: `imp-${Date.now()}`,
           domain,
@@ -400,16 +408,22 @@ export async function startApp(opts: {
         if (!body.profile) return json(res, { error: "Choose a Chrome profile." }, 400);
         await signIn?.close();
         signIn = undefined;
-        const keys = await resolveLoginKeys(opts.loginKeys);
-        const result = await importInOwnedChrome({
-          click,
-          chromeUserData,
-          profileDirectory: body.profile,
-          baoProfile,
-          config,
-          keys,
-          boundSites: lastingBoundSites(),
-        });
+        loginImports += 1;
+        let result: Awaited<ReturnType<typeof importInOwnedChrome>>;
+        try {
+          const keys = await resolveLoginKeys(opts.loginKeys);
+          result = await importInOwnedChrome({
+            click,
+            chromeUserData,
+            profileDirectory: body.profile,
+            baoProfile,
+            config,
+            keys,
+            boundSites: lastingBoundSites(),
+          });
+        } finally {
+          loginImports -= 1;
+        }
         if (result.probed) sites.recordProbe(config.origin, result.signedIn);
         return json(res, result);
       }
@@ -548,6 +562,11 @@ interface PendingImport {
   profiles?: ChromeProfile[];
   error?: string;
   audit?: ImportAudit;
+}
+
+/** A Chrome sign-in import that waits on the owner or runs. */
+function importOpen(pending: PendingImport | undefined): boolean {
+  return pending?.phase === "confirm" || pending?.phase === "pick" || pending?.phase === "running";
 }
 
 function writeImportAudit(home: string, audit: ImportAudit): void {

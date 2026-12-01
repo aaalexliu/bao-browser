@@ -26,6 +26,8 @@ function sessionId(): string {
 export interface CdpRelay {
   /** Takes an HTTP upgrade for a lease path. Returns false for any other path. */
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean;
+  /** True while a run holds a lease. Its connection ends when this process does. */
+  driving(): boolean;
   close(): void;
 }
 
@@ -299,6 +301,8 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
       connect(socket, head, lease);
       return true;
     },
+    // A lease leaves the map once its last connection closes.
+    driving: () => leases.size > 0,
     close() {
       for (const lease of [...leases.values()]) endLease(lease);
     },
