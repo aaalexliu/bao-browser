@@ -32,7 +32,7 @@ import { RUNNING_CHROME_EXTENSION_OFF } from "../extension/running-chrome";
 import { defaultConfigHome } from "../extension/install-host";
 import { baoUserHome, showOnce } from "../home";
 import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./bundle";
-import { startUpdater } from "./update";
+import { startUpdater, type UpdaterOptions } from "./update";
 import { DesktopMcpInstaller } from "./desktop-mcp-config";
 import { AgentConnector, windowProbe } from "./agents";
 import type { Probe } from "./setup";
@@ -76,6 +76,8 @@ export async function startApp(opts: {
   desktopMcpLauncher?: string;
   /** The Bao.app Connect points agents at, and where to look for agents. Tests pass a synthetic Mac. */
   agents?: { app: string; probe: Probe };
+  /** Tests pass a synthetic Bao.app, release feed, trust and window. */
+  update?: Omit<UpdaterOptions, "busy">;
 }): Promise<App> {
   opts = { ...opts, home: path.resolve(opts.home) };
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
@@ -108,7 +110,7 @@ export async function startApp(opts: {
   const relay = extensionLink ? createCdpRelay(extensionLink) : undefined;
   let pending: PendingImport | undefined;
   let importing = false;
-  const updater = startUpdater({ app: appBundleOf(__filename) });
+  const updater = startUpdater({ app: appBundleOf(__filename), ...opts.update });
   let opened: OpenedView | null = null;
   let receiptRequest = 0;
   /** The Bao profile window a Chrome sign-in import writes cookies into. */

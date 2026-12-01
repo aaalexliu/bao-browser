@@ -5,9 +5,14 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { TestContext } from "node:test";
 import { appVersion } from "../../src/app/bundle";
+import { startApp } from "../../src/app/server";
 import { macTrust, startUpdater, type Trust, type UpdaterOptions } from "../../src/app/update";
-import { scaledMs } from "../runtime";
+import { openRunningChrome } from "../../src/extension/running-chrome";
+import { pinTestBrowser } from "../../src/launch";
+import { ownerChrome, stripWhen } from "../support/owner-chrome";
+import { applyHermeticApp, scaledMs } from "../runtime";
 
 const mac = process.platform === "darwin";
 const needsDitto = mac ? false : "release zips are unpacked with ditto";
@@ -240,6 +245,109 @@ test("Update refuses while a run would be cut off, and leaves the app alone", { 
   assert.deepEqual(u.view(), { version: "0.3.7", phase: "ready" });
   assert.equal(quit, 0);
   assert.equal(appVersion(s.app), "0.3.6");
+});
+
+/** startApp's updater for s: a release Bao under a stand-in window that exits when Update quits it. */
+function appUpdate(t: TestContext, s: Setup) {
+  const window = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
+  t.after(() => window.kill());
+  const opened = path.join(s.root, "opened");
+  const opener = path.join(s.root, "open");
+  writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
+  let quits = 0;
+  return {
+    options: { app: s.app, feed: s.feed, downloads: s.downloads, trust: trust(s.app, true), appPid: window.pid, opener,
+      quit: () => { quits += 1; window.kill(); }, log: () => undefined } satisfies UpdaterOptions,
+    quits: () => quits,
+    /** Resolves once the new app is in place and opened. */
+    async swapped() {
+      const deadline = Date.now() + scaledMs(20_000);
+      while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
+        assert.ok(Date.now() < deadline, "the swap finishes");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    },
+  };
+}
+
+async function call(port: number, method: string, route: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+  const res = await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: res.status, body: await res.json() as Record<string, unknown> };
+}
+
+/** Waits for the server's first update check, ten seconds after it starts, to offer version. */
+async function offered(port: number, version: string): Promise<void> {
+  const deadline = Date.now() + scaledMs(30_000);
+  while ((await call(port, "GET", "/api/state")).body.update === null) {
+    assert.ok(Date.now() < deadline, "the app offers the update");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  assert.deepEqual((await call(port, "GET", "/api/state")).body.update, { version, phase: "ready" });
+}
+
+const SIGN_IN_REFUSAL = { status: 409, body: { error: "Finish or cancel the sign-in import first. Updating restarts Bao." } };
+const RUN_REFUSAL = { status: 409, body: { error: "Finish or stop the run first. Updating restarts Bao." } };
+
+test("the app refuses Update while a sign-in import runs, and updates once it ends", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+  const s = setup("0.3.6", "0.3.7");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  const update = appUpdate(t, s);
+  const dirs = applyHermeticApp("update-sign-in");
+  let reached!: () => void;
+  const asked = new Promise<void>((resolve) => { reached = resolve; });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const app = await startApp({ home: dirs.home, chromeUserData: dirs.chromeUserData, loginPlatform: "darwin", update: update.options,
+    // The keychain prompt of a Login sites import: it waits on the owner.
+    loginKeys: async () => {
+      reached();
+      await held;
+      return { platform: "darwin", secretError: "prompt-missed" };
+    } });
+  t.after(() => app.close());
+  await offered(app.port, "0.3.7");
+
+  // `bao import-login` waits for the owner to press Import or Cancel in the window.
+  const started = await call(app.port, "POST", "/api/import-login", { from: "chrome", domain: "example.test" });
+  assert.equal(started.body.phase, "confirm");
+  assert.deepEqual(await call(app.port, "POST", "/api/update"), SIGN_IN_REFUSAL);
+  assert.equal((await call(app.port, "POST", "/api/import-login/answer", { id: started.body.id, accept: false })).body.phase, "cancelled");
+
+  // An import from Settings > Login sites.
+  const importing = call(app.port, "POST", "/api/login-import", { site: "https://example.test/", consent: true, profile: "Default" });
+  await asked;
+  assert.deepEqual(await call(app.port, "POST", "/api/update"), SIGN_IN_REFUSAL);
+  release();
+  await importing;
+
+  assert.equal(update.quits(), 0, "a refusal never quits Bao");
+  assert.deepEqual(await call(app.port, "POST", "/api/update"), { status: 200, body: { ok: true } });
+  await update.swapped();
+  assert.equal(update.quits(), 1);
+  assert.equal(appVersion(s.app), "0.3.7");
+});
+
+test("the app refuses Update while an agent run drives Running Chrome through it, and updates once the run lets go", { skip: needsDitto, timeout: scaledMs(90_000) }, async (t) => {
+  pinTestBrowser();
+  const s = setup("0.3.6", "0.3.7");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  const update = appUpdate(t, s);
+  const chrome = await ownerChrome(t, { "/task": "<!doctype html><title>Task</title>" }, { update: update.options });
+  await offered(chrome.app.port, "0.3.7");
+
+  const running = await openRunningChrome({ home: chrome.home });
+  t.after(() => running.detach());
+  await running.cdp.send("Target.createTarget", { url: `${chrome.base}/task` });
+  await stripWhen(chrome, (strip) => strip.groups.length === 1);
+  assert.deepEqual(await call(chrome.app.port, "POST", "/api/update"), RUN_REFUSAL);
+  running.detach();
+  // The app hands the run's tabs to the owner once its last connection closes.
+  await stripWhen(chrome, (strip) => strip.groups.length === 0);
+
+  assert.equal(update.quits(), 0, "a refusal never quits Bao");
+  assert.deepEqual(await call(chrome.app.port, "POST", "/api/update"), { status: 200, body: { ok: true } });
+  await update.swapped();
+  assert.equal(update.quits(), 1);
 });
 
 test("an ad-hoc signed app fails the release signature", { skip: mac ? false : "codesign is macOS only" }, async (t) => {
