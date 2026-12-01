@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Show how the Codex app and the Codex CLI draw Bao's tool calls, with no Codex sign-in.
 #
-# Usage: vm-slot run KEY --memory 6144 --display 1200x1800 --disk-size 60 -- scripts/codex-card-proof/run.sh [out dir]
+# Usage: vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- scripts/codex-card-proof/run.sh [out dir]
 #
 # Runs in the Tart VM that vm-slot boots from bao-vm and names in $TART_VM. The script puts the newest Codex app
 # (ChatGPT.app, from OpenAI's update feed, or $CODEX_APP) and this checkout's desktop/dist in the VM, and points Codex
@@ -27,7 +27,7 @@ vxi() { tart exec -i "$vm" "$@"; }
 until_ok() { local deadline=$((SECONDS + $1)); shift; until "$@" > /dev/null 2>&1; do ((SECONDS < deadline)) || return 1; sleep 2; done; }
 
 vm=${TART_VM:-}
-[[ -n $vm ]] || die "run me under vm-slot: vm-slot run KEY --memory 6144 --display 1200x1800 --disk-size 60 -- $0 $*"
+[[ -n $vm ]] || die "run me under vm-slot: vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- $0 $*"
 [[ -f "$repo/desktop/dist/desktop/src/app/cli.js" ]] || die "no desktop/dist; run npm run build:desktop"
 out=${1:-$(mktemp -d /tmp/codex-card-proof.XXXXXX)}
 mkdir -p "$out"

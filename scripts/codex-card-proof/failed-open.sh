@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the Codex proof fails when Bao's task did not run as scripted, instead of saving shots of a broken task.
 #
-# Usage: vm-slot run KEY --memory 6144 --display 1200x1800 --disk-size 60 -- scripts/codex-card-proof/failed-open.sh [out dir]
+# Usage: vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- scripts/codex-card-proof/failed-open.sh [out dir]
 #
 # Runs run.sh on a copy of plan.json whose start_task opens a closed port, so every step after the open fails as it
 # does when Bao's Chrome starts too slowly. Passes when run.sh exits nonzero and says the task did not run as scripted.
