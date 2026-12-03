@@ -26,6 +26,8 @@ const PLATFORM = "darwin-arm64";
 const STAGE_PREFIX = ".bao-update-";
 const FIRST_CHECK_MS = 10_000;
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
+/** The least time between the start of one check and a check the window coming to the front asks for. */
+const FRONT_CHECK_GAP_MS = 5 * 60 * 1000;
 
 /** What /api/state reports. Null means no update to offer. */
 export type UpdateView = { version: string; phase: "ready" | "installing" } | null;
@@ -68,12 +70,19 @@ export interface UpdaterOptions {
   /** The program that relaunches the app. */
   opener?: string;
   log?: (line: string) => void;
+  /** The wall clock, which counts time the Mac sleeps. Tests replace it. */
+  now?: () => number;
 }
 
 export interface Updater {
   view(): UpdateView;
   /** Looks for a newer release, then downloads and checks it. Resolves once that attempt ends. */
   check(): Promise<void>;
+  /**
+   * The window came to the front. Starts a check unless one started in the last five minutes; true when it started one.
+   * Node's timers do not count time the Mac sleeps, so this is what finds a release after a wake.
+   */
+  windowShown(): boolean;
   /** Starts the swap and quits Bao. Returns why not when it cannot. */
   install(): { ok: true } | { ok: false; error: string };
   close(): void;
@@ -205,6 +214,8 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   /** Read after every await: Update can be clicked while a check is in flight. */
   const installing = () => update?.phase === "installing";
   let checking: Promise<void> | undefined;
+  const now = opts.now || Date.now;
+  let lastCheck = -Infinity;
   let eligible: Promise<number | undefined> | undefined;
   /** A version whose download failed its checks. It is not fetched again by this process. */
   let rejected: string | undefined;
@@ -267,7 +278,10 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   }
 
   function check(): Promise<void> {
-    checking ??= attempt().catch((err) => log(err instanceof Error ? err.message : String(err))).finally(() => { checking = undefined; });
+    if (!checking) {
+      lastCheck = now();
+      checking = attempt().catch((err) => log(err instanceof Error ? err.message : String(err))).finally(() => { checking = undefined; });
+    }
     return checking;
   }
 
@@ -282,6 +296,12 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   return {
     view: () => (update ? { version: update.version, phase: update.phase } : null),
     check,
+    windowShown() {
+      if (!app || checking || now() - lastCheck < FRONT_CHECK_GAP_MS) return false;
+      log("the window came to the front; checking for a newer release");
+      void check();
+      return true;
+    },
     install() {
       if (!app || !update) return { ok: false, error: "No update is ready." };
       if (update.phase === "installing") return { ok: true };

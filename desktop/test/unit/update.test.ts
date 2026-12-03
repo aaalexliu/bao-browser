@@ -8,6 +8,7 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import { appVersion } from "../../src/app/bundle";
 import { startApp } from "../../src/app/server";
+import { testChromium } from "../../src/test-browser";
 import { macTrust, startUpdater, type Trust, type UpdaterOptions } from "../../src/app/update";
 import { openRunningChrome } from "../../src/extension/running-chrome";
 import { pinTestBrowser } from "../../src/launch";
@@ -142,6 +143,59 @@ test("a release Bao offers a newer release once its download passes every check"
   await u.check();
   assert.deepEqual(u.view(), { version: "0.3.10", phase: "ready" });
   assert.deepEqual(readdirSync(s.downloads), ["Bao-0.3.10-darwin-arm64.zip"]);
+});
+
+// Node's timers do not count time the Mac sleeps, so after a wake the four-hour timer can be hours late.
+test("the window coming to the front shows the pill for a new release, and checks again only after five minutes", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+  const s = setup("0.3.6", "0.3.10");
+  const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
+  process.env.HOME = s.root;
+  process.env.BAO_UPDATE_RELEASE = s.feed;
+  let clock = Date.now();
+  const app = await startApp({
+    home: path.join(s.root, "bao"),
+    extensionHost: false,
+    chromeProfilesRoot: path.join(s.root, "profiles"),
+    update: { app: s.app, downloads: s.downloads, trust: trust(s.app, true), appPid: process.pid, log: () => undefined, now: () => clock },
+  });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    for (const [name, value] of [["HOME", previous.home], ["BAO_UPDATE_RELEASE", previous.feed]] as const) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    rmSync(s.root, { recursive: true, force: true });
+  });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(scaledMs(8_000));
+  const pill = page.locator("#rail #update-app");
+  const ready = (version: string) => page.waitForFunction(
+    (title) => document.querySelector("#update-app")?.getAttribute("title") === title,
+    `Bao ${version} is ready. Bao restarts to install it.`,
+  );
+  /** Fires event on the page as the window would, and returns whether the server started a check. */
+  const front = async (event: "focus" | "visibilitychange") => {
+    const answer = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/update/check");
+    await page.evaluate((name) => (name === "focus" ? window : document).dispatchEvent(new Event(name)), event);
+    return ((await (await answer).json()) as { started: boolean }).started;
+  };
+
+  await page.goto(`http://127.0.0.1:${app.port}`);
+  await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Nothing running");
+  assert.equal(await pill.count(), 0, "no pill before any check");
+
+  assert.equal(await front("focus"), true, "the first focus starts a check, ten seconds before the launch check");
+  await ready("0.3.10");
+
+  publish(s, "0.3.11");
+  clock += 5 * 60 * 1000 - 1;
+  assert.equal(await front("focus"), false, "a focus within five minutes starts no check");
+
+  clock += 1;
+  assert.equal(await front("visibilitychange"), true, "the page becoming visible five minutes later checks again");
+  await ready("0.3.11");
+  assert.deepEqual(readdirSync(s.downloads), ["Bao-0.3.11-darwin-arm64.zip"]);
 });
 
 test("a download that fails a check is never offered", { skip: needsDitto }, async (t) => {

@@ -81,7 +81,13 @@ npm publish /tmp/bao-installer/bao-browser-<version>.tgz
 
 ## Update from the app
 
-A running Developer ID Bao updates itself from the same `release.json`. `desktop/src/app/update.ts` owns it. Ten seconds after the server starts, then every four hours, it reads `releases/latest/download/release.json` (`BAO_UPDATE_RELEASE` names another path or URL). It goes on only when all of these hold:
+A running Developer ID Bao updates itself from the same `release.json`. `desktop/src/app/update.ts` owns it. It reads `releases/latest/download/release.json` (`BAO_UPDATE_RELEASE` names another path or URL) at these times:
+
+- Ten seconds after the server starts.
+- Every four hours after that. Node's timers do not count time the Mac sleeps, so this timer can run hours late after a wake.
+- When the window comes to the front: the page posts `POST /api/update/check` when the window gains focus or the page becomes visible. The server skips it while a check runs or when the last check started less than five minutes ago, by the wall clock, which does count sleep.
+
+It goes on only when all of these hold:
 
 - The running `Bao.app` passes `codesign --verify --strict` against a Developer ID Application requirement for `dev.bao.desktop` and team `X5NS8BYVVK`. A `bao dev signing` or ad-hoc build never offers an update: a release would change its signing identity and drop its grants.
 - This user can write the app and its folder, and the server runs under that app's own window (`Contents/MacOS/bao`), not `bao serve` from a terminal.
