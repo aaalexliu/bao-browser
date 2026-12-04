@@ -384,7 +384,7 @@ async function commandTool(args: Record<string, unknown>, ctx: Context, card: "s
     browser = args.browser === undefined ? undefined : browserChoice(args.browser);
     const prompts = args.prompts === undefined ? undefined : promptList(args.prompts, "agent_browser");
     started = true;
-    results = await ctx.proxy.execute(args.command, args.args, browser, ctx.ui, args.profile, { find: args.find, diff: args.diff }, args.run_id, args.profile_reason, args.why, args.task, prompts);
+    results = await ctx.proxy.execute(args.command, args.args, { browser, visual: ctx.ui, profile: args.profile, snapshot: { find: args.find, diff: args.diff }, runId: args.run_id, profileReason: args.profile_reason, why: args.why, task: args.task, prompts });
   }
   catch (cause) {
     if (!started) throw cause;
@@ -460,7 +460,7 @@ async function batchTool(args: Record<string, unknown>, ctx: Context) {
     let results: AgentBrowserCommandResult[] = [];
     let error: string | undefined;
     try {
-      results = await ctx.proxy.execute(inner.command, inner.args, undefined, ctx.ui, undefined, {}, args.run_id, undefined, args.why);
+      results = await ctx.proxy.execute(inner.command, inner.args, { visual: ctx.ui, runId: args.run_id, why: args.why });
     } catch (cause) {
       if (!ran.length) throw cause;
       results = ctx.proxy.lastCommand?.step.native.results ?? [];

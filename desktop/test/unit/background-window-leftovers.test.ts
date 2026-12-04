@@ -160,7 +160,7 @@ test("a kept window selects the agent's last tab before it disconnects", { timeo
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable, keepOpen: () => true });
   try {
-    await proxy.execute("open", ["http://127.0.0.1/article"], "copy");
+    await proxy.execute("open", ["http://127.0.0.1/article"], { browser: "copy" });
     await proxy.finishTask({ outcome: "passed", reason: "The form is filled." }, proxy.activeRunId);
     assert.deepEqual(order, ["activate:CHECKOUT", "keepOpen"]);
   } finally {
@@ -201,7 +201,7 @@ test("a handoff skips the Dock raise when Bao's Chrome is already the front app"
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
-    const result = await proxy.execute("open", ["http://127.0.0.1/login"], "copy");
+    const result = await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" });
     assert.equal(outcome(result), "halted");
     assert.equal(methods.includes("Target.activateTarget"), true);
     assert.equal(methods.includes("Browser.setWindowBounds"), false);
@@ -246,14 +246,14 @@ test("a copy handoff brings that copy forward and does not Dock-cycle its window
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
-    const result = await proxy.execute("open", ["http://127.0.0.1/login"], "copy");
+    const result = await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" });
     assert.equal(outcome(result), "halted");
     if (process.platform === "darwin") assert.equal(brought, 1, "a copy handoff still brings that copy forward");
     else assert.equal(brought, 0, "a non-Mac handoff does not bring the copy forward");
     assert.equal(methods.includes("Browser.setWindowBounds"), false, "a copy handoff does not Dock-cycle the window");
     const again = methods.length;
     const broughtOnce = brought;
-    await proxy.execute("snapshot", [], undefined, false, undefined, {}, proxy.activeRunId);
+    await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
     assert.equal(brought, broughtOnce, "a later command does not bring the copy forward again");
     assert.equal(methods.includes("Browser.setWindowBounds"), false);
     assert.equal(methods.length, again, "a later command does not select or raise again");
@@ -293,7 +293,7 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
         armed += 1;
         if (armed === 1) throw new Error("no page yet");
         probe = false;
-        const shot = await proxy.execute("snapshot", [], undefined, false, undefined, {}, proxy.activeRunId);
+        const shot = await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
         nested = instruction(shot);
         throw new Error("probe done");
       }
@@ -308,15 +308,15 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
     return cdp;
   });
   try {
-    const first = await proxy.execute("open", ["http://127.0.0.1/login"], "copy");
+    const first = await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" });
     assert.equal(outcome(first), "halted");
     if (process.platform === "darwin") assert.match(instruction(first), /brought this window to the front/);
     page = { url: "http://127.0.0.1/done", title: "Done" };
-    const ready = await proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, proxy.activeRunId);
+    const ready = await proxy.execute("wait_for_owner", ["5000"], { runId: proxy.activeRunId });
     assert.equal(outcome(ready), "ready");
     page = { url: "http://127.0.0.1/login", title: "Sign in" };
     probe = true;
-    await proxy.execute("wait_for_owner", ["300"], undefined, false, undefined, {}, proxy.activeRunId);
+    await proxy.execute("wait_for_owner", ["300"], { runId: proxy.activeRunId });
     assert.notEqual(nested, "");
     assert.equal(nested.includes("brought this window to the front"), false);
   } finally {

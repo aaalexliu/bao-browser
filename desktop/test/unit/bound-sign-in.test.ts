@@ -343,7 +343,7 @@ test("a Bao profile open purges the owner list and the imported profile's device
     throw new Error("stop before Chrome");
   });
   const home = path.join(root, "home");
-  const open = (proxy: AgentBrowserProxy, profile: string) => proxy.execute("open", ["https://news.example/"], "bao", false, profile);
+  const open = (proxy: AgentBrowserProxy, profile: string) => proxy.execute("open", ["https://news.example/"], { browser: "bao", profile });
   const agent = (settings?: string) => new AgentBrowserProxy({ home, sourceRoot, executable: process.execPath, ...settings ? { settingsProfile: () => settings } : {} });
   try {
     await assert.rejects(open(agent(), "Profile 2"), /stop before Chrome/);

@@ -167,26 +167,26 @@ const bound = JSON.parse(fs.readFileSync('bao.target', 'utf8')).targetId;
   const home = chrome.home;
   const proxy = new AgentBrowserProxy({ home, sourceRoot: root, executable, extensionRoute: () => true });
   t.after(() => proxy.end());
-  assert.equal((await proxy.execute("open", [`${chrome.base}/task`], "current"))[0]!.exitCode, 0);
+  assert.equal((await proxy.execute("open", [`${chrome.base}/task`], { browser: "current" }))[0]!.exitCode, 0);
   let strip = await stripWhen(chrome, (s) => s.tabs.some((tab) => tab.url.endsWith("/task")));
   const task = strip.tabs.find((tab) => tab.url.endsWith("/task"))!;
   assert.deepEqual(strip.groups.map((item) => [item.title, item.collapsed]), [["Bao", true]]);
   assert.equal(task.groupId, group(strip)!.id);
   assert.deepEqual(strip.tabs.filter((tab) => tab.groupId !== -1).map((tab) => tab.id), [task.id], "the group holds only the page Bao works on, no blank tab");
   assert.equal(active(strip)?.id, chrome.ownerTabId, "the owner keeps his tab while the agent opens its page");
-  assert.equal((await proxy.execute("snapshot", [], undefined, false, undefined, {}, proxy.activeRunId))[0]!.exitCode, 0);
+  assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0);
 
   // A handoff opens the group so the owner can see the task tab, and leaves his own tab active.
   // A recognized sign-in stays waiting, so the group is still open when this call returns. A page that is not a wall settles the group when the deadline ends the wait.
   await chrome.inPage(await chrome.targetOf("/task"), "document.title = 'Sign in'");
-  await proxy.execute("wait_for_owner", ["200"], undefined, false, undefined, {}, proxy.activeRunId);
+  await proxy.execute("wait_for_owner", ["200"], { runId: proxy.activeRunId });
   strip = await stripWhen(chrome, (s) => group(s)?.collapsed === false);
   assert.equal(group(strip)?.collapsed, false);
   assert.equal(active(strip)?.id, chrome.ownerTabId, "a handoff never switches the owner's tab");
 
   if (ending === "finish") await proxy.finishTask({ outcome: "passed", reason: "Task finished." }, proxy.activeRunId);
   else if (ending === "disconnect") await proxy.end();
-  else await proxy.execute("close", [], undefined, false, undefined, {}, proxy.activeRunId);
+  else await proxy.execute("close", [], { runId: proxy.activeRunId });
   strip = await stripWhen(chrome, (s) => s.tabs.length === 1);
   assert.deepEqual(strip.tabs.map((tab) => tab.id), [chrome.ownerTabId], "only the task tab closes");
   assert.deepEqual(strip.groups, []);

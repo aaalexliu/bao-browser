@@ -130,10 +130,10 @@ for (const scenario of [
 ]) test(`native tab output preserves ${scenario.name}`, { timeout: scaledMs(5000) }, async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     await writeFile(path.join(f.root, "tab-result.json"), JSON.stringify({ stdout: scenario.stdout, stderr: scenario.stderr ?? "", exitCode: scenario.exitCode ?? 0 }));
     f.targetReads.length = 0;
-    const command = f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const command = f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId });
     if (scenario.error) await assert.rejects(command, scenario.error);
     else {
       assert.equal((await command)[0]?.stdout, "snapshot unchanged\n");
@@ -146,7 +146,7 @@ for (const scenario of [
 for (const ending of ["no-active", "missing-target", "disconnect", "abort-send", "dead-socket", "delayed-shutdown", "explicit-close"]) test(`owner wait handles ${ending} without leaving an active prompt`, { timeout: scaledMs(4000) }, async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     if (ending === "no-active") await writeFile(path.join(f.root, "no-active"), "");
     else {
       t.mock.method(sockets, "connectCdp", async () => {
@@ -177,9 +177,9 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
         followSend(t, cdp);
         return cdp;
       });
-      await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId);
+      await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId });
     }
-    const result = await f.proxy.execute("wait_for_owner", [ending === "explicit-close" ? "1" : "5000"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const result = await f.proxy.execute("wait_for_owner", [ending === "explicit-close" ? "1" : "5000"], { runId: f.proxy.activeRunId });
     assert.equal((JSON.parse(result[0]!.stdout) as { outcome: string }).outcome, ending === "explicit-close" ? "waiting" : "closed");
     if (ending === "explicit-close") await f.proxy.close();
     const library = new Library(path.join(f.root, "home"));
@@ -190,12 +190,12 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
     if (["no-active", "missing-target", "dead-socket"].includes(ending)) {
       const calls = await f.calls();
       for (const command of ["snapshot", "screenshot", "fill", "press", "scroll", "click", "tab", "open", "wait_for_owner"]) {
-        const next = await f.proxy.execute(command, [], undefined, false, undefined, {}, saved.id);
+        const next = await f.proxy.execute(command, [], { runId: saved.id });
         assert.equal((JSON.parse(next[0]!.stdout) as { outcome: string }).outcome, "closed");
       }
       assert.deepEqual(await f.calls(), calls);
       assert.deepEqual(library.readRun(saved.id), saved);
-      await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId);
+      await f.proxy.execute("close", [], { runId: f.proxy.activeRunId });
       assert.deepEqual(library.readRun(saved.id), saved);
     }
   } finally { await f.close(); }
@@ -204,7 +204,7 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
 for (const failure of ["connect", "metadata", "poll"]) test(`owner wait keeps its handoff through a live ${failure} error until the deadline`, { timeout: scaledMs(4000) }, async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     t.mock.method(sockets, "connectCdp", async () => {
       if (failure === "connect") throw new Error("temporary connection failure");
       const cdp = new sockets.CdpSocket(new Socket());
@@ -219,7 +219,7 @@ for (const failure of ["connect", "metadata", "poll"]) test(`owner wait keeps it
       followSend(t, cdp);
       return cdp;
     });
-    const result = await f.proxy.execute("wait_for_owner", ["350"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const result = await f.proxy.execute("wait_for_owner", ["350"], { runId: f.proxy.activeRunId });
     const readWall = failure === "poll";
     const reply = JSON.parse(result[0]!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, readWall ? "waiting" : "recording");
@@ -234,7 +234,7 @@ for (const failure of ["connect", "metadata", "poll"]) test(`owner wait keeps it
     if (readWall) {
       const calls = await f.calls();
       for (const command of ["snapshot", "screenshot", "fill", "click", "tab"]) {
-        const blocked = await f.proxy.execute(command, [], undefined, false, undefined, {}, f.proxy.activeRunId);
+        const blocked = await f.proxy.execute(command, [], { runId: f.proxy.activeRunId });
         assert.equal((JSON.parse(blocked[0]!.stdout) as { outcome: string }).outcome, "halted");
       }
       assert.deepEqual(await f.calls(), calls);
@@ -249,7 +249,7 @@ for (const failure of ["connect", "metadata", "poll"]) test(`owner wait keeps it
 for (const failure of ["connect", "metadata"] as const) test(`a close during an unfinished ${failure} wait records session_closed`, { timeout: 4000 }, async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     t.mock.method(sockets, "connectCdp", async () => {
       if (failure === "connect") throw new Error("temporary connection failure");
       const cdp = new sockets.CdpSocket(new Socket());
@@ -262,7 +262,7 @@ for (const failure of ["connect", "metadata"] as const) test(`a close during an 
     });
     const runId = f.proxy.activeRunId!;
     const library = new Library(path.join(f.root, "home"));
-    const pending = f.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, runId);
+    const pending = f.proxy.execute("wait_for_owner", ["5000"], { runId });
     const until = Date.now() + 2_000;
     let during = library.readRun(runId).status;
     while (during !== "needs_human" && Date.now() < until) {
@@ -281,7 +281,7 @@ for (const failure of ["connect", "metadata"] as const) test(`a close during an 
 for (const failure of ["connect", "metadata", "poll"]) test(`owner wait resumes in the same run after a temporary ${failure} error`, { timeout: scaledMs(4000) }, async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     let polls = 0;
     let failed = false;
     t.mock.method(sockets, "connectCdp", async () => {
@@ -306,13 +306,13 @@ for (const failure of ["connect", "metadata", "poll"]) test(`owner wait resumes 
     });
     const library = new Library(path.join(f.root, "home"));
     const id = library.listRuns()[0]!.id;
-    const result = await f.proxy.execute("wait_for_owner", ["2500"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const result = await f.proxy.execute("wait_for_owner", ["2500"], { runId: f.proxy.activeRunId });
     assert.equal((JSON.parse(result[0]!.stdout) as { outcome: string }).outcome, "ready");
     assert.equal(failed, true);
     assert.ok(polls > 1);
     assert.equal(library.readRun(id).status, "recording");
     assert.equal(library.readRun(id).envelope, undefined);
-    assert.equal((await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.stdout, "snapshot unchanged\n");
+    assert.equal((await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }))[0]!.stdout, "snapshot unchanged\n");
     assert.equal(library.listRuns()[0]!.id, id);
   } finally { await f.close(); }
 });
@@ -321,12 +321,12 @@ test("proxy forwards argv and native output, attaches to its marked copy, and re
   const f = await fixture(t);
   try {
     const source = await readFile(path.join(f.sourceRoot, "Profile 2", "Preferences"), "utf8");
-    assert.deepEqual(await f.proxy.execute("open", ["http://127.0.0.1/"], "copy"), [
+    assert.deepEqual(await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" }), [
       { stdout: "open unchanged\n", stderr: "", exitCode: 0 },
       { stdout: "t1 Synthetic - http://127.0.0.1/\n", stderr: "", exitCode: 0 },
     ]);
     const text = "spaces 'quotes' \"double\"\nline two";
-    assert.deepEqual(await f.proxy.execute("fill", ["@e2", text], undefined, false, undefined, {}, f.proxy.activeRunId), [{ stdout: "fill unchanged\n", stderr: "", exitCode: 0 }]);
+    assert.deepEqual(await f.proxy.execute("fill", ["@e2", text], { runId: f.proxy.activeRunId }), [{ stdout: "fill unchanged\n", stderr: "", exitCode: 0 }]);
     const records = await f.calls();
     const filled = records.find((call) => call.args.includes("fill"))!;
     assert.deepEqual(filled.args.slice(-3), ["fill", "@e2", text]);
@@ -347,11 +347,11 @@ test("proxy forwards argv and native output, attaches to its marked copy, and re
     assert.equal(records[0]!.env.AGENT_BROWSER_SOCKET_DIR, filled.env.AGENT_BROWSER_SOCKET_DIR);
     assert.equal(records[0]!.env.HOME, records[0]!.env.AGENT_BROWSER_SOCKET_DIR);
     assert.equal(records[0]!.env.OPENAI_API_KEY, undefined);
-    assert.deepEqual(await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId), [{ stdout: "close unchanged\n", stderr: "", exitCode: 0 }]);
+    assert.deepEqual(await f.proxy.execute("close", [], { runId: f.proxy.activeRunId }), [{ stdout: "close unchanged\n", stderr: "", exitCode: 0 }]);
     await assert.rejects(access(copy), /ENOENT/);
     await assert.rejects(access(records[0]!.env.AGENT_BROWSER_SOCKET_DIR!), /ENOENT/);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId), /start agent-browser with open/);
-    await f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId);
+    await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }), /start agent-browser with open/);
+    await f.proxy.execute("open", [], { browser: "copy", runId: f.proxy.activeRunId });
     assert.notEqual(f.copy(), copy);
   } finally { await f.close(); }
 });
@@ -362,23 +362,23 @@ test("snapshot find and diff return short views while the run keeps the full nat
   const before = page("");
   const after = page(`  - dialog "Search"\n    - combobox "Search or jump to" [ref=e3]\n`);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     await writeFile(path.join(f.root, "page.txt"), before);
-    await assert.rejects(f.proxy.execute("click", ["@e1"], undefined, false, undefined, { find: { text: "x" } }, f.proxy.activeRunId), /only accepted on snapshot/);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, { find: {} }, f.proxy.activeRunId), /non-empty text, role, or both/);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, { find: { text: "x" }, diff: true }, f.proxy.activeRunId), /find or diff, not both/);
+    await assert.rejects(f.proxy.execute("click", ["@e1"], { snapshot: { find: { text: "x" } }, runId: f.proxy.activeRunId }), /only accepted on snapshot/);
+    await assert.rejects(f.proxy.execute("snapshot", [], { snapshot: { find: {} }, runId: f.proxy.activeRunId }), /non-empty text, role, or both/);
+    await assert.rejects(f.proxy.execute("snapshot", [], { snapshot: { find: { text: "x" }, diff: true }, runId: f.proxy.activeRunId }), /find or diff, not both/);
 
-    const [found] = await f.proxy.execute("snapshot", [], undefined, false, undefined, { find: { text: "search", role: "button" } }, f.proxy.activeRunId);
+    const [found] = await f.proxy.execute("snapshot", [], { snapshot: { find: { text: "search", role: "button" } }, runId: f.proxy.activeRunId });
     assert.equal(found!.stdout, `1 of ${before.trimEnd().split("\n").length} snapshot lines match text "search" and role button. Each is shown with the lines that hold it and everything inside it.\n- banner\n  - button "Open search" [ref=e1]`);
     assert.equal(f.proxy.lastCommand!.step.native.results[0]!.stdout, before, "the run records the full native tree");
 
-    assert.match((await f.proxy.execute("snapshot", [], undefined, false, undefined, { diff: true }, f.proxy.activeRunId))[0]!.stdout, /^No change since the last snapshot/);
+    assert.match((await f.proxy.execute("snapshot", [], { snapshot: { diff: true }, runId: f.proxy.activeRunId }))[0]!.stdout, /^No change since the last snapshot/);
     await writeFile(path.join(f.root, "page.txt"), after);
-    const [changed] = await f.proxy.execute("snapshot", [], undefined, false, undefined, { diff: true }, f.proxy.activeRunId);
+    const [changed] = await f.proxy.execute("snapshot", [], { snapshot: { diff: true }, runId: f.proxy.activeRunId });
     assert.equal(changed!.stdout, "Changed since the last snapshot: 2 lines added (+), 0 removed (-). Unchanged lines are left out except the ones that hold a change.\n"
       + "  - main\n+   - dialog \"Search\"\n+     - combobox \"Search or jump to\" [ref=e3]");
-    assert.match((await f.proxy.execute("snapshot", ["-i"], undefined, false, undefined, { diff: true }, f.proxy.activeRunId))[0]!.stdout, /^No earlier snapshot with these args in this session, so this is the full snapshot\.\n- banner/);
-    assert.equal((await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.stdout, after, "a plain snapshot stays the exact native output");
+    assert.match((await f.proxy.execute("snapshot", ["-i"], { snapshot: { diff: true }, runId: f.proxy.activeRunId }))[0]!.stdout, /^No earlier snapshot with these args in this session, so this is the full snapshot\.\n- banner/);
+    assert.equal((await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }))[0]!.stdout, after, "a plain snapshot stays the exact native output");
   } finally { await f.close(); }
 });
 
@@ -395,7 +395,7 @@ test("session end during startup waits for ownership and removes the new window 
     return openChrome(options);
   });
   try {
-    const opening = f.proxy.execute("open", [], "copy");
+    const opening = f.proxy.execute("open", [], { browser: "copy" });
     const rejected = assert.rejects(opening, /The agent disconnected/);
     await entered;
     const ending = f.proxy.end();
@@ -422,7 +422,7 @@ test("queued close during startup overrides an end already keeping the window", 
   });
   let releaseClose = () => {};
   try {
-    const rejected = assert.rejects(f.proxy.execute("open", [], "copy"), /The agent disconnected/);
+    const rejected = assert.rejects(f.proxy.execute("open", [], { browser: "copy" }), /The agent disconnected/);
     await entered;
     const ending = f.proxy.end();
     releaseClose = f.proxy.queueClose();
@@ -431,7 +431,7 @@ test("queued close during startup overrides an end already keeping the window", 
     await ending;
     assert.equal(f.closeCount(), 1, "close intent must reach the session created during shutdown");
     await assert.rejects(access(f.copy()), /ENOENT/);
-    assert.equal((await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.exitCode, 0);
+    assert.equal((await f.proxy.execute("close", [], { runId: f.proxy.activeRunId }))[0]!.exitCode, 0);
   } finally { releaseClose(); resume(); await f.close(); }
 });
 
@@ -453,7 +453,7 @@ for (const timing of ["stop", "release", "retained"] as const) {
     });
     let releaseClose = () => {};
     try {
-      await f.proxy.execute("open", [], "copy");
+      await f.proxy.execute("open", [], { browser: "copy" });
       const copy = f.copy();
       const ending = f.proxy.end();
       if (timing === "stop") {
@@ -465,7 +465,7 @@ for (const timing of ["stop", "release", "retained"] as const) {
       }
       resume();
       await ending;
-      assert.equal((await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.exitCode, 0);
+      assert.equal((await f.proxy.execute("close", [], { runId: f.proxy.activeRunId }))[0]!.exitCode, 0);
       assert.equal(f.closeCount(), 1, "a late close must still own and close the kept window");
       await assert.rejects(access(copy), /ENOENT/);
     } finally { releaseClose(); resume(); await f.close(); }
@@ -475,9 +475,9 @@ for (const timing of ["stop", "release", "retained"] as const) {
 test("proxy reports native errors unchanged and leaves the session usable", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
-    assert.deepEqual(await f.proxy.execute("click", ["fail"], undefined, false, undefined, {}, f.proxy.activeRunId), [{ stdout: "native failure output\n", stderr: "native error\n", exitCode: 1 }]);
-    assert.equal((await f.proxy.execute("snapshot", ["-i"], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.exitCode, 0);
+    await f.proxy.execute("open", [], { browser: "copy" });
+    assert.deepEqual(await f.proxy.execute("click", ["fail"], { runId: f.proxy.activeRunId }), [{ stdout: "native failure output\n", stderr: "native error\n", exitCode: 1 }]);
+    assert.equal((await f.proxy.execute("snapshot", ["-i"], { runId: f.proxy.activeRunId }))[0]!.exitCode, 0);
     assert.equal((await f.calls()).filter((call) => call.args.at(-2) === "click").length, 1);
   } finally { await f.close(); }
 });
@@ -486,19 +486,19 @@ for (const mode of ["native-error", "missing-native", "daemon-error"]) {
   test(`proxy closes its Chrome and removes the copy after ${mode} during close`, async (t) => {
     const f = await fixture(t);
     try {
-      await f.proxy.execute("open", [], "copy");
+      await f.proxy.execute("open", [], { browser: "copy" });
       const copy = f.copy();
       const stateDir = (await f.calls())[0]!.env.AGENT_BROWSER_SOCKET_DIR!;
       if (mode === "missing-native") {
         await rm(path.join(f.root, "native"));
         await assert.rejects(f.proxy.close(), /ENOENT/);
       } else {
-        assert.deepEqual(await f.proxy.execute("close", [mode === "daemon-error" ? "daemon-fail" : "fail"], undefined, false, undefined, {}, f.proxy.activeRunId), [{ stdout: "native failure output\n", stderr: "native error\n", exitCode: 1 }]);
+        assert.deepEqual(await f.proxy.execute("close", [mode === "daemon-error" ? "daemon-fail" : "fail"], { runId: f.proxy.activeRunId }), [{ stdout: "native failure output\n", stderr: "native error\n", exitCode: 1 }]);
         if (mode === "daemon-error") await waitFor(async () => !alive(Number(await readFile(path.join(f.root, "daemon.pid"), "utf8"))));
       }
       await assert.rejects(access(copy), /ENOENT/);
       await assert.rejects(access(stateDir), /ENOENT/);
-      await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId), /start agent-browser with open/);
+      await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }), /start agent-browser with open/);
     } finally { await f.close(); }
   });
 }
@@ -518,7 +518,7 @@ for (const ending of ["close", "finish_task", "disconnect", "owner-close", "idle
   });
   try {
     if (ending === "idle") t.mock.timers.enable({ apis: ["setTimeout"] });
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
     const reported = { message: `Bao could not clean up the browser session of run ${runId}: copy deletion failed` };
     if (ending === "close") await assert.rejects(f.proxy.close(), reported);
@@ -530,7 +530,7 @@ for (const ending of ["close", "finish_task", "disconnect", "owner-close", "idle
     assert.equal(failed, true);
     assert.equal(new Library(path.join(f.root, "home")).readRun(runId).cleanupError, "copy deletion failed");
     if (ending === "disconnect") return;
-    const [opened] = await f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId);
+    const [opened] = await f.proxy.execute("open", [], { browser: "copy", runId: f.proxy.activeRunId });
     assert.equal(opened!.exitCode, 0, "the failed cleanup does not answer later calls");
     assert.equal(opens, 2);
     assert.notEqual(f.proxy.activeRunId, runId);
@@ -558,7 +558,7 @@ async function waitFor(ready: () => Promise<boolean>): Promise<void> {
 test("closing the Bao window during an owner poll finishes the wait record", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
     let polls = 0;
     t.mock.method(sockets, "connectCdp", async () => {
@@ -575,7 +575,7 @@ test("closing the Bao window during an owner poll finishes the wait record", asy
       followSend(t, cdp);
       return cdp;
     });
-    const [result] = await f.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, runId);
+    const [result] = await f.proxy.execute("wait_for_owner", ["5000"], { runId });
     assert.equal((JSON.parse(result!.stdout) as { outcome: string }).outcome, "closed");
     assert.ok(polls >= 1);
     const wait = (new Library(path.join(f.root, "home")).readRun(runId).steps as RecordedAgentBrowserCommand[]).find((step) => step.native.command === "wait_for_owner");
@@ -591,9 +591,9 @@ test("closing the Bao window during an owner poll finishes the wait record", asy
 test("a hanging click that disconnects stays failed and the run is not passed", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
-    const outcome = f.proxy.execute("click", ["hang"], undefined, false, undefined, {}, runId).then(() => undefined, (error: unknown) => error);
+    const outcome = f.proxy.execute("click", ["hang"], { runId }).then(() => undefined, (error: unknown) => error);
     await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
     f.proxy.disconnect();
     assert.equal((await outcome as Error).name, "AbortError");
@@ -609,8 +609,8 @@ for (const command of ["open", "click", "close"]) {
   test(`disconnect aborts a hung ${command} and removes only its session`, async (t) => {
     const f = await fixture(t);
     try {
-      if (command !== "open") await f.proxy.execute("open", [], "copy");
-      const outcome = f.proxy.execute(command, ["hang"], command === "open" ? "copy" : undefined, false, undefined, {}, command === "open" ? undefined : f.proxy.activeRunId).then(() => undefined, (error: unknown) => error);
+      if (command !== "open") await f.proxy.execute("open", [], { browser: "copy" });
+      const outcome = f.proxy.execute(command, ["hang"], { browser: command === "open" ? "copy" : undefined, runId: command === "open" ? undefined : f.proxy.activeRunId }).then(() => undefined, (error: unknown) => error);
       await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
       const copy = f.copy();
       const stateDir = (await f.calls())[0]!.env.AGENT_BROWSER_SOCKET_DIR!;
@@ -623,7 +623,7 @@ for (const command of ["open", "click", "close"]) {
       await assert.rejects(access(copy), /ENOENT/);
       await assert.rejects(access(stateDir), /ENOENT/);
       assert.equal(f.closeCount(), 1);
-      await assert.rejects(f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId), /disconnected/);
+      await assert.rejects(f.proxy.execute("open", [], { browser: "copy", runId: f.proxy.activeRunId }), /disconnected/);
       assert.equal(await readFile(path.join(f.sourceRoot, "Profile 2", "Preferences"), "utf8"), "{}");
     } finally { await f.close(); }
   });
@@ -632,16 +632,16 @@ for (const command of ["open", "click", "close"]) {
 test("Chrome closing during native close preserves its result and cleans up once", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     const copy = f.copy();
-    const outcome = f.proxy.execute("close", ["wait"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const outcome = f.proxy.execute("close", ["wait"], { runId: f.proxy.activeRunId });
     await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
     f.closeWindow();
     await writeFile(path.join(f.root, "continue"), "");
     assert.deepEqual(await outcome, [{ stdout: "close unchanged\n", stderr: "", exitCode: 0 }]);
     assert.equal(f.closeCount(), 1);
     await assert.rejects(access(copy), /ENOENT/);
-    await f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId);
+    await f.proxy.execute("open", [], { browser: "copy", runId: f.proxy.activeRunId });
     assert.notEqual(f.copy(), copy);
   } finally { await f.close(); }
 });
@@ -650,19 +650,19 @@ for (const duringCommand of [false, true]) {
   test(`closed window releases the copy and allows reopen${duringCommand ? " during a command" : ""}`, async (t) => {
     const f = await fixture(t);
     try {
-      await f.proxy.execute("open", [], "copy");
+      await f.proxy.execute("open", [], { browser: "copy" });
       const copy = f.copy();
       const stateDir = (await f.calls())[0]!.env.AGENT_BROWSER_SOCKET_DIR!;
-      const outcome = duringCommand ? f.proxy.execute("click", ["hang"], undefined, false, undefined, {}, f.proxy.activeRunId).catch((error: unknown) => error) : undefined;
+      const outcome = duringCommand ? f.proxy.execute("click", ["hang"], { runId: f.proxy.activeRunId }).catch((error: unknown) => error) : undefined;
       if (duringCommand) await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
       f.closeWindow();
       await waitFor(async () => access(stateDir).then(() => false, () => true));
       if (outcome) assert.equal((await outcome as Error).name, "AbortError");
       await assert.rejects(access(copy), /ENOENT/);
       assert.equal(f.closeCount(), 1);
-      await f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId);
+      await f.proxy.execute("open", [], { browser: "copy", runId: f.proxy.activeRunId });
       assert.notEqual(f.copy(), copy);
-      assert.equal((await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.stdout, "snapshot unchanged\n");
+      assert.equal((await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }))[0]!.stdout, "snapshot unchanged\n");
       await f.proxy.close();
       assert.equal(f.closeCount(), 2);
     } finally { await f.close(); }
@@ -686,7 +686,7 @@ test("startup persists a pending open before copying and keeps its failure in on
     throw failure;
   });
   try {
-    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], "copy"), (error) => error === failure);
+    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" }), (error) => error === failure);
     const runs = library.listRuns();
     assert.equal(runs.length, 1);
     const saved = library.readRun(runs[0]!.id);
@@ -706,10 +706,10 @@ test("startup persists a pending open before copying and keeps its failure in on
     assert.equal(pageShotLine(step), undefined);
     await assert.rejects(access(path.join(library.root, "shots", "runs", saved.id)), /ENOENT/);
     await assert.rejects(access(path.join(f.root, "calls.jsonl")), /ENOENT/);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId), /start agent-browser with open/);
+    await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }), /start agent-browser with open/);
     assert.equal(library.listRuns().length, 1, "rejected commands do not create runs");
     t.mock.method(profiles, "openCopiedChromeForProxy", openChrome);
-    assert.equal((await f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId))[0]!.stdout, "open unchanged\n");
+    assert.equal((await f.proxy.execute("open", [], { browser: "copy", runId: f.proxy.activeRunId }))[0]!.stdout, "open unchanged\n");
     await f.proxy.close();
     assert.equal(library.listRuns().length, 2, "a fresh attempt has its own run");
     assert.deepEqual(library.readRun(saved.id), saved, "retry does not overwrite startup failure");
@@ -720,7 +720,7 @@ test("a missing native executable is recorded before Chrome startup", async (t) 
   const f = await fixture(t);
   try {
     await rm(path.join(f.root, "native"));
-    await assert.rejects(f.proxy.execute("open", [], "copy"), /pinned native agent-browser is missing/);
+    await assert.rejects(f.proxy.execute("open", [], { browser: "copy" }), /pinned native agent-browser is missing/);
     const [run] = new Library(path.join(f.root, "home")).listRuns();
     assert.equal(run!.status, "failed");
     const [step] = run!.steps as RecordedAgentBrowserCommand[];
@@ -740,7 +740,7 @@ test("recording write failures preserve the original startup error", async (t) =
   const warnings: string[] = [];
   t.mock.method(process.stderr, "write", (text: string) => { warnings.push(text); return true; });
   try {
-    await assert.rejects(f.proxy.execute("open", [], "copy"), (error) => error === failure);
+    await assert.rejects(f.proxy.execute("open", [], { browser: "copy" }), (error) => error === failure);
     assert.ok(warnings.some((text) => text.includes("run write")));
     assert.equal(f.copy(), "");
   } finally { await f.close(); }
@@ -750,16 +750,16 @@ test("proxy saves raw commands, native errors, timing, screenshots, partial runs
   const f = await fixture(t);
   try {
     const library = new Library(path.join(f.root, "home"));
-    const opened = await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    const opened = await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const partial = library.listRuns()[0]!;
     assert.equal(partial.status, "recording");
     assert.equal(partial.kind, "capture");
     assert.equal(partial.pageEngine, "agent-browser");
     assert.equal(partial.modelCalls, undefined);
     const text = "ghp_syntheticsecretvalue";
-    const filled = await f.proxy.execute("fill", ["@e2", text], undefined, false, undefined, {}, f.proxy.activeRunId);
-    const failed = await f.proxy.execute("click", ["fail"], undefined, false, undefined, {}, f.proxy.activeRunId);
-    const closed = await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const filled = await f.proxy.execute("fill", ["@e2", text], { runId: f.proxy.activeRunId });
+    const failed = await f.proxy.execute("click", ["fail"], { runId: f.proxy.activeRunId });
+    const closed = await f.proxy.execute("close", [], { runId: f.proxy.activeRunId });
     const saved = library.readRun(partial.id);
     assert.equal(saved.status, "failed");
     const steps = saved.steps as RecordedAgentBrowserCommand[];
@@ -773,7 +773,7 @@ test("proxy saves raw commands, native errors, timing, screenshots, partial runs
       else assert.deepEqual(await readFile(path.join(library.root, "shots", "runs", saved.id, step.afterShot!)), png);
     }
     assert.equal(existsSync(path.join(library.root, "workflows")), false, "recording does not create a workflow");
-    await f.proxy.execute("open", [], "copy", false, undefined, {}, f.proxy.activeRunId);
+    await f.proxy.execute("open", [], { browser: "copy", runId: f.proxy.activeRunId });
     f.proxy.disconnect();
     await f.proxy.close();
     assert.equal(library.listRuns().length, 2);
@@ -796,12 +796,12 @@ test("recording write and screenshot failures do not change native command resul
     return cdp;
   });
   try {
-    assert.deepEqual(await f.proxy.execute("open", [], "copy"), [
+    assert.deepEqual(await f.proxy.execute("open", [], { browser: "copy" }), [
       { stdout: "open unchanged\n", stderr: "", exitCode: 0 },
       { stdout: "t1 Synthetic - http://127.0.0.1/\n", stderr: "", exitCode: 0 },
     ]);
-    assert.deepEqual(await f.proxy.execute("fill", ["#password", "synthetic-password"], undefined, false, undefined, {}, f.proxy.activeRunId), [{ stdout: "fill unchanged\n", stderr: "", exitCode: 0 }]);
-    assert.deepEqual(await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId), [{ stdout: "close unchanged\n", stderr: "", exitCode: 0 }]);
+    assert.deepEqual(await f.proxy.execute("fill", ["#password", "synthetic-password"], { runId: f.proxy.activeRunId }), [{ stdout: "fill unchanged\n", stderr: "", exitCode: 0 }]);
+    assert.deepEqual(await f.proxy.execute("close", [], { runId: f.proxy.activeRunId }), [{ stdout: "close unchanged\n", stderr: "", exitCode: 0 }]);
     assert.ok(warnings.some((text) => text.includes("run write")));
     assert.ok(warnings.some((text) => text.includes("page screenshot")));
     assert.ok(warnings.every((text) => !text.includes("synthetic-password")));
@@ -811,9 +811,9 @@ test("recording write and screenshot failures do not change native command resul
 test("missing privacy metadata refuses the fill and keeps the failed step", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", [], "copy");
+    await f.proxy.execute("open", [], { browser: "copy" });
     t.mock.method(sockets, "connectCdp", async () => { throw new Error("privacy metadata unavailable"); });
-    await assert.rejects(f.proxy.execute("fill", ["#password", "private-owner-value"], undefined, false, undefined, {}, f.proxy.activeRunId), /privacy metadata unavailable/);
+    await assert.rejects(f.proxy.execute("fill", ["#password", "private-owner-value"], { runId: f.proxy.activeRunId }), /privacy metadata unavailable/);
     const calls = await f.calls();
     assert.equal(calls.some((call) => call.args.includes("fill")), false);
     const fill = (new Library(path.join(f.root, "home")).listRuns()[0]!.steps as RecordedAgentBrowserCommand[]).find((step) => step.native.command === "fill");
@@ -835,10 +835,10 @@ test("a stalled recording CDP connection times out without failing the forwarded
     return cdp;
   });
   try {
-    assert.equal((await f.proxy.execute("open", [], "copy"))[0]!.stdout, "open unchanged\n");
+    assert.equal((await f.proxy.execute("open", [], { browser: "copy" }))[0]!.stdout, "open unchanged\n");
     const run = new Library(path.join(f.root, "home")).listRuns()[0]!;
     assert.match((run.steps as RecordedAgentBrowserCommand[])[0]!.afterShotError ?? "", /^Page screenshot unavailable: /);
-    assert.equal((await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.stdout, "close unchanged\n");
+    assert.equal((await f.proxy.execute("close", [], { runId: f.proxy.activeRunId }))[0]!.stdout, "close unchanged\n");
   } finally { await f.close(); }
 });
 
@@ -847,9 +847,9 @@ test("proxy rejects malformed commands and attempts to replace its fixed session
   try {
     await assert.rejects(f.proxy.execute("pdf", ["page.pdf"]), /unknown/);
     await assert.rejects(f.proxy.execute("open", "http://127.0.0.1/"), /array of strings/);
-    await assert.rejects(f.proxy.execute("open", [null], undefined, false, undefined, {}, f.proxy.activeRunId), /array of strings/);
+    await assert.rejects(f.proxy.execute("open", [null], { runId: f.proxy.activeRunId }), /array of strings/);
     for (const arg of ["--session=other", "--cdp", "--profile", "--headed=false", "--args", "--idle-timeout=10", "--all", "-p", "--download-path", "--download-path=/tmp"]) {
-      await assert.rejects(f.proxy.execute("open", [arg], undefined, false, undefined, {}, f.proxy.activeRunId), /Bao fixes/);
+      await assert.rejects(f.proxy.execute("open", [arg], { runId: f.proxy.activeRunId }), /Bao fixes/);
     }
     await assert.rejects(readFile(path.join(f.root, "calls.jsonl")), /ENOENT/);
   } finally { await f.close(); }
@@ -858,20 +858,20 @@ test("proxy rejects malformed commands and attempts to replace its fixed session
 test("an upload to a file input runs natively with absolute paths, and the run keeps that argv with file names in its captions", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
     const downloads = path.join(f.root, "home", "downloads", runId);
     await mkdir(downloads, { recursive: true });
     await writeFile(path.join(downloads, "statement.pdf"), "%PDF");
     const w2 = path.join(f.root, "w2.pdf");
     await writeFile(w2, "%PDF");
-    const [upload] = await f.proxy.execute("upload", ["input[type=file]", "statement.pdf", w2], undefined, false, undefined, {}, runId);
+    const [upload] = await f.proxy.execute("upload", ["input[type=file]", "statement.pdf", w2], { runId });
     assert.equal(upload!.exitCode, 0, upload!.stderr);
     assert.equal(f.proxy.savedFile, undefined);
-    const [missing] = await f.proxy.execute("upload", ["#f", path.join(f.root, "gone", "w2.pdf")], undefined, false, undefined, {}, runId);
+    const [missing] = await f.proxy.execute("upload", ["#f", path.join(f.root, "gone", "w2.pdf")], { runId });
     assert.equal(missing!.exitCode, 1);
-    await assert.rejects(f.proxy.execute("upload", ["#f", "never.pdf"], undefined, false, undefined, {}, runId), /downloaded no file named never\.pdf/);
-    await assert.rejects(f.proxy.execute("download", ["@e5", "../statement.pdf"], undefined, false, undefined, {}, runId), /plain file name/);
+    await assert.rejects(f.proxy.execute("upload", ["#f", "never.pdf"], { runId }), /downloaded no file named never\.pdf/);
+    await assert.rejects(f.proxy.execute("download", ["@e5", "../statement.pdf"], { runId }), /plain file name/);
 
     const calls = (await f.calls()).map((call) => call.args.slice(call.args.indexOf("--idle-timeout") + 2));
     assert.deepEqual(calls.filter((args) => args[0] === "upload"), [
@@ -909,10 +909,10 @@ test("upload and download through the Bao extension are refused before anything 
       closed: relay.disconnected, isClosed: () => false, detach: () => undefined }));
     const proxy = new AgentBrowserProxy({ home: path.join(f.root, "relay-home"), sourceRoot: f.sourceRoot, executable: path.join(f.root, "native"), extensionRoute: () => true });
     try {
-      assert.equal((await proxy.execute("open", ["http://127.0.0.1/"], "current"))[0]!.exitCode, 0);
+      assert.equal((await proxy.execute("open", ["http://127.0.0.1/"], { browser: "current" }))[0]!.exitCode, 0);
       const before = (await f.calls()).length;
       for (const [command, args] of [["download", ["@e5", "statement.pdf"]], ["upload", ["#f", "/tmp/w2.pdf"]]] as const) {
-        await assert.rejects(proxy.execute(command, [...args], undefined, false, undefined, {}, proxy.activeRunId), /not the Bao extension/);
+        await assert.rejects(proxy.execute(command, [...args], { runId: proxy.activeRunId }), /not the Bao extension/);
       }
       assert.equal((await f.calls()).length, before, "nothing reached the native CLI");
       assert.deepEqual((new Library(path.join(f.root, "relay-home")).listRuns()[0]!.steps as unknown as RecordedAgentBrowserCommand[]).map((step) => step.native.command), ["open"]);
@@ -924,23 +924,23 @@ test("several Chrome profiles and no named one open nothing and record no run; a
   const f = await fixture(t);
   try {
     await chromeProfiles(f.sourceRoot, { Default: { name: "Alex", user_name: "alex@example.test" }, "Profile 2": { name: "Synthetic" } });
-    const question = await f.proxy.execute("open", ["http://127.0.0.1/"], "copy").then(() => undefined, (error: unknown) => error);
+    const question = await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" }).then(() => undefined, (error: unknown) => error);
     assert.ok(question instanceof ChromeProfileQuestion);
     assert.equal(question.listing?.unread, "remote debugging is off");
     assert.deepEqual(question.listing?.byDirectory, {});
     assert.deepEqual(question.sites, { site: "127.0.0.1", byDirectory: {}, unread: { Default: "no cookie file", "Profile 2": "no cookie file" } });
     assert.deepEqual(question.profiles.map((profile) => profile.directory), ["Default", "Profile 2"]);
-    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], "copy", false, "Profile 9", {}, f.proxy.activeRunId),
+    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", profile: "Profile 9", runId: f.proxy.activeRunId }),
       /Chrome has no profile "Profile 9" in .*\. Choose one of: "Default" \(Alex, alex@example\.test\); "Profile 2" \(Synthetic\)\./);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, "Default", {}, f.proxy.activeRunId), /profile is only accepted on open/);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId, "why"), /profile_reason is only accepted on open/);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId, undefined, undefined, "Robinhood statements"), /task is only accepted on open/);
+    await assert.rejects(f.proxy.execute("snapshot", [], { profile: "Default", runId: f.proxy.activeRunId }), /profile is only accepted on open/);
+    await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId, profileReason: "why" }), /profile_reason is only accepted on open/);
+    await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId, task: "Robinhood statements" }), /task is only accepted on open/);
     assert.equal(f.copy(), "", "no copy started");
     assert.deepEqual(new Library(path.join(f.root, "home")).listRuns(), [], "no run recorded");
     assert.equal(f.proxy.hasSession(), false);
-    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/"], "copy", false, "Profile 2", {}, f.proxy.activeRunId, "robinhood.com is open there", undefined, "  Robinhood statements "))[0]!.exitCode, 0);
+    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", profile: "Profile 2", runId: f.proxy.activeRunId, profileReason: "robinhood.com is open there", task: "  Robinhood statements " }))[0]!.exitCode, 0);
     assert.match(f.proxy.pickLines[0]!, /^Browser: Chrome copy, named by the agent\. Chrome app: .+\. User data: .+, a copy of Chrome profile "Profile 2" \(Synthetic\) in .+, named by the agent\.$/);
-    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], undefined, false, "Default", {}, f.proxy.activeRunId), /close the current session before choosing a different Chrome profile/);
+    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], { profile: "Default", runId: f.proxy.activeRunId }), /close the current session before choosing a different Chrome profile/);
     const run = new Library(path.join(f.root, "home")).listRuns()[0]!;
     assert.deepEqual(run.browser && { route: run.browser.route, why: run.browser.why, profile: run.browser.route === "extension" ? undefined : run.browser.profile?.directory },
       { route: "copy", why: "named by the agent", profile: "Profile 2" });
@@ -964,14 +964,14 @@ test("a copy that stops for sign-in names the Running Chrome fallback on the sam
       followSend(t, cdp);
       return cdp;
     });
-    const [halted] = await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    const [halted] = await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const reply = JSON.parse(halted!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, "halted");
     assert.ok(reply.instruction.endsWith(" If the sign-in or check does not clear in the Chrome copy, the fallback is the owner's running Chrome over remote debugging on the same Chrome profile \"Profile 2\". "
       + `To take it, call agent_browser with {"command":"close","run_id":"${f.proxy.activeRunId}"}, then with {"command":"open","args":["http://127.0.0.1/"],"browser":"current","profile":"Profile 2"}. Bao does not switch on its own.`), reply.instruction);
-    const [waiting] = await f.proxy.execute("wait_for_owner", ["1"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const [waiting] = await f.proxy.execute("wait_for_owner", ["1"], { runId: f.proxy.activeRunId });
     assert.match((JSON.parse(waiting!.stdout) as { instruction: string }).instruction, /the fallback is the owner's running Chrome/);
-    await f.proxy.execute("close", [], undefined, false, undefined, {}, f.proxy.activeRunId);
+    await f.proxy.execute("close", [], { runId: f.proxy.activeRunId });
 
     fakeTaskTab(t);
     let detached = false;
@@ -990,7 +990,7 @@ test("a copy that stops for sign-in names the Running Chrome fallback on the sam
     } as unknown as sockets.CdpSocket;
     t.mock.method(currentChrome, "openCurrentChrome", async () => ({ pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root: f.sourceRoot,
       endpoint: { port: await trapPort(), browserPath: "/devtools/browser/owner" }, cdp: owner, closed: owner.disconnected, isClosed: () => detached, detach: () => owner.close() }));
-    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/"], "current", false, "Profile 2", {}, f.proxy.activeRunId))[0]!.exitCode, 0);
+    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "current", profile: "Profile 2", runId: f.proxy.activeRunId }))[0]!.exitCode, 0);
     assert.equal(f.proxy.pickLines[0], `Browser: Running Chrome over remote debugging, fallback after a sign-in wall. Chrome app: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome. User data: ${f.sourceRoot}. Profile: "Profile 2" (Synthetic) in ${f.sourceRoot}, named by the agent. Bao's task tab opened in a background window.`);
     const runs = new Library(path.join(f.root, "home")).listRuns();
     assert.deepEqual(runs.map((run) => run.browser?.why).sort(), ["fallback after a sign-in wall", "named by the agent"]);
@@ -1034,11 +1034,11 @@ test("a click stop names the page before the wall on the holding line and after 
       followSend(t, cdp);
       return cdp;
     });
-    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/article"], "copy"))[0]!.exitCode, 0);
+    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/article"], { browser: "copy" }))[0]!.exitCode, 0);
     page = { targetId: "ABC123", url: "http://127.0.0.1/menu", title: "Menu" };
-    assert.equal((await f.proxy.execute("click", ["@e1"], undefined, false, undefined, {}, f.proxy.activeRunId))[0]!.exitCode, 0);
+    assert.equal((await f.proxy.execute("click", ["@e1"], { runId: f.proxy.activeRunId }))[0]!.exitCode, 0);
     page = { targetId: "ABC123", url: "http://127.0.0.1/login", title: "Sign in" };
-    const [halted] = await f.proxy.execute("click", ["@e2"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const [halted] = await f.proxy.execute("click", ["@e2"], { runId: f.proxy.activeRunId });
     const holding = JSON.parse(halted!.stdout) as { outcome: string; instruction: string };
     const menu = '"args":["http://127.0.0.1/menu"]';
     assert.equal(holding.outcome, "halted");
@@ -1046,13 +1046,13 @@ test("a click stop names the page before the wall on the holding line and after 
     assert.ok(!holding.instruction.includes("/article"), holding.instruction);
     assert.ok(!holding.instruction.includes("/login"), holding.instruction);
     windowGone = true;
-    const [closed] = await f.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const [closed] = await f.proxy.execute("wait_for_owner", ["5000"], { runId: f.proxy.activeRunId });
     const reply = JSON.parse(closed!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, "closed");
     assert.ok(reply.instruction.includes(menu), reply.instruction);
     assert.ok(!reply.instruction.includes("/article"), reply.instruction);
     assert.ok(!reply.instruction.includes("/login"), reply.instruction);
-    const [later] = await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const [later] = await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId });
     const again = JSON.parse(later!.stdout) as { outcome: string; instruction: string };
     assert.equal(again.outcome, "closed");
     assert.ok(again.instruction.includes(menu), again.instruction);
@@ -1076,21 +1076,21 @@ test("a wall that clears before finish_task is not a fallback; every wait_for_ow
       followSend(t, cdp);
       return cdp;
     });
-    const [halted] = await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    const [halted] = await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     assert.equal((JSON.parse(halted!.stdout) as { outcome: string }).outcome, "halted");
     signedIn = true;
-    const [ready] = await f.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, f.proxy.activeRunId);
+    const [ready] = await f.proxy.execute("wait_for_owner", ["5000"], { runId: f.proxy.activeRunId });
     const reply = JSON.parse(ready!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, "ready");
     assert.ok(reply.instruction.endsWith('then with {"command":"open","args":["http://127.0.0.1/"],"browser":"current","profile":"Profile 2"}. Bao does not switch on its own.'), reply.instruction);
     assert.deepEqual(f.proxy.pickLines, ['Browser: Chrome copy, Chrome profile "Profile 2".']);
-    await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, f.proxy.activeRunId);
+    await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId });
     assert.deepEqual(f.proxy.pickLines, ['Browser: Chrome copy, Chrome profile "Profile 2".']);
     assert.ok(await f.proxy.finishTask({ outcome: "passed", reason: "signed in" }, f.proxy.activeRunId));
     assert.deepEqual(f.proxy.pickLines, ['Browser: Chrome copy, Chrome profile "Profile 2".']);
 
     fakeOwnerChrome(t, f.sourceRoot);
-    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/"], "current", false, "Profile 2", {}, f.proxy.activeRunId))[0]!.exitCode, 0);
+    assert.equal((await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "current", profile: "Profile 2", runId: f.proxy.activeRunId }))[0]!.exitCode, 0);
     assert.match(f.proxy.pickLines[0]!, /^Browser: Running Chrome over remote debugging, named by the agent\. /);
   } finally { await f.close(); }
 });
@@ -1099,11 +1099,11 @@ test("an open that fails names the route, Chrome app, and profile folder Bao tri
   const f = await fixture(t);
   try {
     t.mock.method(currentChrome, "openCurrentChrome", async () => { throw new Error("Could not open Chrome's debugging port"); });
-    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], "current", false, "Profile 2"), /Could not open Chrome's debugging port/);
+    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "current", profile: "Profile 2" }), /Could not open Chrome's debugging port/);
     assert.equal(f.proxy.pickLines.length, 1);
     assert.match(f.proxy.pickLines[0]!, /^Browser: Running Chrome over remote debugging, named by the agent, did not open\. Chrome app: .+\. Profile: "Profile 2" in (.+)\.$/);
     assert.ok(f.proxy.pickLines[0]!.endsWith(`Profile: "Profile 2" in ${f.sourceRoot}.`));
-    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], "copy", false, "Profile 9", {}, f.proxy.activeRunId), /Chrome has no profile "Profile 9"/);
+    await assert.rejects(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", profile: "Profile 9", runId: f.proxy.activeRunId }), /Chrome has no profile "Profile 9"/);
     assert.ok(f.proxy.pickLines[0]!.startsWith("Browser: Chrome copy, named by the agent, did not open. Chrome app: "), f.proxy.pickLines[0]);
     assert.ok(f.proxy.pickLines[0]!.endsWith(`Profile: "Profile 9" in ${f.sourceRoot}.`));
   } finally { await f.close(); }
@@ -1112,25 +1112,25 @@ test("an open that fails names the route, Chrome app, and profile folder Bao tri
 test("an open with no run id ends the open run and starts its own, and the older chat's later calls change nothing", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const older = f.proxy.activeRunId!;
     const sent = (await f.calls()).length;
-    const stale = await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, "run-stale");
+    const stale = await f.proxy.execute("snapshot", [], { runId: "run-stale" });
     assert.equal((JSON.parse(stale[0]!.stdout) as { outcome: string }).outcome, "closed");
     assert.match(stale[0]!.stdout, /The browser now belongs to another task, so stop here/);
     assert.equal((await f.calls()).length, sent, "a stale snapshot sends no native command");
     await assert.rejects(f.proxy.execute("click", ["@e1"]), /run_id is required on click while a browser session is open/);
     assert.equal(await f.proxy.finishTask({ outcome: "failed", reason: "older chat" }, "run-stale"), undefined);
     assert.equal(f.proxy.activeRunId, older, "a stale finish_task leaves the open run");
-    await f.proxy.execute("open", ["http://127.0.0.1/next"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/next"], { browser: "copy" });
     const newer = f.proxy.activeRunId!;
     assert.notEqual(newer, older);
     assert.equal(new Library(path.join(f.root, "home")).readRun(older).envelope?.reason, "A newer task opened, so Bao ended this session.");
-    const refused = await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, older);
+    const refused = await f.proxy.execute("snapshot", [], { runId: older });
     assert.equal((JSON.parse(refused[0]!.stdout) as { outcome: string }).outcome, "closed");
     assert.match(refused[0]!.stdout, new RegExp(`Run ${older} is not Bao's open browser session`));
     assert.equal(f.proxy.activeRunId, newer, "the older chat's next call does not take the new run");
-    assert.equal((await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, newer))[0]!.stdout, "snapshot unchanged\n");
+    assert.equal((await f.proxy.execute("snapshot", [], { runId: newer }))[0]!.stdout, "snapshot unchanged\n");
   } finally { await f.close(); }
 });
 
@@ -1138,14 +1138,14 @@ test("an open that names a run a newer task ended leaves the open session alone"
   const f = await fixture(t);
   const library = new Library(path.join(f.root, "home"));
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const older = f.proxy.activeRunId!;
-    await f.proxy.execute("open", ["http://127.0.0.1/next"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/next"], { browser: "copy" });
     const newer = f.proxy.activeRunId!;
     assert.notEqual(newer, older);
     const runs = library.listRuns().length;
     const sent = (await f.calls()).length;
-    const opened = await f.proxy.execute("open", ["http://127.0.0.1/again"], "copy", false, undefined, {}, older);
+    const opened = await f.proxy.execute("open", ["http://127.0.0.1/again"], { browser: "copy", runId: older });
     const reply = JSON.parse(opened[0]!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, "closed");
     assert.equal(reply.instruction, `This run's browser session ended and cannot continue. Report that to the owner. Run ${older} is not Bao's open browser session. The browser now belongs to another task, so stop here.`);
@@ -1154,7 +1154,7 @@ test("an open that names a run a newer task ended leaves the open session alone"
     assert.equal(library.listRuns().length, runs, "naming the ended run starts no new run");
     assert.equal((await f.calls()).length, sent, "naming the ended run sends no native command");
     assert.equal(library.readRun(older).envelope?.reason, "A newer task opened, so Bao ended this session.");
-    assert.equal((await f.proxy.execute("snapshot", [], undefined, false, undefined, {}, newer))[0]!.stdout, "snapshot unchanged\n");
+    assert.equal((await f.proxy.execute("snapshot", [], { runId: newer }))[0]!.stdout, "snapshot unchanged\n");
   } finally { await f.close(); }
 });
 
@@ -1163,9 +1163,9 @@ test("after the newer task finishes, a command that names the ended run stays cl
   const library = new Library(path.join(f.root, "home"));
   const closedFor = (runId: string) => `This run's browser session ended and cannot continue. Report that to the owner. Run ${runId} is not Bao's open browser session. The browser now belongs to another task, so stop here.`;
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const older = f.proxy.activeRunId!;
-    await f.proxy.execute("open", ["http://127.0.0.1/next"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/next"], { browser: "copy" });
     const newer = f.proxy.activeRunId!;
     assert.notEqual(newer, older);
     assert.equal(await f.proxy.finishTask({ outcome: "passed", reason: "chat B finished" }, newer), newer);
@@ -1174,7 +1174,7 @@ test("after the newer task finishes, a command that names the ended run stays cl
     const sent = (await f.calls()).length;
     const closed = closedFor(older);
     for (const [command, args] of [["snapshot", []], ["click", ["@e1"]], ["open", ["http://127.0.0.1/again"]], ["wait_for_owner", ["40"]], ["close", []]] as const) {
-      const result = await f.proxy.execute(command, [...args], undefined, false, undefined, {}, older);
+      const result = await f.proxy.execute(command, [...args], { runId: older });
       const reply = JSON.parse(result[0]!.stdout) as { outcome: string; instruction: string };
       assert.equal(reply.outcome, "closed", command);
       assert.equal(reply.instruction, closed, command);
@@ -1187,13 +1187,13 @@ test("after the newer task finishes, a command that names the ended run stays cl
     assert.equal((await f.calls()).length, sent, "naming the ended run sends no native command");
     assert.equal(library.listRuns().length, runs, "naming the ended run records no new run");
     assert.equal(library.readRun(newer).envelope?.reason, "chat B finished");
-    const started = await f.proxy.execute("open", ["http://127.0.0.1/fresh"], "copy");
+    const started = await f.proxy.execute("open", ["http://127.0.0.1/fresh"], { browser: "copy" });
     assert.equal(started[0]!.exitCode, 0);
     const fresh = f.proxy.activeRunId!;
     assert.notEqual(fresh, older);
     assert.equal(f.proxy.hasSession(), true);
     await f.proxy.finishTask({ outcome: "passed", reason: "fresh task" }, fresh);
-    const other = await f.proxy.execute("open", ["http://127.0.0.1/other"], "copy", false, undefined, {}, "run-not-ended-by-newer");
+    const other = await f.proxy.execute("open", ["http://127.0.0.1/other"], { browser: "copy", runId: "run-not-ended-by-newer" });
     assert.equal(other[0]!.exitCode, 0);
     assert.notEqual(f.proxy.activeRunId, older);
     assert.notEqual(f.proxy.activeRunId, "run-not-ended-by-newer");
@@ -1203,10 +1203,10 @@ test("after the newer task finishes, a command that names the ended run stays cl
 test("a wait_for_owner on a normal page shows needs_human while it waits, then recording, so finish_task keeps the caller's outcome", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
     const library = new Library(path.join(f.root, "home"));
-    const pending = f.proxy.execute("wait_for_owner", ["250"], undefined, false, undefined, {}, runId);
+    const pending = f.proxy.execute("wait_for_owner", ["250"], { runId });
     const deadline = Date.now() + 2_000;
     let during = library.readRun(runId).status;
     while (during !== "needs_human" && Date.now() < deadline) {
@@ -1224,7 +1224,7 @@ test("a wait_for_owner on a normal page shows needs_human while it waits, then r
     assert.equal(during, "needs_human", "the app shows the run as needing the owner while the agent waits");
     assert.equal(library.readRun(runId).status, "recording", "a page that is not a wall leaves needs_human when the wait ends");
     const clicksBefore = (await f.calls()).filter((call) => call.args.at(-2) === "click").length;
-    const [clicked] = await f.proxy.execute("click", ["@e1"], undefined, false, undefined, {}, runId);
+    const [clicked] = await f.proxy.execute("click", ["@e1"], { runId });
     assert.equal(clicked!.stdout, "click unchanged\n");
     assert.equal(clicked!.exitCode, 0);
     assert.equal((await f.calls()).filter((call) => call.args.at(-2) === "click").length, clicksBefore + 1);
@@ -1239,13 +1239,13 @@ test("a copy session reads the wall snapshot before the run needs the owner, and
   const f = await fixture(t);
   try {
     await writeFile(path.join(f.root, "page.txt"), `- dialog "Verify it's you"\n  - StaticText "Enter the verification code we sent"\n  - textbox "Enter code" [ref=e1]\n`);
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
     await writeFile(path.join(f.root, "hold-snapshot"), "");
     const library = new Library(path.join(f.root, "home"));
     const snapshots = async () => (await f.calls()).filter((call) => call.args[call.args.indexOf("--idle-timeout") + 2] === "snapshot").length;
     const before = await snapshots();
-    const waiting = f.proxy.execute("wait_for_owner", ["80"], undefined, false, undefined, {}, runId);
+    const waiting = f.proxy.execute("wait_for_owner", ["80"], { runId });
     const until = Date.now() + 1500;
     let seenBeforeNeeds = false;
     let duringSnaps = before;
@@ -1269,10 +1269,10 @@ test("closing the window during the wall snapshot returns closed, not an error",
   const f = await fixture(t);
   try {
     await writeFile(path.join(f.root, "page.txt"), `- dialog "Verify it's you"\n  - StaticText "Enter the verification code we sent"\n  - textbox "Enter code" [ref=e1]\n`);
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
     await writeFile(path.join(f.root, "hold-snapshot"), "");
-    const waiting = f.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, runId);
+    const waiting = f.proxy.execute("wait_for_owner", ["5000"], { runId });
     const until = Date.now() + 1500;
     let pending = false;
     while (Date.now() < until) {
@@ -1295,9 +1295,9 @@ test("a snapshot sign-in dialog stays waiting at the deadline, with the fallback
   const f = await fixture(t);
   try {
     await writeFile(path.join(f.root, "page.txt"), `- dialog "Verify it's you"\n  - StaticText "Enter the verification code we sent"\n  - textbox "Enter code" [ref=e1]\n`);
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
-    const [waited] = await f.proxy.execute("wait_for_owner", ["40"], undefined, false, undefined, {}, runId);
+    const [waited] = await f.proxy.execute("wait_for_owner", ["40"], { runId });
     const reply = JSON.parse(waited!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, "waiting");
     assert.equal(f.proxy.ownerPage?.url, "http://127.0.0.1/");
@@ -1306,7 +1306,7 @@ test("a snapshot sign-in dialog stays waiting at the deadline, with the fallback
     assert.ok(reply.instruction.includes('"browser":"current"'), reply.instruction);
     assert.ok(reply.instruction.includes("Bao does not switch on its own."), reply.instruction);
     const sent = (await f.calls()).length;
-    const [blocked] = await f.proxy.execute("click", ["@e1"], undefined, false, undefined, {}, runId);
+    const [blocked] = await f.proxy.execute("click", ["@e1"], { runId });
     assert.equal((JSON.parse(blocked!.stdout) as { outcome: string }).outcome, "halted");
     assert.equal((await f.calls()).length, sent, "a snapshot dialog deadline does not let the next click run");
     assert.equal(new Library(path.join(f.root, "home")).readRun(runId).status, "needs_human");
@@ -1328,13 +1328,13 @@ test("a wall wait at its deadline still returns waiting and the next click does 
       followSend(t, cdp);
       return cdp;
     });
-    await f.proxy.execute("open", ["http://127.0.0.1/login"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" });
     const runId = f.proxy.activeRunId!;
-    const [waited] = await f.proxy.execute("wait_for_owner", ["40"], undefined, false, undefined, {}, runId);
+    const [waited] = await f.proxy.execute("wait_for_owner", ["40"], { runId });
     const reply = JSON.parse(waited!.stdout) as { outcome: string };
     assert.equal(reply.outcome, "waiting");
     const sent = (await f.calls()).length;
-    const [blocked] = await f.proxy.execute("click", ["@e1"], undefined, false, undefined, {}, runId);
+    const [blocked] = await f.proxy.execute("click", ["@e1"], { runId });
     assert.equal((JSON.parse(blocked!.stdout) as { outcome: string }).outcome, "halted");
     assert.equal((await f.calls()).length, sent, "a wall deadline does not let the next click run");
     assert.equal(new Library(path.join(f.root, "home")).readRun(runId).status, "needs_human");
@@ -1344,22 +1344,22 @@ test("a wall wait at its deadline still returns waiting and the next click does 
 test("finish_task with keep-open drops the session and a later close leaves the window open", async (t) => {
   const f = await fixture(t, true);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], "copy");
+    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" });
     const kept = f.proxy.activeRunId!;
     assert.equal(await f.proxy.finishTask({ outcome: "passed", reason: "Keep the window." }, kept), kept);
     assert.equal(f.proxy.hasSession(), false);
     assert.equal(f.closeCount(), 0);
-    await assert.rejects(f.proxy.execute("snapshot", [], undefined, false, undefined, {}, kept), /start agent-browser with open/);
-    const [waited] = await f.proxy.execute("wait_for_owner", ["40"], undefined, false, undefined, {}, kept);
+    await assert.rejects(f.proxy.execute("snapshot", [], { runId: kept }), /start agent-browser with open/);
+    const [waited] = await f.proxy.execute("wait_for_owner", ["40"], { runId: kept });
     const reply = JSON.parse(waited!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, "closed");
     assert.equal(reply.instruction.includes("The owner closed the Bao window"), false);
     assert.equal(await f.proxy.finishTask({ outcome: "passed", reason: "again" }), undefined);
-    const [closed] = await f.proxy.execute("close", [], undefined, false, undefined, {}, kept);
+    const [closed] = await f.proxy.execute("close", [], { runId: kept });
     assert.equal(closed!.stdout, "");
     assert.equal(closed!.exitCode, 0);
     assert.equal(f.closeCount(), 0, "a close with the kept run id leaves the window open");
-    const [opened] = await f.proxy.execute("open", ["http://127.0.0.1/next"], "copy");
+    const [opened] = await f.proxy.execute("open", ["http://127.0.0.1/next"], { browser: "copy" });
     assert.equal(opened!.exitCode, 0);
     assert.notEqual(f.proxy.activeRunId, kept);
     assert.equal(f.closeCount(), 0, "a later open does not close the kept window");
