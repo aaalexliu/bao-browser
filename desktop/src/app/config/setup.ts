@@ -9,7 +9,7 @@ import { emitKeypressEvents } from "node:readline";
 import { getStaticTOMLValue, parseTOML } from "toml-eslint-parser";
 import { baoUserHome } from "../../home";
 import { openPermissionWindow, PERMISSION_OPENED } from "../host/mac-permissions";
-import { firstPrompt } from "../browser/welcome-tour";
+import { firstPrompt } from "../first-prompt";
 import { agentMain, codexConfigFile, writeConfig, type AgentIo } from "./agent-config";
 import { appBundleOf, DEFAULT_APP, mcpLauncher } from "../host/bundle";
 import { DesktopMcpInstaller, desktopMcpFile, editClaude } from "./desktop-mcp-config";
