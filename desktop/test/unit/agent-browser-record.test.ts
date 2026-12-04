@@ -184,7 +184,24 @@ test("a failed atomic run replacement keeps the last readable partial run", asyn
     await recorder.finish();
     assert.deepEqual(library.readRun(saved.id), saved);
     assert.deepEqual((await readdir(path.join(root, "runs"))).filter((name) => name !== saved.id), [`${saved.id}.json`], "a denied replacement leaves the run json and no replacement file");
-    assert.ok(warnings.some((text) => text.includes("run write")));
+    assert.ok(warnings.some((text) => text.includes("run write (Error)")));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("a HAR the recorder cannot adopt warns with the failed stage and cause, not the page content", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-har-warning-"));
+  try {
+    const recorder = new AgentBrowserRun(root);
+    const warnings: string[] = [];
+    t.mock.method(process.stderr, "write", (text: string) => { warnings.push(text); return true; });
+    await recorder.adoptHar(path.join(root, "missing.har"));
+    const broken = path.join(root, "broken.har");
+    await writeFile(broken, "<html>account 4111 1111 1111 1111</html>");
+    await recorder.adoptHar(broken);
+    assert.deepEqual(warnings, [
+      "Bao recording unavailable: step record HAR read (ENOENT). Command forwarding continues.\n",
+      "Bao recording unavailable: step record HAR parse (SyntaxError). Command forwarding continues.\n",
+    ]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
