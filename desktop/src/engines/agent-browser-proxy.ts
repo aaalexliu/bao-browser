@@ -1124,7 +1124,7 @@ export class AgentBrowserProxy {
     await this.starting?.catch(() => undefined);
     if (this.session) {
       if (closeRequested) this.requestClose(this.session);
-      await this.remove(this.session, this.options.keepOpen?.() === true);
+      await this.remove(this.session, this.keepOpenAtEnd());
     }
   }
 
@@ -1155,7 +1155,7 @@ export class AgentBrowserProxy {
     if (!session) return undefined;
     session.outcome = outcome;
     try {
-      await this.remove(session, this.options.keepOpen?.() === true);
+      await this.remove(session, this.keepOpenAtEnd());
       await session.recording.finish(outcome);
       this.drop(session);
       return session.recording.id;
@@ -2530,7 +2530,7 @@ export class AgentBrowserProxy {
       // An aborted wait still names its page. That must not renew the idle timer, or the session never expires.
       if ((this.takeover?.held || this.waitOf(session) !== "off") && !session.abort.signal.aborted) { this.armIdle(session); return; }
       session.outcome = { outcome: "failed", reason: AGENT_IDLE_REASON };
-      void this.remove(session, this.options.keepOpen?.() === true, false)
+      void this.remove(session, this.keepOpenAtEnd(), false)
         .then(() => {
           this.drop(session);
         })
@@ -2560,6 +2560,15 @@ export class AgentBrowserProxy {
       if (running()) throw new Error(`agent-browser daemon ${pid} did not exit during bounded shutdown`);
     } catch (error) {
       if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
+  }
+
+  /** Whether an ending session keeps its browser. A settings read error closes it, so a session always ends. */
+  private keepOpenAtEnd(): boolean {
+    try { return this.options.keepOpen?.() === true; }
+    catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      return false;
     }
   }
 

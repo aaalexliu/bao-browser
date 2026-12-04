@@ -455,8 +455,14 @@ export async function startApp(opts: {
 
   // Running Chrome through the extension, behind the runningChromeExtension setting: CDP for Bao's own grouped tabs.
   server.on("upgrade", (req, socket, head) => {
-    if (foreignOrigin(req)) socket.destroy();
-    else if (library.settings().runningChromeExtension !== true) socket.end(`HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${RUNNING_CHROME_EXTENSION_OFF}`);
+    if (foreignOrigin(req)) { socket.destroy(); return; }
+    let on: boolean;
+    try { on = library.settings().runningChromeExtension === true; }
+    catch (error) {
+      socket.end(`HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (!on) socket.end(`HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${RUNNING_CHROME_EXTENSION_OFF}`);
     else if (!relay?.upgrade(req, socket, head)) socket.destroy();
   });
   await new Promise<void>((resolve) => server.listen(opts.port ?? 0, "127.0.0.1", resolve));
