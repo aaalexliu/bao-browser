@@ -178,7 +178,8 @@ function bundleId(app: string): string | undefined {
 
 /**
  * Waits for the Bao window process to exit, moves the old app into the stage and the new one into its place,
- * opens the app, then deletes the stage. A failed second move puts the old app back.
+ * opens the app, then deletes the stage. A failed second move puts the old app back. When that fails too, it exits nonzero
+ * and keeps the stage, which holds the only copy of the old app.
  * Arguments: pid, app, stage, opener.
  */
 export const SWAP_SCRIPT = `pid="$1" app="$2" stage="$3" opener="$4"
@@ -189,7 +190,7 @@ while kill -0 "$pid" 2>/dev/null; do
   sleep 0.1
 done
 if mv "$app" "$stage/previous-Bao.app"; then
-  mv "$stage/Bao.app" "$app" || mv "$stage/previous-Bao.app" "$app"
+  mv "$stage/Bao.app" "$app" || mv "$stage/previous-Bao.app" "$app" || exit 1
 fi
 "$opener" "$app"
 rm -rf "$stage"
