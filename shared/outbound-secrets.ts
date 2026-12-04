@@ -98,7 +98,10 @@ export interface SavedContext {
 type ValuePolicy = { secret?: boolean; choice?: boolean; columns?: Set<string>; arguments?: boolean };
 type StepScope = { names: Set<string>; row: boolean; secret: boolean };
 
-export function scrubSaved<T>(value: T, context: SavedContext = {}): T {
+/** What scrubSaved returns for T: any string or number in it may come back as STRIPPED_SECRET. */
+export type Scrubbed<T> = T extends string | number ? T | typeof STRIPPED_SECRET : { [K in keyof T]: Scrubbed<T[K]> };
+
+export function scrubSaved<T>(value: T, context: SavedContext = {}): Scrubbed<T> {
   const secrets = new Set<string>();
   const slots = new WeakMap<object, Map<string, ValuePolicy>>();
   const argumentsFor = new WeakMap<object, Map<string, ValuePolicy>>();
@@ -272,5 +275,5 @@ export function scrubSaved<T>(value: T, context: SavedContext = {}): T {
     }));
     return node;
   };
-  return (rootData ? cleanArgs(value) : clean(value)) as T;
+  return (rootData ? cleanArgs(value) : clean(value)) as Scrubbed<T>;
 }
