@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { deflateSync, crc32 } from "node:zlib";
@@ -17,7 +17,7 @@ import { cookieMatchesHost, type DecryptedCookie, findCookieDb, loadDb, metaForC
 import { buildReport } from "../../src/login-import/report";
 import { cdpCookieSetter, setCookiesOneAtATime, toSetCookie } from "../../src/login-import/set-cookies";
 import { SiteStore } from "../../src/login-import/sites";
-import { copyIndexedDb, decodeStorageBytes, encodeStorageBytes, indexedDbIdentifier, localStorageKey, originsForSite, readLocalStorage, setLocalStorageItems } from "../../src/login-import/storage";
+import { copyIndexedDb, decodeStorageBytes, matchingIndexedDbOrigins, encodeStorageBytes, indexedDbIdentifier, localStorageKey, originsForSite, readLocalStorage, setLocalStorageItems } from "../../src/login-import/storage";
 import { ConsentRequired } from "../../src/login-import/types";
 import {
   assertNoValue,
@@ -601,6 +601,46 @@ test("IndexedDB copy keeps the clicked origin and drops LOCK files", () => {
   assert.equal(readFileSync(path.join(dest, `${id}.indexeddb.leveldb`, "CURRENT"), "utf8"), "marker-example");
   assert.equal(names.some((name) => name.includes("evil")), false);
   assert.equal(names.some((name) => name.startsWith("http_")), false);
+});
+
+test("an unreadable IndexedDB folder fails the preview and the import with its path, and a profile with no folder reads as zero", async () => {
+  const origin = "https://example.com";
+  const none = tempDir("bao-idb-none-");
+  assert.deepEqual(matchingIndexedDbOrigins(none, [origin]), []);
+  assert.deepEqual(copyIndexedDb(none, tempDir("bao-idb-none-dst-"), [origin]), []);
+
+  const userData = tempDir("bao-idb-unreadable-");
+  writeLocalState(userData, [{ directory: "Default", name: "Ada Lovelace", email: "ada@example.com" }]);
+  writeCookieDb(path.join(userData, "Default", "Cookies"), 18, [{ host: ".example.com", name: "sid", value: SESSION, secure: true }]);
+  writeIndexedDb(path.join(userData, "Default"), origin, "marker-example");
+  const folder = path.join(userData, "Default", "IndexedDB");
+  const unreadable = (error: unknown) => error instanceof Error && error.message.includes(folder) && (error.cause as NodeJS.ErrnoException | undefined)?.code === "EACCES";
+  chmodSync(folder, 0o000);
+  const home = tempDir("bao-app-idb-unreadable-");
+  const baoProfile = path.join(home, "chrome-profile");
+  const app = await startApp({ home, chromeUserData: userData, baoProfile, loginPlatform: "linux", loginKeys: { platform: "linux" } });
+  try {
+    assert.throws(() => matchingIndexedDbOrigins(path.join(userData, "Default"), [origin]), unreadable);
+    assert.throws(() => copyIndexedDb(path.join(userData, "Default"), tempDir("bao-idb-dst-"), [origin]), unreadable);
+    const previewRes = await fetch(`http://127.0.0.1:${app.port}/api/login-import/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ site: `${origin}/home`, consent: true }),
+    });
+    assert.equal(previewRes.status, 500);
+    assert.ok((await previewRes.json() as { error: string }).error.includes(folder));
+    const importRes = await fetch(`http://127.0.0.1:${app.port}/api/login-import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ site: `${origin}/home`, consent: true, profile: "Default" }),
+    });
+    assert.equal(importRes.status, 500);
+    assert.ok((await importRes.json() as { error: string }).error.includes(folder));
+    assert.equal(existsSync(baoProfile), false);
+  } finally {
+    chmodSync(folder, 0o755);
+    await app.close();
+  }
 });
 
 test("saved sites keep same-host origins and unsaved origins are not gated", () => {

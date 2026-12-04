@@ -113,7 +113,7 @@ async function readChromeLogin(options: { sourceRoot: string; directory: string 
 async function readSourceLogin(options: { sourceRoot: string; directory: string }, site: string, destination?: string): Promise<SourceLoginState> {
   const profile = path.join(options.sourceRoot, options.directory);
   // A refused profile stops here as ChromeFolderDenied, which readChromeLogin presents as the Files & Folders ask.
-  // The localStorage reader would fail with a wrapped error, and the IndexedDB copy skips a folder it cannot list.
+  // The localStorage reader and the IndexedDB copy would fail with a wrapped error.
   assertChromeReadable(profile, options.sourceRoot);
   const origins = [new URL(site).origin];
   const storage = await readLocalStorage(profile, origins);

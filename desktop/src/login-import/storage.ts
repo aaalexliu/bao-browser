@@ -80,15 +80,18 @@ async function readStore<T>(store: string, read: () => T | Promise<T>): Promise<
   }
 }
 
-export function matchingIndexedDbOrigins(profileDir: string, origins: string[]): string[] {
-  const srcRoot = path.join(profileDir, "IndexedDB");
-  if (!existsSync(srcRoot)) return [];
-  let names: string[] = [];
+/** A profile with no IndexedDB folder has no databases. A folder that exists but cannot be listed throws, so the import does not report zero. */
+function indexedDbNames(root: string): string[] {
+  if (!existsSync(root)) return [];
   try {
-    names = readdirSync(srcRoot);
-  } catch {
-    return [];
+    return readdirSync(root);
+  } catch (error) {
+    throw new Error(`Bao could not read Chrome's IndexedDB at ${root}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
+}
+
+export function matchingIndexedDbOrigins(profileDir: string, origins: string[]): string[] {
+  const names = indexedDbNames(path.join(profileDir, "IndexedDB"));
   const found: string[] = [];
   for (const origin of origins) {
     const prefix = `${indexedDbIdentifier(origin)}.indexeddb`;
@@ -99,15 +102,9 @@ export function matchingIndexedDbOrigins(profileDir: string, origins: string[]):
 
 export function copyIndexedDb(sourceProfile: string, baoUserData: string, origins: string[]): string[] {
   const srcRoot = path.join(sourceProfile, "IndexedDB");
-  if (!existsSync(srcRoot)) return [];
+  const names = indexedDbNames(srcRoot);
   const destRoot = path.join(baoUserData, "Default", "IndexedDB");
   const copied: string[] = [];
-  let names: string[] = [];
-  try {
-    names = readdirSync(srcRoot);
-  } catch {
-    return [];
-  }
   for (const origin of origins) {
     const prefix = `${indexedDbIdentifier(origin)}.indexeddb`;
     let any = false;
