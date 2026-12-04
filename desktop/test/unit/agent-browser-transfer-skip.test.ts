@@ -3,7 +3,7 @@ import test from "node:test";
 import vm from "node:vm";
 import type { CdpSocket } from "../../src/cdp-live/socket";
 import { downloadByClick, uploadThroughChooser } from "../../src/engines/agent-browser-transfer";
-import { HANDED_BACK } from "../../../shared/takeover-overlay";
+import { handbackResult } from "../../src/engines/agent-browser-describe";
 
 function fakeCdp(): { cdp: CdpSocket; methods: string[]; expressions: string[] } {
   const methods: string[] = [];
@@ -22,7 +22,7 @@ function fakeCdp(): { cdp: CdpSocket; methods: string[]; expressions: string[] }
   return { cdp: cdp as unknown as CdpSocket, methods, expressions };
 }
 
-const skipped = { stdout: `${HANDED_BACK}\n`, stderr: "", exitCode: 0 };
+const skipped = handbackResult();
 
 function livePage(): { cdp: CdpSocket; window: { open: (...args: unknown[]) => unknown }; realOpen: (...args: unknown[]) => unknown; listeners: Map<string, Set<(event: unknown) => void>>; opens: number } {
   const listeners = new Map<string, Set<(event: unknown) => void>>();

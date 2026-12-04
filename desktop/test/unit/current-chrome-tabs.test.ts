@@ -873,28 +873,6 @@ test("a tab title equal to the handback sentence still goes through the ownershi
   const listed = JSON.parse((await f.proxy.execute("tab", ["list", "--json"], { runId: f.proxy.activeRunId })).results[0]!.stdout) as { data: { tabs: { tabId: string; title?: string; targetId?: string }[] } };
   assert.deepEqual(listed.data.tabs.map((tab) => tab.tabId), ["t1"]);
   assert.equal(listed.data.tabs.some((tab) => tab.title === HANDED_BACK || tab.targetId === "owner"), false);
-  (f.proxy as unknown as { takeover: { held: boolean; stoppedByOwner: boolean; follow(): Promise<void>; noteOwned(): Promise<void>; waitConfirm(): Promise<void>; showAsk(): Promise<void>; clearAsk(): Promise<void>; activityLine(): Promise<void>; hideForShot<T>(fn: () => Promise<T>): Promise<T>; finish(): Promise<void>; dispose(): Promise<void> } }).takeover = {
-    held: true,
-    stoppedByOwner: false,
-    async follow() {},
-    async noteOwned() {},
-    async waitConfirm() {},
-    async showAsk() {},
-    async clearAsk() {},
-    async activityLine() {},
-    async hideForShot(fn) { return fn(); },
-    async finish() {},
-    async dispose() {},
-  };
-  let lists = 0;
-  f.daemon.observe = (command, args) => {
-    if (command !== "tab" || !args.includes("--json")) return;
-    lists += 1;
-    if (lists === 2) f.daemon.forced = `${HANDED_BACK}\n`;
-  };
-  const { results: [handed] } = await f.proxy.execute("tab", ["list", "--json"], { runId: f.proxy.activeRunId });
-  assert.equal(handed!.exitCode, 0);
-  assert.equal(handed!.stdout, `${HANDED_BACK}\n`);
 });
 
 test("a snapshot while the owner holds a sign-in tab says so and keeps the takeover chart", async (t) => {
@@ -1033,6 +1011,21 @@ test("a take and Done just before an open is sent hand the open back instead of 
   assert.equal(owner, true, "the owner took the tab while the notch named the open");
   assert.deepEqual(opened.map(result => result.stdout), [`${HANDED_BACK}\n`]);
   assert.equal(f.daemon.commands.filter(entry => entry.command === "open").length, 1, "the stale open never reached the tab");
+});
+
+test("a tab close the owner holds is handed back, and Bao keeps its task tab", async (t) => {
+  const { hold, admitted } = await fakeHold(t);
+  const f = await fixture(t, { admitted });
+  await f.proxy.execute("open", [MAPS], { browser: "current" });
+  await hold.take();
+  const closing = f.proxy.execute("tab", ["close", "t1"], { runId: f.proxy.activeRunId });
+  for (let tries = 0; !hold.ops.some((entry) => entry.op === "wait") && tries < 100; tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+  await hold.done();
+  const { results: [closed] } = await closing;
+  assert.equal(closed!.stdout, `${HANDED_BACK}\n`);
+  assert.equal(f.daemon.commands.some((entry) => entry.command === "tab" && entry.args[0] === "close"), false, "the held close never reached the tab");
+  const listed = JSON.parse((await f.proxy.execute("tab", ["list", "--json"], { runId: f.proxy.activeRunId })).results[0]!.stdout) as { data: { tabs: { tabId: string }[] } };
+  assert.deepEqual(listed.data.tabs.map((tab) => tab.tabId), ["t1"], "Bao still lists its task tab");
 });
 
 test("the notch names the element from the latest snapshot when snapshots with different args alternate", async (t) => {

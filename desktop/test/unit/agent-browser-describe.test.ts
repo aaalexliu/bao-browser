@@ -3,12 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { CURRENT_CHROME_ENDED, describeStep, elementFor, shortName, TASK_TAB_CLOSED } from "../../src/engines/agent-browser-describe";
+import { CURRENT_CHROME_ENDED, describeStep, elementFor, handbackResult, replyResult, shortName, TASK_TAB_CLOSED } from "../../src/engines/agent-browser-describe";
 import { HANDED_BACK } from "../../../shared/takeover-overlay";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
 
 const ok = (stdout: string) => [{ stdout, stderr: "", exitCode: 0 }];
-const reply = (outcome: string, instruction = "Keep this session open.") => ok(JSON.stringify({ outcome, instruction }));
+const reply = (outcome: "halted" | "waiting" | "ready" | "recording", instruction = "Keep this session open.") => [replyResult({ outcome, instruction })];
+const closed = (ended: "chrome" | "task-tab" | "run" | "window", instruction: string) => [replyResult({ outcome: "closed", ended, instruction })];
 const page = { url: "https://shop.example/subscriptions", title: "Manage Your Deliveries" };
 
 // The shape of a real full snapshot: each product card is a generic container whose last button is a bare "Edit".
@@ -201,11 +202,11 @@ test("an owner wait names what the page asks and reads its time in words", () =>
 });
 
 test("a closed session names the browser that ended", () => {
-  assert.equal(describeStep({ command: "wait_for_owner", args: [], results: reply("closed", "The owner closed the Bao window. Report that this session cannot continue.") }).text,
+  assert.equal(describeStep({ command: "wait_for_owner", args: [], results: closed("window", "The owner closed the Bao window. Report that this session cannot continue.") }).text,
     "The Bao window closed. This session cannot continue.");
-  assert.equal(describeStep({ command: "wait_for_owner", args: [], results: reply("closed", CURRENT_CHROME_ENDED) }).text,
+  assert.equal(describeStep({ command: "wait_for_owner", args: [], results: closed("chrome", CURRENT_CHROME_ENDED) }).text,
     "Your Chrome session ended. This session cannot continue.");
-  assert.equal(describeStep({ command: "snapshot", args: ["-i"], results: reply("closed", TASK_TAB_CLOSED), current: true }).text,
+  assert.equal(describeStep({ command: "snapshot", args: ["-i"], results: closed("task-tab", TASK_TAB_CLOSED), current: true }).text,
     "Bao's task tab was closed. This session cannot continue.");
 });
 
@@ -224,7 +225,7 @@ test("steps in the owner's own Chrome name that Chrome, not a Bao window", () =>
 });
 
 test("a handed-back click is not described as clicked", () => {
-  const handed = describeStep({ command: "click", args: ["@e1"], results: ok(`${HANDED_BACK}\n`) });
+  const handed = describeStep({ command: "click", args: ["@e1"], results: [handbackResult()] });
   assert.equal(handed.text, HANDED_BACK);
   assert.equal(handed.text.includes("Clicked"), false);
 });

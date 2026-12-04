@@ -4,7 +4,7 @@ import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from ".
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import { scrollArgs, type ScrollMove } from "./scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
-import { findAction, handedBack, HANDED_BACK } from "../../../shared/takeover-overlay";
+import { findAction, HANDED_BACK } from "../../../shared/takeover-overlay";
 
 /** A sentence piece. `cite` is text copied from the page; `value` is text the agent supplied. */
 export type SummaryPart = string | { cite: string } | { value: string };
@@ -192,19 +192,44 @@ export const TASK_TAB_CLOSED = "Bao's task tab was closed. Reconnect with comman
 /** A command that names a run other than Bao's open session, which serves every chat on this MCP process. */
 export const RUN_ENDED = "This run's browser session ended and cannot continue. Report that to the owner.";
 
-export interface OwnerReply { outcome: "halted" | "waiting" | "ready" | "closed" | "recording"; instruction: string }
+/** What ended a session a closed reply reports: the owner's Chrome, Bao's task tab, a run that is not the open one, or the Bao window. */
+export type SessionEnd = "chrome" | "task-tab" | "run" | "window";
 
-/** Bao's own reply while the owner has a turn, which stands in for native output. */
+export type OwnerReply =
+  | { outcome: "halted" | "waiting" | "ready" | "recording"; instruction: string }
+  | { outcome: "closed"; ended: SessionEnd; instruction: string };
+
+/**
+ * Bao's own reply while the owner has a turn, which stands in for native output. The agent reads the outcome and instruction
+ * as JSON in stdout; Bao branches on the typed control field, which the step's saved results keep.
+ */
+export function replyResult(reply: OwnerReply): AgentBrowserCommandResult {
+  return { stdout: JSON.stringify({ outcome: reply.outcome, instruction: reply.instruction }), stderr: "", exitCode: 0, control: { kind: "owner", reply } };
+}
+
+/** A command Bao skipped because the owner took the tab and handed it back. */
+export function handbackResult(): AgentBrowserCommandResult {
+  return { stdout: `${HANDED_BACK}\n`, stderr: "", exitCode: 0, control: { kind: "handed_back" } };
+}
+
+/** A result that skipped the command because the owner held the tab. Success bookkeeping must not treat it as done. */
+export function handedBack(result: AgentBrowserCommandResult): boolean {
+  return result.control?.kind === "handed_back";
+}
+
 export function ownerReply(results: readonly AgentBrowserCommandResult[]): OwnerReply | undefined {
-  try {
-    const value = JSON.parse(results[0]?.stdout || "") as { outcome?: unknown; instruction?: unknown };
-    return typeof value.outcome === "string" && ["halted", "waiting", "ready", "closed", "recording"].includes(value.outcome) && typeof value.instruction === "string"
-      ? { outcome: value.outcome as OwnerReply["outcome"], instruction: value.instruction } : undefined;
-  } catch { return undefined; }
+  const control = results[0]?.control;
+  return control?.kind === "owner" ? control.reply : undefined;
 }
 
 export function ownerOutcome(results: readonly AgentBrowserCommandResult[]): OwnerReply["outcome"] | undefined {
   return ownerReply(results)?.outcome;
+}
+
+/** What ended the session, when the results are Bao's closed reply. */
+export function sessionEnd(results: readonly AgentBrowserCommandResult[]): SessionEnd | undefined {
+  const reply = ownerReply(results);
+  return reply?.outcome === "closed" ? reply.ended : undefined;
 }
 
 export function ownerHandoff(page: OwnerWaitPage | undefined, at = Date.now()): OwnerHandoff | undefined {
@@ -400,10 +425,10 @@ export function describeStep(facts: StepFacts): StepSummary {
       : done([back]);
   }
   if (outcome === "recording") return done(["The wait is over. The run is recording"]);
-  if (outcome === "closed") {
-    const ended = reply?.instruction === CURRENT_CHROME_ENDED ? "Your Chrome session ended"
-      : reply?.instruction === TASK_TAB_CLOSED ? "Bao's task tab was closed"
-        : reply?.instruction.startsWith(RUN_ENDED) ? command === "wait_for_owner" ? "This wait ended" : "This run ended"
+  if (reply?.outcome === "closed") {
+    const ended = reply.ended === "chrome" ? "Your Chrome session ended"
+      : reply.ended === "task-tab" ? "Bao's task tab was closed"
+        : reply.ended === "run" ? command === "wait_for_owner" ? "This wait ended" : "This run ended"
         : "The Bao window closed";
     return { parts: [`${ended}. This session cannot continue`], text: `${ended}. This session cannot continue.` };
   }

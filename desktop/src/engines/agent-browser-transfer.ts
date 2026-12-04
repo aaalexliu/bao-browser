@@ -4,7 +4,7 @@ import { rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CdpSocket } from "../cdp-live/socket";
-import { handedBack } from "../../../shared/takeover-overlay";
+import { handedBack } from "./agent-browser-describe";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 
 /** A download's result, and where its file came from when it saved one. */

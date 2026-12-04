@@ -14,7 +14,7 @@ import { openRunningChrome, type RunningChrome } from "../extension/running-chro
 import { resolveNormalChrome } from "../launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
 import { PAGE_LOG_BATCH, parsePageLog } from "./step-har";
-import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, ownerReply, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
+import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, handbackResult, handedBack, MOVED_FOR_MODEL, replyResult, RUN_ENDED, sessionEnd, TASK_TAB_CLOSED, type OwnerReply, type OwnerWaitPage } from "./agent-browser-describe";
 import { BROWSER_PICTURE_BYTES, type ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
 import { openWhenUsable } from "./agent-browser-open";
@@ -32,7 +32,7 @@ import { BROWSER_CHOICES, DEFAULT_BROWSER } from "../browser-choice";
 import { targetBox } from "../v1/caption";
 import { HELD_SKIP, Takeover } from "../cdp-live/takeover";
 import { AdmittedTakeover } from "../cdp-live/takeover-hold";
-import { askLine, handedBack, HANDED_BACK, holdCommand, isActing, staleHold } from "../../../shared/takeover-overlay";
+import { askLine, holdCommand, isActing, staleHold } from "../../../shared/takeover-overlay";
 import { GLOBAL_BOOL_FLAGS, GLOBAL_VALUE_FLAGS, stripGlobalFlags, tabCommandAction } from "../v1/tab-command";
 import { snapshotResult, snapshotView } from "./snapshot-view";
 import { AGENT_DISCONNECTED, AGENT_IDLE_REASON, NEWER_TASK_REASON } from "../v1/stop-copy";
@@ -46,7 +46,9 @@ import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from ".
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
 export type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
-export interface AgentBrowserCommandResult { stdout: string; stderr: string; exitCode: number }
+/** Bao's own word on a command the owner's turn decided. Bao branches on it; the agent reads only stdout. */
+export type ResultControl = { kind: "handed_back" } | { kind: "owner"; reply: OwnerReply };
+export interface AgentBrowserCommandResult { stdout: string; stderr: string; exitCode: number; control?: ResultControl }
 /**
  * What one execute call takes besides the command and its args. Fields an MCP client sends stay unknown until execute checks
  * them. `visual` says the client shows Bao's tool card, so the step's page picture also records the viewport. `snapshot` asks a
@@ -602,8 +604,8 @@ export class AgentBrowserProxy {
   private afterWall = false;
   /** The owner wait Bao ended, until a result says so. */
   private staleWait: string | undefined;
-  /** The reconnect instruction for a run whose owner's Chrome ended or whose task tab closed. */
-  private endedRuns = new Map<string, string>();
+  /** Runs whose owner's Chrome ended or whose task tab closed, so a later wait_for_owner gives the reconnect instruction. */
+  private endedRuns = new Map<string, "chrome" | "task-tab">();
   private endedByNewer = new Set<string>();
   /**
    * The banner script on the waiting tab. Chrome runs it on the next document, including a reload
@@ -799,11 +801,11 @@ export class AgentBrowserProxy {
     // Snapshot, click, and the rest change nothing unless they name the open run. An open with no run_id starts a new task. An open that names a run a newer task ended does not.
     if (claimed !== undefined && this.endedByNewer.has(claimed)) {
       this.call.refused = { runId: claimed };
-      return [{ stdout: JSON.stringify({ outcome: "closed", instruction: otherTaskClosed(claimed) }), stderr: "", exitCode: 0 }];
+      return [replyResult({ outcome: "closed", ended: "run", instruction: otherTaskClosed(claimed) })];
     }
     if (foreign && command !== "open") {
       if (claimed === undefined) throw new Error(runIdNeeded(String(command)));
-      return [{ stdout: JSON.stringify({ outcome: "closed", instruction: otherTaskClosed(claimed) }), stderr: "", exitCode: 0 }];
+      return [replyResult({ outcome: "closed", ended: "run", instruction: otherTaskClosed(claimed) })];
     }
     if (foreign && command === "open") {
       try {
@@ -827,9 +829,9 @@ export class AgentBrowserProxy {
     if (!this.session && command === "wait_for_owner" && run !== undefined) {
       this.call.refused = { runId: run };
       this.call.shown = undefined;
-      const reconnect = this.endedRuns.get(run);
-      const instruction = reconnect ?? `${RUN_ENDED} Run ${run} is not Bao's open browser session.`;
-      return [{ stdout: JSON.stringify({ outcome: "closed", instruction }), stderr: "", exitCode: 0 }];
+      const ended = this.endedRuns.get(run);
+      const instruction = ended === "chrome" ? CURRENT_CHROME_ENDED : ended === "task-tab" ? TASK_TAB_CLOSED : `${RUN_ENDED} Run ${run} is not Bao's open browser session.`;
+      return [replyResult({ outcome: "closed", ended: ended ?? "run", instruction })];
     }
     const named = typeof profile === "string" ? profile.trim() : undefined;
     if (this.session && named !== undefined && this.session.pick.route !== "extension" && named !== this.session.pick.profile?.directory) {
@@ -1567,7 +1569,7 @@ export class AgentBrowserProxy {
         : kind === "closed" ? current ? CURRENT_CHROME_ENDED : "The owner closed the Bao window. Report that this session cannot continue."
           : ownerWaitInstruction(current, session.raised === true, session.recording.id, ownerWaitPage(this.waitOf(session), session.ownerPage));
     const shown = kind === "recording" ? instruction : `${instruction}${this.fallback(session)}`;
-    return [{ stdout: JSON.stringify({ outcome: kind, instruction: shown }), stderr: "", exitCode: 0 }];
+    return [replyResult(kind === "closed" ? { outcome: kind, ended: current ? "chrome" : "window", instruction: shown } : { outcome: kind, instruction: shown })];
   }
 
   /**
@@ -1680,7 +1682,7 @@ export class AgentBrowserProxy {
     const body = () => this.transferBody(session, command, files);
     if (!this.overlayOn(session) || !this.takeover) {
       const plain = await body();
-      if (plain === HELD_SKIP) return { result: this.handbackLine() };
+      if (plain === HELD_SKIP) return { result: handbackResult() };
       return plain;
     }
     const skip = () => staleHold(this.takenDuringCommand, this.takeover?.held === true, command, files.click) !== "run";
@@ -1848,7 +1850,7 @@ export class AgentBrowserProxy {
   /** Ends this session because Bao's task tab was closed. The caller returns the closed result; cleanup runs after the command. */
   private async endTaskTab(session: Session): Promise<AgentBrowserCommandResult[]> {
     this.taskTabEnded = true;
-    this.endedRuns.set(session.recording.id, TASK_TAB_CLOSED);
+    this.endedRuns.set(session.recording.id, "task-tab");
     this.requestClose(session);
     session.outcome = { outcome: "failed", reason: "Bao's task tab was closed" };
     if (this.waitOf(session) !== "off") {
@@ -1857,7 +1859,7 @@ export class AgentBrowserProxy {
     }
     await this.disarmReloadBanner();
     session.abort.abort();
-    return [{ stdout: JSON.stringify({ outcome: "closed", instruction: TASK_TAB_CLOSED }), stderr: "", exitCode: 0 }];
+    return [replyResult({ outcome: "closed", ended: "task-tab", instruction: TASK_TAB_CLOSED })];
   }
 
   private async activePage(session: Session): Promise<{ targetId: string; targetIds: string[]; page: OwnerPage } | undefined> {
@@ -2080,7 +2082,7 @@ export class AgentBrowserProxy {
    * it, and otherwise waits until the deadline. A wait that ends because Bao's task tab closed returns that as its failure.
    */
   private async waitForOwnerCommand(session: Session, timeout: number): Promise<{ results: AgentBrowserCommandResult[]; failure?: Error }> {
-    const waited = (results: AgentBrowserCommandResult[]) => ownerReply(results)?.instruction === TASK_TAB_CLOSED
+    const waited = (results: AgentBrowserCommandResult[]) => sessionEnd(results) === "task-tab"
       ? { results, failure: new Error("Bao's task tab was closed") } : { results };
     const deadline = Date.now() + timeout;
     const wall = this.wallOf(session);
@@ -2638,7 +2640,7 @@ export class AgentBrowserProxy {
     }
     this.afterWall = session.kind === "copy" && this.waitOf(session) !== "off";
     const endedCurrent = session.kind === "current" && !this.closingOf(session) && !this.gone();
-    if (endedCurrent) this.endedRuns.set(session.recording.id, CURRENT_CHROME_ENDED);
+    if (endedCurrent) this.endedRuns.set(session.recording.id, "chrome");
     let resolveCleanup!: () => void;
     let rejectCleanup!: (error: unknown) => void;
     const completion = new Promise<void>((done, fail) => { resolveCleanup = done; rejectCleanup = fail; });
@@ -2744,17 +2746,13 @@ export class AgentBrowserProxy {
     this.ownerTimeout = session;
   }
 
-  private handbackLine(): AgentBrowserCommandResult {
-    return { stdout: `${HANDED_BACK}\n`, stderr: "", exitCode: 0 };
-  }
-
   private async holdMutation(session: Session, command: string, args: readonly string[]): Promise<AgentBrowserCommandResult | undefined> {
     const decision = staleHold(this.takenDuringCommand, this.takeover?.held === true, command, args);
     if (decision === "run") return undefined;
-    if (decision === "handback") return this.handbackLine();
+    if (decision === "handback") return handbackResult();
     this.takenDuringCommand = true;
     const gate = await holdCommand(true, command, async () => undefined, () => this.takeover!.waitHandback(session.abort.signal, OWNER_WAIT_LIMIT_MS), args);
-    if (gate.held && gate.outcome === "done") return this.handbackLine();
+    if (gate.held && gate.outcome === "done") return handbackResult();
     if (gate.held && gate.outcome !== "disconnect") this.markOwnerTimeout(session);
     return this.ownerResult("closed", session)[0];
   }
