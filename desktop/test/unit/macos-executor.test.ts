@@ -53,6 +53,11 @@ async function executorWith(t: test.TestContext, helper: FakeHelper): Promise<{ 
   return { exec: new MacOsExecutor(trail, helper, BUNDLE, work), trail };
 }
 
+/** The `--bundle --role --name --path` a helper command names, so a test can see which control it reaches. */
+function targetArgs(args: string[], node: AxNode): void {
+  assert.deepEqual(args.slice(1, 9), ["--bundle", node.app, "--role", node.role, "--name", node.name, "--path", JSON.stringify(node.path)]);
+}
+
 const sha = (text: string) => "sha256:" + createHash("sha256").update(text).digest("hex");
 
 test("observe returns the window picture and records a read with its hash and named nodes", async (t) => {
@@ -77,7 +82,7 @@ test("a click on a pressable element presses it and records the act with before 
   assert.deepEqual(result, { unresolved: false });
   assert.deepEqual(helper.commands(), ["hit", "press"]);
   const press = helper.calls.find((args) => args[0] === "press")!;
-  assert.deepEqual(press.slice(1, 7), ["--bundle", BUNDLE, "--role", "AXButton", "--name", "Save"]);
+  targetArgs(press, button);
   const [event] = trail.events;
   assert.equal(event?.op, "osClick");
   assert.equal(event?.unresolved, undefined);
@@ -123,10 +128,12 @@ test("a click the helper cannot resolve or perform is unresolved, records why, a
 
 test("typing sets the focused control's value and marks only a sensitive value", async (t) => {
   for (const [text, sensitive] of [["hello", undefined], ["123-45-6789", true]] as const) {
-    const helper = new FakeHelper({ focus: [{ ok: true, useful: true, element: node("AXTextArea", "Body") }], "set-value": [{ ok: true }] });
+    const body = node("AXTextArea", "Body");
+    const helper = new FakeHelper({ focus: [{ ok: true, useful: true, element: body }], "set-value": [{ ok: true }] });
     const { exec, trail } = await executorWith(t, helper);
     assert.deepEqual(await exec.act({ op: "type", text }, ORIGIN), { unresolved: false });
     const set = helper.calls.find((args) => args[0] === "set-value")!;
+    targetArgs(set, body);
     assert.equal(set[set.indexOf("--value") + 1], text);
     assert.equal(trail.events[0]?.op, "osSetValue");
     assert.equal(trail.events[0]?.os?.value, text);
@@ -135,8 +142,9 @@ test("typing sets the focused control's value and marks only a sensitive value",
 });
 
 test("typing with nothing focused focuses the text area first, and is unresolved when that fails too", async (t) => {
+  const notes = { ...node("AXTextArea", "Notes"), path: [{ role: "AXWindow", name: "Notes" }, { role: "AXScrollArea", name: "" }] };
   const helper = new FakeHelper({
-    focus: [{ ok: true, useful: false }, { ok: true, useful: true, element: node("AXTextArea", "Body") }],
+    focus: [{ ok: true, useful: false }, { ok: true, useful: true, element: notes }],
     "focus-role": [{ ok: true }],
     "set-value": [{ ok: true }],
   });
@@ -145,6 +153,7 @@ test("typing with nothing focused focuses the text area first, and is unresolved
   assert.deepEqual(helper.commands(), ["focus", "focus-role", "focus", "set-value"]);
   const focusRole = helper.calls.find((args) => args[0] === "focus-role")!;
   assert.deepEqual(focusRole.slice(1), ["--bundle", BUNDLE, "--role", "AXTextArea"]);
+  targetArgs(helper.calls.find((args) => args[0] === "set-value")!, notes);
 
   const none = new FakeHelper({ focus: [{ ok: true, useful: false }, { ok: true, useful: false }], "focus-role": () => { throw new Error("no text area"); } });
   const { exec: blind, trail } = await executorWith(t, none);
