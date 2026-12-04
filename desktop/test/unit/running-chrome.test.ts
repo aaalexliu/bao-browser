@@ -202,7 +202,7 @@ const bound = JSON.parse(fs.readFileSync('bao.target', 'utf8')).targetId;
       assert.match(step.afterShotError ?? "", /^Page screenshot unavailable/);
       continue;
     }
-    assert.ok(step.afterShot);
+    assert.ok(step.afterShot, `${step.native.command}: ${step.afterShotError}`);
     await access(path.join(home, "shots", "runs", run!.id, step.afterShot));
   }
 });
