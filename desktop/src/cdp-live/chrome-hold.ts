@@ -241,7 +241,7 @@ function releaseOwnerLock(): void {
   try { db?.close(); } catch { /* the process is leaving */ }
 }
 
-async function readJson<T>(file: string): Promise<T | undefined> {
+function readJson<T>(file: string): T | undefined {
   const text = readPrivate(file);
   if (!text) return undefined;
   try { return JSON.parse(text) as T; }
@@ -254,14 +254,14 @@ function isRecord(value: HoldRecord | undefined, root: string): value is HoldRec
 }
 
 /** The published hold, if its process is still alive. */
-async function readLive(dir: string, root: string): Promise<HoldRecord | undefined> {
-  const record = await readJson<HoldRecord>(path.join(dir, "hold.json"));
+function readLive(dir: string, root: string): HoldRecord | undefined {
+  const record = readJson<HoldRecord>(path.join(dir, "hold.json"));
   if (!isRecord(record, root) || !pidAlive(record.holderPid)) return undefined;
   return record;
 }
 
-async function readStarting(dir: string): Promise<HoldStarting | undefined> {
-  const starting = await readJson<HoldStarting>(path.join(dir, "starting.json"));
+function readStarting(dir: string): HoldStarting | undefined {
+  const starting = readJson<HoldStarting>(path.join(dir, "starting.json"));
   if (!starting || !Number.isInteger(starting.holderPid) || !Number.isFinite(starting.startedAt)) return undefined;
   return starting;
 }
@@ -433,9 +433,9 @@ async function waitForPublished(
 ): Promise<HoldRecord | undefined> {
   while (Date.now() < deadline && !socket.destroyed) {
     signal?.throwIfAborted();
-    const record = await readLive(dir, root);
+    const record = readLive(dir, root);
     if (record?.holderPid === holderPid && record.sessionPort) return record;
-    const starting = await readStarting(dir);
+    const starting = readStarting(dir);
     if (!starting || starting.holderPid !== holderPid || !pidAlive(holderPid)) return undefined;
     await sleep(20);
   }
@@ -443,8 +443,8 @@ async function waitForPublished(
 }
 
 /** The opener we are waiting on failed. A published hold is not that failure. */
-async function openerFailure(dir: string, root: string, holderPid: number | undefined): Promise<string | undefined> {
-  if (holderPid === undefined || await readLive(dir, root)) return undefined;
+function openerFailure(dir: string, root: string, holderPid: number | undefined): string | undefined {
+  if (holderPid === undefined || readLive(dir, root)) return undefined;
   return readErr(dir, holderPid);
 }
 
@@ -460,19 +460,19 @@ export async function joinOrStartHold(options: HoldOptions): Promise<CurrentChro
   try {
     while (Date.now() < deadline) {
       options.signal?.throwIfAborted();
-      const record = await readLive(dir, root);
+      const record = readLive(dir, root);
       if (record?.sessionPort) {
         try {
           return await joinAdmitted(record, options.signal);
         } catch (error) {
           if (options.signal?.aborted) throw error;
           lastError = error instanceof Error ? error : new Error(String(error));
-          if (!connectionRefused(error) && await readLive(dir, root)) throw lastError;
+          if (!connectionRefused(error) && readLive(dir, root)) throw lastError;
           await sleep(20);
           continue;
         }
       }
-      const starting = await readStarting(dir);
+      const starting = readStarting(dir);
       if (starting && pidAlive(starting.holderPid)) boundTo = starting.holderPid;
       if (starting && pidAlive(starting.holderPid) && !starting.sessionPort) {
         await sleep(20);
@@ -485,7 +485,7 @@ export async function joinOrStartHold(options: HoldOptions): Promise<CurrentChro
             const published = await waitForPublished(dir, root, starting.holderPid, socket, options.signal, deadline);
             if (!published) {
               socket.destroy();
-              const failed = await openerFailure(dir, root, starting.holderPid);
+              const failed = openerFailure(dir, root, starting.holderPid);
               if (failed) throw new Error(failed);
               await sleep(20);
               continue;
@@ -502,7 +502,7 @@ export async function joinOrStartHold(options: HoldOptions): Promise<CurrentChro
           }
         } catch (error) {
           if (options.signal?.aborted) throw error;
-          const failed = await openerFailure(dir, root, starting.holderPid);
+          const failed = openerFailure(dir, root, starting.holderPid);
           if (failed) throw new Error(failed);
           lastError = error instanceof Error ? error : new Error(String(error));
           await sleep(20);
@@ -510,7 +510,7 @@ export async function joinOrStartHold(options: HoldOptions): Promise<CurrentChro
         }
       }
       if (boundTo) {
-        const failed = await openerFailure(dir, root, boundTo);
+        const failed = openerFailure(dir, root, boundTo);
         if (failed) throw new Error(failed);
         if (pidAlive(boundTo)) {
           await sleep(20);
@@ -564,7 +564,7 @@ export async function joinLiveHold(root: string, signal?: AbortSignal): Promise<
   const deadline = Date.now() + HOLD_WAIT_MS;
   while (Date.now() < deadline) {
     signal?.throwIfAborted();
-    const record = await readLive(dir, dataRoot);
+    const record = readLive(dir, dataRoot);
     if (!record) return undefined;
     if (!record.sessionPort) return undefined;
     try {
@@ -627,9 +627,9 @@ function markStopping(dir: string, sessionPort?: number): void {
 }
 
 async function clearForeign(dir: string): Promise<void> {
-  const current = await readJson<HoldRecord>(path.join(dir, "hold.json"));
+  const current = readJson<HoldRecord>(path.join(dir, "hold.json"));
   if (current && current.holderPid !== process.pid) await rm(path.join(dir, "hold.json"), { force: true });
-  const starting = await readStarting(dir);
+  const starting = readStarting(dir);
   if (starting && starting.holderPid !== process.pid) await rm(path.join(dir, "starting.json"), { force: true });
   await rm(path.join(dir, "hold.err"), { force: true });
 }
@@ -704,7 +704,7 @@ async function retireOlderHolders(dir: string, root: string): Promise<void> {
 }
 
 async function removeOwnStarting(dir: string): Promise<void> {
-  const starting = await readStarting(dir);
+  const starting = readStarting(dir);
   if (!starting || starting.holderPid === process.pid) await rm(path.join(dir, "starting.json"), { force: true });
 }
 
@@ -727,7 +727,7 @@ async function ownedOff(dir: string, root: string, axLog: string): Promise<void>
 }
 
 async function unpublish(dir: string): Promise<void> {
-  const current = await readJson<HoldRecord>(path.join(dir, "hold.json"));
+  const current = readJson<HoldRecord>(path.join(dir, "hold.json"));
   if (!current || current.holderPid === process.pid) await rm(path.join(dir, "hold.json"), { force: true });
 }
 
@@ -779,8 +779,8 @@ async function waitForFirstSession(sessions: HoldSessions, signal: AbortSignal):
 async function waitForOtherOwner(dir: string, root: string): Promise<void> {
   const deadline = Date.now() + HOLD_WAIT_MS;
   while (Date.now() < deadline) {
-    const starting = await readStarting(dir);
-    if ((starting && pidAlive(starting.holderPid)) || await readLive(dir, root)) return;
+    const starting = readStarting(dir);
+    if ((starting && pidAlive(starting.holderPid)) || readLive(dir, root)) return;
     await sleep(50);
   }
 }
@@ -948,8 +948,8 @@ export async function settleDebugSwitch(): Promise<void> {
     const root = chromeDataPath(chromeProfilesRoot());
     const dir = holdDir(root);
     if (!claimOwned(dir)) return;
-    if (await readLive(dir, root)) return;
-    const starting = await readStarting(dir);
+    if (readLive(dir, root)) return;
+    const starting = readStarting(dir);
     if (starterReusable(starting, pidAlive) === "wait") return;
     const axLog = path.join(dir, "ax.jsonl");
     const { pid } = spawnHolder({ root, axLog, settle: true });
