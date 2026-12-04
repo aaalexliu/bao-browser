@@ -476,9 +476,9 @@ async function uncoverCopyWindow(cdp: CdpSocket, targetId: string): Promise<void
   }
 }
 
-async function behind(chrome: OwnedChrome): Promise<{ chrome: OwnedChrome; background: BackgroundCdp }> {
+async function behind(chrome: OwnedChrome, agentTab?: string): Promise<{ chrome: OwnedChrome; background: BackgroundCdp }> {
   try {
-    return { chrome, background: await openBackgroundCdp(await readDevToolsActivePort(chrome.target.portFile)) };
+    return { chrome, background: await openBackgroundCdp(await readDevToolsActivePort(chrome.target.portFile), agentTab) };
   } catch (error) {
     await chrome.close();
     throw error;
@@ -1278,7 +1278,7 @@ export class AgentBrowserProxy {
       case "copy": {
         const chrome = await openCopiedChromeForProxy({ sourceRoot: plan.profile.root, directory: plan.profile.directory, home: this.options.home,
           detached: this.options.keepOpen?.() === true });
-        return { kind: "copy", ...await behind(chrome), targetId: chrome.targetId, pick: { route: "copy", why, chrome: resolveNormalChrome(), profile: plan.profile, userDataDir: path.dirname(chrome.target.portFile) } };
+        return { kind: "copy", ...await behind(chrome, chrome.targetId), targetId: chrome.targetId, pick: { route: "copy", why, chrome: resolveNormalChrome(), profile: plan.profile, userDataDir: path.dirname(chrome.target.portFile) } };
       }
     }
   }

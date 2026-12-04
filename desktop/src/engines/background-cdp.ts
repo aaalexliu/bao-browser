@@ -74,8 +74,13 @@ function upgrade(chrome: DevToolsEndpoint): Promise<{ socket: Socket; rest: Buff
   });
 }
 
-/** Joins one agent connection to its own Chrome connection. Each page also gets focus emulation, so it acts as if its window had focus. */
-async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key: string, sockets: Set<Duplex>): Promise<void> {
+/**
+ * Joins one agent connection to its own Chrome connection. Each page also gets focus emulation, so it acts as if its window had focus.
+ * `agentTab` leads each Target.getTargets reply: the native daemon starts on the first page in that list whose renderer answers,
+ * and sends that page Page.enable before it reads its bound tab. Chrome can list a restored tab first, and a restored tab whose
+ * renderer hangs between those two commands held the daemon's start for 30 s.
+ */
+async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key: string, sockets: Set<Duplex>, agentTab?: string): Promise<void> {
   let opened: { socket: Socket; rest: Buffer } | undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -106,6 +111,7 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
 
   const focused = new Set<string>();
   const own = new Set<number>();
+  const lists = new Set<number>();
   let nextOwn = FIRST_OWN_ID;
   const toChrome = (command: CdpCommand) => chromeSocket.write(clientFrame(1, Buffer.from(JSON.stringify(command))));
   const fromClient = new ServerFrameDecoder(MAX_FRAME);
@@ -122,6 +128,7 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
       for (const frame of fromClient.push(chunk)) {
         if (frame.opcode === 1 && frame.text) {
           const command = JSON.parse(frame.text) as CdpCommand;
+          if (agentTab && command.method === "Target.getTargets" && !command.sessionId) lists.add(command.id);
           if (command.sessionId && !focused.has(command.sessionId)) {
             focused.add(command.sessionId);
             own.add(nextOwn);
@@ -141,6 +148,15 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
       for (const frame of fromChrome.push(chunk)) {
         // Replies to Bao's own commands are short. Larger frames go straight through unread.
         if (frame.opcode === 1 && own.size && frame.payload!.length < 512 && ownReply(frame.text!)) continue;
+        if (frame.opcode === 1 && lists.size) {
+          const reply = JSON.parse(frame.text!) as { id?: number; result?: { targetInfos?: { targetId: string }[] } };
+          const targets = typeof reply.id === "number" && lists.delete(reply.id) ? reply.result?.targetInfos : undefined;
+          if (targets) {
+            const listed = [...targets.filter((target) => target.targetId === agentTab), ...targets.filter((target) => target.targetId !== agentTab)];
+            client.write(serverFrame(1, Buffer.from(JSON.stringify({ ...reply, result: { ...reply.result, targetInfos: listed } }))));
+            continue;
+          }
+        }
         if (frame.opcode === 1 || frame.opcode === 2) client.write(serverFrame(frame.opcode, frame.payload!));
         else if (frame.opcode === 8) end();
         else if (frame.opcode === 9) chromeSocket.write(clientFrame(10, frame.payload ?? Buffer.alloc(0)));
@@ -154,8 +170,8 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
   chromeSocket.resume();
 }
 
-/** A local endpoint in front of Bao's agent Chrome. Close it when the session ends. */
-export async function openBackgroundCdp(chrome: DevToolsEndpoint): Promise<BackgroundCdp> {
+/** A local endpoint in front of Bao's agent Chrome. Close it when the session ends. `agentTab` is the tab the native daemon binds to. */
+export async function openBackgroundCdp(chrome: DevToolsEndpoint, agentTab?: string): Promise<BackgroundCdp> {
   const browserPath = `/devtools/browser/${randomUUID()}`;
   const sockets = new Set<Duplex>();
   // Plain HTTP gets nothing. Chrome's /json routes would raise its windows or hand out its own port.
@@ -168,7 +184,7 @@ export async function openBackgroundCdp(chrome: DevToolsEndpoint): Promise<Backg
     }
     sockets.add(client);
     client.on("error", () => client.destroy()).once("close", () => sockets.delete(client));
-    void join(chrome, client, head, key, sockets);
+    void join(chrome, client, head, key, sockets, agentTab);
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
