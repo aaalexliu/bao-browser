@@ -38,7 +38,6 @@ export interface RunSummary {
   browser?: BrowserPick;
   /** Every route this run used, oldest first. Absent on an older run, which stores only `browser`. */
   routes?: RunRoute[];
-  allowCommit?: boolean;
   workflowId: string;
   task?: string;
   /** The user's own messages for this task, word for word, as the agent passed them. */
@@ -55,10 +54,7 @@ export interface RunSummary {
   savedValues?: string;
   video?: string;
   videoStartedAt?: number;
-  traceUnavailable?: string;
-  repairs?: { stepId?: string; repair: string; detail?: string }[];
   receipts?: { stepId?: string; source?: string; expected?: string; actual?: string; pass?: boolean }[];
-  precondition?: { phase?: string; reason?: string; recovered?: boolean; stepId?: string };
   console?: ConsoleLine[];
   network?: NetworkLine[];
   trail?: { kind?: string; text?: string; ts?: number; phase?: string; stepId?: string }[];
@@ -445,11 +441,10 @@ export function runViewer(
   const safeHeadline = agentBrowser && run.status === "recording" && !failed
     ? `${esc(workflow.name)} recording`
     : failed ? esc(headline) : headline;
-  const phase = selected?.phase || (failure && failure.stepId === selected?.id ? failure.phase : undefined) || run.precondition?.phase;
+  const phase = selected?.phase || (failure && failure.stepId === selected?.id ? failure.phase : undefined);
   const recoveredRow = selected?.reason?.startsWith("recovered:")
     ? `<p id="recovered-row">${esc(ownerStopText(selected.reason))}</p>`
     : "";
-  const stepRepairs = (run.repairs || []).filter((item) => !selected || item.stepId === selected.id);
   const stepReceipts = (run.receipts || []).filter((item) => !selected || item.stepId === selected.id);
   const snapDom = selected?.snapshot?.dom || (failure && failure.stepId === selected?.id ? failure.snapshot?.dom : undefined);
   const snapAx = selected?.snapshot?.ax || (failure && failure.stepId === selected?.id ? failure.snapshot?.ax : undefined);
@@ -459,8 +454,6 @@ export function runViewer(
     changed: identity?.changed || (failure && failure.stepId === selected?.id ? failure.identity?.changed : undefined),
     reason: selected?.reason || failure?.reason,
     instruction: selected?.id === failed?.id ? run.envelope?.ask : undefined,
-    repairs: stepRepairs.length ? stepRepairs : (run.repairs || []),
-    authRecovered: run.precondition?.recovered,
   }) : "";
   const spans = filmstripSpans(steps);
   const skipped = idleSkippedMs(steps);
@@ -476,8 +469,6 @@ export function runViewer(
     <header class="run-head">
       <h2>${esc(workflow.name)} · ${esc(run.id)}</h2>
       <p class="${esc(run.status)}" id="run-status"><strong>${esc(statusWord)}</strong> ${failed ? `at step ${stopped}` : ""} ${badge}</p>
-      ${run.allowCommit ? `<p class="quiet" id="commit-opt-in">Experian commit opt-in was on for this recording. It does not authorize a replay.</p>` : ""}
-      ${run.traceUnavailable ? `<p class="quiet" id="trace-unavailable">${esc(ownerStopText(run.traceUnavailable))}</p>` : ""}
     </header>
     ${video}
     ${pageClassPane(run)}
@@ -494,7 +485,6 @@ export function runViewer(
         <div class="row"><strong>${esc(selected?.label || "")}</strong></div>
         ${recoveredRow}
         ${shot}
-        ${stepRepairs.length ? repairLines(stepRepairs) : ""}
         ${stepReceipts.length ? receiptLines(stepReceipts) : ""}
         ${nativeRecording ? "" : `<h3 class="section">Identity</h3>
         ${table}
@@ -799,27 +789,14 @@ export function plainFailure(input: {
   changed?: string;
   reason?: string;
   instruction?: string;
-  repairs?: { repair: string; detail?: string }[];
-  authRecovered?: boolean;
 }): string {
   const phase = input.phase || "";
-  if (phase === "auth") {
-    return input.authRecovered
-      ? "Phase auth. The page redirected to a login. Bao waited and continued. It did not heal the redirect."
-      : "Phase auth. The page redirected to a login. Bao stopped and did not heal the redirect.";
-  }
+  if (phase === "auth") return "Phase auth. The page redirected to a login. Bao stopped and did not heal the redirect.";
   const bits = [`Phase ${phase || "the step"}.`];
   if (input.changed) bits.push(`What changed: ${input.changed}.`);
   else if (input.reason) bits.push(ownerStopMessage(input.reason, input.instruction));
-  const repairs = input.repairs || [];
-  if (repairs.length === 0) bits.push("Bao did not try a cheap repair.");
-  else bits.push(`Bao tried ${repairs.map((item) => `${item.repair}${item.detail ? ` (${item.detail})` : ""}`).join(", then ")}.`);
+  bits.push("Bao did not try a cheap repair.");
   return bits.join(" ");
-}
-
-export function repairLines(repairs: { repair: string; detail?: string }[]): string {
-  if (!repairs.length) return `<p class="quiet" id="repairs">No cheap repair ran on this step.</p>`;
-  return `<ul id="repairs">${repairs.map((item) => `<li><span class="chip">${esc(item.repair)}</span> ${esc(item.detail || "")}</li>`).join("")}</ul>`;
 }
 
 export function receiptLines(receipts: { source?: string; expected?: string; actual?: string; pass?: boolean }[]): string {

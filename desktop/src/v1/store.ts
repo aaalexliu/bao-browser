@@ -37,11 +37,7 @@ export interface StoredRun {
   schema: string;
   id: string;
   kind?: "replay" | "capture";
-  toolTimings?: import("../cdp-live/live-record").LiveToolTiming[];
-  /** Explicit permission for Experian freeze changes in this capture session, never inherited by replay. */
-  allowCommit?: boolean;
   pageEngine?: "old" | "agent-browser";
-  traceUnavailable?: string;
   workflowId: string;
   task?: string;
   /** The user's own messages for a pass-through task, word for word, from the latest agent_browser open or finish_task that gave them. */
@@ -55,10 +51,7 @@ export interface StoredRun {
   status: string;
   at: number;
   heals: unknown[];
-  /** Keep/revert choices, appended after the heal. The heal record stays as it was. */
-  decisions?: { ts: number; healId: string; decision: "keep" | "revert" }[];
   failure?: unknown;
-  navigationBlock?: import("../cdp-live/live-record").LiveNavigationBlock;
   steps: unknown[];
   /** Heal proposals that named a model. */
   modelCalls?: number;
@@ -80,12 +73,8 @@ export interface StoredRun {
   secretInputNames?: string[];
   video?: string;
   videoStartedAt?: number;
-  repairs?: unknown[];
   receipts?: unknown[];
-  promotion?: unknown;
-  precondition?: unknown;
   trail?: unknown[];
-  trajectory?: unknown[];
   pageLeftOpen?: boolean;
   /** Classifier decisions for this run, including the evidence. */
   pageClasses?: {
