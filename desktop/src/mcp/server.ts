@@ -342,7 +342,7 @@ async function proxyTool(args: Record<string, unknown>, ctx: Context, card: "ste
   try {
     if (args.command !== "batch") {
       const { result, reply } = await commandTool(args, ctx, card);
-      await noteOutput(reply?.evidence?.step, result.content);
+      await noteOutput(reply.evidence?.step, result.content);
       return { result, reply };
     }
     const { result, ran, reply } = await batchTool(args, ctx);
