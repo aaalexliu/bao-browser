@@ -6,7 +6,7 @@ import path from "node:path";
 import { readDevToolsActivePort } from "../cdp-live/endpoint";
 import { assertChromeReadable, chromeDenied } from "../chrome-access";
 import { connectCdp, type CdpSocket } from "../cdp-live/socket";
-import { closeRetainedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir } from "../launch";
+import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir } from "../launch";
 import { assertNotDailyChrome } from "../profile";
 import { cookieMatchesHost, findCookieDb, summarizeDb, summarySql, withCookieDb, type DecryptedCookie } from "../login-import/read";
 import { setCookiesOneAtATime } from "../login-import/set-cookies";
@@ -306,7 +306,7 @@ export async function openBaoChromeForProxy(options: ({ sourceRoot: string; dire
     const updates = cookieUpdates(path.join(profile, "Default"));
     launchAttempted = true;
     chrome = await launchOwnedChromeEndpoint({ userDataDir: profile, keychain: "mock", headless: false,
-      loadExtensions: false, background: "window", detached: options.detached, boundSites });
+      loadExtensions: false, background: "window", appendArgs: AGENT_CHROME_ARGS, detached: options.detached, boundSites });
     const browser = chrome;
     const observed = new Map<string, { signature: string; updated: bigint }>();
     const liveCookies = async (initial = false) => {

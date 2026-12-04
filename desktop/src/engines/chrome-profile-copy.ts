@@ -8,7 +8,7 @@ import { assertChromeReadable, chromeDenied, ChromeFolderDenied } from "../chrom
 import { readDevToolsActivePort } from "../cdp-live/endpoint";
 import { connectCdp } from "../cdp-live/socket";
 import { boundSessionSites, deleteChromeTokens, deleteCookieRows, signedOutPreferences } from "./bound-sign-in";
-import { closeRetainedChrome, launchOwnedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir, startupUrl } from "../launch";
+import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir, startupUrl } from "../launch";
 
 export interface ChromeProfileChoice {
   directory: string;
@@ -308,7 +308,8 @@ export async function openCopiedChromeForProxy(options: {
     const sessions = await readdir(path.join(copy.userDataDir, copy.profileDirectory, "Sessions")).catch(() => []);
     chrome = await launchOwnedChromeEndpoint({
       userDataDir: copy.userDataDir, headless: false, childHome: userInfo().homedir, loadExtensions: false, preserveRestoredTabs: true,
-      background: sessions.some((name) => name.startsWith("Session_")) ? "restore" : "window", args: copy.launchArgs, detached: options.detached,
+      background: sessions.some((name) => name.startsWith("Session_")) ? "restore" : "window", args: copy.launchArgs,
+      appendArgs: AGENT_CHROME_ARGS, detached: options.detached,
     });
     const targetId = await agentTab(chrome.portFile);
     return {
