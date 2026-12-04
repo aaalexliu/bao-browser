@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { consolePane, identityTable, networkPane, runViewer, snapshotPane, type RunSummary } from "../../src/app/views";
+import { consolePane, identityTable, networkPane, runViewer, snapshotPane, type RunSummary } from "../../src/app/browser/views";
 import { filmstripSpans, idleSkippedMs } from "../../src/v1/filmstrip";
 
 test("the filmstrip drops idle gaps and sizes frames by the step", () => {

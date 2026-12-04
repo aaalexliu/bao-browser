@@ -22,16 +22,16 @@ mkdir -p "$DEST/bao" "$DEST/shared"
 cp -a "$OUT/desktop/src" "$DEST/bao/src"
 # tsc does not copy .cjs. home.js loads library-home.cjs, and the launcher runs print-home.cjs.
 cp -a desktop/src/library-home.cjs desktop/src/print-home.cjs "$DEST/bao/src/"
-cp -a desktop/src/app/public "$DEST/bao/public"
+cp -a desktop/src/app/browser/public "$DEST/bao/public"
 cp -a "$OUT/shared/." "$DEST/shared/"
 mkdir -p "$DEST/extension/dist"
 cp -a "$OUT/extension-dist/." "$DEST/extension/dist/"
 
-"$ROOT/node_modules/.bin/esbuild" desktop/src/app/client.ts \
+"$ROOT/node_modules/.bin/esbuild" desktop/src/app/browser/client.ts \
   --bundle --format=iife --platform=browser --target=es2022 \
   --outfile="$DEST/bao/src/app/app.js"
 test -s "$DEST/bao/src/app/app.js"
-"$ROOT/node_modules/.bin/esbuild" desktop/src/app/trace-client.ts \
+"$ROOT/node_modules/.bin/esbuild" desktop/src/app/browser/trace-client.ts \
   --bundle --format=iife --platform=browser --target=es2022 \
   --outfile="$DEST/bao/src/app/trace.js"
 test -s "$DEST/bao/src/app/trace.js"

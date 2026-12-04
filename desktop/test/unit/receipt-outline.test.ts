@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { receiptOutline, type OutlineRun, type OutlineStep } from "../../src/app/receipt-outline";
-import { runReceipt, runsList, runStatusGlyph, type RunSummary } from "../../src/app/views";
+import { receiptOutline, type OutlineRun, type OutlineStep } from "../../src/app/browser/receipt-outline";
+import { runReceipt, runsList, runStatusGlyph, type RunSummary } from "../../src/app/browser/views";
 import { inspectRunView } from "../../src/mcp/run-view";
 import { Library } from "../../src/v1/store";
 

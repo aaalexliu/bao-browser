@@ -1,8 +1,8 @@
 import { resolveHome, serverPort } from "../home";
 import { mcpMain } from "../mcp/server";
 import { mcpBaoMain } from "../proxy/mcp-bao";
-import { baoVersion } from "./bundle";
-import { parseBaoLink } from "./deeplink";
+import { baoVersion } from "./host/bundle";
+import { parseBaoLink } from "./host/deeplink";
 import { startApp } from "./server";
 
 async function main(): Promise<void> {
@@ -17,17 +17,17 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === "agent") {
-    const { agentMain } = await import("./agent-config");
+    const { agentMain } = await import("./config/agent-config");
     process.exitCode = agentMain(rest);
     return;
   }
   if (cmd === "setup") {
-    const { setupMain } = await import("./setup");
+    const { setupMain } = await import("./config/setup");
     process.exitCode = await setupMain(rest);
     return;
   }
   if (cmd === "doctor") {
-    const { doctorMain } = await import("./doctor");
+    const { doctorMain } = await import("./host/doctor");
     process.exitCode = await doctorMain(rest);
     return;
   }
@@ -170,7 +170,7 @@ async function remoteDebugging(args: string[]): Promise<unknown> {
   const helper = chromeHelper();
   const block = remoteDebuggingBlock(await helper.permissions(false));
   if (block) {
-    const { presentMissingMacPermission } = await import("../app/mac-permissions");
+    const { presentMissingMacPermission } = await import("./host/mac-permissions");
     if (block.startsWith("Device Control")) await presentMissingMacPermission();
     throw new Error(explainRemoteDebuggingError(new Error(block)).message);
   }

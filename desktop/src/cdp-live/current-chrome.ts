@@ -21,7 +21,7 @@ import { claimForEnable, readClaim, writeClaim } from "./debug-switch";
 import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold } from "./chrome-hold";
 import { shareConnection } from "./shared-connection";
 import { connectCdp, type CdpSocket } from "./socket";
-import { accessibilityMissing, presentMissingMacPermission } from "../app/mac-permissions";
+import { accessibilityMissing, presentMissingMacPermission } from "../app/host/mac-permissions";
 import { remoteDebuggingBlock } from "../helper-capabilities";
 
 interface CurrentChromeDeps {

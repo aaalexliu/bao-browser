@@ -2,7 +2,7 @@
 
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import type { FileFact } from "../engines/agent-browser-files";
-import { receiptLink } from "../app/deeplink";
+import { receiptLink } from "../app/host/deeplink";
 import { scrubSaved, type Scrubbed } from "../../../shared/outbound-secrets";
 import type { WorkflowReceipt } from "../v1/schema";
 import type { Library, RunPlan } from "../v1/store";

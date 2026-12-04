@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { rail, runAttention, runsList, shellAttentionCount, shellList } from "../../src/app/views";
+import { rail, runAttention, runsList, shellAttentionCount, shellList } from "../../src/app/browser/views";
 import { testChromium } from "../../src/test-browser";
 import type { inspectRunView } from "../../src/mcp/run-view";
 import { ROUTE_LABELS, type BrowserPick } from "../../src/engines/browser-pick";

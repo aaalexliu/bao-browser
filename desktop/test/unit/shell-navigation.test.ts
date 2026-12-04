@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { shellPlaces, shellScreen, shellScreens, type Screen } from "../../src/app/shell-navigation";
-import { commandItems, rail, shellList, type ShellState } from "../../src/app/views";
+import { shellPlaces, shellScreen, shellScreens, type Screen } from "../../src/app/browser/shell-navigation";
+import { commandItems, rail, shellList, type ShellState } from "../../src/app/browser/views";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
 

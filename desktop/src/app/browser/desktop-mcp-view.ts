@@ -1,4 +1,4 @@
-import type { DesktopMcpClient, DesktopMcpPreview } from "./desktop-mcp-config";
+import type { DesktopMcpClient, DesktopMcpPreview } from "../config/desktop-mcp-config";
 import { htmlEsc } from "./views";
 
 const CLIENT_NAMES: Record<DesktopMcpClient, string> = { claude: "Claude Desktop", chatgpt: "ChatGPT" };

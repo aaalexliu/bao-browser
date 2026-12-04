@@ -1,9 +1,9 @@
 // The welcome tour Bao's window shows on first open, in place of the empty Runs page.
 // To add a page, add an entry to welcomeTourPages. The client walks the list in order.
 
-import type { AgentRow } from "./agents";
+import type { AgentRow } from "../config/agents";
 import { agentControl, agentName, agentStatus } from "./agents-view";
-import type { MacGrant } from "./mac-permissions";
+import type { MacGrant } from "../host/mac-permissions";
 import { baoMark, esc, type ShellState } from "./views";
 
 /** The grants the Permissions page shows, read from /api/state on each poll, and the agents the Connect page lists. */

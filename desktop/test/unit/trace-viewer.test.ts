@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runViewer } from "../../src/app/views";
+import { runViewer } from "../../src/app/browser/views";
 
 test("a filmstrip frame uses the cropped shot and an icon when the step has none", () => {
   const html = runViewer({

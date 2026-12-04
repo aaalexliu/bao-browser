@@ -7,7 +7,7 @@ import test from "node:test";
 import { AgentBrowserRun, type RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { readStepRecord } from "../../src/engines/step-har";
 import { Library } from "../../src/v1/store";
-import { runViewer, type RunSummary } from "../../src/app/views";
+import { runViewer, type RunSummary } from "../../src/app/browser/views";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=", "base64");
 

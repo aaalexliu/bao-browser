@@ -2,22 +2,22 @@
 
 import { activePolling, createStatePoller } from "./state-poll";
 import { shellScreen, shellScreens, type Screen } from "./shell-navigation";
-import type { OpenedView } from "./deeplink";
+import type { OpenedView } from "../host/deeplink";
 import { bindDesktopMcp, desktopMcpSettings } from "./desktop-mcp-view";
 import { settingsIndex, settingsScreen } from "./settings-view";
 import { agentPrompt, firstPrompt, shownTourPages, tourGrants, welcomeTourView } from "./welcome-tour";
-import type { MacGrant } from "./mac-permissions";
-import type { AgentRow } from "./agents";
-import { expandControlKey } from "../v1/visible-copy";
-import type { inspectRunView } from "../mcp/run-view";
+import type { MacGrant } from "../host/mac-permissions";
+import type { AgentRow } from "../config/agents";
+import { expandControlKey } from "../../v1/visible-copy";
+import type { inspectRunView } from "../../mcp/run-view";
 import { stepRecordBody } from "./step-record-html";
 import { bindReceiptPlayer } from "./receipt-player";
-import type { RunRecordIndex, StepRecordView } from "./step-record-view";
-import type { Settings } from "../v1/store";
+import type { RunRecordIndex, StepRecordView } from "../host/step-record-view";
+import type { Settings } from "../../v1/store";
 import { livePageFromQuery, liveSessionView, screenFromQuery } from "./live-view";
-import type { LiveSessionRecord } from "../cdp-live/live-record";
+import type { LiveSessionRecord } from "../../cdp-live/live-record";
 import { emptyLogin, loginAct, loginsScreen, preferredDirectory, type LoginForm, type SavedSite } from "./logins-view";
-import type { PublicImportResult, PublicPreview } from "../login-import/types";
+import type { PublicImportResult, PublicPreview } from "../../login-import/types";
 import { actBar, commandItems, esc, importCard, consolePane, runConsoleLines, networkPane, paletteList, paletteView, rail, shellList, runsWelcome, connectionError, runReceipt, receiptError, runName, runAttention, shellAttentionCount, runViewer, productWindowTitle, type CommandItem, type ImportPending, type RunSummary, type ShellState } from "./views";
 
 let state: ShellState & {

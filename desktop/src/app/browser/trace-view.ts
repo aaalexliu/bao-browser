@@ -1,9 +1,9 @@
 // HTML for the trace view: a debug view of one run, laid out like Playwright's trace viewer.
 // It shows only what the run file and the step records hold. The run receipt stays the owner's view.
-import type { FileTransfer } from "../engines/agent-browser-files";
-import type { HarEntry } from "../engines/step-har";
+import type { FileTransfer } from "../../engines/agent-browser-files";
+import type { HarEntry } from "../../engines/step-har";
 import { duration, failed, mapHtml, pageHtml } from "./step-record-html";
-import type { Phase, RequestRow, RunRecordIndex, StepRecordView } from "./step-record-view";
+import type { Phase, RequestRow, RunRecordIndex, StepRecordView } from "../host/step-record-view";
 import type { StepView } from "./view-types";
 import { byteSize, htmlEsc as esc, imageRef, receiptBrowsers, receiptClock, receiptFiles, runKind, runName, shownArgs, statusLabel, type RunSummary } from "./views";
 

@@ -1,6 +1,6 @@
-import type { Settings } from "../v1/store";
-import { controlKey } from "../v1/visible-copy";
-import type { AgentRow } from "./agents";
+import type { Settings } from "../../v1/store";
+import { controlKey } from "../../v1/visible-copy";
+import type { AgentRow } from "../config/agents";
 import { agentControl, agentName, agentStatus } from "./agents-view";
 import type { SavedSite } from "./logins-view";
 import { esc, htmlEsc, icon as shellIcon, type ShellState } from "./views";

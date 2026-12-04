@@ -31,14 +31,14 @@ import { createCdpRelay } from "../extension/cdp-relay";
 import { RUNNING_CHROME_EXTENSION_OFF } from "../extension/running-chrome";
 import { defaultConfigHome } from "../extension/install-host";
 import { baoUserHome, showOnce } from "../home";
-import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./bundle";
-import { startUpdater, type UpdaterOptions } from "./update";
-import { DesktopMcpInstaller } from "./desktop-mcp-config";
-import { AgentConnector, windowProbe } from "./agents";
-import type { Probe } from "./setup";
-import { parseBaoLink, receiptLink, type OpenedView } from "./deeplink";
-import { recordedFiles, type OutlineRun } from "./receipt-outline";
-import { runRecordIndex, stepRecordDownload, stepRecordView } from "./step-record-view";
+import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./host/bundle";
+import { startUpdater, type UpdaterOptions } from "./host/update";
+import { DesktopMcpInstaller } from "./config/desktop-mcp-config";
+import { AgentConnector, windowProbe } from "./config/agents";
+import type { Probe } from "./config/setup";
+import { parseBaoLink, receiptLink, type OpenedView } from "./host/deeplink";
+import { recordedFiles, type OutlineRun } from "./browser/receipt-outline";
+import { runRecordIndex, stepRecordDownload, stepRecordView } from "./host/step-record-view";
 
 export interface App {
   library: Library;
@@ -76,9 +76,9 @@ export async function startApp(opts: {
 }): Promise<App> {
   /** The checkout this server runs from: the cwd, or the repo above desktop/dist, so `serve` works from any directory. */
   const sourceRoot =
-    [process.cwd(), path.resolve(__dirname, "../../../../..")].find((dir) => existsSync(path.join(dir, "desktop/src/app/public"))) ||
+    [process.cwd(), path.resolve(__dirname, "../../../../..")].find((dir) => existsSync(path.join(dir, "desktop/src/app/browser/public"))) ||
     process.cwd();
-  const publicDir = process.env.BAO_PUBLIC || path.join(sourceRoot, "desktop/src/app/public");
+  const publicDir = process.env.BAO_PUBLIC || path.join(sourceRoot, "desktop/src/app/browser/public");
   opts = { ...opts, home: path.resolve(opts.home) };
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
   await settleDebugSwitch();
@@ -299,7 +299,7 @@ export async function startApp(opts: {
       }
       if (req.method === "POST" && url.pathname === "/api/mac-permissions") {
         if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
-        const { openPermissionWindow } = await import("./mac-permissions");
+        const { openPermissionWindow } = await import("./host/mac-permissions");
         const fromEnv = /^(.*\.app)\/Contents\/MacOS\/bao$/.exec(process.env.BAO_RESPONSIBLE_EXE || "")?.[1];
         const running = fromEnv || appBundleOf(__filename);
         if (!running) return json(res, { error: "Run bao setup on this Mac." }, 409);
@@ -714,7 +714,7 @@ function helperStatus(report: unknown): HelperStatus {
 }
 
 /** Each page's browser script: `app.js` for the window, `trace.js` for the trace view. */
-const BROWSER_SCRIPTS = { app: "desktop/src/app/client.ts", trace: "desktop/src/app/trace-client.ts" } as const;
+const BROWSER_SCRIPTS = { app: "desktop/src/app/browser/client.ts", trace: "desktop/src/app/browser/trace-client.ts" } as const;
 const bundledScripts = new Map<string, string>();
 async function browserScript(name: keyof typeof BROWSER_SCRIPTS, sourceRoot: string): Promise<string> {
   const bundled = bundledScripts.get(name);

@@ -17,7 +17,7 @@ import { handedBack } from "../../../shared/takeover-overlay";
 import { ChromeFolderDenied } from "../chrome-access";
 import { ChromeProfileQuestion } from "../engines/browser-pick";
 import { createMcpVersionCheck, McpVersionError, MCP_UPDATE_POLL_MS } from "./version";
-import { baoVersion } from "../app/bundle";
+import { baoVersion } from "../app/host/bundle";
 
 interface Rpc {
   jsonrpc: "2.0";

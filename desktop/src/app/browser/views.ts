@@ -2,27 +2,27 @@
 // No network, no DOM.
 
 import { importErrorView } from "./import-error";
-import type { inspectRunView } from "../mcp/run-view";
+import type { inspectRunView } from "../../mcp/run-view";
 
 /** The receipt fields Bao desktop draws. The live goal fields are for the MCP run card. */
 type ReceiptView = Omit<ReturnType<typeof inspectRunView>, "live" | "latest" | "ask" | "finish">;
-import type { BrowserPick, RunRoute } from "../engines/browser-pick";
-import type { FileTransfer } from "../engines/agent-browser-files";
-import type { RunRecordIndex } from "./step-record-view";
-import type { UpdateView } from "./update";
-import { ROUTE_LABELS } from "../engines/route-labels";
+import type { BrowserPick, RunRoute } from "../../engines/browser-pick";
+import type { FileTransfer } from "../../engines/agent-browser-files";
+import type { RunRecordIndex } from "../host/step-record-view";
+import type { UpdateView } from "../host/update";
+import { ROUTE_LABELS } from "../../engines/route-labels";
 import { shellPlaces, shellScreen, shellScreens, type Screen } from "./shell-navigation";
-import type { ImportLoginError } from "../login-import/site-login-error";
-import { ownerWaitTimeout } from "../cdp-live/owner-wait";
-import { formatClock, formatTime, formatWhen } from "../v1/time";
-import { runTotals } from "../v1/run-totals";
-import type { RunPlan } from "../v1/store";
-import { stepTitle } from "../v1/schema";
-import { filmstripSpans, idleSkippedMs, idleSkips, skipLabel } from "../v1/filmstrip";
-import { notchCss, notchHtml } from "../../../shared/takeover-overlay";
-import { visibleCopy } from "../v1/visible-copy";
-import { tabSentence } from "../v1/caption";
-import { AGENT_CLOSED_ASK, AGENT_DISCONNECTED, AGENT_IDLE_REASON, AGENT_STEP_FAILED, AGENT_WAIT_ENDED, NEWER_TASK_REASON, agentRunText, ownerStopMessage, ownerStopText } from "../v1/stop-copy";
+import type { ImportLoginError } from "../../login-import/site-login-error";
+import { ownerWaitTimeout } from "../../cdp-live/owner-wait";
+import { formatClock, formatTime, formatWhen } from "../../v1/time";
+import { runTotals } from "../../v1/run-totals";
+import type { RunPlan } from "../../v1/store";
+import { stepTitle } from "../../v1/schema";
+import { filmstripSpans, idleSkippedMs, idleSkips, skipLabel } from "../../v1/filmstrip";
+import { notchCss, notchHtml } from "../../../../shared/takeover-overlay";
+import { visibleCopy } from "../../v1/visible-copy";
+import { tabSentence } from "../../v1/caption";
+import { AGENT_CLOSED_ASK, AGENT_DISCONNECTED, AGENT_IDLE_REASON, AGENT_STEP_FAILED, AGENT_WAIT_ENDED, NEWER_TASK_REASON, agentRunText, ownerStopMessage, ownerStopText } from "../../v1/stop-copy";
 import { readBackSentence, receiptOutline, type OutlineRun, type ReceiptChapter, type ReceiptFile, type ReceiptOutline } from "./receipt-outline";
 import type { ConsoleLine, IdentityView, NetworkLine, SnapshotNode, StepView } from "./view-types";
 
@@ -113,7 +113,7 @@ export interface ShellState {
     capabilities?: { id: string; status: string; optional?: boolean }[];
   };
   /** Whether the app can read Google Chrome's folder, the app macOS asks, and whether this build is signed with a certificate. */
-  chromeAccess?: import("../chrome-access").ChromeAccess & { app?: string; certSigned?: boolean };
+  chromeAccess?: import("../../chrome-access").ChromeAccess & { app?: string; certSigned?: boolean };
   runs?: RunSummary[];
   pendingImport?: ImportPending | null;
   /** A newer release, downloaded and checked, that Update installs. */

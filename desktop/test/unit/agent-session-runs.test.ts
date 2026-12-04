@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { runAttention, runReceipt, runsList, runName, runViewer, type RunSummary } from "../../src/app/views";
+import { runAttention, runReceipt, runsList, runName, runViewer, type RunSummary } from "../../src/app/browser/views";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
 import { inspectRunView } from "../../src/mcp/run-view";
 import { TOOLS } from "../../src/mcp/server";

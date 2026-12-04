@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { activePolling, createStatePoller } from "../../src/app/state-poll";
+import { activePolling, createStatePoller } from "../../src/app/browser/state-poll";
 
 async function advance(t: TestContext, ms: number): Promise<void> {
   t.mock.timers.tick(ms);

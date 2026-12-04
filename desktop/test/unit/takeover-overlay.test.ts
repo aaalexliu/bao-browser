@@ -12,7 +12,7 @@ import { connectCdp, type CdpSocket } from "../../src/cdp-live/socket";
 import { holdDir, joinOrStartHold } from "../../src/cdp-live/chrome-hold";
 import { Takeover } from "../../src/cdp-live/takeover";
 import { AdmittedTakeover } from "../../src/cdp-live/takeover-hold";
-import { pageMap } from "../../src/app/step-record-view";
+import { pageMap } from "../../src/app/host/step-record-view";
 import { readPage } from "../../src/engines/step-page";
 import { launchOwnedChromeEndpoint } from "../../src/launch";
 

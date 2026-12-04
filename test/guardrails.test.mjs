@@ -61,8 +61,8 @@ test("graph gate rejects runtime and type-only cross-product imports and runtime
   f.write("desktop/src/check.ts", 'export type { Value } from "../../extension/src/shared";\n');
   expect(f.tool("depcruise", ownership), 1, /no-desktop-cross-product-imports/);
   f.write("desktop/src/check.ts", "export {};\n");
-  f.write("desktop/src/app/view-types.ts", "export type View = string;\n");
-  f.write("desktop/src/v1/check.ts", 'export type { View } from "../app/view-types";\n');
+  f.write("desktop/src/app/browser/view-types.ts", "export type View = string;\n");
+  f.write("desktop/src/v1/check.ts", 'export type { View } from "../app/browser/view-types";\n');
   expect(f.tool("depcruise", ownership), 1, /no-domain-to-views/);
   f.write("desktop/src/v1/check.ts", "export {};\n");
   f.write("desktop/src/check.ts", 'export type { Value } from "../../extension/src/shared";\n');

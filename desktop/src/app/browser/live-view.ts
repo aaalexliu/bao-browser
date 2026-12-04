@@ -1,5 +1,5 @@
-import { AUDIT_PAGE_SIZE, auditPage, liveShotUrl, type LiveSessionRecord } from "../cdp-live/live-record";
-import { ownerStopMessage, ownerStopText } from "../v1/stop-copy";
+import { AUDIT_PAGE_SIZE, auditPage, liveShotUrl, type LiveSessionRecord } from "../../cdp-live/live-record";
+import { ownerStopMessage, ownerStopText } from "../../v1/stop-copy";
 
 function esc(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] || ch));
