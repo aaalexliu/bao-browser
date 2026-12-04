@@ -351,13 +351,13 @@ for (const { wall, page, before, after } of [
   { wall: "a plain sign-in form", page: "/account", before: /textbox "Password"/, after: ACCOUNT },
 ]) test(`a Bao profile whose snapshot shows ${wall} continues in the owner's running Chrome on the same profile`, { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  const [opened] = await h.proxy.execute("open", [`${h.site}${page}`], "bao");
+  const [opened] = await h.proxy.execute("open", [`${h.site}${page}`], { browser: "bao" });
   assert.equal(opened!.exitCode, 0, opened!.stderr);
   assert.match(h.proxy.pickLines[0]!, /^Browser: Bao profile, named by the agent\./);
   assert.equal(h.attaches(), 0, "an open whose URL and title look normal stays in Bao's profile");
   const baoPort = (await h.calls()).find((call) => call.command === "open")!.port;
 
-  const [snapshot] = await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [snapshot] = await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId });
   assert.equal(snapshot!.stdout, after, `the snapshot is the owner's Chrome tab, past the wall: ${h.proxy.pickLines.join(" | ")}`);
   assert.equal(h.raises().length, 0, "a successful move does not select or Dock-raise Bao's window");
   assert.doesNotMatch(snapshot!.stdout, before);
@@ -368,12 +368,12 @@ for (const { wall, page, before, after } of [
     `Browser: Running Chrome over remote debugging, fallback after a sign-in wall. Chrome app: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome. User data: ${h.sourceRoot}. `
       + `Profile: "Default" (Owner) in ${h.sourceRoot}, the only profile. Bao's task tab opened in a background window.`,
   ]);
-  await assert.rejects(h.proxy.execute("open", [`${h.site}${page}`], "bao", false, undefined, {}, h.proxy.activeRunId), /close the current session before choosing a different browser/);
-  assert.equal((await h.proxy.execute("open", [`${h.site}${page}`], "current", false, undefined, {}, h.proxy.activeRunId))[0]!.exitCode, 0);
+  await assert.rejects(h.proxy.execute("open", [`${h.site}${page}`], { browser: "bao", runId: h.proxy.activeRunId }), /close the current session before choosing a different browser/);
+  assert.equal((await h.proxy.execute("open", [`${h.site}${page}`], { browser: "current", runId: h.proxy.activeRunId }))[0]!.exitCode, 0);
   assert.equal(h.attaches(), 1);
   assert.ok(await baoClosed(h.baoDir), "Bao closes its own window");
 
-  const [clicked] = await h.proxy.execute("click", ["@e2"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [clicked] = await h.proxy.execute("click", ["@e2"], { runId: h.proxy.activeRunId });
   assert.equal(clicked!.stdout, "click native output\n");
   assert.deepEqual(h.proxy.pickLines, ['Browser: Running Chrome over remote debugging, Chrome profile "Default".']);
   const calls = await h.calls();
@@ -405,7 +405,7 @@ for (const { wall, page, before, after } of [
 
 test("an open that lands on a sign-in URL in a Bao profile continues in the owner's running Chrome", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  const [opened, tabs] = await h.proxy.execute("open", [`${h.site}/gate`], "bao");
+  const [opened, tabs] = await h.proxy.execute("open", [`${h.site}/gate`], { browser: "bao" });
   assert.equal(opened!.stdout, `✓ Article\n  ${h.site}/gate\n`, "the requested page, opened in the owner's Chrome");
   assert.equal(tabs!.stdout, "→ [t1] (Bao task tab) Article\n");
   assert.ok(savedSteps(h.home)[0]!.summary!.text.startsWith(`Bao's own browser hit a sign-in page on 127.0.0.1; continued in your running Chrome (Chrome profile "Default", Owner) over remote debugging. Take a fresh snapshot before acting. Went to `));
@@ -422,7 +422,7 @@ test("an open that lands on a sign-in URL in a Bao profile continues in the owne
 test("an open of a sign-in wall records the running Chrome timeout and still returns the halted fallback", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
   await h.failOwnerOpen("navigation timed out");
-  const [result] = await h.proxy.execute("open", [`${h.site}/gate`], "bao");
+  const [result] = await h.proxy.execute("open", [`${h.site}/gate`], { browser: "bao" });
   const reply = JSON.parse(result!.stdout) as { outcome: string; instruction: string };
   assert.equal(result!.exitCode, 0);
   assert.equal(reply.outcome, "halted");
@@ -440,10 +440,10 @@ test("an open of a sign-in wall records the running Chrome timeout and still ret
 
 test("a later open of a bound site records the running Chrome timeout and still returns Bao's open", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   boundSessions(path.join(h.sourceRoot, "Default"), ["http://127.0.0.1 3f9a"]);
   await h.failOwnerOpen("navigation timed out");
-  const [opened, tabs] = await h.proxy.execute("open", [`${h.site}/plain`], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [opened, tabs] = await h.proxy.execute("open", [`${h.site}/plain`], { runId: h.proxy.activeRunId });
   assert.equal(opened!.exitCode, 0);
   assert.equal(tabs!.exitCode, 0);
   await h.proxy.close();
@@ -461,7 +461,7 @@ test("a pending open still records the running Chrome timeout when move cleanup 
   const h = await harness(t, "works");
   await h.failOwnerOpen("navigation timed out");
   await h.breakOwnerDaemonPid();
-  await assert.rejects(h.proxy.execute("open", [`${h.site}/gate`], "bao"), /EISDIR/);
+  await assert.rejects(h.proxy.execute("open", [`${h.site}/gate`], { browser: "bao" }), /EISDIR/);
   await h.proxy.close();
   const run = new Library(h.home).listRuns()[0]!;
   const open = (run.steps as RecordedAgentBrowserCommand[]).find((step) => step.id === "command-1")!;
@@ -475,10 +475,10 @@ test("a pending open still records the running Chrome timeout when move cleanup 
 
 test("a route move whose native open times out leaves a failed open and the run is not passed", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
   await h.failOwnerOpen("navigation timed out");
-  const [result] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [result] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   const reply = JSON.parse(result!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "halted", "the agent still sees the move fallback, not the native timeout");
   assert.match(reply.instruction, /owner's running Chrome/);
@@ -494,7 +494,7 @@ test("a route move whose native open times out leaves a failed open and the run 
 test("an open whose tab list fails after a route move stays failed, and the run is not passed", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
   await h.failTabList();
-  const [opened, tabs] = await h.proxy.execute("open", [`${h.site}/gate`], "bao");
+  const [opened, tabs] = await h.proxy.execute("open", [`${h.site}/gate`], { browser: "bao" });
   assert.equal(opened!.exitCode, 0);
   assert.equal(tabs!.exitCode, 1);
   const runId = h.proxy.activeRunId!;
@@ -511,11 +511,11 @@ test("an open whose tab list fails after a route move stays failed, and the run 
 
 test("a route open whose page read fails after the move still ends in the record", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
   h.missNextOwnerRead();
   const runId = h.proxy.activeRunId!;
-  await assert.rejects(h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, runId));
+  await assert.rejects(h.proxy.execute("click", ["@e5"], { runId }));
   await h.proxy.close();
   const run = new Library(h.home).readRun(runId);
   const route = (run.steps as RecordedAgentBrowserCommand[]).filter((step) => step.native.command === "open").at(-1)!;
@@ -529,12 +529,12 @@ test("a route open whose page read fails after the move still ends in the record
 
 test("a route open whose cleanup fails after a failed move still ends failed in the record", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
   await h.failOwnerOpen("navigation timed out");
   await h.breakOwnerDaemonPid();
   const runId = h.proxy.activeRunId!;
-  await assert.rejects(h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, runId), /EISDIR/);
+  await assert.rejects(h.proxy.execute("click", ["@e5"], { runId }), /EISDIR/);
   await h.proxy.close();
   const run = new Library(h.home).readRun(runId);
   const route = (run.steps as RecordedAgentBrowserCommand[]).filter((step) => step.native.command === "open").at(-1)!;
@@ -555,11 +555,11 @@ async function pageRead(home: string, runId: string, record: StepNetworkRecord, 
 
 test("a route open made during a move keeps its own console, page state and picture", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
   const runId = h.proxy.activeRunId!;
-  assert.equal((await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, runId))[0]!.exitCode, 0);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, runId))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("click", ["@e5"], { runId }))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId }))[0]!.exitCode, 0);
   const steps = savedSteps(h.home);
   const route = steps.filter((step) => step.native.command === "open").at(-1)!;
   assert.notEqual(route.id, "command-1");
@@ -577,12 +577,12 @@ test("a route open made during a move keeps its own console, page state and pict
 
 test("a route open made during a move waits only for the open, not for its before read", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
   const slow = scaledMs(5000);
   h.slowNextOwnerPageRead(slow);
   const runId = h.proxy.activeRunId!;
-  assert.equal((await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, runId))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("click", ["@e5"], { runId }))[0]!.exitCode, 0);
   const route = savedSteps(h.home).filter((step) => step.native.command === "open").at(-1)!;
   assert.notEqual(route.id, "command-1");
   const record = await readStepRecord(h.home, runId, route.id);
@@ -595,11 +595,11 @@ test("a route open made during a move waits only for the open, not for its befor
 
 test("a failed route open during a move keeps its error, the destination's console and its page state", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
   await h.failOwnerOpen("navigation timed out");
   const runId = h.proxy.activeRunId!;
-  const [result] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, runId);
+  const [result] = await h.proxy.execute("click", ["@e5"], { runId });
   assert.equal((JSON.parse(result!.stdout) as { outcome: string }).outcome, "halted");
   await h.proxy.close();
   const route = savedSteps(h.home).filter((step) => step.native.command === "open").at(-1)!;
@@ -614,10 +614,10 @@ test("a failed route open during a move keeps its error, the destination's conso
 
 test("a wait retry keeps the wait and records a passed route open", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   h.missNextRead();
   const why = "Wait for the sign-in to clear.";
-  const [moved] = await h.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, h.proxy.activeRunId, undefined, why);
+  const [moved] = await h.proxy.execute("wait_for_owner", ["5000"], { runId: h.proxy.activeRunId, why });
   assert.equal(moved!.stdout, `\u2713 Article\n  ${h.site}/article\n`);
   const run = new Library(h.home).listRuns()[0]!;
   const steps = run.steps as RecordedAgentBrowserCommand[];
@@ -633,9 +633,9 @@ test("a wait retry keeps the wait and records a passed route open", { timeout: s
 
 test("a snapshot route move that times out keeps the snapshot and a failed open", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/account`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/account`], { browser: "bao" }))[0]!.exitCode, 0);
   await h.failOwnerOpen("navigation timed out");
-  const [shot] = await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [shot] = await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId });
   assert.equal(shot!.exitCode, 0);
   const snapshot = savedSteps(h.home).find((step) => step.native.command === "snapshot");
   assert.equal(snapshot?.native.command, "snapshot");
@@ -651,7 +651,7 @@ test("a snapshot route move that times out keeps the snapshot and a failed open"
 test("a route move that keeps an open keeps the agent's why", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
   const why = "Fetch the statement.";
-  await h.proxy.execute("open", [`${h.site}/gate`], "bao", false, undefined, {}, undefined, undefined, why);
+  await h.proxy.execute("open", [`${h.site}/gate`], { browser: "bao", why });
   const run = new Library(h.home).listRuns()[0]!;
   const step = (run.steps as RecordedAgentBrowserCommand[])[0]!;
   assert.equal(step.native.command, "open");
@@ -661,8 +661,8 @@ test("a route move that keeps an open keeps the agent's why", { timeout: scaledM
 
 test("a page with no wall stays in Bao's profile", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   assert.deepEqual(h.proxy.pickLines, ['Browser: Bao profile, Chrome profile "Default".']);
   assert.equal(h.attaches(), 0);
   assert.deepEqual((await h.pages()).map((target) => target.targetId).sort(), h.ownerTabs, "Bao opened nothing in the owner's Chrome");
@@ -670,15 +670,15 @@ test("a page with no wall stays in Bao's profile", { timeout: scaledMs(60_000) }
 
 test("wait_for_owner on a Bao profile moves to the owner's running Chrome before it waits", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], "bao"))[0]!.exitCode, 0);
-  const [moved] = await h.proxy.execute("wait_for_owner", ["1000"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], { browser: "bao" }))[0]!.exitCode, 0);
+  const [moved] = await h.proxy.execute("wait_for_owner", ["1000"], { runId: h.proxy.activeRunId });
   assert.equal(moved!.stdout, `✓ The Best Pizza in New York City - The New York Times\n  ${h.site}/times\n`);
   assert.ok(h.proxy.lastCommand!.step.summary!.text.startsWith(`Bao's own browser hit a step that needs the owner on 127.0.0.1; continued in your running Chrome (Chrome profile "Default", Owner) over remote debugging. Take a fresh snapshot before acting.`));
   assert.match(h.proxy.pickLines[0]!, /^Browser: Running Chrome over remote debugging, fallback after a sign-in wall\./);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, TIMES_ARTICLE);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, TIMES_ARTICLE);
   assert.ok(await baoClosed(h.baoDir));
   const begin = Date.now();
-  const [waiting] = await h.proxy.execute("wait_for_owner", ["300"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [waiting] = await h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId });
   assert.ok(Date.now() - begin >= 250, "a wait in Running Chrome is a real wait");
   const reply = JSON.parse(waiting!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "recording");
@@ -688,15 +688,15 @@ test("wait_for_owner on a Bao profile moves to the owner's running Chrome before
 
 test("when the owner's running Chrome does not attach, the wait stays in Bao's window with the fallback calls, and every wait_for_owner tries again", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], "bao"))[0]!.exitCode, 0);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, TIMES_CHECK, "the snapshot of Bao's window stands");
+  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], { browser: "bao" }))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, TIMES_CHECK, "the snapshot of Bao's window stands");
   const raised = h.order().findIndex((item) => item === "Target.activateTarget" || item === "Browser.setWindowBounds");
   assert.ok(h.order().indexOf("attach") < raised, "the raise follows the failed open, and does not come first");
   const raises = h.order().filter((item) => item === "Target.activateTarget" || item === "Browser.setWindowBounds").length;
   assert.ok(raises > 0, "a declined move raises once");
   assert.deepEqual(h.proxy.pickLines, ['Browser: Bao profile, Chrome profile "Default".', REFUSED]);
   const fallback = `To take it, call agent_browser with {"command":"close","run_id":"${h.proxy.activeRunId}"}, then with {"command":"open","args":["${h.site}/times"],"browser":"current","profile":"Default"}.`;
-  const [waiting] = await h.proxy.execute("wait_for_owner", ["300"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [waiting] = await h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId });
   const reply = JSON.parse(waiting!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "waiting");
   assert.match(reply.instruction, /in this Bao window/);
@@ -706,29 +706,29 @@ test("when the owner's running Chrome does not attach, the wait stays in Bao's w
   assert.equal(h.order().filter((item) => item === "Target.activateTarget" || item === "Browser.setWindowBounds").length, raises, "a second command does not raise again");
   assert.equal(pidsForDataDir(h.baoDir).length > 0, true, "Bao's window stays open for the owner");
 
-  const [halted] = await h.proxy.execute("click", ["@e1"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [halted] = await h.proxy.execute("click", ["@e1"], { runId: h.proxy.activeRunId });
   assert.equal((JSON.parse(halted!.stdout) as { outcome: string }).outcome, "halted");
   assert.ok((JSON.parse(halted!.stdout) as { instruction: string }).instruction.includes(fallback));
   assert.equal(h.attaches(), 2, "only an explicit wait_for_owner tries again");
 
   h.allow();
-  const [moved] = await h.proxy.execute("wait_for_owner", ["300"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [moved] = await h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId });
   assert.equal(moved!.stdout, `✓ The Best Pizza in New York City - The New York Times\n  ${h.site}/times\n`);
   assert.equal(h.attaches(), 3);
   assert.match(h.proxy.pickLines[0]!, /^Browser: Running Chrome over remote debugging, fallback after a sign-in wall\./);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, TIMES_ARTICLE);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, TIMES_ARTICLE);
   assert.ok(await baoClosed(h.baoDir));
 });
 
 test("a URL wall reopens the page before the wall, not the latest open, and the line names the wall's host", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/restaurant`);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   const wall = `http://localhost:${new URL(h.site).port}/login`;
   await navigateBao(h.baoDir, "/restaurant", wall);
 
-  const [result] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [result] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   assert.equal(result!.stdout, `\u2713 Article\n  ${h.site}/restaurant\n`, "Running Chrome opens the restaurant page, not the latest open and not the sign-in URL");
   const step = savedSteps(h.home).at(-1)!;
   assert.deepEqual(step.native.args, [`${h.site}/restaurant`]);
@@ -740,10 +740,10 @@ test("a URL wall reopens the page before the wall, not the latest open, and the 
 
 test("a later wait on a dialog an earlier wait_for_owner started does not call it a sign-in page", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], "bao"))[0]!.exitCode, 0);
-  assert.equal((JSON.parse((await h.proxy.execute("wait_for_owner", ["300"], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout) as { outcome: string }).outcome, "waiting");
+  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], { browser: "bao" }))[0]!.exitCode, 0);
+  assert.equal((JSON.parse((await h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId }))[0]!.stdout) as { outcome: string }).outcome, "waiting");
   h.allow();
-  const [moved] = await h.proxy.execute("wait_for_owner", ["300"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [moved] = await h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId });
   assert.equal(moved!.stdout, `\u2713 The Best Pizza in New York City - The New York Times\n  ${h.site}/times\n`);
   const step = savedSteps(h.home).at(-1)!;
   assert.ok(step.summary!.text.startsWith("Bao's own browser hit a step that needs the owner on 127.0.0.1; continued in your running Chrome"), step.summary!.text);
@@ -754,12 +754,12 @@ test("a later wait on a dialog an earlier wait_for_owner started does not call i
 
 test("a title-only human check reopens its own URL", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/restaurant`);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   const moment = `http://localhost:${new URL(h.site).port}/moment`;
   await navigateBao(h.baoDir, "/restaurant", moment);
-  const [check] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [check] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   const checkReply = JSON.parse(check!.stdout) as { outcome: string; instruction: string };
   assert.equal(checkReply.outcome, "halted", "the check page is still a wall in Running Chrome, so the owner clears it there");
   assert.match(checkReply.instruction, /clear the check on localhost/);
@@ -771,12 +771,12 @@ test("a title-only human check reopens its own URL", { timeout: scaledMs(60_000)
 
 test("a sign-in title on the same host reopens its own URL", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/restaurant`);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   const story = `${h.site}/story`;
   await navigateBao(h.baoDir, "/restaurant", story);
-  const [titleMove] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [titleMove] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   const titleReply = JSON.parse(titleMove!.stdout) as { outcome: string; instruction: string };
   assert.equal(titleReply.outcome, "halted", "a Sign in title is still a wall on that URL");
   assert.match(titleReply.instruction, /sign in to 127\.0\.0\.1/);
@@ -788,9 +788,9 @@ test("a sign-in title on the same host reopens its own URL", { timeout: scaledMs
 
 test("an open that lands on a same-host sign-in title reopens that open, not the page before it", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   const story = `http://localhost:${new URL(h.site).port}/story`;
-  const [opened] = await h.proxy.execute("open", [story], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [opened] = await h.proxy.execute("open", [story], { runId: h.proxy.activeRunId });
   const reply = JSON.parse(opened!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "halted", "the sign-in title is still a wall on the page the open asked for");
   assert.match(reply.instruction, /sign in to localhost/);
@@ -802,12 +802,12 @@ test("an open that lands on a same-host sign-in title reopens that open, not the
 
 test("a sign-in title on another host reopens the page the agent was on", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/restaurant`);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   const authorize = `http://localhost:${new URL(h.site).port}/authorize`;
   await navigateBao(h.baoDir, "/restaurant", authorize);
-  const [moved] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [moved] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   assert.equal(moved!.stdout, `✓ Article
   ${h.site}/restaurant
 `, "not the authorize URL");
@@ -820,12 +820,12 @@ test("a sign-in title on another host reopens the page the agent was on", { time
 
 test("wait_for_owner that reads a fresh sign-in URL reopens the page before it, not the sign-in URL", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/restaurant`);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   const login = `http://localhost:${new URL(h.site).port}/login`;
   await navigateBao(h.baoDir, "/restaurant", login);
-  const [moved] = await h.proxy.execute("wait_for_owner", ["1000"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [moved] = await h.proxy.execute("wait_for_owner", ["1000"], { runId: h.proxy.activeRunId });
   assert.equal(moved!.stdout, `\u2713 Article\n  ${h.site}/restaurant\n`, "not the sign-in URL");
   const text = savedSteps(h.home).at(-1)!.summary!.text;
   assert.ok(text.startsWith("Bao's own browser hit a sign-in page on localhost"), text);
@@ -835,11 +835,11 @@ test("wait_for_owner that reads a fresh sign-in URL reopens the page before it, 
 
 test("a blank page does not become the page Running Chrome opens", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", "about:blank");
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "about:blank", `${h.site}/login`);
-  const [result] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [result] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   assert.equal(result!.stdout, `\u2713 Article\n  ${h.site}/article\n`, "the page before the blank popup, not about:blank and not the sign-in URL");
   assert.ok(!result!.stdout.includes("about:blank"));
   assert.ok(await baoClosed(h.baoDir));
@@ -847,11 +847,11 @@ test("a blank page does not become the page Running Chrome opens", { timeout: sc
 
 test("a command that meets a sign-in page between commands does not run; Bao records the open it ran in the owner's Chrome", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
 
-  const [result] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [result] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   assert.equal(result!.stdout, `✓ Article\n  ${h.site}/article\n`, "the open in the owner's Chrome, not a click");
   assert.ok(!(await h.calls()).some((call) => call.command === "click"), "the click never ran");
   const step = savedSteps(h.home).at(-1)!;
@@ -864,8 +864,8 @@ test("a command that meets a sign-in page between commands does not run; Bao rec
 
 test("a press that lands on a sign-in page keeps its own output, and the next command moves", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
-  const [pressed] = await h.proxy.execute("press", ["Enter"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
+  const [pressed] = await h.proxy.execute("press", ["Enter"], { runId: h.proxy.activeRunId });
   assert.equal(pressed!.stdout, "press native output\n", "the press result is the press, not the later open and not a halted reply");
   assert.equal(h.attaches(), 0, "the press only notes the wall");
   assert.equal(h.raises().length, 0, "a wall noted after the press is not raised in that command");
@@ -873,7 +873,7 @@ test("a press that lands on a sign-in page keeps its own output, and the next co
   assert.equal(pressStep.native.command, "press");
   assert.equal(pressStep.native.results[0]?.stdout, "press native output\n");
   assert.equal(pressStep.summary!.text.includes("running Chrome"), false);
-  const [next] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [next] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   assert.equal(next!.stdout, `\u2713 Article\n  ${h.site}/article\n`, "the next command moves; it does not click");
   assert.equal(h.attaches(), 1);
   assert.equal((await h.calls()).some((call) => call.command === "click"), false);
@@ -886,9 +886,9 @@ test("a press that lands on a sign-in page keeps its own output, and the next co
 
 test("a transient first page read on wait_for_owner still moves a normal page and records the open", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   h.missNextRead();
-  const [moved] = await h.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [moved] = await h.proxy.execute("wait_for_owner", ["5000"], { runId: h.proxy.activeRunId });
   assert.equal(h.metadataMisses(), 1, "the first page-metadata read failed");
   assert.equal(moved!.stdout, `\u2713 Article\n  ${h.site}/article\n`);
   assert.equal(savedSteps(h.home).at(-1)!.native.command, "open", "a recovered move is an open step, not wait_for_owner");
@@ -899,10 +899,10 @@ test("a transient first page read on wait_for_owner still moves a normal page an
 
 test("a recovered page still leaves time to see the owner leave after a slow refused move", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   h.missNextRead();
   h.slow(3000);
-  const waiting = h.proxy.execute("wait_for_owner", ["2000"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const waiting = h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId });
   for (const deadline = Date.now() + scaledMs(30_000); h.attaches() === 0 && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(h.attaches(), 1, "the recovered move began");
   await navigateBao(h.baoDir, "/article", `${h.site}/account`);
@@ -916,12 +916,12 @@ test("a recovered page still leaves time to see the owner leave after a slow ref
 
 test("a screenshot that lands on a sign-in page keeps its file after the move", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
-  const [shot] = await h.proxy.execute("screenshot", [], undefined, false, undefined, {}, h.proxy.activeRunId);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
+  const [shot] = await h.proxy.execute("screenshot", [], { runId: h.proxy.activeRunId });
   assert.match(shot!.stdout, /Screenshot saved to shot\.png/);
   assert.equal(h.attaches(), 0, "the screenshot only notes the wall");
   assert.equal(h.raises().length, 0, "a wall noted after the screenshot is not raised in that command");
-  const [next] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [next] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   assert.equal(next!.stdout, `\u2713 Article\n  ${h.site}/article\n`, "the next command moves");
   const run = new Library(h.home).listRuns()[0]!;
   const step = (run.steps as RecordedAgentBrowserCommand[]).find((item) => item.native.command === "screenshot")!;
@@ -934,7 +934,7 @@ test("a screenshot that lands on a sign-in page keeps its file after the move", 
 
 test("an owner who reaches the account page during the raise ends the wait", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   const endpoint = await readDevToolsActivePort(path.join(h.baoDir, "DevToolsActivePort"));
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   try {
@@ -945,17 +945,17 @@ test("an owner who reaches the account page during the raise ends the wait", { t
     await cdp.send("Target.detachFromTarget", { sessionId });
   } finally { cdp.close(); }
   h.duringRaise(() => navigateBao(h.baoDir, "/article", `${h.site}/account`));
-  const [shot] = await h.proxy.execute("snapshot", [], undefined, true, undefined, {}, h.proxy.activeRunId);
+  const [shot] = await h.proxy.execute("snapshot", [], { visual: true, runId: h.proxy.activeRunId });
   assert.equal(shot!.stdout, SIGN_IN_FORM, "the declined in-page move keeps the snapshot stdout");
   assert.ok(h.raises().length > 0, "the declined move still raises once");
-  const [done] = await h.proxy.execute("wait_for_owner", ["5000"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [done] = await h.proxy.execute("wait_for_owner", ["5000"], { runId: h.proxy.activeRunId });
   assert.equal((JSON.parse(done!.stdout) as { outcome: string }).outcome, "ready", "the page the owner reached during the raise is not the wall");
 });
 
 test("an owner wait does not measure a new heading with a native box read", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, true, undefined, {}, h.proxy.activeRunId))[0]!.stdout, NO_WALL);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("snapshot", [], { visual: true, runId: h.proxy.activeRunId }))[0]!.stdout, NO_WALL);
   const endpoint = await readDevToolsActivePort(path.join(h.baoDir, "DevToolsActivePort"));
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   try {
@@ -966,7 +966,7 @@ test("an owner wait does not measure a new heading with a native box read", { ti
     await cdp.send("Target.detachFromTarget", { sessionId });
   } finally { cdp.close(); }
   const before = await h.calls();
-  const [shot] = await h.proxy.execute("snapshot", [], undefined, true, undefined, {}, h.proxy.activeRunId);
+  const [shot] = await h.proxy.execute("snapshot", [], { visual: true, runId: h.proxy.activeRunId });
   assert.equal(shot!.stdout, SIGN_IN_FORM, "the declined in-page move keeps the snapshot stdout");
   assert.equal((await h.calls()).slice(before.length).some((call) => call.command === "get"), false, "an owner wait does not run get box");
   assert.ok(h.raises().length > 0, "the declined move still raises once");
@@ -974,11 +974,11 @@ test("an owner wait does not measure a new heading with a native box read", { ti
 
 test("a command whose move lands on a sign-in page in the owner's Chrome halts there, and the run keeps the move on its step", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/trap`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/trap`], { browser: "bao" }))[0]!.exitCode, 0);
   assert.equal(h.attaches(), 0, "the page has no wall in Bao's own browser");
   await navigateBao(h.baoDir, "/trap", `${h.site}/login`);
 
-  const [result] = await h.proxy.execute("click", ["@e5"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [result] = await h.proxy.execute("click", ["@e5"], { runId: h.proxy.activeRunId });
   assert.equal((JSON.parse(result!.stdout) as { outcome: string }).outcome, "halted");
   assert.equal(h.attaches(), 1);
   assert.ok(!(await h.calls()).some((call) => call.command === "click"), "the click never ran");
@@ -995,22 +995,22 @@ test("a command whose move lands on a sign-in page in the owner's Chrome halts t
 
 test("a slow failed move on wait_for_owner still leaves time to see the owner clear the wall in Bao's window", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], "bao"))[0]!.exitCode, 0);
-  assert.equal((await h.proxy.execute("snapshot", [], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout, TIMES_CHECK);
-  assert.equal((JSON.parse((await h.proxy.execute("wait_for_owner", ["300"], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.stdout) as { outcome: string }).outcome, "waiting");
+  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], { browser: "bao" }))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))[0]!.stdout, TIMES_CHECK);
+  assert.equal((JSON.parse((await h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId }))[0]!.stdout) as { outcome: string }).outcome, "waiting");
   await navigateBao(h.baoDir, "/times", `${h.site}/article`);
   h.slow(2500);
-  const [ready] = await h.proxy.execute("wait_for_owner", ["2000"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const [ready] = await h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId });
   assert.equal((JSON.parse(ready!.stdout) as { outcome: string }).outcome, "ready", "the retry took longer than the timeout, yet Bao still read the page");
   assert.equal(h.attaches(), 3);
 });
 
 test("a sign-in the owner finishes during a slow failed move still ends the wait_for_owner that started before it", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
   assert.equal(h.attaches(), 0);
   h.slow(3000);
-  const waiting = h.proxy.execute("wait_for_owner", ["2000"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  const waiting = h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId });
   for (const deadline = Date.now() + scaledMs(30_000); h.attaches() === 0 && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(h.attaches(), 1, "the move began");
   await navigateBao(h.baoDir, "/article", `${h.site}/account`);
@@ -1032,7 +1032,7 @@ test("an open that names no browser runs in the owner's running Chrome, and Bao 
 test("when running Chrome cannot be used, a named Bao profile on a bound site says why on its own line", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
   const why = "Bao could not use your running Chrome: Chrome is not open. Open Google Chrome, then try again.";
-  assert.equal((await h.proxy.execute("open", ["https://www.nytimes.com/"], "bao"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", ["https://www.nytimes.com/"], { browser: "bao" }))[0]!.exitCode, 0);
   assert.match(h.proxy.pickLines[0]!, /^Browser: Bao profile, fallback when running Chrome could not be used\./);
   assert.equal(h.proxy.pickLines[1], why);
   const saved = new Library(h.home).listRuns()[0]!.browser;
@@ -1042,7 +1042,7 @@ test("when running Chrome cannot be used, a named Bao profile on a bound site sa
 
 test("when running Chrome cannot be used, a named copy on a bound site says why on its own line", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "refused");
-  assert.equal((await h.proxy.execute("open", ["https://www.nytimes.com/"], "copy"))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", ["https://www.nytimes.com/"], { browser: "copy" }))[0]!.exitCode, 0);
   assert.match(h.proxy.pickLines[0]!, /^Browser: Chrome copy, fallback when running Chrome could not be used\./);
   assert.equal(h.proxy.pickLines[1], "Bao could not use your running Chrome: Chrome is not open. Open Google Chrome, then try again.");
 });
@@ -1054,14 +1054,14 @@ test("when running Chrome cannot be used, an open that names no browser runs in 
   assert.match(h.proxy.pickLines[0]!, /^Browser: Bao profile, fallback when running Chrome could not be used\. Chrome app: .+\. User data: .+agent-browser-profile\. /);
   assert.ok(h.proxy.pickLines[0]!.endsWith("Bao imports no sign-ins: Bao could not use your running Chrome: Chrome is not open. Open Google Chrome, then try again."), h.proxy.pickLines[0]);
   assert.deepEqual(h.launched(), ["bao"], "Bao's own profile, and no import Chrome");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], undefined, false, undefined, {}, h.proxy.activeRunId))[0]!.exitCode, 0);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/times`], { runId: h.proxy.activeRunId }))[0]!.exitCode, 0);
   assert.deepEqual(h.launched(), ["bao"], "a later open imports nothing either");
 });
 
 for (const url of ["https://www.google.com/maps/@40.73,-73.99,14z", "https://www.nytimes.com/2026/11/09/dining/best-pizza.html"]) {
   test(`browser=bao on ${new URL(url).hostname} opens in the owner's running Chrome and imports nothing`, { timeout: scaledMs(60_000) }, async (t) => {
     const h = await harness(t, "works");
-    await h.proxy.execute("open", [url], "bao");
+    await h.proxy.execute("open", [url], { browser: "bao" });
     assert.match(h.proxy.pickLines[0]!, /^Browser: Running Chrome over remote debugging, this site ties its sign-in to your Chrome\. .+ Profile: "Default" \(Owner\)/);
     assert.equal(h.attaches(), 1);
     assert.deepEqual(h.launched(), [], "no Bao profile and no sign-in import");
@@ -1072,15 +1072,15 @@ for (const url of ["https://www.google.com/maps/@40.73,-73.99,14z", "https://www
 test("a site in the Chrome profile's device-bound session table opens in running Chrome, even on browser=copy", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
   boundSessions(path.join(h.sourceRoot, "Default"), ["http://127.0.0.1 3f9a"]);
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "copy"))[0]!.stdout, `✓ Article\n  ${h.site}/article\n`);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "copy" }))[0]!.stdout, `✓ Article\n  ${h.site}/article\n`);
   assert.match(h.proxy.pickLines[0]!, /^Browser: Running Chrome over remote debugging, this site ties its sign-in to your Chrome\./);
   assert.deepEqual(h.launched(), []);
 });
 
 test("a later open of a site that ties its sign-in to Chrome moves the Bao-profile session there before any import", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await harness(t, "works");
-  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], "bao"))[0]!.exitCode, 0);
-  await h.proxy.execute("open", ["https://www.nytimes.com/"], undefined, false, undefined, {}, h.proxy.activeRunId);
+  assert.equal((await h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))[0]!.exitCode, 0);
+  await h.proxy.execute("open", ["https://www.nytimes.com/"], { runId: h.proxy.activeRunId });
   const line = `Bao did not open www.nytimes.com in its own browser because this site ties its sign-in to your Chrome; continued in your running Chrome (Chrome profile "Default", Owner) over remote debugging. Take a fresh snapshot before acting.`;
   assert.ok(savedSteps(h.home).at(-1)!.summary!.text.startsWith(line), savedSteps(h.home).at(-1)!.summary!.text);
   assert.match(h.proxy.pickLines[0]!, /^Browser: Running Chrome over remote debugging, this site ties its sign-in to your Chrome\./);

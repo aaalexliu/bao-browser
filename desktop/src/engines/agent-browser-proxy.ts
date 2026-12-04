@@ -47,6 +47,23 @@ import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from ".
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
 export type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
 export interface AgentBrowserCommandResult { stdout: string; stderr: string; exitCode: number }
+/**
+ * What one execute call takes besides the command and its args. Fields an MCP client sends stay unknown until execute checks
+ * them. `visual` says the client shows Bao's tool card, so the step's page picture also records the viewport. `snapshot` asks a
+ * snapshot for only the lines a find matches or only what changed since the last snapshot with the same args; the run still
+ * records the full native output.
+ */
+export interface ExecuteOptions {
+  browser?: unknown;
+  visual?: boolean;
+  profile?: unknown;
+  snapshot?: { find?: unknown; diff?: unknown };
+  runId?: unknown;
+  profileReason?: unknown;
+  why?: unknown;
+  task?: unknown;
+  prompts?: readonly string[];
+}
 
 const SESSION_IDLE_MS = 10 * 60 * 1000;
 
@@ -683,12 +700,9 @@ export class AgentBrowserProxy {
     return () => { this.pendingCloses--; };
   }
 
-  /**
-   * Runs one command. `snapshot` asks a snapshot for only the lines a find matches or only what changed since the last snapshot
-   * with the same args; the run still records the full native output.
-   */
-  async execute(command: unknown, args: unknown = [], browser?: unknown, visual = false, profile?: unknown,
-    snapshot: { find?: unknown; diff?: unknown } = {}, runId?: unknown, profileReason?: unknown, why?: unknown, task?: unknown, prompts?: readonly string[]): Promise<AgentBrowserCommandResult[]> {
+  /** Runs one command. */
+  async execute(command: unknown, args: unknown = [], options: ExecuteOptions = {}): Promise<AgentBrowserCommandResult[]> {
+    const { browser, visual = false, profile, snapshot = {}, runId, profileReason, why, task, prompts } = options;
     this.endedLine = undefined;
     this.refusal = undefined;
     this.latest = undefined;
@@ -893,69 +907,10 @@ export class AgentBrowserProxy {
       }
       context.previousPage = session.page;
       if (command === "wait_for_owner") {
-        const timeout = ownerWaitTimeout(args[0] === undefined ? undefined : Number(args[0]));
-        const deadline = Date.now() + timeout;
-        const wall = this.wallOf(session);
-        const read = !wall ? await this.activePage(session).catch((error: unknown) => { if (error instanceof TaskTabClosed) throw error; return undefined; }) : undefined;
-        const stop = wall ?? (read ? this.stopped(session, read) : undefined);
-        const page = stop?.page;
-        const noted = read && !ownerWall(read.page) ? await this.withWall(session, this.stopped(session, read)) : undefined;
-        if (stop && read && (this.waitOf(session) === "off" || this.waitOf(session) === "pending")) {
-          if (this.waitOf(session) === "off") session.ownerSince = session.ownerTouched = Date.now();
-          this.setWait(session, noted ?? await this.withWall(session, stop));
-          session.ownerPage = read.page;
-        }
-        const opened = stop ? await this.settleWall(session, { retry: true, what: this.wallWords(session), url: stop.reopen }) : undefined;
-        if (opened) {
-          step = step ?? recording.steps.at(-1);
-          if (step) this.latest = { runId: recording.id, step, steps: recording.steps };
-          results.push(...this.waitOf(session) !== "off" ? this.ownerResult("halted", session) : [opened]);
-          return results;
-        }
-        if (!stop) {
-          if (this.waitOf(session) === "off") {
-            session.ownerSince = session.ownerTouched = Date.now();
-            this.setWait(session, "pending");
-          } else session.recording.ownerWaiting(true);
-          let active: { targetId: string; page: OwnerPage } | undefined;
-          let absent = false;
-          while (Date.now() < deadline && !session.abort.signal.aborted) {
-            try {
-              const found = await this.activePage(session);
-              if (!found) absent = true;
-              else active = found;
-              break;
-            } catch (error) {
-              if (error instanceof TaskTabClosed) throw error;
-            }
-            await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(1, deadline - Date.now()))));
-          }
-          if (!active) {
-            const discovered = session.abort.signal.aborted || absent ? await this.ownerClosed(session) : await this.waitForOwner(session, deadline);
-            step ??= recording.begin(command as string, args, why);
-            this.latest = { runId: recording.id, step, steps: recording.steps };
-            results.push(...discovered);
-            if (ownerReply(results)?.instruction === TASK_TAB_CLOSED) failure = new Error("Bao's task tab was closed");
-            return results;
-          }
-          if (this.waitOf(session) === "off") session.ownerSince = session.ownerTouched = Date.now();
-          this.setWait(session, this.stopped(session, active));
-          session.ownerPage = active.page;
-          const opened = await this.settleWall(session, { retry: true, what: this.wallWords(session), url: this.reopenOf(session) });
-          step ??= recording.steps.at(-1) ?? recording.begin(command as string, args, why);
-          this.latest = { runId: recording.id, step, steps: recording.steps };
-          if (opened) {
-            results.push(...this.waitOf(session) !== "off" ? this.ownerResult("halted", session) : [opened]);
-            return results;
-          }
-          results.push(...await this.waitForOwner(session, Math.max(deadline, Date.now() + Math.min(timeout, 5000))));
-          if (ownerReply(results)?.instruction === TASK_TAB_CLOSED) failure = new Error("Bao's task tab was closed");
-          return results;
-        }
-        step ??= recording.begin(command as string, args, why);
-        this.latest = { runId: recording.id, step, steps: recording.steps };
-        results.push(...await this.waitForOwner(session, page ? Math.max(deadline, Date.now() + Math.min(timeout, 5000)) : deadline));
-        if (ownerReply(results)?.instruction === TASK_TAB_CLOSED) failure = new Error("Bao's task tab was closed");
+        const waited = await this.waitForOwnerCommand(session, ownerWaitTimeout(args[0] === undefined ? undefined : Number(args[0])));
+        if (step) this.latest = { runId: recording.id, step, steps: recording.steps };
+        results.push(...waited.results);
+        failure = waited.failure;
         return results;
       }
       if ((command === "click" || command === "fill") && args[0] && !step) {
@@ -1173,7 +1128,7 @@ export class AgentBrowserProxy {
       await this.remove(this.session);
       return;
     }
-    const [result] = await this.execute("close", [], undefined, false, undefined, {}, this.session.recording.id);
+    const [result] = await this.execute("close", [], { runId: this.session.recording.id });
     if (result!.exitCode !== 0) throw new Error("agent-browser close failed");
   }
 
@@ -1717,7 +1672,7 @@ export class AgentBrowserProxy {
     session.ended = undefined;
     const baseline = await this.targetIds(session);
     const result = await this.forward(session, command, args);
-    await this.queueFresh(session, baseline);
+    this.queueFresh(session, baseline);
     return result;
   }
 
@@ -1727,7 +1682,7 @@ export class AgentBrowserProxy {
   }
 
   /** Notes targets in the list taken when the native command returned and absent from the list taken when it started. */
-  private async queueFresh(session: Session & DebuggingChrome, baseline: ReadonlySet<string>): Promise<void> {
+  private queueFresh(session: Session & DebuggingChrome, baseline: ReadonlySet<string>): void {
     const ended = session.ended;
     session.ended = undefined;
     if (!ended) return;
@@ -2063,6 +2018,52 @@ export class AgentBrowserProxy {
     if (session.abort.signal.aborted) return this.ownerClosed(session);
     if (!wall) this.setWait(session, "off");
     return this.ownerResult(wall ? "waiting" : "recording", session);
+  }
+
+  /**
+   * The wait_for_owner command. It finds the page the owner must act on, moves the session to running Chrome when the wall allows
+   * it, and otherwise waits until the deadline. A wait that ends because Bao's task tab closed returns that as its failure.
+   */
+  private async waitForOwnerCommand(session: Session, timeout: number): Promise<{ results: AgentBrowserCommandResult[]; failure?: Error }> {
+    const waited = (results: AgentBrowserCommandResult[]) => ownerReply(results)?.instruction === TASK_TAB_CLOSED
+      ? { results, failure: new Error("Bao's task tab was closed") } : { results };
+    const deadline = Date.now() + timeout;
+    const wall = this.wallOf(session);
+    const read = !wall ? await this.activePage(session).catch((error: unknown) => { if (error instanceof TaskTabClosed) throw error; return undefined; }) : undefined;
+    const stop = wall ?? (read ? this.stopped(session, read) : undefined);
+    const noted = read && !ownerWall(read.page) ? await this.withWall(session, this.stopped(session, read)) : undefined;
+    if (stop && read && (this.waitOf(session) === "off" || this.waitOf(session) === "pending")) {
+      if (this.waitOf(session) === "off") session.ownerSince = session.ownerTouched = Date.now();
+      this.setWait(session, noted ?? await this.withWall(session, stop));
+      session.ownerPage = read.page;
+    }
+    if (!stop) {
+      if (this.waitOf(session) === "off") {
+        session.ownerSince = session.ownerTouched = Date.now();
+        this.setWait(session, "pending");
+      } else session.recording.ownerWaiting(true);
+      let active: { targetId: string; page: OwnerPage } | undefined;
+      let absent = false;
+      while (Date.now() < deadline && !session.abort.signal.aborted) {
+        try {
+          const found = await this.activePage(session);
+          if (!found) absent = true;
+          else active = found;
+          break;
+        } catch (error) {
+          if (error instanceof TaskTabClosed) throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(1, deadline - Date.now()))));
+      }
+      if (!active) return waited(session.abort.signal.aborted || absent ? await this.ownerClosed(session) : await this.waitForOwner(session, deadline));
+      if (this.waitOf(session) === "off") session.ownerSince = session.ownerTouched = Date.now();
+      this.setWait(session, this.stopped(session, active));
+      session.ownerPage = active.page;
+    }
+    const opened = await this.settleWall(session, { retry: true, what: this.wallWords(session), url: stop ? stop.reopen : this.reopenOf(session) });
+    if (opened) return { results: this.waitOf(session) !== "off" ? this.ownerResult("halted", session) : [opened] };
+    // The page search may use up the deadline; the wait still gets the smaller of the timeout and 5 seconds after it.
+    return waited(await this.waitForOwner(session, Math.max(deadline, Date.now() + Math.min(timeout, 5000))));
   }
 
   private async waitForOwner(session: Session, deadline: number): Promise<AgentBrowserCommandResult[]> {

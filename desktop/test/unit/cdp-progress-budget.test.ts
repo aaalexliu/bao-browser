@@ -152,7 +152,7 @@ test("opening the owner's Chrome waits out a slow attach reply", { timeout: scal
   const started = Date.now();
   try {
     await assert.rejects(
-      proxy.execute("open", ["http://fixture.test/"], "current", false, "Default"),
+      proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" }),
       (error: Error) => {
         assert.doesNotMatch(error.message, /cdp timeout Target.attachToTarget/);
         return true;
@@ -185,7 +185,7 @@ test("opening the owner's Chrome waits out a slow focus-emulation reply", { time
   const started = Date.now();
   try {
     await assert.rejects(
-      proxy.execute("open", ["http://fixture.test/"], "current", false, "Default"),
+      proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" }),
       (error: Error) => {
         assert.doesNotMatch(error.message, /cdp timeout Emulation.setFocusEmulationEnabled/);
         return true;
@@ -245,7 +245,7 @@ else process.stdout.write('ok');
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable });
   const started = Date.now();
   try {
-    const [opened] = await proxy.execute("open", ["http://fixture.test/"], "current", false, "Default");
+    const [opened] = await proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" });
     const elapsed = Date.now() - started;
     assert.equal(opened!.exitCode, 0, opened!.stderr.slice(0, 200));
     assert.equal(await readFile(marker, "utf8"), "done");

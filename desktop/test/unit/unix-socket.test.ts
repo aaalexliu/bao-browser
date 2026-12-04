@@ -144,7 +144,7 @@ test("the pinned agent-browser starts its session socket with deep TMPDIR", { sk
   assert.ok(address && typeof address !== "string");
   const proxy = new AgentBrowserProxy({ home, sourceRoot: path.join(root, "no-chrome-profile"), executable: native });
   try {
-    const results = await proxy.execute("open", [`http://127.0.0.1:${address.port}/`], "bao");
+    const results = await proxy.execute("open", [`http://127.0.0.1:${address.port}/`], { browser: "bao" });
     assert.equal(results[0]!.exitCode, 0, results[0]!.stdout + results[0]!.stderr);
     const session = (await readdir(socketRoot(home))).find(name => name.startsWith("proxy-"));
     assert.ok(session);

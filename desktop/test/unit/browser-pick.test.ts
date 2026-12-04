@@ -238,7 +238,7 @@ test("a flag-free listening Chrome opens through the agent planner when the prof
   const proxy = new AgentBrowserProxy({ home: homes[1]!, sourceRoot: root, executable: "/usr/bin/true" });
   const agentBefore = new Set((await keeper.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets")).targetInfos.map((target) => target.targetId));
   let agentError: unknown;
-  try { await proxy.execute("open", ["about:blank"], "current"); }
+  try { await proxy.execute("open", ["about:blank"], { browser: "current" }); }
   catch (error) { agentError = error; }
   assert.equal(agentError instanceof ChromeFolderDenied, false, agentError instanceof Error ? agentError.message : String(agentError));
   const agentOpened = (await keeper.send<{ targetInfos: { targetId: string; type: string; url: string }[] }>("Target.getTargets")).targetInfos
@@ -261,7 +261,7 @@ test("a listening Chrome opens through the agent planner when the whole folder c
   const proxy = new AgentBrowserProxy({ home: homes[1]!, sourceRoot: root, executable: "/usr/bin/true" });
   const agentBefore = new Set((await keeper.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets")).targetInfos.map((target) => target.targetId));
   let agentError: unknown;
-  try { await proxy.execute("open", ["about:blank"], "current"); }
+  try { await proxy.execute("open", ["about:blank"], { browser: "current" }); }
   catch (error) { agentError = error; }
   assert.equal(agentError instanceof ChromeFolderDenied, false, agentError instanceof Error ? agentError.message : String(agentError));
   const agentOpened = (await keeper.send<{ targetInfos: { targetId: string; type: string; url: string }[] }>("Target.getTargets")).targetInfos
@@ -279,7 +279,7 @@ test("a failed profile report stops Running Chrome and does not guess Default", 
   await chmod(root, 0o111);
   await assert.rejects(chooseChromeProfile(root, undefined, undefined, true), ChromeFolderDenied);
   const proxy = new AgentBrowserProxy({ home: homes[1]!, sourceRoot: root, executable: "/usr/bin/true" });
-  await assert.rejects(proxy.execute("open", ["about:blank"], "current"), ChromeFolderDenied);
+  await assert.rejects(proxy.execute("open", ["about:blank"], { browser: "current" }), ChromeFolderDenied);
   await proxy.end();
   const after = (await keeper.send<{ targetInfos: { targetId: string; type: string; url: string }[] }>("Target.getTargets")).targetInfos;
   assert.equal(after.some((target) => target.url.includes("chrome://inspect")), false);

@@ -231,7 +231,7 @@ const endpoint=new URL(args[args.indexOf('--cdp')+1]);
       await page.goto(site);
       await page.evaluate(() => localStorage.setItem("identity", "fixture-source-value"));
     } finally { await source.close(); }
-    assert.equal((await proxy.execute("open", [site], "bao"))[0]!.stdout, "Opened\n");
+    assert.equal((await proxy.execute("open", [site], { browser: "bao" }))[0]!.stdout, "Opened\n");
     assert.equal(reusedStorage, 0, "a URL match cannot seed storage into an opaque error frame");
     assert.equal(hiddenTabs, 1, "the error frame uses the hidden fulfilled tab instead");
     const endpoint = await readDevToolsActivePort(browsers[0]!.portFile);
@@ -241,23 +241,23 @@ const endpoint=new URL(args[args.indexOf('--cdp')+1]);
       const { entries } = await inspector.send<{ entries: [string, string][] }>("DOMStorage.getDOMStorageItems", { storageId: { securityOrigin: site, isLocalStorage: true } }, sessionId);
       assert.deepEqual(entries, [["identity", "fixture-source-value"]], "hidden-tab seeding restores storage for the requested origin");
     } finally { inspector.close(); }
-    await proxy.execute("open", [site], undefined, false, undefined, {}, proxy.activeRunId);
+    await proxy.execute("open", [site], { runId: proxy.activeRunId });
     assert.ok(reusedStorage > 0, "an ordinary page with the correct committed origin still gets reused");
     assert.equal(hiddenTabs, 1);
     const beforeReuse = reusedStorage;
     unverifiable = true;
-    assert.equal((await proxy.execute("open", [site], undefined, false, undefined, {}, proxy.activeRunId))[0]!.stdout, "Opened\n");
+    assert.equal((await proxy.execute("open", [site], { runId: proxy.activeRunId }))[0]!.stdout, "Opened\n");
     assert.equal(reusedStorage, beforeReuse, "unverifiable frames never receive storage operations");
     assert.equal(hiddenTabs, 2);
     unverifiable = false;
     failSeeding = true;
     const beforeFailure = seedAttempts;
-    assert.equal((await proxy.execute("open", [site], undefined, false, undefined, {}, proxy.activeRunId))[0]!.stdout, "Opened\n", "a failed later seed cannot prevent native navigation");
+    assert.equal((await proxy.execute("open", [site], { runId: proxy.activeRunId }))[0]!.stdout, "Opened\n", "a failed later seed cannot prevent native navigation");
     assert.ok(seedAttempts > beforeFailure);
-    const wall = await proxy.execute("open", [`${site}/login`], undefined, false, undefined, {}, proxy.activeRunId);
+    const wall = await proxy.execute("open", [`${site}/login`], { runId: proxy.activeRunId });
     assert.equal((JSON.parse(wall[0]!.stdout) as { outcome: string }).outcome, "halted", "a failed wall seed reaches normal owner wait");
     await proxy.close();
-    assert.equal((await startup.execute("open", [site], "bao", false, undefined, {}, startup.activeRunId))[0]!.stdout, "Opened\n", "a failed startup seed cannot prevent native navigation");
+    assert.equal((await startup.execute("open", [site], { browser: "bao", runId: startup.activeRunId }))[0]!.stdout, "Opened\n", "a failed startup seed cannot prevent native navigation");
     const commands = (await readFile(log, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { command: string });
     assert.equal(commands.filter((entry) => entry.command === "open").length, 6);
     assert.ok(labels.some(([label]) => label === "Bao sign-in seed unavailable; continuing without import."));
@@ -561,7 +561,7 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
     } finally { await previous.close(); }
     if (!olderSource) await writeSource(scenario === "signed-out wall" ? "anonymous" : "fresh");
     if (scenario === "failed wall retry") {
-      await assert.rejects(proxy.execute("open", [opened], "bao"), /Bao sign-in retry failed: synthetic daemon retry failure/);
+      await assert.rejects(proxy.execute("open", [opened], { browser: "bao" }), /Bao sign-in retry failed: synthetic daemon retry failure/);
       const capture = new Library(home).readRun(proxy.lastCommand!.runId);
       const step = (capture.steps as RecordedAgentBrowserCommand[])[0]!;
       assert.equal(step.status, "failed");
@@ -575,13 +575,13 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
       return;
     }
     if (native) {
-      const copy = await proxy.execute("open", ["about:blank"], undefined, false, undefined, {}, proxy.activeRunId);
+      const copy = await proxy.execute("open", ["about:blank"], { runId: proxy.activeRunId });
       assert.equal(copy[0]!.exitCode, 0, copy[0]!.stderr);
-      await assert.rejects(proxy.execute("open", [opened], "bao", false, undefined, {}, proxy.activeRunId), /close/i);
+      await assert.rejects(proxy.execute("open", [opened], { browser: "bao", runId: proxy.activeRunId }), /close/i);
       await proxy.close();
       launchCount = 0;
     }
-    const results = await proxy.execute("open", [opened], "bao", false, undefined, {}, proxy.activeRunId);
+    const results = await proxy.execute("open", [opened], { browser: "bao", runId: proxy.activeRunId });
     assert.equal(results[0]!.exitCode, 0, results[0]!.stderr);
     const commands = () => readFile(log, "utf8").then((text) => text.trim().split("\n").map((line) => JSON.parse(line) as { command: string }));
     if (!native) assert.equal((await commands()).filter((entry) => entry.command === "open").length, scenario === "stale SSO" || scenario === "newer anonymous wall" ? 2 : 1, JSON.stringify(results));
@@ -603,23 +603,23 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
       assert.equal((await cookies()).find((cookie) => cookie.name === "bao-only")?.value, "keep");
       if (!sso) assert.equal(await evaluate("localStorage.getItem('identity')"), "bao-account");
       if (scenario === "unavailable source") {
-        assert.equal((await proxy.execute("open", [opened], undefined, false, undefined, {}, proxy.activeRunId))[0]!.stdout, "Opened\n", "a source launch failure cannot block a later open");
+        assert.equal((await proxy.execute("open", [opened], { runId: proxy.activeRunId }))[0]!.stdout, "Opened\n", "a source launch failure cannot block a later open");
         assert.equal(launchCount, 3);
         await writeFile(path.join(sourceRoot, "Local State"), "not valid JSON");
-        assert.equal((await proxy.execute("open", [opened], undefined, false, undefined, {}, proxy.activeRunId))[0]!.stdout, "Opened\n", "an unreadable source state cannot block a working Bao login");
+        assert.equal((await proxy.execute("open", [opened], { runId: proxy.activeRunId }))[0]!.stdout, "Opened\n", "an unreadable source state cannot block a working Bao login");
         assert.equal((await cookies()).find((cookie) => cookie.name === "session")?.value, "fresh");
         assert.equal(await evaluate("localStorage.getItem('identity')"), "bao-account");
-        const wall = await proxy.execute("open", [`${site}/login`], undefined, false, undefined, {}, proxy.activeRunId);
+        const wall = await proxy.execute("open", [`${site}/login`], { runId: proxy.activeRunId });
         assert.equal((JSON.parse(wall[0]!.stdout) as { outcome: string }).outcome, "halted", "a failed wall snapshot falls through to owner wait");
         assert.equal(launchCount, 3, "wall handling reuses the failed open snapshot without another source launch");
       }
       if (scenario === "signed-out home") {
         assert.equal(await evaluate("localStorage.getItem('identity')"), "bao-account");
         await observer.send("Network.setCookie", { name: "session", value: "bao-renewed", url: site }, sessionId);
-        await proxy.execute("open", [opened], undefined, false, undefined, {}, proxy.activeRunId);
+        await proxy.execute("open", [opened], { runId: proxy.activeRunId });
         assert.equal((await cookies()).find((cookie) => cookie.name === "session")?.value, "bao-renewed", "unflushed Bao renewals beat the older source snapshot");
         await writeSource("fresh-again");
-        await proxy.execute("open", [opened], undefined, false, undefined, {}, proxy.activeRunId);
+        await proxy.execute("open", [opened], { runId: proxy.activeRunId });
         assert.equal((await cookies()).find((cookie) => cookie.name === "session")?.value, "fresh-again", "a later explicit open imports a newer daily session");
         assert.equal(await evaluate("localStorage.getItem('identity')"), "bao-account");
       }
@@ -637,8 +637,8 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
 
 test("browser choice is explicit on open and rejects unknown values", async () => {
   const proxy = new AgentBrowserProxy({ home: "/unused" });
-  await assert.rejects(proxy.execute("open", [], "other"), /must be copy, bao, or current/);
-  await assert.rejects(proxy.execute("snapshot", [], "bao", false, undefined, {}, proxy.activeRunId), /only accepted on open/);
+  await assert.rejects(proxy.execute("open", [], { browser: "other" }), /must be copy, bao, or current/);
+  await assert.rejects(proxy.execute("snapshot", [], { browser: "bao", runId: proxy.activeRunId }), /only accepted on open/);
   const tool = TOOLS.find((item) => item.name === "agent_browser")!;
   assert.ok("browser" in tool.inputSchema.properties);
   assert.deepEqual(tool.inputSchema.properties.browser.enum, ["bao", "copy", "current"]);
@@ -651,7 +651,7 @@ test("a host that fills schema defaults into a later command does not send an op
   const properties: Record<string, object> = tool.inputSchema.properties;
   const filled = Object.fromEntries(Object.entries(properties).flatMap(([name, schema]) => "default" in schema ? [[name, schema.default]] : []));
   const proxy = new AgentBrowserProxy({ home: "/unused" });
-  await assert.rejects(proxy.execute("snapshot", [], filled.browser as BrowserChoice | undefined, false, undefined, {}, proxy.activeRunId),
+  await assert.rejects(proxy.execute("snapshot", [], { browser: filled.browser as BrowserChoice | undefined, runId: proxy.activeRunId }),
     (error: Error) => !/only accepted on open/.test(error.message));
 });
 
@@ -686,7 +686,7 @@ if (args.includes('--json')) {
   t.mock.method(launches, "launchOwnedChromeEndpoint", (options: Parameters<typeof launch>[0]) => launch({ ...options, headless: true }));
   const proxy = new AgentBrowserProxy({ home, sourceRoot, executable });
   t.after(async () => { await proxy.close(); await rm(root, { recursive: true, force: true }); });
-  assert.equal((await proxy.execute("open", ["https://news.example.test/article"], "bao"))[0]!.exitCode, 0);
+  assert.equal((await proxy.execute("open", ["https://news.example.test/article"], { browser: "bao" }))[0]!.exitCode, 0);
   const [, imported, fallback] = proxy.pickLines;
   assert.equal(fallback, 'If the site still asks for a sign-in, Bao moves this session to the owner\'s running Chrome over remote debugging on the same Chrome profile "Default" '
     + 'by itself when it sees the wall or when you call wait_for_owner.');
@@ -720,8 +720,8 @@ if (args.includes('--json')) {
   assert.match(proxy.pickLines[0]!, /^Browser: Bao profile, fallback when running Chrome could not be used\. Chrome app: .+\. User data: .+agent-browser-profile\. Bao imports no sign-ins: /);
   assert.ok(proxy.pickLines[0]!.includes(`Bao imports no sign-ins: Bao could not read Chrome's profiles in ${sourceRoot}: `), proxy.pickLines[0]);
   await proxy.close();
-  await assert.rejects(proxy.execute("open", ["https://news.example.test/article"], "copy", false, undefined, {}, proxy.activeRunId), /^Error: Bao could not read Chrome's profiles in /);
-  await assert.rejects(proxy.execute("open", ["https://news.example.test/article"], "bao", false, "Default", {}, proxy.activeRunId), /^Error: Bao could not read Chrome's profiles in /);
+  await assert.rejects(proxy.execute("open", ["https://news.example.test/article"], { browser: "copy", runId: proxy.activeRunId }), /^Error: Bao could not read Chrome's profiles in /);
+  await assert.rejects(proxy.execute("open", ["https://news.example.test/article"], { browser: "bao", profile: "Default", runId: proxy.activeRunId }), /^Error: Bao could not read Chrome's profiles in /);
 });
 
 test("with Chrome's folder refused, the Bao profile still opens and says why it imported nothing, and a copy stops", { timeout: scaledMs(60_000) }, async (t) => {
@@ -751,5 +751,5 @@ if (args.includes('--json')) {
   const run = new Library(home).readRun(proxy.activeRunId!);
   assert.equal(run.browser?.route === "bao" ? run.browser.unread : undefined, refused);
   await proxy.close();
-  await assert.rejects(proxy.execute("open", ["https://news.example.test/article"], "copy", false, undefined, {}, proxy.activeRunId), { message: refused });
+  await assert.rejects(proxy.execute("open", ["https://news.example.test/article"], { browser: "copy", runId: proxy.activeRunId }), { message: refused });
 });

@@ -55,10 +55,10 @@ const endpoint=new URL(args[args.indexOf('--cdp')+1]);
 })().catch(e=>{console.error(e);process.exitCode=1;});
 `, { mode: 0o700 });
   proxy = new AgentBrowserProxy({ home, sourceRoot: await chromeProfiles(path.join(home, "source")), executable });
-  await proxy.execute("open", ["about:blank"], "copy", true);
+  await proxy.execute("open", ["about:blank"], { browser: "copy", visual: true });
   const runId = proxy.activeRunId!;
   const sentence = async (command: string, args: string[]) => {
-    await proxy!.execute(command, args, undefined, true, undefined, {}, runId);
+    await proxy!.execute(command, args, { visual: true, runId });
     return proxy!.lastCommand!.step;
   };
 
