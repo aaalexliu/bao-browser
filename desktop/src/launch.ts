@@ -567,34 +567,6 @@ export async function launchAccountChrome(opts: {
   }
 }
 
-/**
- * Owned launches start the real Chrome binary and attach over a private
- * CDP port. Playwright's launchPersistentContext puts on --no-sandbox, a
- * debugging pipe, and a pile of --disable-* switches, and that launch reports
- * navigator.webdriver true. A normal process with only a debugging port keeps
- * webdriver false after connectOverCDP, including after Runtime.evaluate.
- * noDefaults skips viewport and media emulation.
- */
-export async function launchOwnedChrome(opts: {
-  userDataDir: string;
-  headless?: boolean;
-  args?: string[];
-  appendArgs?: string[];
-  executablePath?: string;
-  deviceScaleFactor?: number;
-  /** Only Chrome gets this HOME. Bao keeps its own isolated state and native-host paths. */
-  childHome?: string;
-  loadExtensions?: boolean;
-  /** Restore a prepared profile's saved tabs; park on blank only if all pages are startup pages. */
-  preserveRestoredTabs?: boolean;
-  /** Sites the owner's Chrome profile holds device-bound sessions for. Their cookies go before Chrome starts. */
-  boundSites?: readonly string[];
-  /** Accepted so older callers compile. The binary is resolveNormalChrome, not a channel lookup. */
-  channel?: "chrome";
-}): Promise<BrowserContext> {
-  return launchNormalChrome(opts);
-}
-
 interface OwnedChromeProcessOptions {
   userDataDir: string;
   keychain?: "mock";
@@ -785,7 +757,15 @@ async function waitForRestoredTabs(userDataDir: string, timeoutMs = 15_000): Pro
   } finally { cdp.close(); }
 }
 
-async function launchNormalChrome(opts: OwnedChromeProcessOptions & { deviceScaleFactor?: number }): Promise<BrowserContext> {
+/**
+ * Owned launches start the real Chrome binary and attach over a private
+ * CDP port. Playwright's launchPersistentContext puts on --no-sandbox, a
+ * debugging pipe, and a pile of --disable-* switches, and that launch reports
+ * navigator.webdriver true. A normal process with only a debugging port keeps
+ * webdriver false after connectOverCDP, including after Runtime.evaluate.
+ * noDefaults skips viewport and media emulation.
+ */
+export async function launchOwnedChrome(opts: OwnedChromeProcessOptions & { deviceScaleFactor?: number }): Promise<BrowserContext> {
   const { owner, port } = await spawnNormalChrome(opts);
   const ownedPids = new Set(pidsForDataDir(opts.userDataDir));
   const stop = () => releaseProfileProcesses(owner, false, ownedPids);
@@ -967,36 +947,6 @@ export function guiChromeBrowserPid(exe: string, userDataDir: string, rows: read
 
 export function assertChromeProfileAvailable(userDataDir: string): void {
   if (pidsForDataDir(userDataDir).length) throw new Error(`Chrome profile already open: ${userDataDir}`);
-}
-
-/** The child we spawned. The binary path is not the profile. */
-export function assertOwnedProcess(ctx: BrowserContext, userDataDir: string): void {
-  void ctx;
-  const pid = browserPidFromLauncher(userDataDir, process.pid, processesNaming(userDataDir));
-  const cmd = readOwnedCommand(pid, userDataDir, process.platform);
-  const verdict = assessOwnedCommand(cmd, userDataDir);
-  if (!verdict.ok) throw new Error(verdict.reason);
-}
-
-/** Descendant of the launcher whose command line names this profile. */
-export function browserPidFromLauncher(userDataDir: string, selfPid: number, rows: readonly ProcessRow[]): number | undefined {
-  const children = new Map<number, number[]>();
-  for (const row of rows) {
-    const kids = children.get(row.ppid) ?? [];
-    kids.push(row.pid);
-    children.set(row.ppid, kids);
-  }
-  const stack = [...(children.get(selfPid) ?? [])];
-  const seen = new Set<number>();
-  while (stack.length) {
-    const pid = stack.pop();
-    if (pid == null || seen.has(pid)) continue;
-    seen.add(pid);
-    const row = rows.find((item) => item.pid === pid);
-    if (row && row.command.includes(userDataDir) && /chrome|chromium/i.test(row.command)) return pid;
-    stack.push(...(children.get(pid) ?? []));
-  }
-  return undefined;
 }
 
 /**

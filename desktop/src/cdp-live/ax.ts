@@ -34,7 +34,7 @@ export class AxUnavailable extends Error {
   }
 }
 
-export function helperBin(): string {
+export function helperApp(): string {
   const fromEnv = process.env.BAO_OS_HELPER;
   if (fromEnv && fromEnv.endsWith(".app") && existsSync(fromEnv)) return fromEnv;
   return HELPER_APP;
@@ -60,9 +60,9 @@ class LiveChromeHelper extends MacOsHelper {
 }
 
 export function chromeHelper(): MacOsHelper {
-  const bin = helperBin();
-  if (!bin.endsWith(".app")) throw new Error("BaoOSHelper must be launched as an app bundle");
-  return forbidScreenRecording(new LiveChromeHelper(bin));
+  const app = helperApp();
+  if (!app.endsWith(".app")) throw new Error("BaoOSHelper must be launched as an app bundle");
+  return forbidScreenRecording(new LiveChromeHelper(app));
 }
 
 export async function logAx(file: string, event: AxClick): Promise<void> {

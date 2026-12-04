@@ -36,7 +36,7 @@ Use `agent_browser` for agent Chrome control. Tests must pass a synthetic `BAO_A
 
 ## Use the signed helper
 
-The helper is the signed app BaoOSHelper. Its bundle id is `dev.bao.oshelper`, from `desktop/os-helper-macos/Info.plist`. The installed copy is `/Applications/Bao.app/Contents/Resources/BaoOSHelper.app`. `helperBin` in `desktop/src/cdp-live/ax.ts` ignores a missing `BAO_OS_HELPER` and a value that is not an existing `.app`. It then uses the installed helper. An existing `.app` path is used with no signature check. The signer for the grant is `bao dev signing`, from `docs/mac-build.md`.
+The helper is the signed app BaoOSHelper. Its bundle id is `dev.bao.oshelper`, from `desktop/os-helper-macos/Info.plist`. The installed copy is `/Applications/Bao.app/Contents/Resources/BaoOSHelper.app`. `helperApp` in `desktop/src/cdp-live/ax.ts` ignores a missing `BAO_OS_HELPER` and a value that is not an existing `.app`. It then uses the installed helper. An existing `.app` path is used with no signature check. The signer for the grant is `bao dev signing`, from `docs/mac-build.md`.
 
 Do not rebuild BaoOSHelper unless the task explicitly authorizes it. When it does, re-sign only with the existing `bao dev signing` identity so the designated requirement and the existing grants survive. Do not pass `--deep` to `codesign`. Do not reset its privacy permissions. Do not grant Device Control and Data Access or Screen Recording to see whether a different failure goes away.
 

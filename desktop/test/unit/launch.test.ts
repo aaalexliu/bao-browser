@@ -5,7 +5,7 @@ import test from "node:test";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ACCOUNT_CHROME_MAC, ChromeMissing, LAUNCH_SERVICES_RESTART, LINUX_CHROME, accountLaunchArgs, assertChromeProfileAvailable, assessOwnedCommand, browserPidFromLauncher, discardRestoredTabs, guiChromeBrowserPid, guiChromeLaunchArgs, killCommandToken, killStalledProfile, launchServicesStalled, ownedChromeLaunchArgs, ownedChromeStalled, pidsForDataDir, pinTestBrowser, readOwnedCommand, resolveNormalChrome, stopOwnedChrome, testLaneBrowser, testLaneKeychainArgs, testLaneMediaArgs } from "../../src/launch";
+import { ACCOUNT_CHROME_MAC, ChromeMissing, LAUNCH_SERVICES_RESTART, LINUX_CHROME, accountLaunchArgs, assertChromeProfileAvailable, assessOwnedCommand, discardRestoredTabs, guiChromeBrowserPid, guiChromeLaunchArgs, killCommandToken, killStalledProfile, launchServicesStalled, ownedChromeLaunchArgs, ownedChromeStalled, pidsForDataDir, pinTestBrowser, readOwnedCommand, resolveNormalChrome, stopOwnedChrome, testLaneBrowser, testLaneKeychainArgs, testLaneMediaArgs } from "../../src/launch";
 import { scaledMs } from "../runtime";
 
 const processes = require("node:child_process") as typeof import("node:child_process");
@@ -256,14 +256,7 @@ test("GUI profile preflight refuses an existing owner without terminating it", a
   assert.doesNotThrow(() => assertChromeProfileAvailable(`${profile}-unused`));
 });
 
-test("the launcher pid is the descendant whose profile is ours", () => {
-  const rows = [
-    { pid: 100, ppid: 1, command: "node cli.js" },
-    { pid: 200, ppid: 100, command: fixture.trim() },
-    { pid: 201, ppid: 100, command: "ps -axww -o pid=,ppid=,command=" },
-    { pid: 300, ppid: 1, command: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/Users/alex/Library/Application Support/Google/Chrome" },
-  ];
-  assert.equal(browserPidFromLauncher(owned, 100, rows), 200);
+test("the owned Chrome command names our profile", () => {
   const cmd = readOwnedCommand(200, owned, "darwin", (pid) => {
     assert.equal(pid, 200);
     return fixture;

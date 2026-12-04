@@ -42,8 +42,8 @@ async function main(): Promise<void> {
   // Sessions spawn this and join its endpoint. It is not a user command.
   if (cmd === "chrome-hold") {
     const { holdMain } = await import("../cdp-live/chrome-hold");
-    const { connectListeningChrome, connectOwnedChrome } = await import("../cdp-live/current-chrome");
-    await holdMain(rest, rest.includes("--listen-only") ? connectListeningChrome : connectOwnedChrome);
+    const { connectListeningChrome, connectOwnerChrome } = await import("../cdp-live/current-chrome");
+    await holdMain(rest, rest.includes("--listen-only") ? connectListeningChrome : connectOwnerChrome);
     return;
   }
   if (cmd === "import-login") {
@@ -163,7 +163,7 @@ async function remoteDebugging(args: string[]): Promise<unknown> {
   if (want !== "on" && want !== "off") throw new Error(REMOTE_DEBUGGING_USAGE);
   const path = await import("node:path");
   const { chromeHelper } = await import("../cdp-live/ax");
-  const { DEVTOOLS_ACTIVE_PORT } = await import("../cdp-live/endpoint");
+  const { devToolsActivePortFile } = await import("../cdp-live/endpoint");
   const { acquireCdpLock, releaseCdpLock } = await import("../cdp-live/lock");
   const { explainRemoteDebuggingError, remoteDebuggingDeps, setRemoteDebugging } = await import("../cdp-live/remote-debugging");
   const { remoteDebuggingBlock } = await import("../helper-capabilities");
@@ -178,7 +178,7 @@ async function remoteDebugging(args: string[]): Promise<unknown> {
   const axLog = path.join(resolveHome(args), "live-session", "ax.jsonl");
   await acquireCdpLock(agent, { timeoutMs: 5_000 });
   try {
-    return await setRemoteDebugging(want === "on", remoteDebuggingDeps(helper, DEVTOOLS_ACTIVE_PORT, axLog));
+    return await setRemoteDebugging(want === "on", remoteDebuggingDeps(helper, devToolsActivePortFile(), axLog));
   } finally {
     releaseCdpLock(agent);
   }

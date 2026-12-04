@@ -1,16 +1,15 @@
 // macOS accessibility executor. A click coordinate is resolved with
-// AXUIElementCopyElementAtPosition, then performed with AXPress. Replay does
-// not read the coordinate.
+// AXUIElementCopyElementAtPosition, then performed with AXPress.
 
 import { createHash } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { isSensitiveValue } from "../../../shared/mask";
-import { deriveWorkflow, trimTrail, type AuditOrigin, type AuditTrail } from "./audit";
-import type { ActResult, Executor, NeutralAction, Observation } from "./neutral";
+import type { AuditOrigin, AuditTrail } from "./audit";
+import type { ActResult, NeutralAction, Observation } from "./neutral";
 import { MacOsHelper, targetFrom, type AxNode } from "./os-macos";
 
-export class MacOsExecutor implements Executor {
+export class MacOsExecutor {
   private size: { w: number; h: number } | null = null;
 
   constructor(
@@ -43,15 +42,7 @@ export class MacOsExecutor implements Executor {
   async act(action: NeutralAction, origin: AuditOrigin): Promise<ActResult> {
     if (action.op === "type") return this.actType(action.text, origin);
     if (action.op === "click") return this.actClick(action.x, action.y, origin);
-    if (action.op === "keypress") return this.actKey(action.keys, origin);
-    return this.miss(action.op, origin, `${action.op} is not performed on the macOS plane`, undefined);
-  }
-
-  workflow(startUrl: string) {
-    return deriveWorkflow(trimTrail(this.trail.events), startUrl, {
-      id: `wf-${this.bundle}`,
-      name: `macOS ${this.bundle}`,
-    });
+    return this.actKey(action.keys, origin);
   }
 
   private async actClick(x: number, y: number, origin: AuditOrigin): Promise<ActResult> {
