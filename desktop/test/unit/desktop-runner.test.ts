@@ -198,6 +198,32 @@ test("a file that fails once is flaky and a file that fails twice fails the run"
   }
 });
 
+test("the essential gate fails a file that fails once, with no retry", { timeout: scaledMs(40_000) }, () => {
+  const root = mkdtempSync(path.join(tmpdir(), "bao-essential-once-"));
+  const marker = path.join(root, "failed-once");
+  try {
+    const script = path.join(root, "scripts/test-essential.mjs");
+    mkdirSync(path.dirname(script), { recursive: true });
+    copyFileSync(path.resolve("scripts/test-essential.mjs"), script);
+    copyRunner(root, "run-v1.mjs");
+    mkdirSync(path.join(root, "test"));
+    writeFileSync(path.join(root, "test/essential.json"), JSON.stringify({ group: { reason: "test", tests: ["desktop/test/unit/once.test.ts"] } }));
+    mkdirSync(path.join(root, "desktop/test/unit"), { recursive: true });
+    writeFileSync(path.join(root, "desktop/test/unit/once.test.ts"), "");
+    const dist = path.join(root, "desktop/dist/desktop/test");
+    mkdirSync(path.join(dist, "unit"), { recursive: true });
+    writeFileSync(path.join(dist, "runtime.js"), "exports.laneChildEnv = (_lane, env) => env;\n");
+    writeFileSync(path.join(dist, "unit/once.test.js"), forcedOnce(marker));
+    const result = spawnSync(process.execPath, [script, "group"], { cwd: root, env: runnerEnv(root), encoding: "utf8", timeout: scaledMs(20_000) });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.ok(existsSync(marker), output);
+    assert.notEqual(result.status, 0, output);
+    assert.equal(output.includes("flaky:"), false, output);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("shards run each file once between them", { timeout: scaledMs(60_000) }, () => {
   const log = path.join(mkdtempSync(path.join(tmpdir(), "bao-runner-shards-")), "ran.txt");
   const names = ["a", "b", "c", "d", "e"].map((name) => `${name}.test.js`);
