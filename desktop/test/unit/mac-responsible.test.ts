@@ -107,6 +107,60 @@ function host(root: string): string {
   return file;
 }
 
+/** orphan: runs its command under a parent whose responsible process has exited, as in a tmux pane.
+ * macOS then reports every process there, and each child it starts, as answering for itself. */
+function orphan(root: string): string {
+  const file = path.join(root, "orphan");
+  writeFileSync(`${file}.c`, [
+    "#include <signal.h>",
+    "#include <spawn.h>",
+    "#include <stdio.h>",
+    "#include <stdlib.h>",
+    "#include <string.h>",
+    "#include <sys/wait.h>",
+    "#include <unistd.h>",
+    "extern char **environ;",
+    "extern int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t *attrs, int disclaim);",
+    "int main(int argc, char *argv[]) {",
+    "  if (argc > 3 && strcmp(argv[1], \"--gone\") == 0) {",
+    "    int out = atoi(argv[2]);",
+    "    pid_t gone = getpid();",
+    "    if (fork() != 0) return 0;",
+    "    while (kill(gone, 0) == 0) usleep(1000);",
+    "    posix_spawn_file_actions_t actions;",
+    "    posix_spawn_file_actions_init(&actions);",
+    "    posix_spawn_file_actions_addclose(&actions, out);",
+    "    pid_t pid;",
+    "    int status = 0;",
+    "    if (posix_spawn(&pid, argv[3], &actions, NULL, argv + 3, environ) != 0) _exit(1);",
+    "    waitpid(pid, &status, 0);",
+    "    unsigned char code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;",
+    "    _exit(write(out, &code, 1) == 1 ? 0 : 1);",
+    "  }",
+    "  int fds[2];",
+    "  if (argc < 2 || pipe(fds) != 0) return 127;",
+    "  char fd[16];",
+    "  snprintf(fd, sizeof fd, \"%d\", fds[1]);",
+    "  char **args = calloc((size_t)argc + 3, sizeof *args);",
+    "  args[0] = argv[0];",
+    "  args[1] = \"--gone\";",
+    "  args[2] = fd;",
+    "  for (int i = 1; i < argc; i++) args[i + 2] = argv[i];",
+    "  posix_spawnattr_t attr;",
+    "  posix_spawnattr_init(&attr);",
+    "  responsibility_spawnattrs_setdisclaim(&attr, 1);",
+    "  pid_t gone;",
+    "  if (posix_spawn(&gone, argv[0], NULL, &attr, args, environ) != 0) return 127;",
+    "  waitpid(gone, NULL, 0);",
+    "  close(fds[1]);",
+    "  unsigned char code = 127;",
+    "  return read(fds[0], &code, 1) == 1 ? code : 127;",
+    "}",
+  ].join("\n"));
+  execFileSync("cc", [...C_FLAGS, `${file}.c`, "-o", file], { stdio: "inherit", timeout: scaledMs(60_000) });
+  return file;
+}
+
 /** agent.js: the agent app. It prints its pid and the launcher's, starts the launcher, and passes on SIGTERM. */
 function agent(root: string): string {
   const file = path.join(root, "agent.js");
@@ -188,6 +242,22 @@ test("in a certificate build, bao-mcp answers as Bao and passes on exit codes an
     const [code] = await exited as [number | null];
     assert.equal(code, 0);
     assert.equal(out.split("\n")[2], "term", "SIGTERM to the launcher reaches the server through both Bao processes");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("in a certificate build, bao-mcp answers as Bao when the app that started it has quit, as in tmux", { skip: skip() }, () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-responsible-orphan-")));
+  try {
+    const app = bundle(root, true);
+    const ran = spawnSync(orphan(root), [app.mcp], { env: env(root), input: "ping\n", encoding: "utf8", timeout: scaledMs(20_000) });
+    assert.equal(ran.status, 0, ran.stderr);
+    const [first, echoed] = ran.stdout.split("\n");
+    const seen = JSON.parse(first!) as Seen;
+    assert.deepEqual(seen.responsible, { pid: seen.ppid, exe: app.bao });
+    assert.deepEqual(seen.env, { exe: app.bao, cert: "1" });
+    assert.equal(echoed, "ping");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
