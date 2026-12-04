@@ -87,9 +87,11 @@ export async function ownerChrome(t: TestContext, pages: Record<string, string |
       rmSync(root, { recursive: true, force: true });
     }
   });
+  // On a busy Mac, Chrome lowers the priority of a hidden tab's renderer, so the folded task tab's first picture can take
+  // past Bao's 3 s budget (ALE-666). The checks are about Bao, not macOS scheduling, so this Chrome keeps every renderer at normal priority.
   chrome = await launchOwnedChromeEndpoint({ userDataDir: profile, headless: true, childHome: dirs.nativeHostHome,
     args: ["--no-startup-window", `--load-extension=${extension}`, `--disable-extensions-except=${extension}`,
-      "--disable-features=DisableLoadExtensionCommandLineSwitch"] });
+      "--disable-features=DisableLoadExtensionCommandLineSwitch", "--disable-renderer-backgrounding"] });
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   const probe = cdp;
