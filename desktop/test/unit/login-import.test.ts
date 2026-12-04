@@ -736,6 +736,65 @@ test("owned Chrome launch args do not hide automation", () => {
   assert.equal(OWNED_CHROME_ARGS.includes("--restore-last-session"), false);
 });
 
+test("an unreadable localStorage store fails the preview and the import, and a profile with no store reads as zero", async () => {
+  const origin = "https://example.com";
+  const brokenLevel = tempDir("bao-ls-broken-level-");
+  mkdirSync(path.join(brokenLevel, "Local Storage", "leveldb"), { recursive: true });
+  writeFileSync(path.join(brokenLevel, "Local Storage", "leveldb", "CURRENT"), "MANIFEST-000009\n");
+  await assert.rejects(() => readLocalStorage(brokenLevel, [origin]), /localStorage/);
+  const brokenSqlite = tempDir("bao-ls-broken-sqlite-");
+  writeFileSync(path.join(brokenSqlite, "LocalStorage"), "not a database, just bytes that fill a page ".repeat(200));
+  await assert.rejects(() => readLocalStorage(brokenSqlite, [origin]), /localStorage/);
+  assert.deepEqual(await readLocalStorage(tempDir("bao-ls-none-"), [origin]), []);
+  const noMaps = tempDir("bao-ls-no-maps-");
+  const { DatabaseSync } = require("node:sqlite") as { DatabaseSync: new (file: string) => { exec(sql: string): void; close(): void } };
+  const empty = new DatabaseSync(path.join(noMaps, "LocalStorage"));
+  empty.exec("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)");
+  empty.close();
+  assert.deepEqual(await readLocalStorage(noMaps, [origin]), []);
+
+  const userData = tempDir("bao-http-broken-");
+  writeLocalState(userData, [{ directory: "Default", name: "Ada Lovelace", email: "ada@example.com" }]);
+  writeCookieDb(path.join(userData, "Default", "Cookies"), 18, [{ host: ".example.com", name: "sid", value: SESSION, secure: true }]);
+  writeFileSync(path.join(userData, "Default", "LocalStorage"), "not a database, just bytes that fill a page ".repeat(200));
+  const home = tempDir("bao-app-broken-");
+  const baoProfile = path.join(home, "chrome-profile");
+  const app = await startApp({ home, chromeUserData: userData, baoProfile, loginPlatform: "linux", loginKeys: { platform: "linux" } });
+  try {
+    const previewRes = await fetch(`http://127.0.0.1:${app.port}/api/login-import/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ site: `${origin}/home`, consent: true }),
+    });
+    assert.equal(previewRes.status, 500);
+    assert.match((await previewRes.json() as { error: string }).error, /localStorage/);
+    const importRes = await fetch(`http://127.0.0.1:${app.port}/api/login-import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ site: `${origin}/home`, consent: true, profile: "Default" }),
+    });
+    assert.equal(importRes.status, 500);
+    assert.match((await importRes.json() as { error: string }).error, /localStorage/);
+    assert.equal(existsSync(baoProfile), false);
+  } finally {
+    await app.close();
+  }
+
+  await assert.rejects(
+    () => importChromeLogin({
+      click: { site: origin, clicked: true },
+      chromeUserData: userData,
+      profileDirectory: "Default",
+      config: { origin, probeUrl: "", signedInSelector: "", signedInText: "", botCookies: "skip", origins: [] },
+      keys: { platform: "linux" },
+      restoreStorage: async () => { throw new Error("localStorage restore failed"); },
+      setOne: async () => ({ success: true }),
+      observe: async () => ({ finalUrl: origin, selectorFound: false, bodyText: "" }),
+    }),
+    /localStorage restore failed/,
+  );
+});
+
 test("the login routes refuse a read without a click and hide storage values", async () => {
   const userData = tempDir("bao-http-");
   mkdirSync(path.join(userData, "Local State"));
