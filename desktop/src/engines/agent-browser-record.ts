@@ -184,7 +184,7 @@ export class AgentBrowserRun {
       entry = await writePageState(this.home, this.id, step.id, phase, capture);
     } catch (error) {
       entry = { error: `page state write failed: ${errorText(error)}`, ms: capture.ms };
-      this.warn("page state");
+      this.warn("page state", error);
     }
     if ("state" in capture && "mhtml" in entry && entry.mhtml) this.archived.add(capture.state.url);
     this.pages.set(step.id, { ...this.pages.get(step.id), [phase]: entry });
@@ -245,7 +245,7 @@ export class AgentBrowserRun {
           const bytes = await readFile(path.resolve(stateDir, original));
           const file = await this.picture(step, bytes, "requested");
           step.native.screenshots.push({ path: original, file });
-        } catch { this.warn("requested screenshot copy"); }
+        } catch (error) { this.warn("requested screenshot copy", error); }
       }
     }
     if (privatePage) {
@@ -260,7 +260,7 @@ export class AgentBrowserRun {
       if (frame.note) step.shotNote = frame.note;
     } catch (shotError) {
       step.afterShotError = step.native.command === "close" ? "Session closed; no page remains." : pageShotError(shotError);
-      if (step.native.command !== "close") this.warn("page screenshot");
+      if (step.native.command !== "close") this.warn("page screenshot", shotError);
     }
     this.persist();
   }
@@ -415,19 +415,22 @@ export class AgentBrowserRun {
         })),
       });
     }
-    catch { this.warn("run write"); }
+    catch (error) { this.warn("run write", error); }
   }
 
   /** Reads one agent-browser HAR and assigns its entries onto the steps. A later file, from a route move, is concatenated. */
   async adoptHar(file: string): Promise<void> {
+    let stage = "read";
     try {
       const raw = await readFile(file);
+      stage = "parse";
       this.harParts.push(parseHar(raw));
       this.network = assignEntries(this.harParts.flatMap((part) => part.log.entries), this.run.steps.map((step) => ({ id: step.id, startedAt: step.startedAt })));
+      stage = "write";
       await writeRunHar(this.home, this.id, this.harParts);
       for (const step of this.run.steps) if (step.endedAt) await this.saveStep(step);
-    } catch {
-      this.warn("step record HAR");
+    } catch (error) {
+      this.warn(`step record HAR ${stage}`, error);
     }
   }
 
@@ -439,13 +442,16 @@ export class AgentBrowserRun {
   private async saveStep(step: RecordedAgentBrowserCommand): Promise<void> {
     try {
       await writeStepRecord(this.home, this.id, stepNetworkRecord(step, this.network.get(step.id) ?? [], this.pageLogs.get(step.id), this.targets.get(step.id), this.pages.get(step.id)));
-    } catch {
-      this.warn("step record");
+    } catch (error) {
+      this.warn("step record", error);
     }
   }
 
-  private warn(operation: string): void {
-    process.stderr.write(`Bao recording unavailable: ${operation}. Command forwarding continues.\n`);
+  /** Names the cause by its error code or class only: a message, such as a JSON parse error's, can quote page content. */
+  private warn(operation: string, error: unknown): void {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    const cause = typeof code === "string" ? code : error instanceof Error ? error.name : typeof error;
+    process.stderr.write(`Bao recording unavailable: ${operation} (${cause}). Command forwarding continues.\n`);
   }
 }
 

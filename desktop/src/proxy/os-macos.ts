@@ -59,7 +59,8 @@ export interface AxHit {
   resized?: boolean;
   sizeError?: string | null;
   windowId?: number | string;
-  frame?: number[];
+  /** `ae-open` sends the window as [x, y, w, h]; `checkbox-read` sends the checkbox as an AxFrame. Either may be null. */
+  frame?: AxFrame | [number, number, number, number] | null;
   width?: number;
   height?: number;
   pid?: number;

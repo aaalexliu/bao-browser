@@ -93,11 +93,12 @@ test("get_run lists steps 50 a page with their address, time, error and output t
     assert.deepEqual(first.steps[0], { number: 1, id: "command-1", action: "Read the page 1", command: "snapshot", args: ["-i"], url: "https://maps.example/1", status: "passed", durationMs: 50, outputTokens: 10 });
     assert.deepEqual(first.totals, { durationMs: 11_950, steps: 120, outputTokens: 1190 }, "time runs from the start to the last step's end; a step with no count adds none");
     const second = getRun(library, capture.id, 50);
-    assert.equal(second.steps[10]?.number, 61);
-    assert.equal(second.steps[10]?.error, "✗ Element not found", "a failed step names the native error");
+    const row = (second.steps as Record<string, unknown>[])[10];
+    assert.equal(row?.number, 61);
+    assert.equal(row?.error, "✗ Element not found", "a failed step names the native error");
     assert.equal(second.nextStepOffset, 100);
     const last = getRun(library, capture.id, 100);
-    assert.deepEqual(last.steps.map((step) => step.number), Array.from({ length: 20 }, (_, index) => 101 + index));
+    assert.deepEqual((last.steps as Record<string, unknown>[]).map((step) => step.number), Array.from({ length: 20 }, (_, index) => 101 + index));
     assert.equal(last.nextStepOffset, null);
     assert.equal(JSON.stringify(first).includes("xxxxx"), false, "native output stays in the receipt, not in get_run");
     assert.equal(first.nativeOutputNote, `get_run leaves out native output. For it, open bao://receipt/${capture.id}.`);

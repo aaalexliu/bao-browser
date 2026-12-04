@@ -3,7 +3,7 @@
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import type { FileFact } from "../engines/agent-browser-files";
 import { receiptLink } from "../app/deeplink";
-import { scrubSaved } from "../../../shared/outbound-secrets";
+import { scrubSaved, type Scrubbed } from "../../../shared/outbound-secrets";
 import type { WorkflowReceipt } from "../v1/schema";
 import type { Library, RunPlan } from "../v1/store";
 import { runTotals, type RunTotals } from "../v1/run-totals";
@@ -97,7 +97,7 @@ function stepRow(item: unknown, index: number): RunStepRow {
   };
 }
 
-export function getRun(library: Library, runId: string, stepOffset = 0): Omit<WorkflowOutcome, "outcome" | "status" | "receipts" | "stops"> & {
+type RunView = Omit<WorkflowOutcome, "outcome" | "status" | "receipts" | "stops"> & {
   outcome: OutcomeName | "recording" | "unknown";
   status?: string;
   stops: { stepId: string; outcome: OutcomeName | "unknown"; reason: string }[];
@@ -112,7 +112,10 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Omit<Wo
   steps: RunStepRow[];
   stepOffset: number;
   nextStepOffset: number | null;
-} {
+};
+
+/** One run as get_run sends it. Saved secrets come back as STRIPPED_SECRET, so a field may hold that string instead of its type. */
+export function getRun(library: Library, runId: string, stepOffset = 0): Scrubbed<RunView> {
   if (!Number.isSafeInteger(stepOffset) || stepOffset < 0) throw new Error("step_offset must be a whole number from 0");
   const stored = library.readRun(runId);
   const envelope = stored.envelope;
@@ -129,7 +132,7 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Omit<Wo
   const step = recording ? stoppedStep?.id : envelope?.step || failure?.stepId || stoppedStep?.id || lastStep?.id;
   const lastClass = stored.pageClasses?.[stored.pageClasses.length - 1];
   const page = stored.steps.slice(stepOffset, stepOffset + RUN_STEP_PAGE).map((item, index) => stepRow(item, stepOffset + index));
-  return scrubSaved({
+  return scrubSaved<RunView>({
     outcome,
     reason,
     runId: stored.id,

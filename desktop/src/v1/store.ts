@@ -169,8 +169,9 @@ export class Library {
     const file = path.join(this.root, "settings.json");
     let saved: Partial<Record<keyof Settings, unknown>>;
     try {
-      saved = JSON.parse(readFileSync(file, "utf8")) as typeof saved;
-      if (!saved || typeof saved !== "object" || Array.isArray(saved)) throw new Error("not a JSON object");
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not a JSON object");
+      saved = parsed;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
       throw new Error(`Bao cannot read ${file}: ${error instanceof Error ? error.message : String(error)}. Fix or delete the file.`);
