@@ -5,6 +5,7 @@ import type { AgentRow } from "../config/agents";
 import { agentControl, agentName, agentStatus } from "./agents-view";
 import type { MacGrant } from "../host/mac-permissions";
 import { baoMark, esc, type ShellState } from "./views";
+import { firstPrompt } from "../first-prompt";
 
 /** The grants the Permissions page shows, read from /api/state on each poll, and the agents the Connect page lists. */
 export interface TourGrants {
@@ -57,9 +58,6 @@ function grantRow(grant: MacGrant, name: string, tag: string, purpose: string, a
     : `<button type="button"${grant === "accessibility" ? ' class="primary"' : ""} data-tour-allow="${grant}" aria-describedby="tour-${grant}-name">${asked ? "Open Settings" : "Allow"}</button>`;
   return `<li class="tour-row" data-grant="${grant}">${glyph(grant === "accessibility" ? "hand" : "folder")}<div><b id="tour-${grant}-name">${esc(name)}</b> <span class="tour-tag">${tag}</span><p>${esc(purpose)}</p></div>${control}</li>`;
 }
-
-/** The first thing to ask an agent once Bao is connected. `bao setup` prints it too. */
-export const firstPrompt = "Use Bao to open example.com and tell me the page title.";
 
 /** A task the owner wrote, worded so an agent picks Bao for it: "check my order" becomes "Use Bao to check my order." */
 export function agentPrompt(task: string): string {

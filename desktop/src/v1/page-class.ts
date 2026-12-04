@@ -65,7 +65,6 @@ export interface PageClassDecision {
   dismiss?: CloseControl;
 }
 
-/** Same paths the login probe treats as a login URL. */
 const LOGIN_PATH = /(?:^|\/)(login|log-in|signin|sign-in|sign_in|log_in)(?:\.html?)?(?:\/|$)/i;
 
 const HUMAN = /verify you are human|verify you are not a bot|verifying you are not a bot|prove you are human|i['’]?m not a robot|are you a human/i;

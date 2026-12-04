@@ -14,7 +14,7 @@ import { parseDevToolsActivePort, readDevToolsActivePort } from "./cdp-live/endp
 import { connectCdp, type CdpSocket } from "./cdp-live/socket";
 import { assertNotDailyChrome } from "./profile";
 import { deleteCookieRows } from "./engines/bound-sign-in";
-import { TEST_MEDIA_ARGS } from "./test-browser.js";
+import { TEST_MEDIA_ARGS } from "./test-media-args.js";
 
 export const ACCOUNT_CHROME_MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 /** The real binary. A PATH wrapper in this environment injects --no-sandbox and port 9222. */

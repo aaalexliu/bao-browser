@@ -7,12 +7,7 @@ if (!process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.HOME && process.env.HOM
   swapTestHome(process.env);
 }
 const { chromium } = require("playwright");
-
-// Deny in Chrome, and never open real capture devices. Fake UI would auto-accept.
-const TEST_MEDIA_ARGS = Object.freeze([
-  "--deny-permission-prompts",
-  "--use-fake-device-for-media-stream",
-]);
+const { TEST_MEDIA_ARGS } = require("./test-media-args.js");
 
 // Chromium's new screenshot surface path copies immediately, retries five times
 // with no delay, and then returns the empty image behind "Unable to capture
@@ -43,7 +38,6 @@ function launchTestContext(userDataDir, options = {}) {
   });
 }
 
-exports.TEST_MEDIA_ARGS = TEST_MEDIA_ARGS;
 exports.launchTestBrowser = launchTestBrowser;
 exports.launchTestContext = launchTestContext;
 exports.testChromium = {

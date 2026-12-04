@@ -7,7 +7,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { launchAccountChrome, launchOwnedChrome, needsLinuxNoSandbox, pinTestBrowser } from "../../src/launch";
-import { launchTestBrowser, launchTestContext, TEST_MEDIA_ARGS } from "../../src/test-browser.js";
+import { launchTestBrowser, launchTestContext } from "../../src/test-browser.js";
+import { TEST_MEDIA_ARGS } from "../../src/test-media-args.js";
 import { scaledMs } from "../runtime";
 
 const headless = process.env.BAO_MEDIA_HEADED !== "1";
