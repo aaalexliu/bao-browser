@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,25 +12,13 @@ if (!destBao) {
   process.exit(2);
 }
 
-const names = JSON.parse(readFileSync(path.join(here, "runtime-packages.json"), "utf8")).packages;
-const lock = JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8"));
-const dependencies = {};
-for (const name of names) {
-  const entry = lock.packages[`node_modules/${name}`];
-  if (!entry?.version) {
-    process.stderr.write(`stage-deps: ${name} is not in package-lock.json\n`);
-    process.exit(1);
-  }
-  dependencies[name] = entry.version;
-}
-
+// Root "dependencies" is the shipped set. npm ci installs it, and every
+// transitive package, at the version and integrity in the root lockfile.
+const { scripts, ...pkg } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const stage = mkdtempSync(path.join(tmpdir(), "bao-runtime-"));
-writeFileSync(path.join(stage, "package.json"), `${JSON.stringify({
-  name: "bao-runtime",
-  private: true,
-  dependencies,
-}, null, 2)}\n`);
-const npm = spawnSync("npm", ["install", "--omit=dev", "--no-audit", "--no-fund"], {
+writeFileSync(path.join(stage, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+copyFileSync(path.join(root, "package-lock.json"), path.join(stage, "package-lock.json"));
+const npm = spawnSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], {
   cwd: stage,
   env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" },
   stdio: "inherit",
