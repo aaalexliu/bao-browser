@@ -14,7 +14,6 @@ import {
   cookieValueFromPlain,
   decryptSiteCookies,
   decryptV10,
-  deriveChromeKey,
   explainImportError,
   hostMatches,
   lastUsedDirectory,
@@ -27,7 +26,8 @@ import {
   toCdpCookies,
   withCookiesCopy,
   withoutBotManagerCookies,
-} from "../../src/v1/chrome-login";
+} from "../../src/login-import/site-login";
+import { deriveAesKey, MAC_ITERATIONS } from "../../src/login-import/crypto";
 
 const OTHER = "SHOULD-NOT-LEAK";
 const LOOKALIKE = "ALSO-SECRET";
@@ -77,7 +77,7 @@ test("host match accepts the domain and subdomains only", () => {
 test("a synthetic cookies database returns only that site, and the temp copy is removed", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "bao-cookie-fixture-"));
   const dbPath = path.join(dir, "Cookies");
-  const key = deriveChromeKey("test-password-not-a-keychain-secret");
+  const key = deriveAesKey("test-password-not-a-keychain-secret", MAC_ITERATIONS);
   seed(dbPath, key);
   const rows = readSiteCookieRows(dbPath, "experian.com");
   const packed = JSON.stringify(rows);
@@ -136,7 +136,7 @@ test("bot-manager cookie names are skipped and a session cookie is kept", () => 
 
 test("a host hash prefix is removed and a raw value is left as-is", () => {
   const host = ".experian.com";
-  const key = deriveChromeKey("test-password-not-a-keychain-secret");
+  const key = deriveAesKey("test-password-not-a-keychain-secret", MAC_ITERATIONS);
   const hash = createHash("sha256").update(host).digest();
   const prefixed = Buffer.concat([hash, Buffer.from("session")]);
   assert.equal(cookieValueFromPlain(prefixed, host), "session");
@@ -187,7 +187,7 @@ test("confirm copy, audit line, and errors omit cookie material", () => {
   const line = auditLine({ domain: "experian.com", count: 2, at: 10 });
   assert.equal(line, "{\"domain\":\"experian.com\",\"count\":2,\"at\":10}");
   assert.equal(chromeExpiresToUnix(0), undefined);
-  const key = deriveChromeKey("k");
+  const key = deriveAesKey("k", MAC_ITERATIONS);
   assert.throws(() => decryptV10(Buffer.from("v11abcdefghijklmnop"), key), /unsupported cookie encryption/);
   assert.equal(safeImportError(new Error("cookie=site-token")), "Import failed. Press Import again.");
   assert.equal(explainImportError(new Error("cookie=site-token")).includes("site-token"), false);

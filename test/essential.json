@@ -30,7 +30,7 @@
       "desktop/test/unit/helper-capabilities.test.ts",
       "desktop/test/unit/remote-debugging.test.ts",
       "desktop/test/unit/chrome-profile-copy.test.ts",
-      "desktop/test/unit/chrome-login.test.ts",
+      "desktop/test/unit/site-login.test.ts",
       "desktop/test/unit/login-import.test.ts",
       "desktop/test/unit/update.test.ts"
     ]

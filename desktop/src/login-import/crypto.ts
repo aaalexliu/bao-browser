@@ -56,7 +56,7 @@ export function decryptCookieValue(blob: Buffer, hostKey: string, metaVersion: n
   return stripHostPrefix(decrypted, hostKey, metaVersion);
 }
 
-function decryptAes(ciphertext: Buffer, key: Buffer): Buffer | null {
+export function decryptAes(ciphertext: Buffer, key: Buffer): Buffer | null {
   try {
     const decipher = crypto.createDecipheriv("aes-128-cbc", key, IV);
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]);

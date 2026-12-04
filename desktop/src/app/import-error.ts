@@ -1,6 +1,6 @@
 // Renders an import failure. Does not decide whether the import succeeded.
 
-import type { ImportLoginError } from "../v1/import-login-error";
+import type { ImportLoginError } from "../login-import/site-login-error";
 
 const KNOWN: Record<string, ImportLoginError> = {
   "keychain prompt was not approved": {

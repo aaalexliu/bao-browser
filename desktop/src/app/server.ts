@@ -16,7 +16,7 @@ import { launchOwnedChrome, productHeadless } from "../launch";
 import { publicLiveSession, shotNameOk } from "../cdp-live/live-record";
 import { capabilityReport, type HelperStatus } from "../helper-capabilities";
 import { bundledHelperApp, MacOsHelper } from "../proxy/os-macos";
-import { auditLine, chooseProfile, chromeUserDataDir, assertDomain, importConfirmText, injectCookies, loadChromeSiteCookies, readChromeSafeStoragePassword, readProfileNames, safeImportError, type ChromeProfile, type ImportAudit } from "../v1/chrome-login";
+import { auditLine, chooseProfile, chromeUserDataDir, assertDomain, importConfirmText, injectCookies, loadChromeSiteCookies, readChromeSafeStoragePassword, readProfileNames, safeImportError, type ChromeProfile, type ImportAudit } from "../login-import/site-login";
 import { isElementCrop } from "../v1/redacted-png";
 import { shotFormat } from "../v1/shots";
 import { Library, type Settings } from "../v1/store";
