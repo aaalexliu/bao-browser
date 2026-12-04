@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stage the runtime the packaged server loads. DEST is Contents/Resources.
-# npm installs the runtime set so classic-level brings its own native binary.
+# stage-deps.mjs installs the root dependencies from the root lockfile, so classic-level brings its own native binary.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="${1:?usage: stage-runtime.sh DEST}"

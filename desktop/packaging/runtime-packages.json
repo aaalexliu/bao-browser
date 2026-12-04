@@ -1,3 +1,0 @@
-{
-  "packages": ["playwright", "classic-level", "diff", "gpt-tokenizer", "jsonc-parser", "toml-eslint-parser", "sharp"]
-}
