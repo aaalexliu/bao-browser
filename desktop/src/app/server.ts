@@ -48,13 +48,8 @@ export interface App {
   close(): Promise<void>;
 }
 
-/** The checkout this server runs from: the cwd, or the repo above desktop/dist, so `serve` works from any directory. */
-const sourceRoot =
-  [process.cwd(), path.resolve(__dirname, "../../../../..")].find((dir) => existsSync(path.join(dir, "desktop/src/app/public"))) ||
-  process.cwd();
 /** A stored page is another site's markup. It runs no script and loads nothing but what the archive wrote into it. */
 const ARCHIVE_PAGE_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; frame-src data:";
-const publicDir = process.env.BAO_PUBLIC || path.join(sourceRoot, "desktop/src/app/public");
 
 export async function startApp(opts: {
   home: string;
@@ -79,6 +74,11 @@ export async function startApp(opts: {
   /** Tests pass a synthetic Bao.app, release feed, trust and window. */
   update?: Omit<UpdaterOptions, "busy">;
 }): Promise<App> {
+  /** The checkout this server runs from: the cwd, or the repo above desktop/dist, so `serve` works from any directory. */
+  const sourceRoot =
+    [process.cwd(), path.resolve(__dirname, "../../../../..")].find((dir) => existsSync(path.join(dir, "desktop/src/app/public"))) ||
+    process.cwd();
+  const publicDir = process.env.BAO_PUBLIC || path.join(sourceRoot, "desktop/src/app/public");
   opts = { ...opts, home: path.resolve(opts.home) };
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
   await settleDebugSwitch();
@@ -149,7 +149,7 @@ export async function startApp(opts: {
         return sendFile(res, path.join(publicDir, "index.html"), "text/html");
       }
       if (req.method === "GET" && (url.pathname === "/app.js" || url.pathname === "/trace.js")) {
-        const js = await browserScript(url.pathname === "/app.js" ? "app" : "trace");
+        const js = await browserScript(url.pathname === "/app.js" ? "app" : "trace", sourceRoot);
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
         res.end(js);
         return;
@@ -710,7 +710,7 @@ function helperStatus(report: unknown): HelperStatus {
 /** Each page's browser script: `app.js` for the window, `trace.js` for the trace view. */
 const BROWSER_SCRIPTS = { app: "desktop/src/app/client.ts", trace: "desktop/src/app/trace-client.ts" } as const;
 const bundledScripts = new Map<string, string>();
-async function browserScript(name: keyof typeof BROWSER_SCRIPTS): Promise<string> {
+async function browserScript(name: keyof typeof BROWSER_SCRIPTS, sourceRoot: string): Promise<string> {
   const bundled = bundledScripts.get(name);
   if (bundled) return bundled;
   const prebuilt = path.join(__dirname, `${name}.js`);

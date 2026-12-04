@@ -45,3 +45,6 @@ desktop/os-helper-macos/BaoOSHelper.app/
 
 # Chrome Web Store upload package (regenerate with `npm run package`)
 bao.zip
+
+# Desloppify scan state and review packets stay local
+.desloppify/

@@ -186,7 +186,7 @@ The trail is an append-only list, `desktop/src/proxy/audit.ts`, version 1. Each 
 - `sensitive` when the executor identifies a sensitive typed value
 - `checked` when the act was a checkbox, so derive can emit `setChecked`
 
-Reads are not workflow steps. `deriveWorkflow` walks act events only. `trimTrail` drops a screenshot read whose image hash equals the previous screenshot read. DOM and AX events between those two stay. Deriving again from the trimmed trail produces the same steps. That is the seam a later interpret pass uses to drop retries and name reads versus writes. This spike does not run that pass. It only trims duplicate screenshots.
+Reads are not workflow steps. `deriveWorkflow` and `trimTrail` went with saved-workflow replay ([docs/replay-removed.md](replay-removed.md)); `bao mcp-ax` now writes the raw trail only.
 
 An event is appended when it starts, so network captured during it can point at the id. `before` / `after` are filled once each. Events are not otherwise edited.
 

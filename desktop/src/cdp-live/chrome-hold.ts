@@ -876,14 +876,17 @@ export async function holdMain(
         }));
         const initiatorFd = Number(flag(args, "--initiator-fd"));
         if (Number.isInteger(initiatorFd) && initiatorFd >= 0) watchInitiator(initiatorFd, sessions, stopping);
+        /** Before serving starts, every exit turns off the debugging switch this hold turned on. */
+        const turnOwnedOff = async () => {
+          if (!claimOwned(dir)) return;
+          markStopping(dir, sessions.port);
+          await ownedOff(dir, root, axLog);
+        };
         process.once("SIGTERM", () => stopping.abort());
         process.once("SIGINT", () => stopping.abort());
         const admitted = await waitForFirstSession(sessions, stopping.signal);
         if (!admitted) {
-          if (claimOwned(dir)) {
-            markStopping(dir, sessions.port);
-            await ownedOff(dir, root, axLog);
-          }
+          await turnOwnedOff();
           await removeOwnStarting(dir);
         } else {
           let opening = true;
@@ -892,10 +895,7 @@ export async function holdMain(
           try {
             chrome = await openHeldChrome(args, root, axLog, stopping.signal, openChrome);
           } catch (error) {
-            if (claimOwned(dir)) {
-              markStopping(dir, sessions.port);
-              await ownedOff(dir, root, axLog);
-            }
+            await turnOwnedOff();
             if (!stopping.signal.aborted) {
               const message = error instanceof Error ? error.message : String(error);
               writeHoldErr(dir, message);
@@ -907,10 +907,7 @@ export async function holdMain(
           }
           if (chrome && (stopping.signal.aborted || sessions.count() === 0)) {
             chrome.detach();
-            if (claimOwned(dir)) {
-              markStopping(dir, sessions.port);
-              await ownedOff(dir, root, axLog);
-            }
+            await turnOwnedOff();
             await removeOwnStarting(dir);
           } else if (chrome) {
             opening = false;

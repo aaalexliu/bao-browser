@@ -1,6 +1,6 @@
 ---
 name: verify-playwright-close
-description: Verify Bao's Playwright-owned Chrome shutdown ordering after changes to bindPlaywrightOwned, PlaywrightOwned, launchAccountChrome, or launchNormalChrome in desktop/src/launch.ts. Use for close/disconnect races, shared completion promises, or changes to the shutdown sequence.
+description: Verify Bao's Playwright-owned Chrome shutdown ordering after changes to bindPlaywrightOwned, PlaywrightOwned, launchAccountChrome, or launchOwnedChrome in desktop/src/launch.ts. Use for close/disconnect races, shared completion promises, or changes to the shutdown sequence.
 ---
 
 # Verify Playwright shutdown

@@ -2,7 +2,7 @@
 
 ## Property and bounds
 
-`OneShutdownCompletion` says that all close and disconnect calls share at most one shutdown job and one completion promise. It covers `bindPlaywrightOwned` in `desktop/src/launch.ts`, used by `launchAccountChrome` and `launchNormalChrome` after successful attachment. Source-sync commit: `528f03cc6cea4f10c1dde3f44eab2e212590b325`.
+`OneShutdownCompletion` says that all close and disconnect calls share at most one shutdown job and one completion promise. It covers `bindPlaywrightOwned` in `desktop/src/launch.ts`, used by `launchAccountChrome` and `launchOwnedChrome` after successful attachment. Source-sync commit: `528f03cc6cea4f10c1dde3f44eab2e212590b325`.
 
 TLC exhausts a finite model of three calls to one bound context: `disconnect`, `close`, and `closeAgain`. Each calls the same closure once, in any order, before, during, or after shutdown. Three calls cover disconnect, an explicit close, and a repeated close without increasing the state space for more followers. This is a bounded model check, not a proof for an unbounded number of calls.
 
@@ -42,7 +42,7 @@ The [verification skill](./SKILL.md) also weakens the guard in scratch product s
 - The model covers only the shared latch after binding. It leaves out launch failures, retained windows, the endpoint latch, video launches, and the remote-run hold.
 - The model treats process cleanup and browser calls as operations that may return or reject. It does not prove which PIDs they signal, whether profiles persist, or whether a browser actually exits.
 - The model leaves out exceptions and synchronous reentry from `context.pages()` and `page.isClosed()`. Those calls happen before the latch assignment in current code.
-- The Chromium regression test exercises `launchNormalChrome`, not the headed `launchAccountChrome` path. Source review establishes that both call the same binding function.
+- The Chromium regression test exercises `launchOwnedChrome`, not the headed `launchAccountChrome` path. Source review establishes that both call the same binding function.
 - The regression test covers one runtime order. The TLA+ model covers all orders only within its three-call abstraction. Neither establishes that every future source change still matches that abstraction.
 
 TLC is the right tool here because event order, not input data, decides whether the latch works. A TypeScript typecheck cannot establish that two callbacks return the same promise. Keep the existing runtime test alongside the model rather than treating the model as a browser test replacement.

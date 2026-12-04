@@ -229,7 +229,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<{ 
     }
     const sx = win.x + (x / img.w) * win.w;
     const sy = win.y + (y / img.h) * win.h;
-    const acted = await executor(bundle).act({ op: "click", x: sx, y: sy, button: "left" }, origin({ tool: name, app: args.app, x, y, sx, sy }));
+    const acted = await executor(bundle).act({ op: "click", x: sx, y: sy }, origin({ tool: name, app: args.app, x, y, sx, sy }));
     const image = await windowShot(bundle);
     remember(app, image);
     return { text: acted.unresolved ? `unresolved: ${acted.reason}` : "pressed", png: image, error: acted.unresolved };

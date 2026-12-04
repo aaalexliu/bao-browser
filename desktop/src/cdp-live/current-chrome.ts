@@ -13,7 +13,7 @@ import { ChromeFolderDenied, assertChromeReadable, chromeDenied } from "../chrom
 import { chromeProfilesRoot } from "../engines/chrome-profile-copy";
 import { killCommandToken, LAUNCH_SERVICES_RESTART, launchServicesStalled, processesNaming } from "../launch";
 import * as chromeAx from "./ax";
-import { chromeHelper, CHROME_BUNDLE, helperBin, inspectTabCloseArgs, INSPECT_URL, logAx, type ChromeAx } from "./ax";
+import { chromeHelper, CHROME_BUNDLE, helperApp, inspectTabCloseArgs, INSPECT_URL, logAx, type ChromeAx } from "./ax";
 import { REMOTE_CHECKBOX } from "./consent";
 import { endpointOnPid, listenPid, listenPorts, probeDevToolsVersion, readDevToolsActivePort, type DevToolsEndpoint, type VersionProbe } from "./endpoint";
 import { checkboxKnown, CHROME_APP_EXE, dailyChromePids, pathKeys } from "./remote-debugging";
@@ -116,7 +116,7 @@ type ProbeRun = (args: string[]) => Promise<{ stderr: string }>;
 /** `open` without `-W` exits 0 and prints nothing when LaunchServices stalls, so this asks `open -W` to start the signed helper first. The helper draws no window. A stall never reaches Chrome. */
 export async function assertLaunchServicesReady(openProbe?: ProbeRun): Promise<void> {
   if (!openProbe && process.platform !== "darwin") return;
-  const app = helperBin();
+  const app = helperApp();
   if (!openProbe && !existsSync(app)) return;
   const dir = mkdtempSync(path.join(tmpdir(), "bao-ls-"));
   const token = path.join(dir, "result.json");
@@ -198,11 +198,11 @@ export async function openCurrentChrome(options: {
 }, overrides: Partial<CurrentChromeDeps> = {}): Promise<CurrentChrome> {
   // A test injects the helper and the socket. Production sessions join the hold instead of opening their own.
   if (Object.keys(overrides).length === 0) return joinOrStartHold(options);
-  return connectOwnedChrome(options, overrides);
+  return connectOwnerChrome(options, overrides);
 }
 
 /** The one Chrome socket. `bao chrome-hold` passes this into the hold. A session joins the endpoint it publishes. */
-export async function connectOwnedChrome(options: {
+export async function connectOwnerChrome(options: {
   root: string;
   axLog: string;
   signal?: AbortSignal;

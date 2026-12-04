@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { holdDir, settleDebugSwitch } from "../../src/cdp-live/chrome-hold";
-import { connectOwnedChrome } from "../../src/cdp-live/current-chrome";
+import { connectOwnerChrome } from "../../src/cdp-live/current-chrome";
 import {
   claimForEnable,
   claimOwned,
@@ -140,7 +140,7 @@ test("the hold claims a confirmed-off switch before the press, and does not clai
         return { ok: true, found: false };
       },
     };
-    await assert.rejects(connectOwnedChrome({ root, axLog, recordClaim: true }, {
+    await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
       findChrome: async () => [7],
       startChrome: async () => false,
@@ -183,7 +183,7 @@ test("a checkbox that already reads on is not pressed and is not claimed", async
         return { ok: true, found: false };
       },
     };
-    await assert.rejects(connectOwnedChrome({ root, axLog, recordClaim: true }, {
+    await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
       findChrome: async () => [7],
       startChrome: async () => false,
@@ -220,7 +220,7 @@ test("a listener that is already up is not claimed when Bao has no prior claim",
         return { ok: true, found: false };
       },
     };
-    await assert.rejects(connectOwnedChrome({ root, axLog, recordClaim: true }, {
+    await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
       findChrome: async () => [7],
       startChrome: async () => false,
@@ -295,7 +295,7 @@ test("an empty checkbox value does not claim the switch or press it on", async (
         return { ok: true, found: false };
       },
     };
-    await assert.rejects(connectOwnedChrome({ root, axLog, recordClaim: true }, {
+    await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
       findChrome: async () => [7],
       startChrome: async () => false,
@@ -310,7 +310,7 @@ test("an empty checkbox value does not claim the switch or press it on", async (
     assert.equal(claimOwned(dir), true);
     clearClaim(dir);
     calls.length = 0;
-    await assert.rejects(connectOwnedChrome({ root, axLog, recordClaim: true }, {
+    await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
       findChrome: async () => [7],
       startChrome: async () => false,

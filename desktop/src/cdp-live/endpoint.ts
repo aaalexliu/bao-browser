@@ -10,8 +10,6 @@ export function devToolsActivePortFile(env: NodeJS.ProcessEnv = process.env): st
   return path.join(root, "DevToolsActivePort");
 }
 
-export const DEVTOOLS_ACTIVE_PORT = devToolsActivePortFile();
-
 export interface DevToolsEndpoint {
   port: number;
   browserPath: string;
