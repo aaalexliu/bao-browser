@@ -9,7 +9,7 @@ import type { TestContext } from "node:test";
 import { appVersion } from "../../src/app/host/bundle";
 import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
-import { macTrust, startUpdater, type Trust, type UpdaterOptions } from "../../src/app/host/update";
+import { macTrust, startUpdater, SWAP_SCRIPT, type Trust, type UpdaterOptions } from "../../src/app/host/update";
 import { openRunningChrome } from "../../src/extension/running-chrome";
 import { pinTestBrowser } from "../../src/launch";
 import { ownerChrome, stripWhen } from "../support/owner-chrome";
@@ -241,6 +241,30 @@ test("Update waits for Bao to quit, swaps the app, and opens the new one", { ski
   assert.equal(readFileSync(opened, "utf8"), s.app);
   assert.equal(appVersion(s.app), "0.3.7");
   assert.deepEqual(readdirSync(path.dirname(s.app)), ["Bao.app"], "the old app and the stage are gone");
+});
+
+// A full disk or a lock on the folder can fail both the move in and the move back. The stage then holds the only old app.
+test("the swap keeps the old app in the stage and opens nothing when the new app and the old one both fail to move into place", async (t) => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-update-swap-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const stage = path.join(root, "Applications", ".bao-update-stage");
+  const bin = path.join(root, "bin");
+  for (const dir of [stage, bin]) mkdirSync(dir, { recursive: true });
+  const app = fakeApp(path.dirname(stage), "0.3.6");
+  fakeApp(stage, "0.3.7");
+  // An mv whose first call, the old app into the stage, works and whose later calls fail.
+  const calls = path.join(root, "mv-calls");
+  writeFileSync(path.join(bin, "mv"), `#!/bin/sh\necho >> '${calls}'\n[ "$(wc -l < '${calls}')" -eq 1 ] && exec /bin/mv "$@"\nexit 1\n`, { mode: 0o755 });
+  const opened = path.join(root, "opened");
+  const opener = path.join(root, "open");
+  writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
+  const quit = spawnSync("/usr/bin/true").pid;
+
+  const swap = spawnSync("/bin/sh", ["-c", SWAP_SCRIPT, "bao-update", String(quit), app, stage, opener], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+
+  assert.notEqual(swap.status, 0, "the swap exits nonzero");
+  assert.equal(appVersion(path.join(stage, "previous-Bao.app")), "0.3.6", "the old app is still in the stage");
+  assert.equal(existsSync(opened), false, "nothing is opened");
 });
 
 test("a check still running when Update is clicked leaves the chosen update alone", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
