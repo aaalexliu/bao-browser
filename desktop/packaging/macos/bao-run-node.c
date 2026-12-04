@@ -220,8 +220,10 @@ int bao_run_node(const char *self, int argc, char *argv[]) {
   pid_t me = getpid();
   pid_t responsible = (pid_t)bao_note_responsible();
 
-  if (own && !owned && responsible != me) {
-    /* bao --run-node --owned <cli.js> [args...]: --owned stops a second copy. */
+  if (own && !owned) {
+    /* bao --run-node --owned <cli.js> [args...]: --owned stops a second copy.
+     * Always disclaim: once the responsible process exits, as under tmux, macOS
+     * reports this process as its own, yet Node would still answer as Node. */
     char **args = calloc((size_t)(argc - at) + 4, sizeof *args);
     if (!args) return 1;
     args[0] = "bao";
