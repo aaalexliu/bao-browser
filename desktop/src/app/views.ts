@@ -1031,8 +1031,12 @@ export function runsWelcome(hasRuns: boolean): string {
   return `<section id="runs-welcome"><h2>Runs</h2>${hasRuns ? `<h3>Every run leaves a receipt.</h3><p>Select a run to see what happened, what needs you, and the steps Bao took.</p>` : `<h3>No runs yet.</h3><p>When an agent finishes a browser task with Bao, its receipt shows here. Bao keeps runs that need you above your history.</p>`}</section>`;
 }
 
-export function connectionError(): string {
-  return `<section id="connection-error" class="connection-card" aria-labelledby="connection-heading"><h2 id="connection-heading">Can’t connect to Bao</h2><p role="alert">Bao couldn’t load this Mac’s runs and workflows.</p><p>Check that Bao is running, then try again. Your saved work stays on this Mac.</p><button id="retry-state" type="button">Retry</button></section>`;
+/** `reason` is the error Bao's server answered with. Without one, the server did not answer. */
+export function connectionError(reason = ""): string {
+  const body = reason
+    ? `<h2 id="connection-heading">Can’t load Bao</h2><p role="alert">${esc(reason)}</p><p>Your saved work stays on this Mac.</p>`
+    : `<h2 id="connection-heading">Can’t connect to Bao</h2><p role="alert">Bao couldn’t load this Mac’s runs and workflows.</p><p>Check that Bao is running, then try again. Your saved work stays on this Mac.</p>`;
+  return `<section id="connection-error" class="connection-card" aria-labelledby="connection-heading">${body}<button id="retry-state" type="button">Retry</button></section>`;
 }
 
 export function receiptError(): string {

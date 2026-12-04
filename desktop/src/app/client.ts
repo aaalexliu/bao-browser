@@ -35,6 +35,7 @@ let selectedStep = "";
 let renderKey = "";
 let stateLoaded = false;
 let initialConnectionError = false;
+let stateError = "";
 let receiptOffset = 0;
 const openRecords = new Set<string>();
 const recordViews = new Map<string, StepRecordView | "missing">();
@@ -121,8 +122,13 @@ async function loadState(): Promise<void> {
     const stored = localStorage.getItem("bao-theme");
     if (stored === "dark" || stored === "light") theme = stored;
   } catch { /* private mode */ }
+  stateError = "";
   const response = await fetch("/api/state");
-  if (!response.ok) throw new Error(`state request failed: ${response.status}`);
+  if (!response.ok) {
+    const answer = await response.json().catch(() => ({})) as { error?: unknown };
+    stateError = typeof answer.error === "string" ? answer.error : "";
+    throw new Error(`state request failed: ${response.status}`);
+  }
   const recovering = initialConnectionError;
   const firstLoad = !stateLoaded;
   state = await response.json();
@@ -220,7 +226,7 @@ function render(focusDetail = true): void {
   // The open receipt stays: loadRun redraws it only when what it shows changed.
   const keepRun = screen === "run" && document.getElementById("run-host")?.dataset.run === openRun;
   if (!keepRun) {
-    const body = initialConnectionError ? connectionError()
+    const body = initialConnectionError ? connectionError(stateError)
       : touring ? welcomeTourView(tourPage, { ...tourGrants(state), agents }, tourAsked)
       : screen === "runs" ? runsWelcome(Boolean(state.runs?.length))
       : screen === "live" ? liveSessionView(state.liveSession, livePageFromQuery(location.search))

@@ -117,14 +117,7 @@ export class Library {
 
   saveRun(run: Omit<StoredRun, "schema"> & { schema?: string }): void {
     const stored: StoredRun = { ...run, schema: RUN_SCHEMA_ID };
-    const file = path.join(this.root, "runs", `${stored.id}.json`);
-    const temporary = `${file}.${randomUUID()}.tmp`;
-    try {
-      writeFileSync(temporary, JSON.stringify(stored, null, 2));
-      renameSync(temporary, file);
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    writeWhole(path.join(this.root, "runs", `${stored.id}.json`), stored);
   }
 
   readRun(id: string, bounded?: BoundedRead): StoredRun {
@@ -171,12 +164,16 @@ export class Library {
     return { runs, nextOffset: offset + limit < ids.length ? offset + limit : null, skipped };
   }
 
+  /** Empty when settings.json is missing. A file Bao cannot read or parse throws, so a save never replaces it. */
   settings(): Settings {
+    const file = path.join(this.root, "settings.json");
     let saved: Partial<Record<keyof Settings, unknown>>;
     try {
-      saved = JSON.parse(readFileSync(path.join(this.root, "settings.json"), "utf8")) as typeof saved;
-    } catch {
-      return {};
+      saved = JSON.parse(readFileSync(file, "utf8")) as typeof saved;
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) throw new Error("not a JSON object");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw new Error(`Bao cannot read ${file}: ${error instanceof Error ? error.message : String(error)}. Fix or delete the file.`);
     }
     // Settings of removed features, such as replay and heal, stay in the file until the next save and are not read.
     return {
@@ -189,7 +186,18 @@ export class Library {
 
   updateSettings(patch: Partial<Settings>): Settings {
     const settings: Settings = { ...this.settings(), ...patch };
-    writeFileSync(path.join(this.root, "settings.json"), JSON.stringify(settings, null, 2));
+    writeWhole(path.join(this.root, "settings.json"), settings);
     return settings;
+  }
+}
+
+/** Write to a temp file and rename it over the target, so a reader never sees half a file. */
+function writeWhole(file: string, value: unknown): void {
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify(value, null, 2));
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
   }
 }
