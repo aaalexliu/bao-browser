@@ -36,6 +36,12 @@ export const OWNED_CHROME_ARGS = [
 ];
 
 /**
+ * For the pass-through Chromes the agent drives. macOS runs a renderer that shows no visible tab at background priority, and on
+ * a busy Mac that starves the agent's background tab: single CDP calls took over a second, and up to 20 s (ALE-664).
+ */
+export const AGENT_CHROME_ARGS = ["--disable-renderer-backgrounding"];
+
+/**
  * Readies a stopped profile so Chrome keeps its session cookies (cookies with no expiry), and returns the switch to start
  * Chrome with. Chrome keeps them only when it restores the last session. It ignores an edited `session.restore_on_startup`,
  * because Secure Preferences signs that preference, so Bao passes `--restore-last-session` instead. Chrome ignores that
