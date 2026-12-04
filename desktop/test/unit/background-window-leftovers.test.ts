@@ -272,6 +272,8 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
   const sourceRoot = await sourceProfile(root);
   const executable = await writeNative(root, "CHECKOUT");
   t.mock.method(frontApplication, "pid", async () => 1);
+  // The first handoff must raise the copy, so a stale claim has something to leak. A checkout has no bao-front.
+  t.mock.method(copyFront, "bringCopyFront", async () => true);
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   t.mock.method(profiles, "openCopiedChromeForProxy", async (options: Parameters<typeof profiles.openCopiedChromeForProxy>[0]) => {
     const copy = await profiles.copyChromeProfile(options);
