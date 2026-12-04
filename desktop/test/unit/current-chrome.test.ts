@@ -1280,7 +1280,7 @@ test("finish_task during async window cleanup applies the same session's checked
     assert.equal(f.library.readRun(runId).envelope, undefined);
     const finishing = f.proxy.finishTask({ outcome: "failed", reason: "Checked result was unavailable" }, f.proxy.activeRunId);
     release();
-    assert.equal(await finishing, runId);
+    assert.equal((await finishing).runId, runId);
     assert.equal(f.library.readRun(runId).status, "failed");
     assert.equal(f.library.readRun(runId).envelope?.reason, "Checked result was unavailable");
     assert.equal(f.proxy.hasSession(), false);

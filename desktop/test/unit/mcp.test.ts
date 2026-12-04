@@ -436,7 +436,7 @@ test("update polling preserves a long in-flight call and an idle browser session
     proxy.execute = async function (command) {
       if (command === "close") {
         active = false;
-        return [{ stdout: "closed", stderr: "", exitCode: 0 }];
+        return { results: [{ stdout: "closed", stderr: "", exitCode: 0 }], pick: [], current: false };
       }
       require("node:fs").writeFileSync(${JSON.stringify(started)}, "started");
       await new Promise((resolve, reject) => {
@@ -447,7 +447,7 @@ test("update polling preserves a long in-flight call and an idle browser session
         }, { once: true });
       });
       active = true;
-      return [{ stdout: "finished", stderr: "", exitCode: 0 }];
+      return { results: [{ stdout: "finished", stderr: "", exitCode: 0 }], pick: [], current: false };
     };
     require(${JSON.stringify(path.resolve(__dirname, "../../src/mcp/server.js"))}).mcpMain();
   `;
