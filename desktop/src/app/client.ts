@@ -131,7 +131,7 @@ async function loadState(): Promise<void> {
   }
   const recovering = initialConnectionError;
   const firstLoad = !stateLoaded;
-  state = await response.json();
+  state = (await response.json()) as typeof state;
   stateLoaded = true;
   initialConnectionError = false;
   const opened = state.opened;
