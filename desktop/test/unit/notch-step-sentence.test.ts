@@ -20,8 +20,7 @@ test("the notch shows the step sentence, not a tab list taken for a picture or a
   };
   interface Step { native: { command: string }; caption: { text: string }; endedAt?: number }
   const internal = proxy as unknown as {
-    shown: { session: object; command: string };
-    latest: { runId: string; step: Step };
+    call: { shown: { session: object; command: string }; evidence: { runId: string; step: Step }; imports: unknown[] };
     takeover: { held: boolean; stoppedByOwner: boolean; waitConfirm(): Promise<void>; activityLine(text: string): Promise<void>; bracket<T>(fn: () => Promise<T>): Promise<T>; hideForShot<T>(fn: () => Promise<T>): Promise<T> };
     run(session: object, command: string, args: string[]): Promise<unknown>;
   };
@@ -35,8 +34,7 @@ test("the notch shows the step sentence, not a tab list taken for a picture or a
   };
   const begin = (command: string, text: string): Step => {
     const step = { native: { command }, caption: { text } };
-    internal.shown = { session, command };
-    internal.latest = { runId: "run-notch", step };
+    internal.call = { shown: { session, command }, evidence: { runId: "run-notch", step }, imports: [] };
     return step;
   };
   begin("snapshot", "Read the page");
