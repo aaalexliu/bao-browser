@@ -738,13 +738,17 @@ function onceAborted(signal: AbortSignal): Promise<void> {
   });
 }
 
-function watchInitiator(fd: number, sessions: HoldSessions, stopping: AbortController): void {
+/**
+ * A starter that leaves while the hold still waits for its first session stops the hold: no session is coming.
+ * After that wait, sessions alone end the hold, because the starter's exit can be read after the last session closed.
+ */
+function watchInitiator(fd: number, noSessionYet: () => boolean, stopping: AbortController): void {
   const buf = Buffer.alloc(16);
   const pull = () => {
     readFd(fd, buf, 0, buf.length, null, (error, bytes) => {
       if (stopping.signal.aborted) return;
       if (error || bytes === 0) {
-        if (sessions.count() === 0) stopping.abort();
+        if (noSessionYet()) stopping.abort();
         return;
       }
       pull();
@@ -875,7 +879,8 @@ export async function holdMain(
           holderPid: process.pid, startedAt: Date.now(), sessionPort: sessions.port,
         }));
         const initiatorFd = Number(flag(args, "--initiator-fd"));
-        if (Number.isInteger(initiatorFd) && initiatorFd >= 0) watchInitiator(initiatorFd, sessions, stopping);
+        let waitingForFirst = true;
+        if (Number.isInteger(initiatorFd) && initiatorFd >= 0) watchInitiator(initiatorFd, () => waitingForFirst && sessions.count() === 0, stopping);
         /** Before serving starts, every exit turns off the debugging switch this hold turned on. */
         const turnOwnedOff = async () => {
           if (!claimOwned(dir)) return;
@@ -885,6 +890,7 @@ export async function holdMain(
         process.once("SIGTERM", () => stopping.abort());
         process.once("SIGINT", () => stopping.abort());
         const admitted = await waitForFirstSession(sessions, stopping.signal);
+        waitingForFirst = false;
         if (!admitted) {
           await turnOwnedOff();
           await removeOwnStarting(dir);
