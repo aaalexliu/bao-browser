@@ -770,6 +770,49 @@ test("a starter that exits before it connects does not enable debugging", { time
   assert.equal(existsSync(path.join(dir, "starting.json")), false);
 });
 
+test("a hold that reads its starter's exit after the last session ended stays while Chrome runs when the switch is the owner's", { timeout: scaledMs(20_000) }, async (t) => {
+  const browserPath = "/devtools/browser/late-starter";
+  const endpoint = await versionEndpoint(t, browserPath);
+  const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-late-starter-"));
+  const root = await realpath(scratch);
+  const axLog = path.join(scratch, "ax.jsonl");
+  const dir = holdDir(root);
+  const previous = process.env.BAO_CHROME_HOLD_FIXTURE;
+  process.env.BAO_CHROME_HOLD_FIXTURE = JSON.stringify({ port: endpoint.port, browserPath, chromePid: process.pid, executable: "/bin/test-chrome" });
+  const script = `
+    const { holdMain } = require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/chrome-hold.js"))});
+    holdMain(${JSON.stringify(["--root", root, "--ax-log", axLog, "--initiator-fd", "3"])}).catch((error) => {
+      process.stderr.write(error && error.stack ? error.stack : String(error));
+      process.exit(1);
+    });
+  `;
+  let errText = "";
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  t.after(async () => {
+    if (previous === undefined) delete process.env.BAO_CHROME_HOLD_FIXTURE;
+    else process.env.BAO_CHROME_HOLD_FIXTURE = previous;
+    if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true });
+  });
+  const started = Date.now() + scaledMs(8_000);
+  while (!existsSync(path.join(dir, "starting.json"))) {
+    if (Date.now() >= started) throw new Error(`the holder did not start: ${errText}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const chrome = await joinOrStartHold({ root, axLog });
+  chrome.detach();
+  // The hold sees the session end before it reads the starter's pipe closing, as a busy machine can order them.
+  await new Promise((resolve) => setTimeout(resolve, scaledMs(500)));
+  const pipe = child.stdio[3];
+  if (!pipe || typeof pipe === "number") throw new Error("the starter pipe was not passed");
+  pipe.destroy();
+  const stopped = await Promise.race([exited.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), scaledMs(2_000)))]);
+  assert.equal(stopped, false, `the hold stays while Chrome runs when the switch is the owner's: ${errText}`);
+});
+
 test("a listen-only profile read returns the opener error when the switch is off", { timeout: scaledMs(15_000) }, async (t) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-silent-"));
   const root = await realpath(scratch);
