@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { chromium } from "playwright";
 import * as sockets from "../../src/cdp-live/socket";
-import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser, processesNaming } from "../../src/launch";
+import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { laneChildEnv, scaledMs } from "../runtime";
 
@@ -183,27 +183,33 @@ test("retained reclaim lets the profile's helpers exit before sending signals", 
     return kill(pid, signal);
   });
   let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
-  let stopped: number | undefined;
+  let helper: ChildProcess | undefined;
   try {
     chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
     const browser = chrome.pid!;
-    stopped = processesNaming(userDataDir).find((row) => /--type=renderer/.test(row.command))?.pid;
-    assert.ok(stopped);
     chrome.keepOpen();
-    // On a busy Mac a renderer can still be exiting when the browser has gone. Hold one until then.
-    kill(stopped, "SIGSTOP");
-    const renderer = stopped;
-    const resumed = (async () => {
-      while (running(browser)) await delay(20);
-      await delay(500);
-      try { kill(renderer, "SIGCONT"); } catch { /* reclaim already killed it */ }
-    })();
+    // Like a Chrome helper on a busy Mac, this one exits on its own, 500 ms after its browser has gone.
+    helper = spawn(process.execPath, ["-e", `const browser = Number(process.argv[1]); console.log("ready");
+      setInterval(() => { try { process.kill(browser, 0); } catch { setTimeout(() => process.exit(0), 500); } }, 50);`,
+    String(browser), "Chromium", "--type=renderer", `--user-data-dir=${userDataDir}`], { stdio: ["ignore", "pipe", "ignore"] });
+    await once(helper.stdout!, "data");
+    const helperPid = helper.pid!;
+    // Chrome accepts the close and exits at once, so the test does not depend on how fast a busy Mac lets it shut down.
+    t.mock.method(sockets, "connectCdp", async () => ({
+      async send(method: string) {
+        assert.equal(method, "Browser.close");
+        for (const pid of pidsForDataDir(userDataDir)) if (pid !== helperPid) kill(pid, "SIGKILL");
+        while (pidsForDataDir(userDataDir).some((pid) => pid !== helperPid)) await delay(20);
+        return {};
+      },
+      close() {},
+    }));
     await closeRetainedChrome(userDataDir);
-    await resumed;
     assert.deepEqual(signals, [], "a helper that exits on its own within the grace period must not be signalled");
     assert.deepEqual(pidsForDataDir(userDataDir), []);
   } finally {
-    if (stopped) try { kill(stopped, "SIGCONT"); } catch { /* already gone */ }
+    t.mock.restoreAll();
+    if (helper && helper.exitCode === null && helper.signalCode === null) helper.kill("SIGKILL");
     await chrome?.close();
     await closeRetainedChrome(userDataDir);
     await rm(userDataDir, { recursive: true, force: true });
