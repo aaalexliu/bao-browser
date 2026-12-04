@@ -30,6 +30,8 @@ test("an unreadable settings.json fails with its path and a save leaves it as it
     assert.throws(() => library.settings(), (error: Error) => error.message.includes(file));
     assert.throws(() => library.updateSettings({ welcomeTour: "finished" }), (error: Error) => error.message.includes(file));
     assert.equal(await readFile(file, "utf8"), bad);
+    await writeFile(file, "null");
+    assert.throws(() => library.settings(), (error: Error) => error.message.includes(file) && error.message.includes("not a JSON object"));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
