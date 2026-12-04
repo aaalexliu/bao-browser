@@ -17,7 +17,8 @@ curl -fsSL "$latest" -o "$tmp"
 version=$(node -e 'const v = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version; if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(v)) process.exit(1); process.stdout.write(v)' "$tmp")
 base=${latest%/releases/latest/download/release.json}
 pkg="$base/releases/download/v${version}/bao-browser.tgz"
-if true </dev/tty 2>/dev/null; then
+# The braces send the shell's own error to /dev/null when there is no terminal to open.
+if { true </dev/tty; } 2>/dev/null; then
   exec npx --yes "$pkg" "$@" </dev/tty
 fi
 exec npx --yes "$pkg" "$@"
