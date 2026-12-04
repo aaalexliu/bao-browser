@@ -352,10 +352,11 @@ export class CdpSocket {
     if (!this.closed) this.socket.write(clientFrame(10, Buffer.from(payload ?? new Uint8Array())));
   }
 
-  close(): void {
+  /** `cause` says why Bao dropped the connection, such as a frame it could not decode. */
+  close(cause?: Error): void {
     if (this.closed) return;
     this.closed = true;
-    for (const waiter of this.pending.values()) waiter.reject(new Error("cdp closed"));
+    for (const waiter of this.pending.values()) waiter.reject(new Error("cdp closed", { cause }));
     this.pending.clear();
     this.lifeWaiters.clear();
     this.calls.clear();
@@ -459,7 +460,9 @@ function connectCdpOnce(port: number, browserPath: string, timeoutMs: number, si
         }
         feed(chunk);
       } catch (err) {
-        fail(err instanceof Error ? err : new Error(String(err)));
+        const error = err instanceof Error ? err : new Error(String(err));
+        if (settled) client.close(error);
+        else fail(error);
       }
     });
 
