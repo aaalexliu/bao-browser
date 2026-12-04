@@ -265,7 +265,9 @@ function contentOf(result: { text: string; png?: Buffer }): unknown[] {
   return out;
 }
 
-async function handle(msg: { id?: unknown; method?: string; params?: { protocolVersion?: string; name?: string; arguments?: Record<string, unknown> } }): Promise<void> {
+type Request = { id?: unknown; method?: string; params?: { protocolVersion?: string; name?: string; arguments?: Record<string, unknown> } };
+
+async function handle(msg: Request): Promise<void> {
   const method = msg.method || "";
   log(`method ${method} id=${msg.id == null ? "-" : String(msg.id)}`);
   if (msg.id == null) return;
@@ -303,6 +305,17 @@ async function handle(msg: { id?: unknown; method?: string; params?: { protocolV
   send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: `unknown method ${method}` } });
 }
 
+function dispatch(text: string): void {
+  let msg: Request;
+  try {
+    msg = JSON.parse(text) as Request;
+  } catch {
+    send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+    return;
+  }
+  void handle(msg).catch((err) => log(String(err)));
+}
+
 function drain(): void {
   while (buffer.length > 0) {
     const text = buffer.toString("utf8");
@@ -312,7 +325,7 @@ function drain(): void {
       const line = buffer.subarray(0, nl).toString("utf8").trim();
       buffer = buffer.subarray(nl + 1);
       if (!line) continue;
-      void handle(JSON.parse(line) as { id?: unknown; method?: string; params?: { protocolVersion?: string; name?: string; arguments?: Record<string, unknown> } }).catch((err) => log(String(err)));
+      dispatch(line);
       continue;
     }
     const sep = text.indexOf("\r\n\r\n");
@@ -328,7 +341,7 @@ function drain(): void {
     if (buffer.length < start + len) return;
     const body = buffer.subarray(start, start + len).toString("utf8");
     buffer = buffer.subarray(start + len);
-    void handle(JSON.parse(body) as { id?: unknown; method?: string; params?: { protocolVersion?: string; name?: string; arguments?: Record<string, unknown> } }).catch((err) => log(String(err)));
+    dispatch(body);
   }
 }
 
