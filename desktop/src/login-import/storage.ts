@@ -16,6 +16,7 @@ export interface StorageItem {
 }
 
 interface LevelDb {
+  open(): Promise<void>;
   iterator(): AsyncIterable<[Uint8Array, Uint8Array]>;
   close(): Promise<void>;
 }
@@ -50,26 +51,33 @@ export function indexedDbIdentifier(origin: string): string {
   return `${scheme}_${host}_${port}`;
 }
 
+/**
+ * A profile with no store, or a SQLite store with no maps tables, has zero items.
+ * A store that exists but cannot be read throws, so the import does not report zero.
+ */
 export async function readLocalStorage(profileDir: string, origins: string[]): Promise<StorageItem[]> {
   const wanted = new Set(origins);
   const items: StorageItem[] = [];
   const levelDir = path.join(profileDir, "Local Storage", "leveldb");
   if (existsSync(levelDir)) {
-    try {
-      items.push(...entriesToItems(await readLevelDb(levelDir), wanted));
-    } catch {
-      // A profile with no localStorage map is not a failed import.
-    }
+    items.push(...entriesToItems(await readStore(levelDir, () => readLevelDb(levelDir)), wanted));
   }
   const sqliteFile = path.join(profileDir, "LocalStorage");
   if (existsSync(sqliteFile)) {
-    try {
-      items.push(...readSqliteLocalStorage(sqliteFile, wanted));
-    } catch {
-      // A profile with no localStorage tables is not a failed import.
-    }
+    items.push(...await readStore(sqliteFile, () => readSqliteLocalStorage(sqliteFile, wanted)));
   }
   return items;
+}
+
+/** A LevelDB open error says only "Database failed to open", so the message names the store and the cause. */
+async function readStore<T>(store: string, read: () => T | Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    const cause = error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Bao could not read Chrome's localStorage at ${store}: ${reason}${cause}`, { cause: error });
+  }
 }
 
 export function matchingIndexedDbOrigins(profileDir: string, origins: string[]): string[] {
@@ -207,6 +215,8 @@ async function readLevelDb(dir: string): Promise<{ key: Buffer; value: Buffer }[
   const db = new ClassicLevel(copy, { createIfMissing: false, readOnly: true, keyEncoding: "buffer", valueEncoding: "buffer" });
   const entries: { key: Buffer; value: Buffer }[] = [];
   try {
+    // An explicit open throws the open error. A deferred open surfaces only as "Iterator is not open".
+    await db.open();
     for await (const [key, value] of db.iterator()) {
       entries.push({ key: Buffer.from(key), value: Buffer.from(value) });
     }

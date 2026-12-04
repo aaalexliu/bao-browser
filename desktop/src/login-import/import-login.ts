@@ -163,16 +163,12 @@ export async function importChromeLogin(opts: {
   let localStorageNames: string[] = [];
   let indexedDbNames: string[] = [];
   if (opts.restoreStorage) {
-    try {
-      const restored = await opts.restoreStorage();
-      if (typeof restored === "number") localStorageItems = restored;
-      else {
-        localStorageItems = restored.count;
-        localStorageNames = restored.keys ?? [];
-        indexedDbNames = restored.databases ?? [];
-      }
-    } catch {
-      localStorageItems = 0;
+    const restored = await opts.restoreStorage();
+    if (typeof restored === "number") localStorageItems = restored;
+    else {
+      localStorageItems = restored.count;
+      localStorageNames = restored.keys ?? [];
+      indexedDbNames = restored.databases ?? [];
     }
   }
   const indexedDbOrigins = opts.indexedDbOrigins ?? 0;
@@ -434,15 +430,8 @@ async function summarizeProfile(
   const db = findCookieDb(profileDir);
   const summary = db ? withCookieDb(db.file, (sqlite) => summarizeDb(sqlite, host, policy, now)) : { matching: 0, expired: 0, botManager: 0, willImport: 0, rows: [] };
   const origins = originsForSite(site, extraOrigins);
-  let localStorageItems = 0;
-  let indexedDbOrigins = 0;
-  try {
-    localStorageItems = (await readLocalStorage(profileDir, origins)).length;
-    indexedDbOrigins = matchingIndexedDbOrigins(profileDir, origins).length;
-  } catch {
-    localStorageItems = 0;
-    indexedDbOrigins = 0;
-  }
+  const localStorageItems = (await readLocalStorage(profileDir, origins)).length;
+  const indexedDbOrigins = matchingIndexedDbOrigins(profileDir, origins).length;
   return {
     directory,
     name: info.gaia_name || info.name || directory,
