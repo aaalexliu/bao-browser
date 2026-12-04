@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -70,6 +70,23 @@ test("the import's cookie copy keeps only the target site's rows, and a purge dr
     writeCookieDb(path.join(purge, "Cookies"), 24, JAR);
     assert.equal(deleteCookieRows(purge, { sites: ["bound.example"] }), 6);
     assert.deepEqual(rows(purge), [".google.com NID", ".news.example SID", ".news.example session"]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("a launch that cannot remove the Google sign-in from its profile fails before Chrome starts", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-cookie-delete-fails-"));
+  try {
+    const userDataDir = path.join(root, "profile");
+    const cookies = path.join(userDataDir, "Default", "Cookies");
+    writeCookieDb(cookies, 24, JAR);
+    await chmod(cookies, 0o444);
+    const exe = path.join(root, "fake-chrome.sh");
+    const started = path.join(root, "started");
+    await writeFile(exe, `#!/bin/sh\ntouch "${started}"\nexec sleep 60\n`);
+    await chmod(exe, 0o755);
+    await assert.rejects(launches.launchOwnedChrome({ userDataDir, executablePath: exe, headless: true }), /readonly/);
+    assert.equal(existsSync(started), false, "Chrome must not start");
+    assert.ok(rows(path.dirname(cookies)).includes(".google.com SID"));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
