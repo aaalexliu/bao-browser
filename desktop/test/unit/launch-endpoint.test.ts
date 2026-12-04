@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import childProcess, { ChildProcess, spawn } from "node:child_process";
+import childProcess, { ChildProcess, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { chromium } from "playwright";
 import * as sockets from "../../src/cdp-live/socket";
-import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
+import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser, processesNaming } from "../../src/launch";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { laneChildEnv, scaledMs } from "../runtime";
 
@@ -163,6 +163,73 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
     delayClose = false;
     await requestedClose;
     inspector?.close();
+    await chrome?.close();
+    await closeRetainedChrome(userDataDir);
+    await rm(userDataDir, { recursive: true, force: true });
+  }
+});
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const running = (pid: number) => {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+};
+
+test("retained reclaim lets the profile's helpers exit before sending signals", { timeout: scaledMs(20_000) }, async (t) => {
+  const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-reclaim-helper-"));
+  const kill = process.kill.bind(process);
+  const signals: Array<NodeJS.Signals | number | undefined> = [];
+  t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | number) => {
+    if (signal === "SIGTERM" || signal === "SIGKILL") signals.push(signal);
+    return kill(pid, signal);
+  });
+  let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
+  let stopped: number | undefined;
+  try {
+    chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
+    const browser = chrome.pid!;
+    stopped = processesNaming(userDataDir).find((row) => /--type=renderer/.test(row.command))?.pid;
+    assert.ok(stopped);
+    chrome.keepOpen();
+    // On a busy Mac a renderer can still be exiting when the browser has gone. Hold one until then.
+    kill(stopped, "SIGSTOP");
+    const renderer = stopped;
+    const resumed = (async () => {
+      while (running(browser)) await delay(20);
+      await delay(500);
+      try { kill(renderer, "SIGCONT"); } catch { /* reclaim already killed it */ }
+    })();
+    await closeRetainedChrome(userDataDir);
+    await resumed;
+    assert.deepEqual(signals, [], "a helper that exits on its own within the grace period must not be signalled");
+    assert.deepEqual(pidsForDataDir(userDataDir), []);
+  } finally {
+    if (stopped) try { kill(stopped, "SIGCONT"); } catch { /* already gone */ }
+    await chrome?.close();
+    await closeRetainedChrome(userDataDir);
+    await rm(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test("reclaim leaves no helper that the browser started just before it exited", { timeout: scaledMs(20_000) }, async (t) => {
+  const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-late-helper-"));
+  let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
+  try {
+    chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
+    const browser = chrome.pid!;
+    chrome.keepOpen();
+    t.mock.method(sockets, "connectCdp", async () => {
+      // After reclaim's first look, the browser starts one more helper and exits before reclaim looks again.
+      // The stand-in names the profile like a Chrome helper and, as an orphan, belongs to launchd.
+      spawnSync("/bin/sh", ["-c", `"$0" -e 'setTimeout(() => {}, 1000)' Chromium --type=renderer --user-data-dir="$1" >/dev/null 2>&1 &`,
+        process.execPath, userDataDir]);
+      process.kill(browser, "SIGKILL");
+      while (running(browser)) await delay(20);
+      throw new Error("browser exited");
+    });
+    await closeRetainedChrome(userDataDir);
+    assert.deepEqual(pidsForDataDir(userDataDir), [], "reclaim must leave the profile free for the next launch");
+  } finally {
+    t.mock.restoreAll();
     await chrome?.close();
     await closeRetainedChrome(userDataDir);
     await rm(userDataDir, { recursive: true, force: true });
