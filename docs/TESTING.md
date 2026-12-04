@@ -46,6 +46,8 @@ npm run test:guardrails
 ```
 
 Use `scripts/test-essential.mjs <group>` for one essential group after building.
+It runs each file once: a file that fails once fails the group. Fix a flaky
+essential test in its own PR rather than retrying it.
 For exact desktop test files, name them:
 
 ```sh

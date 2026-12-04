@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { laneChildEnv } from "../desktop/dist/desktop/test/runtime.js";
 import { runnerTestArgs } from "../desktop/test/runner-flags.mjs";
-import { runWithFileRetry } from "../desktop/test/retry-run.mjs";
 import { openRunRoot } from "../desktop/test/run-root.mjs";
 
 const manifest = JSON.parse(readFileSync(new URL("../test/essential.json", import.meta.url), "utf8"));
@@ -16,12 +15,11 @@ const files = group.tests.map((file) => file.replace(/^desktop\/test\//, "deskto
 const flags = runnerTestArgs();
 const filter = group.names ? ["--test-name-pattern=" + group.names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$").join("|")] : [];
 const args = ["--test", "--test-concurrency=2", "--test-reporter=tap", ...flags, ...filter];
-const result = await runWithFileRetry({
-  run,
-  execPath: process.execPath,
-  args,
-  files,
-  env,
+// No retry: a file that fails once fails the gate. The local suite (desktop/test/run-v1.mjs) keeps its retry.
+const child = run.spawn(process.execPath, [...args, ...files], { env, stdio: "inherit" });
+const result = await new Promise((resolve, reject) => {
+  child.on("error", reject);
+  child.on("exit", (code, signal) => resolve({ code: code ?? 1, signal }));
 });
 await run.close();
 if (result.signal) process.kill(process.pid, result.signal);
