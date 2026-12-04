@@ -99,6 +99,7 @@ test("a listening port is a debug endpoint only when /json/version says so", () 
   assert.equal(endpointFromVersion(9222, 200, JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/browser/abc" }))?.browserPath, "/devtools/browser/abc");
   assert.equal(endpointFromVersion(9222, 404, "<html>not the debug server</html>"), undefined);
   assert.equal(endpointFromVersion(9222, 200, "not json"), undefined);
+  assert.equal(endpointFromVersion(9222, 200, "null"), undefined);
 });
 
 test("listenPid tells nothing listening apart from lsof failing", async (t) => {
