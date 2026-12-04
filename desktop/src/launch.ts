@@ -848,25 +848,20 @@ async function releaseProfileProcesses(owner: OwnedChromeProcess, browserCloseSe
   const { userDataDir } = owner;
   const child = owner.kind === "direct" ? owner.child : owner.launcher;
   const remaining = () => {
-    const pids = listedPids(userDataDir);
-    if (!pids) return [...ownedPids].filter(alive);
-    if (ownedChromeRunning(owner)) for (const pid of pids) ownedPids.add(pid);
-    return pids.filter((pid) => ownedPids.has(pid));
+    const rows = listedProcesses(userDataDir);
+    if (!rows) return [...ownedPids].filter(alive);
+    if (ownedChromeRunning(owner)) for (const row of rows) ownedPids.add(row.pid);
+    return rows.filter((row) => ownedPids.has(row.pid) || orphanedHelper(row)).map((row) => row.pid);
   };
+  // Each wait lasts until the whole profile has exited: helpers can still be saving after the browser is gone.
   const deadline = Date.now() + (browserCloseSent ? 4000 : 0);
-  while (Date.now() < deadline && ownedChromeRunning(owner)) {
-    remaining();
-    await delay(50);
-  }
+  while (Date.now() < deadline && remaining().length) await delay(50);
   if (ownedChromeRunning(owner)) {
     remaining();
     stopOwnedChrome(owner);
   }
   const killAt = Date.now() + 1500;
-  while (Date.now() < killAt && ownedChromeRunning(owner)) {
-    remaining();
-    await delay(50);
-  }
+  while (Date.now() < killAt && remaining().length) await delay(50);
   const killedPids: number[] = [];
   const killed = new Set<number>();
   // A fixed wait rejects a close whose child has not exited yet.
@@ -896,9 +891,9 @@ export async function closeRetainedChrome(userDataDir: string): Promise<void> {
   const exe = resolveNormalChrome();
   const pid = guiChromeBrowserPid(exe, userDataDir, processesNaming(userDataDir));
   const remaining = () => {
-    const pids = pidsForDataDir(userDataDir);
-    if (pid && ownedChromeBrowserCommand(exe, userDataDir, pid)) for (const pid of pids) ownedPids.add(pid);
-    return pids.filter((pid) => ownedPids.has(pid));
+    const rows = profileProcesses(userDataDir);
+    if (pid && ownedChromeBrowserCommand(exe, userDataDir, pid)) for (const row of rows) ownedPids.add(row.pid);
+    return rows.filter((row) => ownedPids.has(row.pid) || orphanedHelper(row)).map((row) => row.pid);
   };
   if (pid) {
     let cdp: CdpSocket | undefined;
@@ -918,10 +913,7 @@ export async function closeRetainedChrome(userDataDir: string): Promise<void> {
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
     }
     const deadline = Date.now() + 4000;
-    while (ownedChromeBrowserCommand(exe, userDataDir, pid) && Date.now() < deadline) {
-      remaining();
-      await delay(50);
-    }
+    while (remaining().length && Date.now() < deadline) await delay(50);
     if (ownedChromeBrowserCommand(exe, userDataDir, pid)) {
       console.error(`bao reclaim browser still shutting down pid=${pid} profile=${userDataDir}`);
     }
@@ -1006,22 +998,38 @@ function defaultPs(pid: number): string {
 }
 
 /** Chrome processes whose --user-data-dir is this profile. */
-export function pidsForDataDir(userDataDir: string): number[] {
+function profileProcesses(userDataDir: string): ProcessRow[] {
   const resolved = path.resolve(userDataDir);
-  return processesNaming(userDataDir).flatMap((row) => {
-    if (!/chrome|chromium/i.test(row.command)) return [];
+  return processesNaming(userDataDir).filter((row) => {
+    if (!/chrome|chromium/i.test(row.command)) return false;
     const dir = userDataDirArg(row.command);
-    return dir && path.resolve(dir) === resolved ? [row.pid] : [];
+    return !!dir && path.resolve(dir) === resolved;
   });
 }
 
-/** pidsForDataDir, or undefined when the process list cannot be read, so shutdown can fall back to the pids it already knows. */
-export function listedPids(userDataDir: string): number[] | undefined {
-  try { return pidsForDataDir(userDataDir); }
+export function pidsForDataDir(userDataDir: string): number[] {
+  return profileProcesses(userDataDir).map((row) => row.pid);
+}
+
+/**
+ * A helper whose browser has exited: launchd adopts it. A browser can start a helper after shutdown last listed its
+ * processes, so shutdown counts these as its own. A live browser's helpers, a replacement's included, have it as parent.
+ */
+function orphanedHelper(row: ProcessRow): boolean {
+  return row.ppid === 1 && /(?:^|\s)--type=/.test(row.command);
+}
+
+/** profileProcesses, or undefined when the process list cannot be read, so shutdown can fall back to the pids it already knows. */
+function listedProcesses(userDataDir: string): ProcessRow[] | undefined {
+  try { return profileProcesses(userDataDir); }
   catch (error) {
     console.error(`bao process list unavailable profile=${userDataDir}: ${error instanceof Error ? error.message : String(error)}`);
     return undefined;
   }
+}
+
+export function listedPids(userDataDir: string): number[] | undefined {
+  return listedProcesses(userDataDir)?.map((row) => row.pid);
 }
 
 function alive(pid: number): boolean {
