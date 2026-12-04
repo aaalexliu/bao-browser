@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { chromium, type Page } from "playwright";
-import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
+import { AgentBrowserProxy, failedReply, type CallNotices, type CommandReply } from "../../src/engines/agent-browser-proxy";
 import * as profiles from "../../src/engines/chrome-profile-copy";
 import * as bao from "../../src/engines/bao-profile";
 import * as launches from "../../src/launch";
@@ -174,8 +174,8 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
   };
 }
 
-const outcome = (result: Awaited<ReturnType<AgentBrowserProxy["execute"]>>) => (JSON.parse(result[0]!.stdout) as { outcome: string }).outcome;
-const instruction = (result: Awaited<ReturnType<AgentBrowserProxy["execute"]>>) => (JSON.parse(result[0]!.stdout) as { instruction: string }).instruction;
+const outcome = (reply: CommandReply) => (JSON.parse(reply.results[0]!.stdout) as { outcome: string }).outcome;
+const instruction = (reply: CommandReply) => (JSON.parse(reply.results[0]!.stdout) as { instruction: string }).instruction;
 
 for (const { browser, check, bare } of [
   { browser: "copy", check: "signin", bare: false }, { browser: "copy", check: "captcha", bare: false },
@@ -186,10 +186,11 @@ for (const { browser, check, bare } of [
   const { fixture, home, proxy, log, importCalls } = h;
   let observer: Awaited<ReturnType<typeof chromium.connectOverCDP>> | undefined;
   try {
-    assert.equal(outcome(await proxy.execute("open", [bare ? "fixture.test" : fixture.url(`/owner/start?check=${check}`)], { browser })), "halted");
+    const opened = await proxy.execute("open", [bare ? "fixture.test" : fixture.url(`/owner/start?check=${check}`)], { browser });
+    assert.equal(outcome(opened), "halted");
     if (browser === "bao") {
       assert.equal(h.attaches, 1, "a Bao profile at a wall tries the owner's running Chrome first");
-      assert.match(proxy.pickLines.at(-1)!, /^Bao's own browser hit a (sign-in page|human check) on (?:127\.0\.0\.1|fixture\.test)\. Bao could not continue in your running Chrome over remote debugging: Chrome is not open\. Open Google Chrome, then try again\. The session stays in Bao's window; Bao tries again on the next wait_for_owner\.$/);
+      assert.match(opened.pick.at(-1)!, /^Bao's own browser hit a (sign-in page|human check) on (?:127\.0\.0\.1|fixture\.test)\. Bao could not continue in your running Chrome over remote debugging: Chrome is not open\. Open Google Chrome, then try again\. The session stays in Bao's window; Bao tries again on the next wait_for_owner\.$/);
     } else assert.equal(h.attaches, 0, "a copy never switches on its own");
     if (bare) {
       assert.equal(h.startSite, "https://fixture.test/");
@@ -233,7 +234,7 @@ for (const { browser, check, bare } of [
     assert.equal(outcome(await waiting), "ready");
     assert.equal(h.attaches, browser === "bao" ? 3 : 0, "every explicit wait_for_owner on a Bao profile tries the owner's running Chrome again");
     assert.equal(observer.contexts()[0]!.pages().filter((p) => !p.isClosed()).length, pages);
-    assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId }))[0]!.stdout, "snapshot native output\n");
+    assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).results[0]!.stdout, "snapshot native output\n");
     assert.equal(library.listRuns()[0]!.id, initial.id);
     assert.equal(library.listRuns()[0]!.status, "recording");
     const saved = await readFile(path.join(home, "runs", `${initial.id}.json`), "utf8");
@@ -282,8 +283,8 @@ test("an owner wait follows a later wall in its card, instruction, banner, and r
     assert.equal(outcome(result), "waiting");
     assert.deepEqual(proxy.ownerPage, { url: fixture.url("/owner/verify"), title: "Two-factor authentication", since });
     assert.match(instruction(result), /Ask the owner to finish the check on 127\.0\.0\.1/);
-    assert.equal(proxy.lastCommand!.step.summary!.owner!.title, "Two-factor authentication");
-    assert.equal(proxy.lastCommand!.step.summary!.owner!.url, fixture.url("/owner/verify"));
+    assert.equal(result.evidence!.step.summary!.owner!.title, "Two-factor authentication");
+    assert.equal(result.evidence!.step.summary!.owner!.url, fixture.url("/owner/verify"));
     assert.match(await overlayAsk(page), /Finish the check[\s\S]*click Done/);
     await page.evaluate(() => { document.title = "Confirm your account"; });
     assert.equal(outcome(await proxy.execute("wait_for_owner", ["300"], { runId })), "waiting");
@@ -323,7 +324,7 @@ test("a later wall re-injects its banner without activating or raising the windo
     observer = await chromium.connectOverCDP(`http://127.0.0.1:${endpoint.port}`);
     const page = observer.contexts()[0]!.pages().find((item) => item.url().includes("/owner/sign-in"))!;
     page.setDefaultTimeout(5000);
-    const quiet = async (result: Awaited<ReturnType<AgentBrowserProxy["execute"]>>, what: string) => {
+    const quiet = async (result: CommandReply, what: string) => {
       assert.deepEqual(front, [], what);
       assert.equal(broughtFront.test(instruction(result)), firstFront, what);
       assert.equal(proxy.ownerPage!.since, since, what);
@@ -477,12 +478,11 @@ test("finish_task reports a wait the timer ended once, not on the next browser c
     const deadline = now() + 10_000;
     while (proxy.hasSession() && now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(proxy.hasSession(), false, "the timer ended the session before finish_task");
-    assert.equal(await proxy.finishTask({ outcome: "failed", reason: "The wait ended" }, runId), undefined);
-    assert.match(proxy.endedWait ?? "", /Bao ended an earlier owner wait .*nobody continued it for 30 minutes\./);
-    await proxy.finishTask({ outcome: "failed", reason: "No session" }, runId);
-    assert.equal(proxy.endedWait, undefined, "finish_task consumes the notice only once");
-    await proxy.execute("open", [fixture.url("/")], { browser: "copy" });
-    assert.equal(proxy.endedWait, undefined, "a later browser call does not inherit the old notice");
+    const finished = await proxy.finishTask({ outcome: "failed", reason: "The wait ended" }, runId);
+    assert.equal(finished.runId, undefined);
+    assert.match(finished.endedWait ?? "", /Bao ended an earlier owner wait .*nobody continued it for 30 minutes\./);
+    assert.equal((await proxy.finishTask({ outcome: "failed", reason: "No session" }, runId)).endedWait, undefined, "finish_task consumes the notice only once");
+    assert.equal((await proxy.execute("open", [fixture.url("/")], { browser: "copy" })).endedWait, undefined, "a later browser call does not inherit the old notice");
   } finally { await h.cleanup("copy"); }
 });
 
@@ -513,20 +513,21 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
     assert.equal(library.readRun(first).status, "failed");
     assert.equal(library.readRun(first).envelope?.reason, "session_closed");
 
-    assert.equal(outcome(await proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" })), "halted", "a fresh open starts a new task");
-    assert.match(proxy.endedWait ?? "", ended());
+    const fresh = await proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" });
+    assert.equal(outcome(fresh), "halted", "a fresh open starts a new task");
+    assert.match(fresh.endedWait ?? "", ended());
     const second = proxy.activeRunId!;
     assert.notEqual(second, first);
-    await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
-    assert.equal(proxy.endedWait, undefined, "only the next result names the ended wait");
+    assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).endedWait, undefined, "only the next result names the ended wait");
     const timedOut = await proxy.execute("wait_for_owner", ["40"], { runId: first });
     assert.equal(outcome(timedOut), "closed", "a chat that comes back to a wait the timer ended learns it ended");
     assert.equal(instruction(timedOut), `This run's browser session ended and cannot continue. Report that to the owner. Run ${first} is not Bao's open browser session. The browser now belongs to another task, so stop here.`);
     assert.equal(proxy.activeRunId, second);
 
     // A new chat's open during a fresh wait ends that wait and opens fresh; only wait_for_owner continues a wait.
-    assert.equal(outcome(await proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" })), "halted");
-    assert.match(proxy.endedWait ?? "", ended("a new open starts a new task"));
+    const newer = await proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" });
+    assert.equal(outcome(newer), "halted");
+    assert.match(newer.endedWait ?? "", ended("a new open starts a new task"));
     assert.equal(library.readRun(second).envelope?.reason, "A newer task opened, so Bao ended this session.", "a newer open records the ended run as ended by a newer task");
     const third = proxy.activeRunId!;
     assert.notEqual(third, second);
@@ -534,8 +535,8 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
     // A Mac that slept past the limit never ran the timer. The next open checks the limit itself.
     offset += OWNER_WAIT_LIMIT_MS;
     const opened = await proxy.execute("open", [fixture.url("/")], { browser: "copy" });
-    assert.equal(opened[0]!.stdout, "Opened\n", "the open ran natively instead of returning the old wait");
-    assert.match(proxy.endedWait ?? "", ended());
+    assert.equal(opened.results[0]!.stdout, "Opened\n", "the open ran natively instead of returning the old wait");
+    assert.match(opened.endedWait ?? "", ended());
     assert.notEqual(proxy.activeRunId, third);
     assert.equal(library.readRun(third).status, "failed");
     assert.equal(library.listRuns().length, 4);
@@ -565,9 +566,9 @@ test("a wait_for_owner, close, or finish_task that names a run a newer open ende
       }
       const owner = proxy.ownerPage;
       const steps = new Library(h.home).readRun(chatB).steps.length;
-      const untouched = async (what: string) => {
-        assert.equal(proxy.lastCommand, undefined, `${what}: chat B's run records no step for chat A`);
-        assert.deepEqual(proxy.pickLines, [], `${what}: chat A's result does not name chat B's browser`);
+      const untouched = async (what: string, reply: CallNotices & { evidence?: unknown }) => {
+        assert.equal(reply.evidence, undefined, `${what}: chat B's run records no step for chat A`);
+        assert.deepEqual(reply.pick, [], `${what}: chat A's result does not name chat B's browser`);
         assert.equal(proxy.activeRunId, chatB, `${what}: chat B's session stays open`);
         assert.deepEqual(proxy.ownerPage, owner, `${what}: chat B's wait, or no wait, stays as it was`);
         assert.equal(new Library(h.home).readRun(chatB).status, order === "chat B waits first" ? "needs_human" : "recording");
@@ -579,23 +580,24 @@ test("a wait_for_owner, close, or finish_task that names a run a newer open ende
       const late = await proxy.execute("wait_for_owner", ["40"], { runId: chatA });
       assert.equal(outcome(late), "closed");
       assert.equal(instruction(late), ended);
-      assert.deepEqual(proxy.refused, { runId: chatA });
-      await untouched("wait_for_owner");
+      assert.deepEqual(late.refused, { runId: chatA });
+      await untouched("wait_for_owner", late);
       const closed = await proxy.execute("close", [], { runId: chatA });
       assert.equal(outcome(closed), "closed");
       assert.equal(instruction(closed), ended);
-      await untouched("close");
+      await untouched("close", closed);
       const snapped = await proxy.execute("snapshot", [], { runId: chatA });
       assert.equal(outcome(snapped), "closed");
       assert.equal(instruction(snapped), ended);
-      await untouched("snapshot");
+      await untouched("snapshot", snapped);
       const clicked = await proxy.execute("click", ["@e1"], { runId: chatA });
       assert.equal(outcome(clicked), "closed");
       assert.equal(instruction(clicked), ended);
-      await untouched("click");
-      assert.equal(await proxy.finishTask({ outcome: "failed", reason: "chat A gave up" }, chatA), undefined);
-      assert.deepEqual(proxy.refused, { runId: chatA });
-      await untouched("finish_task");
+      await untouched("click", clicked);
+      const gaveUp = await proxy.finishTask({ outcome: "failed", reason: "chat A gave up" }, chatA);
+      assert.equal(gaveUp.runId, undefined);
+      assert.deepEqual(gaveUp.refused, { runId: chatA });
+      await untouched("finish_task", gaveUp);
       for (const [what, call] of [
         ["wait_for_owner", () => proxy.execute("wait_for_owner", ["40"])],
         ["close", () => proxy.execute("close")],
@@ -603,14 +605,20 @@ test("a wait_for_owner, close, or finish_task that names a run a newer open ende
         ["click", () => proxy.execute("click", ["@e1"])],
         ["finish_task", () => proxy.finishTask({ outcome: "failed", reason: "no run named" })],
       ] as const) {
-        await assert.rejects(call(), new RegExp(`^Error: run_id is required on ${what} while a browser session is open\\. Send back the run id from this chat's latest agent_browser result; a chat whose results named no run has no session here\\.$`));
-        assert.deepEqual(proxy.refused, {});
-        await untouched(`${what} without run_id`);
+        const error: unknown = await call().then(() => undefined, (cause: unknown) => cause);
+        assert.match(String(error), new RegExp(`^Error: run_id is required on ${what} while a browser session is open\\. Send back the run id from this chat's latest agent_browser result; a chat whose results named no run has no session here\\.$`));
+        // finish_task's refusal throws before it has a reply; execute's carries one.
+        const refused = failedReply(error);
+        if (what !== "finish_task") {
+          assert.deepEqual(refused?.refused, {});
+          await untouched(`${what} without run_id`, refused!);
+        }
       }
-      if (order === "chat B waits first") assert.equal(outcome(await proxy.execute("wait_for_owner", ["40"], { runId: chatB })), "waiting");
-      else assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId }))[0]!.stdout, "snapshot native output\n", "chat B continues");
-      assert.equal(proxy.refused, undefined);
-      assert.equal(await proxy.finishTask({ outcome: "passed", reason: "chat B finished" }, ` ${chatB}`.trim()), chatB, "chat B's own run id ends chat B's session");
+      const continued = await proxy.execute(order === "chat B waits first" ? "wait_for_owner" : "snapshot", order === "chat B waits first" ? ["40"] : [], { runId: chatB });
+      if (order === "chat B waits first") assert.equal(outcome(continued), "waiting");
+      else assert.equal(continued.results[0]!.stdout, "snapshot native output\n", "chat B continues");
+      assert.equal(continued.refused, undefined);
+      assert.equal((await proxy.finishTask({ outcome: "passed", reason: "chat B finished" }, ` ${chatB}`.trim())).runId, chatB, "chat B's own run id ends chat B's session");
       assert.equal(new Library(h.home).readRun(chatB).envelope?.reason, order === "chat B waits first" ? "session_closed" : "chat B finished");
     } finally { await h.cleanup("copy", observer); }
   });
@@ -622,7 +630,7 @@ test("a wait_for_owner on a check Bao did not recognize shows needs_human while 
   try {
     await proxy.execute("open", [fixture.url("/")], { browser: "copy" });
     const run = proxy.activeRunId!;
-    assert.equal((await proxy.execute("snapshot", [], { runId: run }))[0]!.stdout, "snapshot native output\n", "a snapshot that names the open run acts on it");
+    assert.equal((await proxy.execute("snapshot", [], { runId: run })).results[0]!.stdout, "snapshot native output\n", "a snapshot that names the open run acts on it");
     await assert.rejects(proxy.execute("click", ["@e1"]), /run_id is required on click while a browser session is open/);
     const library = new Library(h.home);
     const pending = proxy.execute("wait_for_owner", ["250"], { runId: run });
@@ -637,7 +645,7 @@ test("a wait_for_owner on a check Bao did not recognize shows needs_human while 
     assert.equal(proxy.activeRunId, run);
     assert.equal(proxy.ownerPage?.url, fixture.url("/"));
     assert.equal(library.readRun(run).status, "recording", "a page that is not a wall leaves needs_human when the wait ends");
-    assert.equal(await proxy.finishTask({ outcome: "passed", reason: "The page was already open." }, run), run);
+    assert.equal((await proxy.finishTask({ outcome: "passed", reason: "The page was already open." }, run)).runId, run);
     assert.equal(library.readRun(run).envelope?.reason, "The page was already open.");
   } finally { await h.cleanup("copy"); }
 });
@@ -667,7 +675,8 @@ test("a cleanup failure while a newer open ends a wait names no ended run and st
   try {
     assert.equal(outcome(await proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" })), "halted");
     const chatA = proxy.activeRunId!;
-    const opened = await proxy.execute("open", [fixture.url("/")], { browser: "copy" });
+    const reply = await proxy.execute("open", [fixture.url("/")], { browser: "copy" });
+    const opened = reply.results;
     assert.equal(opened[0]!.stdout, "Opened\n");
     assert.equal(JSON.stringify(opened).includes(chatA), false, "chat B's open does not name the ended run");
     assert.equal(JSON.stringify(opened).includes("fixture rm failed"), false, "chat B's open does not carry the cleanup error");
@@ -675,12 +684,12 @@ test("a cleanup failure while a newer open ends a wait names no ended run and st
     assert.notEqual(proxy.activeRunId, chatA);
     assert.equal(proxy.hasSession(), true);
     assert.equal(proxy.ownerPage, undefined);
-    assert.match(proxy.endedWait ?? "", /; a new open starts a new task\.$/);
-    assert.equal((proxy.endedWait ?? "").includes(chatA), false);
+    assert.match(reply.endedWait ?? "", /; a new open starts a new task\.$/);
+    assert.equal((reply.endedWait ?? "").includes(chatA), false);
     assert.equal(library.readRun(chatA).cleanupError, "fixture rm failed");
     assert.equal(library.readRun(chatA).envelope?.reason, "A newer task opened, so Bao ended this session.");
     fail = false;
-    assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId }))[0]!.stdout, "snapshot native output\n");
+    assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).results[0]!.stdout, "snapshot native output\n");
   } finally {
     fail = false;
     for (const dir of failed) await remove(dir, { recursive: true, force: true });
@@ -708,14 +717,15 @@ test("a cleanup failure while a newer open ends a wait past its limit still star
     assert.equal(outcome(await proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" })), "halted");
     const chatA = proxy.activeRunId!;
     offset = OWNER_WAIT_LIMIT_MS + 1000;
-    const opened = await proxy.execute("open", [fixture.url("/")], { browser: "copy" });
+    const reply = await proxy.execute("open", [fixture.url("/")], { browser: "copy" });
+    const opened = reply.results;
     assert.equal(opened[0]!.stdout, "Opened\n");
     assert.equal(JSON.stringify(opened).includes(chatA), false);
     assert.equal(JSON.stringify(opened).includes("fixture rm failed"), false);
     assert.equal(traced.includes(`Bao could not clean up the browser session of run ${chatA}: fixture rm failed\n`), true);
     assert.notEqual(proxy.activeRunId, chatA);
-    assert.match(proxy.endedWait ?? "", /; nobody continued it for 30 minutes\.$/);
-    assert.equal((proxy.endedWait ?? "").includes(chatA), false);
+    assert.match(reply.endedWait ?? "", /; nobody continued it for 30 minutes\.$/);
+    assert.equal((reply.endedWait ?? "").includes(chatA), false);
     assert.equal(library.readRun(chatA).cleanupError, "fixture rm failed");
     assert.equal(library.readRun(chatA).envelope?.reason, "session_closed");
     fail = false;
@@ -748,7 +758,7 @@ test("a same-chat open during an owner wait continues that task and keeps the wa
     assert.deepEqual(proxy.ownerPage, owner);
     assert.equal(library.readRun(run).status, "needs_human");
     assert.equal(library.readRun(run).steps.length, steps);
-    assert.equal(proxy.endedWait, undefined);
+    assert.equal(continued.endedWait, undefined);
     assert.equal(library.listRuns().length, runs);
     assert.equal(outcome(await proxy.execute("wait_for_owner", ["40"], { runId: run })), "waiting");
   } finally { await h.cleanup("copy"); }

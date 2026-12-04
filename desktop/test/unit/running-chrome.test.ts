@@ -167,14 +167,14 @@ const bound = JSON.parse(fs.readFileSync('bao.target', 'utf8')).targetId;
   const home = chrome.home;
   const proxy = new AgentBrowserProxy({ home, sourceRoot: root, executable, extensionRoute: () => true });
   t.after(() => proxy.end());
-  assert.equal((await proxy.execute("open", [`${chrome.base}/task`], { browser: "current" }))[0]!.exitCode, 0);
+  assert.equal((await proxy.execute("open", [`${chrome.base}/task`], { browser: "current" })).results[0]!.exitCode, 0);
   let strip = await stripWhen(chrome, (s) => s.tabs.some((tab) => tab.url.endsWith("/task")));
   const task = strip.tabs.find((tab) => tab.url.endsWith("/task"))!;
   assert.deepEqual(strip.groups.map((item) => [item.title, item.collapsed]), [["Bao", true]]);
   assert.equal(task.groupId, group(strip)!.id);
   assert.deepEqual(strip.tabs.filter((tab) => tab.groupId !== -1).map((tab) => tab.id), [task.id], "the group holds only the page Bao works on, no blank tab");
   assert.equal(active(strip)?.id, chrome.ownerTabId, "the owner keeps his tab while the agent opens its page");
-  assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0);
+  assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 0);
 
   // A handoff opens the group so the owner can see the task tab, and leaves his own tab active.
   // A recognized sign-in stays waiting, so the group is still open when this call returns. A page that is not a wall settles the group when the deadline ends the wait.

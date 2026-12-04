@@ -58,8 +58,7 @@ const endpoint=new URL(args[args.indexOf('--cdp')+1]);
   await proxy.execute("open", ["about:blank"], { browser: "copy", visual: true });
   const runId = proxy.activeRunId!;
   const sentence = async (command: string, args: string[]) => {
-    await proxy!.execute(command, args, { visual: true, runId });
-    return proxy!.lastCommand!.step;
+    return (await proxy!.execute(command, args, { visual: true, runId })).evidence!.step;
   };
 
   const filled = await sentence("fill", [":focus", "Lungi is part of a vanguard"]);

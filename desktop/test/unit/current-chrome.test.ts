@@ -14,7 +14,7 @@ import * as profileCopy from "../../src/engines/chrome-profile-copy";
 import * as baoProfile from "../../src/engines/bao-profile";
 import * as copyFront from "../../src/engines/copy-front";
 import { CURRENT_CHROME_ENDED, describeStep, TASK_TAB_CLOSED, RUN_ENDED } from "../../src/engines/agent-browser-describe";
-import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
+import { AgentBrowserProxy, type CommandReply } from "../../src/engines/agent-browser-proxy";
 import { getRun } from "../../src/mcp/catalog";
 import { browserToolResult, finishToolResult, pageShotLine, stepSentence, textToolResult } from "../../src/mcp/tool-card";
 import { LAUNCH_SERVICES_RESTART, launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
@@ -502,7 +502,7 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
   try {
     await assert.rejects(proxy.execute("open", [], { browser: "other" }), /must be copy, bao, or current/);
     await assert.rejects(proxy.execute("snapshot", [], { browser: "current", runId: proxy.activeRunId }), /only accepted on open/);
-    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId }))[0]!.exitCode, 0);
+    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId })).results[0]!.exitCode, 0);
     await assert.rejects(proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId }), /close the current session before choosing a different browser/);
     assert.deepEqual(sent.filter(call => call.method === "Target.createTarget").map(call => call.params),
       [{ url: "chrome://version", background: true, hidden: true }, { url: "about:blank", background: true, newWindow: true }], "a hidden chrome://version tab names the default profile");
@@ -515,7 +515,7 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
     assert.equal(pages(afterOpen).find(target => target.targetId === binding.targetId)?.url, "data:text/html,<h1>Task</h1>");
     assert.ok(pages(afterOpen).every(target => target.attached === (target.targetId === binding.targetId)),
       "only Bao's focus-emulation session stays attached; recording detaches its per-page sessions");
-    assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0);
+    assert.equal((await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 0);
     const probe = await connectCdp(endpoint.port, endpoint.browserPath);
     let destroyed!: () => void;
     const taskDestroyed = new Promise<void>(resolve => { destroyed = resolve; });
@@ -816,7 +816,7 @@ test("a picture of the active tab keeps the measured box", async (t) => {
 test("a halted open does not add the owner-privacy picture line", async (t) => {
   const f = await lifecycleFixture(t);
   f.state.activeTarget = "login";
-  const results = await f.proxy.execute("open", ["https://fixture.invalid/login"], { browser: "current" });
+  const results = (await f.proxy.execute("open", ["https://fixture.invalid/login"], { browser: "current" })).results;
   const run = f.library.readRun(f.library.listRuns()[0]!.id);
   const step = (run.steps as RecordedAgentBrowserCommand[]).at(-1)!;
   const reply = browserToolResult("open", results, { runId: run.id, step, steps: run.steps as RecordedAgentBrowserCommand[] });
@@ -849,10 +849,10 @@ for (const keepOpen of [false, true]) test(`idle backstop releases an owned sess
 
 const LEFT_OPEN = "Disconnected from your Chrome. Bao's task tab may still be open.";
 
-function assertLeftOpen(command: string, results: { stdout: string; stderr: string; exitCode: number }[], proxy: AgentBrowserProxy) {
-  const sentence = stepSentence(command, results, proxy.lastCommand, undefined, { current: proxy.currentChrome });
+function assertLeftOpen(command: string, reply: CommandReply) {
+  const sentence = stepSentence(command, reply.results, reply.evidence, undefined, { current: reply.current });
   assert.equal(sentence, LEFT_OPEN);
-  assert.equal(browserToolResult(command, results, proxy.lastCommand, undefined, undefined, { current: proxy.currentChrome }).content[0]?.text, sentence);
+  assert.equal(browserToolResult(command, reply.results, reply.evidence, undefined, undefined, { current: reply.current }).content[0]?.text, sentence);
 }
 
 for (const reset of ["finish", "close"] as const) test(`current idle expiry preserves browser choice until explicit ${reset}`, async (t) => {
@@ -875,7 +875,7 @@ for (const reset of ["finish", "close"] as const) test(`current idle expiry pres
   else {
     const closed = await f.proxy.execute("close", [], { runId: f.proxy.activeRunId });
     assert.equal(f.state.closes, 0, "idle left the task tab open, and a later close does not close it");
-    assertLeftOpen("close", closed, f.proxy);
+    assertLeftOpen("close", closed);
   }
   await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }), /start agent-browser with open/);
 });
@@ -889,7 +889,7 @@ for (const after of ["drop", "disconnect"] as const) test(`a later close after c
   if (after === "disconnect") f.proxy.disconnect();
   const closed = await f.proxy.execute("close", [], { runId: f.proxy.activeRunId });
   assert.equal(f.state.closes, 0);
-  assertLeftOpen("close", closed, f.proxy);
+  assertLeftOpen("close", closed);
   if (after === "drop") await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }), /start agent-browser with open/);
 });
 
@@ -900,7 +900,7 @@ for (const missing of ["task", "active-page"] as const) test(`closing the waitin
     await f.proxy.execute("wait_for_owner", ["1"], { runId: f.proxy.activeRunId });
     f.state.taskGone = true;
   } else f.state.noActivePage = true;
-  const [result] = await f.proxy.execute("wait_for_owner", ["60000"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["60000"], { runId: f.proxy.activeRunId });
   const receipt = JSON.parse(result!.stdout) as { outcome: string };
   assert.equal(receipt.outcome, "closed");
   assert.equal(f.proxy.hasSession(), false);
@@ -933,7 +933,7 @@ async function untilSessionEnds(proxy: AgentBrowserProxy): Promise<void> {
 test("a first wait after finish_task waits on the new run only with the new run's id", async (t) => {
   const f = await lifecycleFixture(t);
   await f.proxy.execute("open", [], { browser: "current" });
-  const runX = await f.proxy.finishTask({ outcome: "passed", reason: "Task finished." }, f.proxy.activeRunId);
+  const runX = (await f.proxy.finishTask({ outcome: "passed", reason: "Task finished." }, f.proxy.activeRunId)).runId;
   assert.ok(runX);
   const finished = finishToolResult(undefined, getRun(f.library, runX), false);
   assert.match(finished.content.map((block) => block.text).join("\n"), new RegExp(`Run ${runX} · passed`));
@@ -949,7 +949,7 @@ test("a first wait after finish_task waits on the new run only with the new run'
   await f.proxy.execute("open", [], { browser: "current", runId: f.proxy.activeRunId });
   const runY = f.library.listRuns().find((run) => run.id !== runX)!.id;
   assert.notEqual(runY, runX);
-  const [stale] = await f.proxy.execute("wait_for_owner", ["40"], { runId: runX });
+  const { results: [stale] } = await f.proxy.execute("wait_for_owner", ["40"], { runId: runX });
   assert.equal((JSON.parse(stale!.stdout) as { outcome: string }).outcome, "closed", "the finished run's id starts no wait");
   assert.equal(f.library.listRuns().find((run) => run.id === runY)!.status, "recording");
   const pending = f.proxy.execute("wait_for_owner", ["250"], { runId: runY });
@@ -959,7 +959,7 @@ test("a first wait after finish_task waits on the new run only with the new run'
     await new Promise((resolve) => setTimeout(resolve, 5));
     during = f.library.readRun(runY).status;
   }
-  const [waiting] = await pending;
+  const [waiting] = (await pending).results;
   const reply = JSON.parse(waiting!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "recording", "a page that is not a wall returns recording at the deadline");
   assert.match(reply.instruction, /The wait is over and the run is recording/);
@@ -992,16 +992,16 @@ test("a wait for a Chrome-ended run does not tell that chat to reconnect onto a 
   await f.proxy.execute("open", ["https://fixture.invalid/other"], { browser: "current", runId: f.proxy.activeRunId });
   const runB = f.library.listRuns().find((run) => run.id !== runA)!.id;
   const saved = f.library.readRun(runB);
-  const late = await f.proxy.execute("wait_for_owner", ["1"], { runId: runA });
+  const late = (await f.proxy.execute("wait_for_owner", ["1"], { runId: runA })).results;
   const reply = JSON.parse(late[0]!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "closed");
   assert.equal(reply.instruction, `${RUN_ENDED} Run ${runA} is not Bao's open browser session. The browser now belongs to another task, so stop here.`);
   assert.notEqual(reply.instruction, CURRENT_CHROME_ENDED);
   assert.equal(browserToolResult("wait_for_owner", late, undefined, runA).content[0]!.text, "This wait ended. This session cannot continue.");
-  const close = await f.proxy.execute("close", [], { runId: runA });
+  const close = (await f.proxy.execute("close", [], { runId: runA })).results;
   assert.equal((JSON.parse(close[0]!.stdout) as { instruction: string }).instruction, reply.instruction);
   assert.equal(browserToolResult("close", close, undefined, runA).content[0]!.text, "This run ended. This session cannot continue.");
-  assert.equal(await f.proxy.finishTask({ outcome: "failed", reason: "chat A gave up" }, runA), undefined);
+  assert.equal((await f.proxy.finishTask({ outcome: "failed", reason: "chat A gave up" }, runA)).runId, undefined);
   assert.equal(f.proxy.hasSession(), true);
   assert.equal(f.cdp.isOpen, true, "chat B's task tab and connection stay");
   assert.deepEqual(f.library.readRun(runB), saved, "the newer session's run is unchanged");
@@ -1017,14 +1017,14 @@ test("a wait_for_owner that names the run whose Chrome ended returns the reconne
   assert.ok(steps > before);
   f.cdp.close();
   await untilSessionEnds(f.proxy);
-  const late = await f.proxy.execute("wait_for_owner", ["1"], { runId });
+  const late = (await f.proxy.execute("wait_for_owner", ["1"], { runId })).results;
   const reply = JSON.parse(late[0]!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "closed");
   assert.equal(reply.instruction, CURRENT_CHROME_ENDED);
   assert.equal(browserToolResult("wait_for_owner", late, undefined, runId).content[0]!.text, "Your Chrome session ended. This session cannot continue.");
   await assert.rejects(f.proxy.execute("open", [], { browser: "current", runId }), /reconnect startup reached/, "an open with browser=current still reconnects the run whose Chrome quit");
   assert.equal((f.library.readRun(runId).steps as RecordedAgentBrowserCommand[]).length, steps, "the late wait records no step");
-  const other = await f.proxy.execute("wait_for_owner", ["1"], { runId: "run-other-chat" });
+  const other = (await f.proxy.execute("wait_for_owner", ["1"], { runId: "run-other-chat" })).results;
   assert.equal((JSON.parse(other[0]!.stdout) as { instruction: string }).instruction, `${RUN_ENDED} Run run-other-chat is not Bao's open browser session.`);
   await assert.rejects(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }), /owner's Chrome session ended/);
 });
@@ -1035,17 +1035,17 @@ test("a wait_for_owner that names the run whose task tab closed returns that clo
   const runId = f.library.listRuns()[0]!.id;
   await f.proxy.execute("wait_for_owner", ["1"], { runId: f.proxy.activeRunId });
   f.state.taskGone = true;
-  const [closed] = await f.proxy.execute("wait_for_owner", ["60000"], { runId: f.proxy.activeRunId });
+  const { results: [closed] } = await f.proxy.execute("wait_for_owner", ["60000"], { runId: f.proxy.activeRunId });
   assert.equal((JSON.parse(closed!.stdout) as { instruction: string }).instruction, TASK_TAB_CLOSED);
   assert.equal(f.proxy.hasSession(), false);
   const steps = (f.library.readRun(runId).steps as RecordedAgentBrowserCommand[]).length;
-  const late = await f.proxy.execute("wait_for_owner", ["1"], { runId });
+  const late = (await f.proxy.execute("wait_for_owner", ["1"], { runId })).results;
   const reply = JSON.parse(late[0]!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "closed");
   assert.equal(reply.instruction, TASK_TAB_CLOSED);
   assert.equal(browserToolResult("wait_for_owner", late, undefined, runId).content[0]!.text, "Bao's task tab was closed. This session cannot continue.");
   assert.equal((f.library.readRun(runId).steps as RecordedAgentBrowserCommand[]).length, steps, "the late wait records no step");
-  const other = await f.proxy.execute("wait_for_owner", ["1"], { runId: "run-other-chat" });
+  const other = (await f.proxy.execute("wait_for_owner", ["1"], { runId: "run-other-chat" })).results;
   assert.equal((JSON.parse(other[0]!.stdout) as { instruction: string }).instruction, `${RUN_ENDED} Run run-other-chat is not Bao's open browser session.`);
   await assert.rejects(f.proxy.execute("open", [], { runId: f.proxy.activeRunId }), /Bao's task tab was closed/);
 });
@@ -1059,7 +1059,7 @@ test("a command during a handoff records none of its arguments after the task ta
   const before = (f.library.readRun(runId).steps as RecordedAgentBrowserCommand[]).length;
   const calls = f.state.commands.length;
   f.state.taskGone = true;
-  const [result] = await f.proxy.execute("fill", ["@e3", secret], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("fill", ["@e3", secret], { runId: f.proxy.activeRunId });
   const receipt = JSON.parse(result!.stdout) as { outcome: string };
   assert.equal(receipt.outcome, "halted");
   const steps = f.library.readRun(runId).steps as RecordedAgentBrowserCommand[];
@@ -1079,7 +1079,7 @@ for (const keepOpen of [false, true]) test(`a copied session whose waiting tab c
   assert.deepEqual(f.state.activations, [{ targetId: "task" }], "the owner's handoff brings Bao's window forward");
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   f.state.taskGone = true;
-  const [result] = await f.proxy.execute("wait_for_owner", ["60000"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["60000"], { runId: f.proxy.activeRunId });
   const receipt = JSON.parse(result!.stdout) as { outcome: string };
   assert.equal(receipt.outcome, "closed");
   assert.equal(f.proxy.hasSession(), true);
@@ -1107,7 +1107,7 @@ for (const [windowState, uncover] of [["normal", []], ["minimized", ["normal"]],
     // A recognized sign-in stays waiting, which is the result that says the window came forward. A page that is not a wall returns recording at this deadline and does not.
     f.state.taskUrl = "https://fixture.invalid/login";
     f.state.taskTitle = "Sign in";
-    const [result] = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
+    const { results: [result] } = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
     assert.deepEqual(f.state.windowStates, uncover, "a visible copy window is not minimized, because that brings the copy's other windows forward; full screen and the Dock still become normal");
     assert.equal(f.state.windowBounds.every((bounds) => Object.keys(bounds).every((key) => key === "windowState")), true, "a copy handoff restores window state and does not move or resize");
     assert.equal(f.front.calls, 1);
@@ -1143,7 +1143,7 @@ test("a Mac copy's handoff does not claim a raise when that copy's process stays
   await f.proxy.execute("open", [], { browser: "copy" });
   f.state.taskUrl = "https://fixture.invalid/login";
   f.state.taskTitle = "Sign in";
-  const [result] = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
   assert.equal(f.front.calls, 1);
   assert.deepEqual(f.state.windowStates, [], "a failed activation still does not minimize the waiting window");
   const { instruction } = JSON.parse(result!.stdout) as { instruction: string };
@@ -1164,7 +1164,7 @@ test("a Mac copy's handoff does not zoom or minimize a maximized window", async 
   await f.proxy.execute("open", [], { browser: "copy" });
   f.state.taskUrl = "https://fixture.invalid/login";
   f.state.taskTitle = "Sign in";
-  const [result] = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
   assert.deepEqual(f.state.windowStates, [], "a maximized copy window stays maximized; minimizing it would bring the copy's other windows forward");
   const { instruction } = JSON.parse(result!.stdout) as { instruction: string };
   assert.equal(instruction.includes("Bao brought this window to the front"), true);
@@ -1184,7 +1184,7 @@ test("a Mac copy's handoff still raises when selecting the waiting tab fails", a
   await f.proxy.execute("open", [], { browser: "copy" });
   f.state.taskUrl = "https://fixture.invalid/login";
   f.state.taskTitle = "Sign in";
-  const [result] = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
   assert.deepEqual(f.state.windowStates, [], "a missed tab select still does not minimize the waiting window");
   const { instruction } = JSON.parse(result!.stdout) as { instruction: string };
   assert.equal(instruction.includes("Bao brought this window to the front"), true);
@@ -1204,7 +1204,7 @@ test("a Mac copy's handoff retry restores normal state and does not move or resi
   await f.proxy.execute("open", [], { browser: "copy" });
   f.state.taskUrl = "https://fixture.invalid/login";
   f.state.taskTitle = "Sign in";
-  const [result] = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
   assert.deepEqual(f.state.windowBounds[1], { windowState: "normal" }, "the retry after a failed restore sets only normal state");
   assert.equal(f.state.windowBounds.every((bounds) => Object.keys(bounds).every((key) => key === "windowState")), true);
   const { instruction } = JSON.parse(result!.stdout) as { instruction: string };
@@ -1229,7 +1229,7 @@ test("a Mac Bao profile handoff still misses the raise when Chrome refuses to zo
   await f.proxy.execute("open", [], { browser: "bao" });
   f.state.taskUrl = "https://fixture.invalid/login";
   f.state.taskTitle = "Sign in";
-  const [result] = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
   assert.deepEqual(f.state.windowStates, ["minimized", "normal", "maximized"]);
   assert.equal(f.front.calls, 0, "a Bao profile handoff does not activate a copy process");
   const { instruction } = JSON.parse(result!.stdout) as { instruction: string };
@@ -1253,7 +1253,7 @@ test("a Mac Bao profile handoff still leaves a full-screen window on its Space",
   await f.proxy.execute("open", [], { browser: "bao" });
   f.state.taskUrl = "https://fixture.invalid/login";
   f.state.taskTitle = "Sign in";
-  const [result] = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
+  const { results: [result] } = await f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId });
   assert.deepEqual(f.state.windowStates, [], "a Bao profile full-screen window stays on its Space");
   const { instruction } = JSON.parse(result!.stdout) as { instruction: string };
   assert.equal(instruction.includes("Bao brought this window to the front"), false);
@@ -1280,7 +1280,7 @@ test("finish_task during async window cleanup applies the same session's checked
     assert.equal(f.library.readRun(runId).envelope, undefined);
     const finishing = f.proxy.finishTask({ outcome: "failed", reason: "Checked result was unavailable" }, f.proxy.activeRunId);
     release();
-    assert.equal(await finishing, runId);
+    assert.equal((await finishing).runId, runId);
     assert.equal(f.library.readRun(runId).status, "failed");
     assert.equal(f.library.readRun(runId).envelope?.reason, "Checked result was unavailable");
     assert.equal(f.proxy.hasSession(), false);
@@ -1303,7 +1303,7 @@ test("idle backstop never interrupts an active agent command", async (t) => {
   assert.equal(f.proxy.hasSession(), true);
   assert.equal(f.state.closed, false);
   release();
-  assert.equal((await command)[0]!.stdout, "snapshot result");
+  assert.equal((await command).results[0]!.stdout, "snapshot result");
   t.mock.timers.reset();
 });
 
@@ -1362,11 +1362,11 @@ test("failed task-tab setup closes its tab and detaches before any native comman
 
 test("failed tracking of an agent-opened tab forwards commands without repeating setup and tolerates a vanished target", async (t) => {
   const f = await lifecycleFixture(t);
-  assert.equal((await f.proxy.execute("open", [], { browser: "current" }))[0]!.exitCode, 0);
+  assert.equal((await f.proxy.execute("open", [], { browser: "current" })).results[0]!.exitCode, 0);
   await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId });
   assert.ok(f.state.commands.includes("open"));
   f.state.trackingFails = true;
-  assert.equal((await f.proxy.execute("tab", ["new"], { runId: f.proxy.activeRunId }))[0]!.exitCode, 0);
+  assert.equal((await f.proxy.execute("tab", ["new"], { runId: f.proxy.activeRunId })).results[0]!.exitCode, 0);
   assert.equal(f.state.tabs, 1);
   f.state.closeTargetFails = true;
   await f.proxy.finishTask({ outcome: "passed", reason: "Checked result" }, f.proxy.activeRunId);
@@ -1399,20 +1399,20 @@ test("unexpected current disconnect requires a browser choice, unlike fresh or e
     await assert.rejects(fresh.execute("open", [], { browser: "bao" }), /Bao startup reached/);
     assert.equal(lasting, 1);
     assert.equal(copies, 0);
-    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId }))[0]!.exitCode, 1);
+    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId })).results[0]!.exitCode, 1);
     fixtures[0]!.socket.close();
     await assert.rejects(proxy.execute("snapshot", [], { runId: proxy.activeRunId }), /owner's Chrome session ended.*browser=current.*browser=bao/);
     await assert.rejects(proxy.execute("open", [], { runId: proxy.activeRunId }), /owner's Chrome session ended/);
     assert.equal(copies, 0);
     assert.equal(lasting, 1);
-    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId }))[0]!.exitCode, 1);
+    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId })).results[0]!.exitCode, 1);
     assert.equal(fixtures.length, 2);
     fixtures[1]!.socket.close();
     await assert.rejects(proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId }), /copy startup reached/);
     assert.equal(copies, 1);
-    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId }))[0]!.exitCode, 1);
+    assert.equal((await proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId })).results[0]!.exitCode, 1);
     await proxy.execute("close", [], { runId: proxy.activeRunId });
-    assert.equal((await proxy.execute("open", [], { runId: proxy.activeRunId }))[0]!.exitCode, 1, "after an explicit close, an open with no browser takes the default, running Chrome");
+    assert.equal((await proxy.execute("open", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 1, "after an explicit close, an open with no browser takes the default, running Chrome");
     assert.equal(fixtures.length, 4);
     assert.equal(lasting, 1);
     assert.equal(copies, 1);

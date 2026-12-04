@@ -200,7 +200,7 @@ test("a failed HAR start still records the step and does not fail the command", 
   const f = await fixture(t);
   try {
     await writeFile(path.join(f.root, "har-start-fail"), "");
-    const opened = await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Still open." });
+    const opened = (await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Still open." })).results;
     assert.equal(opened[0]?.exitCode, 0);
     const runId = f.proxy.activeRunId!;
     await f.proxy.execute("close", [], { runId });
@@ -413,7 +413,7 @@ test("a page read that fails is kept as an error and the command still runs", as
     await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
     const runId = f.proxy.activeRunId!;
     f.failing.add("DOMSnapshot.captureSnapshot");
-    const read = await f.proxy.execute("snapshot", [], { runId });
+    const read = (await f.proxy.execute("snapshot", [], { runId })).results;
     assert.equal(read[0]?.exitCode, 0);
     f.failing.delete("DOMSnapshot.captureSnapshot");
     f.failing.add("Page.captureSnapshot");

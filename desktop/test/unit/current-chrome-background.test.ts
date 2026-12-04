@@ -81,23 +81,23 @@ test("Running Chrome open returns once the page is usable while an image never f
     // or worker to debug. Bao then opens its task tab through Chrome's command line, a headed launch the guard refuses.
     await probe.send("Target.createTarget", { url: "about:blank" });
     for (const route of ["/first", "/next"]) {
-      const [opened] = await proxy.execute("open", [`${base}${route}`], { browser: route === "/first" ? "current" : undefined, runId: proxy.activeRunId });
+      const { results: [opened] } = await proxy.execute("open", [`${base}${route}`], { browser: route === "/first" ? "current" : undefined, runId: proxy.activeRunId });
       assert.equal(opened!.exitCode, 0, opened!.stderr);
       assert.equal(opened!.stdout, `✓ News\n  ${base}${route}\n`);
       assert.equal(await read(`${base}${route}`, "document.readyState"), "interactive", "the image still loads");
-      const [snapshot] = await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
+      const { results: [snapshot] } = await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
       assert.match(snapshot!.stdout, /Ready to read/);
-      const [clicked] = await proxy.execute("click", ["#read"], { runId: proxy.activeRunId });
+      const { results: [clicked] } = await proxy.execute("click", ["#read"], { runId: proxy.activeRunId });
       assert.equal(clicked!.exitCode, 0, clicked!.stderr);
       assert.equal(await read(`${base}${route}`, "document.querySelector('#read').textContent"), "Read");
     }
     assert.equal(hung.length, 2);
 
-    const [slow] = await proxy.execute("open", [`${base}/slow`], { runId: proxy.activeRunId });
+    const { results: [slow] } = await proxy.execute("open", [`${base}/slow`], { runId: proxy.activeRunId });
     assert.equal(slow!.exitCode, 0, slow!.stderr);
     assert.equal(await read(`${base}/slow`, "document.readyState"), "complete", "an image that finishes still holds the open until load");
 
-    const [broken] = await proxy.execute("open", [`${base}/broken`], { runId: proxy.activeRunId });
+    const { results: [broken] } = await proxy.execute("open", [`${base}/broken`], { runId: proxy.activeRunId });
     assert.notEqual(broken!.exitCode, 0, "a failed navigation still fails the open");
     assert.match(broken!.stderr, /ERR_EMPTY_RESPONSE/);
   } finally {
@@ -134,10 +134,10 @@ test("the owner's Chrome keeps its active tab while the agent works in a backgro
   try {
     const { owner, ownerState } = await openOwnerTab(probe, `${base}/owner`);
 
-    const opened = await proxy.execute("open", [`${base}/task`], { browser: "current" });
+    const opened = (await proxy.execute("open", [`${base}/task`], { browser: "current" })).results;
     assert.equal(opened[0]!.exitCode, 0, opened[0]!.stderr);
     for (const [command, args] of [["fill", ["#q", "Ada"]], ["click", ["#b"]]] as const) {
-      const [result] = await proxy.execute(command, [...args], { runId: proxy.activeRunId });
+      const { results: [result] } = await proxy.execute(command, [...args], { runId: proxy.activeRunId });
       assert.equal(result!.exitCode, 0, result!.stderr);
     }
     const { targetInfos } = await probe.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets");
@@ -150,7 +150,7 @@ test("the owner's Chrome keeps its active tab while the agent works in a backgro
     { text: "clicked, typed: Ada", visibility: "visible", painting: true }, "focus emulation keeps the background task tab live");
     assert.deepEqual(await ownerState(), { visibility: "visible", events: [] }, "the owner's tab never left the front");
 
-    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0);
+    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 0);
     const deadline = Date.now() + scaledMs(2000);
     let pages: string[] = [];
     while (Date.now() < deadline) {
@@ -199,22 +199,22 @@ test("on the owner's Chrome the agent keeps its task tab when the owner opens a 
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot: path.join(root, "chrome"), executable: binary });
   try {
     await openOwnerTab(probe, `${base}/owner`);
-    const opened = await proxy.execute("open", [`${base}/task`], { browser: "current" });
+    const opened = (await proxy.execute("open", [`${base}/task`], { browser: "current" })).results;
     assert.equal(opened[0]!.exitCode, 0, opened[0]!.stderr);
     const lines = opened[1]!.stdout.trim().split("\n");
     assert.deepEqual(lines.map(line => line.includes("(Bao task tab)")), lines.map(line => line.includes(`${base}/task`)), opened[1]!.stdout);
 
     await probe.send("Target.createTarget", { url: `${base}/owner?new` });
     for (const [command, args] of [["fill", ["#q", "Ada"]], ["click", ["#b"]]] as const) {
-      const [result] = await proxy.execute(command, [...args], { runId: proxy.activeRunId });
+      const { results: [result] } = await proxy.execute(command, [...args], { runId: proxy.activeRunId });
       assert.equal(result!.exitCode, 0, result!.stderr);
     }
     const { targetInfos } = await probe.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets");
     const task = targetInfos.find(target => target.url === `${base}/task`)!.targetId;
     assert.equal(await evaluate(probe, task, "out.textContent"), "clicked, typed: Ada", "the tab the owner opened did not take the agent");
 
-    assert.equal((await proxy.execute("click", ["#pop"], { runId: proxy.activeRunId }))[0]!.exitCode, 0);
-    const [read] = await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
+    assert.equal((await proxy.execute("click", ["#pop"], { runId: proxy.activeRunId })).results[0]!.exitCode, 0);
+    const { results: [read] } = await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
     assert.match(read!.stdout, /Popup page/, "the agent follows the tab its click opened");
   } finally {
     await proxy.end();
@@ -272,13 +272,13 @@ test("on the owner's Chrome the agent uploads through an upload button and downl
   const w2 = path.join(root, "w2.pdf");
   await writeFile(w2, "W-2 bytes");
   const run = async (command: string, args: string[]) => {
-    const [result] = await proxy.execute(command, args, { runId: proxy.activeRunId });
+    const { results: [result] } = await proxy.execute(command, args, { runId: proxy.activeRunId });
     assert.equal(result!.exitCode, 0, `${command} ${args.join(" ")}: ${result!.stderr}`);
     return result!.stdout;
   };
   try {
     const { owner, ownerState } = await openOwnerTab(probe, `${base}/owner`);
-    assert.equal((await proxy.execute("open", [`${base}/files`], { browser: "current" }))[0]!.exitCode, 0);
+    assert.equal((await proxy.execute("open", [`${base}/files`], { browser: "current" })).results[0]!.exitCode, 0);
     const downloads = path.join(home, "downloads", proxy.activeRunId!);
 
     assert.match(await run("download", ["#attach", "export.csv"]), /Download saved to .+export\.csv/);
@@ -393,7 +393,7 @@ test("Running Chrome open returns only Bao's task tab, not every profile's tabs"
     assert.ok(pages.includes(sameProfileSecret), pages.join("\n"));
     assert.ok(pages.includes(otherProfileSecret), pages.join("\n"));
 
-    const opened = await proxy.execute("open", [`${base}/task`], { browser: "current", profile: "Profile 1" });
+    const opened = (await proxy.execute("open", [`${base}/task`], { browser: "current", profile: "Profile 1" })).results;
     assert.equal(opened[0]!.exitCode, 0, opened[0]!.stderr);
     const reply = opened.map(result => `${result.stdout}\n${result.stderr}`).join("\n");
     const tabLines = reply.split("\n").filter(line => /\[[^\]]+\]/.test(line) && line.includes("http"));
@@ -401,8 +401,8 @@ test("Running Chrome open returns only Bao's task tab, not every profile's tabs"
     assert.equal(tabLines.length, 1, reply);
     assert.doesNotMatch(reply, /personal-gmail-secret|live-oauth-code/);
 
-    const listed = await proxy.execute("tab", ["list"], { runId: proxy.activeRunId });
-    const json = await proxy.execute("tab", ["list", "--json"], { runId: proxy.activeRunId });
+    const listed = (await proxy.execute("tab", ["list"], { runId: proxy.activeRunId })).results;
+    const json = (await proxy.execute("tab", ["list", "--json"], { runId: proxy.activeRunId })).results;
     const shown = [listed, json].flat().map(result => `${result.stdout}\n${result.stderr}`).join("\n");
     assert.doesNotMatch(shown, /personal-gmail-secret|live-oauth-code/);
     assert.match(shown, /\(Bao task tab\)/);

@@ -227,10 +227,10 @@ test("one Running Chrome session makes one browser connection to Chrome, whateve
   t.after(() => proxy.end());
   const page = "data:text/html,<title>Task page</title><h1>Task</h1>";
   for (const session of [1, 2]) {
-    const opened = await proxy.execute("open", [page], { browser: "current", profile: "Default" });
+    const opened = (await proxy.execute("open", [page], { browser: "current", profile: "Default" })).results;
     assert.equal(opened[0]!.exitCode, 0, opened[0]!.stderr);
     const pollsBefore = polls.length;
-    const snapshot = await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
+    const snapshot = (await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).results;
     assert.match(snapshot[0]!.stdout, /Task page/);
     assert.equal(polls.length, pollsBefore, "a native command raises no sheet, so the helper does not look for one");
     await proxy.execute("close", [], { runId: proxy.activeRunId });

@@ -65,6 +65,60 @@ export interface ExecuteOptions {
   prompts?: readonly string[];
 }
 
+/** The step a call recorded or names, with its run's steps. A close also carries the run's last picture. */
+export interface CommandEvidence {
+  runId: string;
+  step: RecordedAgentBrowserCommand;
+  steps: readonly RecordedAgentBrowserCommand[];
+  lastPicture?: AgentBrowserRun["lastPicture"];
+}
+
+/** What a call tells the agent besides its native output. */
+export interface CallNotices {
+  /** The browser lines: what the result runs on. */
+  pick: string[];
+  /** The one short line `pick` gives every result after an open. A text-only client already read it in long form on that open. */
+  shortPick?: string;
+  /** The line about an owner wait Bao ended. */
+  endedWait?: string;
+  /** Bao refused the call because it named no run, or a run that is not the open session. */
+  refused?: { runId?: string };
+}
+
+/** One execute call's whole reply. A call that throws carries it on the error; read it with `failedReply`. */
+export interface CommandReply extends CallNotices {
+  results: AgentBrowserCommandResult[];
+  evidence?: CommandEvidence;
+  /** Where the command's download landed. */
+  saved?: string;
+  /** The owner page when the call returned, as `ownerPage` read it. */
+  owner?: OwnerWaitPage;
+  /** The session drives, or the call closed, the owner's own running Chrome. */
+  current: boolean;
+}
+
+const failedReplies = new WeakMap<object, CommandReply>();
+
+/** The reply of the execute call that threw `error`. */
+export function failedReply(error: unknown): CommandReply | undefined {
+  return typeof error === "object" && error !== null ? failedReplies.get(error) : undefined;
+}
+
+/** What one execute or finishTask call learned, for its reply. */
+interface CallState {
+  evidence?: CommandEvidence;
+  /** The session and command of the result. */
+  shown?: { session: Session; command: string };
+  /** What a failed open tried. */
+  notOpened?: string;
+  saved?: string;
+  /** Sign-in imports the command ran. */
+  imports: SignInImport[];
+  moved?: Moved;
+  endedWait?: string;
+  refused?: { runId?: string };
+}
+
 const SESSION_IDLE_MS = 10 * 60 * 1000;
 
 const FIXED_OPTIONS = new Set([
@@ -491,18 +545,13 @@ export class AgentBrowserProxy {
   private passing = false;
   private shotDepth = 0;
   private readonly cleanups = new WeakMap<Session, Promise<void>>();
-  private latest: { runId: string; step: RecordedAgentBrowserCommand; steps: readonly RecordedAgentBrowserCommand[]; lastPicture?: AgentBrowserRun["lastPicture"] } | undefined;
-  /** Where the latest command's download landed. */
-  get savedFile(): string | undefined { return this.saved; }
-  private saved: string | undefined;
-  get lastCommand(): typeof this.latest { return this.latest; }
+  /** What the current execute or finishTask call learned, for its reply. Each call starts a new one. */
+  private call: CallState = { imports: [] };
   get activeRunId(): string | undefined { return this.session?.recording.id; }
   /** Stores the agent's changes against a past run on the open run, when runId names it. */
   notePlan(runId: string, plan: RunPlan): void {
     if (this.session?.recording.id === runId) this.session.recording.notePlan(plan);
   }
-  /** The open session drives the owner's own running Chrome. */
-  get currentChrome(): boolean { return this.session?.kind === "current" || this.closedCurrent; }
   /** The sign-in or check page Bao is waiting on, or the latest one it waited on. URL and title only. */
   get ownerPage(): OwnerWaitPage | undefined {
     const session = this.session;
@@ -510,48 +559,52 @@ export class AgentBrowserProxy {
     return page && { ...page, ...(session?.ownerSince !== undefined ? { since: session.ownerSince } : {}) };
   }
   /**
-   * What the latest result runs on. An open names the route, Chrome app, user data, and profile and why, and what each sign-in
+   * What a call's result runs on. An open names the route, Chrome app, user data, and profile and why, and what each sign-in
    * import did; later commands name the route and profile in one short line; an open that failed names what Bao tried.
    */
-  get pickLines(): string[] {
-    if (this.notOpened) return [this.notOpened];
-    if (!this.shown) return [];
-    if (this.moved?.pick) return [pickLine(this.moved.pick)];
-    const { session, command } = this.shown;
-    const failed = this.moved ? [this.moved.line] : [];
+  private pickLines(call: CallState): string[] {
+    if (call.notOpened) return [call.notOpened];
+    if (!call.shown) return [];
+    if (call.moved?.pick) return [pickLine(call.moved.pick)];
+    const { session, command } = call.shown;
+    const failed = call.moved ? [call.moved.line] : [];
     if (command !== "open") return [shortPickLine(session.pick), ...failed];
     const whyMissed = session.missed ? [session.missed] : [];
     const from = session.pick.route === "bao" && session.pick.unread === undefined ? session.pick.profile?.directory : undefined;
     if (!from) return [pickLine(session.pick), ...whyMissed, ...failed];
-    const missed = this.imports.some((report) => report.error || !report.found && !report.storage);
+    const missed = call.imports.some((report) => report.error || !report.found && !report.storage);
     const fallback = missed && this.waitOf(session) === "off" && !session.moveError ? `If the site still asks for a sign-in, Bao moves this session to the owner's running Chrome over remote debugging on the same Chrome profile "${from}" by itself when it sees the wall or when you call wait_for_owner.` : "";
-    return [pickLine(session.pick), ...whyMissed, ...this.imports.map((report) => signInLine(report, from)), ...fallback ? [fallback] : [], ...failed];
+    return [pickLine(session.pick), ...whyMissed, ...call.imports.map((report) => signInLine(report, from)), ...fallback ? [fallback] : [], ...failed];
   }
-  /** The one short line pickLines gives every result after an open. A text-only client already read it in long form on that open. */
-  get shortPick(): string | undefined { return this.shown && shortPickLine(this.shown.session.pick); }
+  /** The notices a call's reply carries besides its native output. */
+  private notices(call: CallState): CallNotices {
+    return {
+      pick: this.pickLines(call),
+      ...call.shown ? { shortPick: shortPickLine(call.shown.session.pick) } : {},
+      ...call.endedWait ? { endedWait: call.endedWait } : {},
+      ...call.refused ? { refused: call.refused } : {},
+    };
+  }
+  private reply(call: CallState, results: AgentBrowserCommandResult[]): CommandReply {
+    const owner = this.ownerPage;
+    return {
+      results, ...this.notices(call),
+      ...call.evidence ? { evidence: call.evidence } : {},
+      ...call.saved ? { saved: call.saved } : {},
+      ...owner ? { owner } : {},
+      current: this.session?.kind === "current" || this.closedCurrent,
+    };
+  }
   /** The last session ended because Bao's task tab was closed, so the next open must name a browser. */
   private taskTabEnded = false;
   private closedCurrent = false;
-  /** The session and command of the latest result. */
-  private shown: { session: Session; command: string } | undefined;
-  /** What a failed open tried. */
-  private notOpened: string | undefined;
-  /** Sign-in imports the current command ran. */
-  private imports: SignInImport[] = [];
   /** The last session ended while a Bao profile or copy waited for the owner, so a Running Chrome open is its fallback. */
   private afterWall = false;
   /** The owner wait Bao ended, until a result says so. */
   private staleWait: string | undefined;
-  private endedLine: string | undefined;
-  /** The latest result's line about an owner wait Bao ended. */
-  get endedWait(): string | undefined { return this.endedLine; }
   /** The reconnect instruction for a run whose owner's Chrome ended or whose task tab closed. */
   private endedRuns = new Map<string, string>();
   private endedByNewer = new Set<string>();
-  private refusal: { runId?: string } | undefined;
-  /** A command Bao refused because it named no run, or a run that is not the open session. */
-  get refused(): { runId?: string } | undefined { return this.refusal; }
-  private moved: Moved | undefined;
   /**
    * The banner script on the waiting tab. Chrome runs it on the next document, including a reload
    * that keeps the same address and title. Absent when no wait is showing a banner.
@@ -700,27 +753,29 @@ export class AgentBrowserProxy {
     return () => { this.pendingCloses--; };
   }
 
-  /** Runs one command. */
-  async execute(command: unknown, args: unknown = [], options: ExecuteOptions = {}): Promise<AgentBrowserCommandResult[]> {
+  /** Runs one command and returns its whole reply. */
+  async execute(command: unknown, args: unknown = [], options: ExecuteOptions = {}): Promise<CommandReply> {
+    const call: CallState = this.call = { imports: [] };
+    try {
+      return this.reply(call, await this.runCommand(command, args, options));
+    } catch (error) {
+      if (typeof error === "object" && error !== null) failedReplies.set(error, this.reply(call, []));
+      throw error;
+    }
+  }
+
+  private async runCommand(command: unknown, args: unknown, options: ExecuteOptions): Promise<AgentBrowserCommandResult[]> {
     const { browser, visual = false, profile, snapshot = {}, runId, profileReason, why, task, prompts } = options;
-    this.endedLine = undefined;
-    this.refusal = undefined;
-    this.latest = undefined;
-    this.shown = undefined;
-    this.notOpened = undefined;
-    this.saved = undefined;
-    this.imports = [];
-    this.moved = undefined as Moved | undefined;
     if (command === "batch") throw new Error("batch runs each of its commands through execute; call execute once per command");
     const claimed = typeof runId === "string" ? runId.trim() : undefined;
     if (runId !== undefined && (typeof runId !== "string" || !claimed)) {
-      this.refusal = {};
+      this.call.refused = {};
       throw new Error("run_id must be the run id this chat's latest agent_browser result names");
     }
     // A call that does not name the open run must not learn that run from an error, a picture, or a browser line.
     const openRun = this.session?.recording.id;
     const foreign = openRun !== undefined && claimed !== openRun;
-    if (foreign) this.refusal = claimed === undefined ? {} : { runId: claimed };
+    if (foreign) this.call.refused = claimed === undefined ? {} : { runId: claimed };
     validateAgentBrowserCommand(command, args);
     const view = snapshotView(command, snapshot.find, snapshot.diff);
     if (browser !== undefined && (command !== "open" || !AGENT_BROWSERS.includes(browser as AgentBrowser))) {
@@ -743,7 +798,7 @@ export class AgentBrowserProxy {
     }
     // Snapshot, click, and the rest change nothing unless they name the open run. An open with no run_id starts a new task. An open that names a run a newer task ended does not.
     if (claimed !== undefined && this.endedByNewer.has(claimed)) {
-      this.refusal = { runId: claimed };
+      this.call.refused = { runId: claimed };
       return [{ stdout: JSON.stringify({ outcome: "closed", instruction: otherTaskClosed(claimed) }), stderr: "", exitCode: 0 }];
     }
     if (foreign && command !== "open") {
@@ -763,15 +818,15 @@ export class AgentBrowserProxy {
         }
         process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
       }
-      this.refusal = undefined;
+      this.call.refused = undefined;
     } else if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
-    this.endedLine = this.staleWait;
+    this.call.endedWait = this.staleWait;
     this.staleWait = undefined;
-    this.shown = this.session && { session: this.session, command: String(command) };
+    this.call.shown = this.session && { session: this.session, command: String(command) };
     const run = claimed;
     if (!this.session && command === "wait_for_owner" && run !== undefined) {
-      this.refusal = { runId: run };
-      this.shown = undefined;
+      this.call.refused = { runId: run };
+      this.call.shown = undefined;
       const reconnect = this.endedRuns.get(run);
       const instruction = reconnect ?? `${RUN_ENDED} Run ${run} is not Bao's open browser session.`;
       return [{ stdout: JSON.stringify({ outcome: "closed", instruction }), stderr: "", exitCode: 0 }];
@@ -821,7 +876,7 @@ export class AgentBrowserProxy {
     if (typeof task === "string") recording.noteTask(task);
     if (prompts?.length) recording.notePrompts(prompts);
     let step = continuing ? undefined : recording.begin(command as string, args, why);
-    if (step) this.latest = { runId: recording.id, step, steps: recording.steps };
+    if (step) this.call.evidence = { runId: recording.id, step, steps: recording.steps };
     if (!this.session) {
       try {
         const session = await this.start(recording, plan!, webSite(args[0]));
@@ -831,7 +886,7 @@ export class AgentBrowserProxy {
         if ("signIn" in session.chrome && session.chrome.signIn) this.imported(session, session.chrome.signIn);
         this.watch(session);
       } catch (error) {
-        this.notOpened = error instanceof RoutesFailed ? error.line
+        this.call.notOpened = error instanceof RoutesFailed ? error.line
           : failedPickLine(plan!.route, plan!.why, chromeApp(), plan!.route === "extension" ? undefined : plan!.profile);
         step!.failedToStart = true;
         await recording.complete(step!, [], this.options.home, async () => { throw error; }, error);
@@ -843,7 +898,7 @@ export class AgentBrowserProxy {
     }
     const session = this.session;
     if (!session) throw new Error("start agent-browser with open before sending commands");
-    this.shown = { session, command: command as string };
+    this.call.shown = { session, command: command as string };
     const ownerPrivate = continuing && command !== "close" && command !== "wait_for_owner" && this.waitOf(session) !== "off";
     clearTimeout(session.idleTimer);
     let commandDone!: () => void;
@@ -854,7 +909,7 @@ export class AgentBrowserProxy {
     const before = continuing && !ownerPrivate && command !== "wait_for_owner" ? await this.capturePage(session, "before") : undefined;
     if (continuing && !ownerPrivate) {
       step = recording.begin(command as string, args, why);
-      this.latest = { runId: recording.id, step, steps: recording.steps };
+      this.call.evidence = { runId: recording.id, step, steps: recording.steps };
     }
     let nativeArgs = args;
     const results: AgentBrowserCommandResult[] = [];
@@ -896,7 +951,7 @@ export class AgentBrowserProxy {
         // Refs from Bao's browser do not hold in the new tab, so an action waits for a fresh snapshot.
         if (opened && (this.waitOf(session) !== "off" || command !== "snapshot" && command !== "open")) {
           step = step ?? recording.steps.at(-1);
-          if (step) this.latest = { runId: recording.id, step, steps: recording.steps };
+          if (step) this.call.evidence = { runId: recording.id, step, steps: recording.steps };
           results.push(...this.waitOf(session) !== "off" ? this.ownerResult("halted", session) : [opened]);
           return results;
         }
@@ -908,7 +963,7 @@ export class AgentBrowserProxy {
       context.previousPage = session.page;
       if (command === "wait_for_owner") {
         const waited = await this.waitForOwnerCommand(session, ownerWaitTimeout(args[0] === undefined ? undefined : Number(args[0])));
-        if (step) this.latest = { runId: recording.id, step, steps: recording.steps };
+        if (step) this.call.evidence = { runId: recording.id, step, steps: recording.steps };
         results.push(...waited.results);
         failure = waited.failure;
         return results;
@@ -919,7 +974,7 @@ export class AgentBrowserProxy {
           const opened = await this.settleWall(session, { retry: true });
           if (opened) {
             step = step ?? recording.steps.at(-1);
-            if (step) this.latest = { runId: recording.id, step, steps: recording.steps };
+            if (step) this.call.evidence = { runId: recording.id, step, steps: recording.steps };
             results.push(...this.waitOf(session) !== "off" ? this.ownerResult("halted", session) : [opened]);
             return results;
           }
@@ -928,7 +983,7 @@ export class AgentBrowserProxy {
         }
       }
       step ??= recording.begin(command as string, nativeArgs, why);
-      this.latest = { runId: recording.id, step, steps: recording.steps };
+      this.call.evidence = { runId: recording.id, step, steps: recording.steps };
       if (command === "open") {
         const site = webSite(args[0]);
         if (continuing && site && this.bound(session, site)) {
@@ -951,9 +1006,9 @@ export class AgentBrowserProxy {
         if ((command === "click" || command === "fill") && !/^@?e\d+$/.test(target.trim())) context.element = await this.selectorElement(session, target);
         if (this.waitOf(session) !== "off") {
           const opened = await this.settleWall(session, { retry: true });
-          if (opened && this.moved?.site) {
+          if (opened && this.call.moved?.site) {
             step.native.command = "open";
-            step.native.args = [this.moved.site];
+            step.native.args = [this.call.moved.site];
             results.splice(0, results.length, ...this.waitOf(session) !== "off" ? this.ownerResult("halted", session) : [opened]);
             return results;
           }
@@ -978,7 +1033,7 @@ export class AgentBrowserProxy {
               : await this.runNative(session, command as string, nativeArgs);
         results.push(result);
         if (handedBack(result)) return result;
-        if (files?.saved && result.exitCode === 0) this.saved = files.saved;
+        if (files?.saved && result.exitCode === 0) this.call.saved = files.saved;
         if (command !== "close" && result.exitCode === 0) await this.noteWall(session, command === "open" ? webSite(args[0]) : undefined);
         return result;
       })();
@@ -997,7 +1052,7 @@ export class AgentBrowserProxy {
         }
       }
       // A close during an owner wait ends the session; it reports the close, not the wait.
-      if (this.waitOf(session) !== "off" && command !== "close" && (command === "open" || this.moved?.pick)) {
+      if (this.waitOf(session) !== "off" && command !== "close" && (command === "open" || this.call.moved?.pick)) {
         results.splice(0, results.length, ...this.ownerResult("halted", session));
         return results;
       }
@@ -1019,7 +1074,7 @@ export class AgentBrowserProxy {
         const agentClosedTab = command === "tab" && parseTabArgs(args).action === "close" && results.some((result) => result.exitCode === 0);
         results.splice(0, results.length, ...await this.endTaskTab(session));
         step ??= recording.begin(command as string, nativeArgs, why);
-        this.latest = { runId: recording.id, step, steps: recording.steps };
+        this.call.evidence = { runId: recording.id, step, steps: recording.steps };
         if (!agentClosedTab) failure = new Error("Bao's task tab was closed");
         return results;
       }
@@ -1028,15 +1083,15 @@ export class AgentBrowserProxy {
     } finally {
       try {
         if (step && step.endedAt === undefined) {
-          const kept = step.native.command === "open" ? this.moved?.failed : undefined;
+          const kept = step.native.command === "open" ? this.call.moved?.failed : undefined;
           await this.completeStep(session, step, kept?.result ? [...results, kept.result] : results, failure ?? kept?.error, {
             readLog: results.length > 0 && command !== "close" && command !== "wait_for_owner" && this.waitOf(session) === "off",
             privatePage: this.waitOf(session) !== "off" || command === "wait_for_owner",
             screenshot: () => this.screenshot(session, step!.native.command, visual),
-            context: { ...context, page: session.page, owner: this.ownerPage, current: session.kind === "current", ...this.moved?.pick ? { moved: this.moved.line } : {} },
+            context: { ...context, page: session.page, owner: this.ownerPage, current: session.kind === "current", ...this.call.moved?.pick ? { moved: this.call.moved.line } : {} },
             before,
           });
-          if (command === "close") this.latest = { runId: recording.id, step, steps: recording.steps, lastPicture: recording.lastPicture };
+          if (command === "close") this.call.evidence = { runId: recording.id, step, steps: recording.steps, lastPicture: recording.lastPicture };
         }
       } finally {
         commandDone();
@@ -1084,36 +1139,36 @@ export class AgentBrowserProxy {
   }
 
   /**
-   * Ends the open session when `runId` names it. Another run's id changes nothing and returns undefined with `refused` set; no
-   * run_id while a session is open is an error.
+   * Ends the open session when `runId` names it and returns the finished run's id. Another run's id changes nothing and returns
+   * no run id, with `refused` set; no run_id while a session is open is an error.
    */
-  async finishTask(outcome: AgentBrowserTaskOutcome, runId?: string): Promise<string | undefined> {
-    this.endedLine = undefined;
-    this.notOpened = undefined;
-    this.refusal = undefined;
-    this.shown = undefined;
+  async finishTask(outcome: AgentBrowserTaskOutcome, runId?: string): Promise<CallNotices & { runId?: string }> {
+    // The browser lines still name a move the latest command made.
+    const moved = this.call.moved;
+    const call: CallState = this.call = { imports: [], ...moved ? { moved } : {} };
+    const finished = (id?: string) => ({ ...this.notices(call), ...id ? { runId: id } : {} });
     const session = this.session;
     if (runId !== undefined && this.endedByNewer.has(runId)) {
-      this.refusal = { runId };
-      return undefined;
+      call.refused = { runId };
+      return finished();
     }
     if (session && runId !== session.recording.id) {
-      this.refusal = runId === undefined ? {} : { runId };
+      call.refused = runId === undefined ? {} : { runId };
       if (runId === undefined) throw new Error(runIdNeeded("finish_task"));
-      return undefined;
+      return finished();
     }
-    this.endedLine = this.staleWait;
+    this.call.endedWait = this.staleWait;
     this.staleWait = undefined;
     this.clearCurrentEnded();
     this.taskTabEnded = false;
-    this.shown = session && { session, command: "finish_task" };
-    if (!session) return undefined;
+    this.call.shown = session && { session, command: "finish_task" };
+    if (!session) return finished();
     session.outcome = outcome;
     try {
       await this.remove(session, this.keepOpenAtEnd());
       await session.recording.finish(outcome);
       this.drop(session);
-      return session.recording.id;
+      return finished(session.recording.id);
     } finally {
       this.endedRuns.delete(session.recording.id);
       this.clearCurrentEnded();
@@ -1128,7 +1183,7 @@ export class AgentBrowserProxy {
       await this.remove(this.session);
       return;
     }
-    const [result] = await this.execute("close", [], { runId: this.session.recording.id });
+    const { results: [result] } = await this.execute("close", [], { runId: this.session.recording.id });
     if (result!.exitCode !== 0) throw new Error("agent-browser close failed");
   }
 
@@ -1175,7 +1230,7 @@ export class AgentBrowserProxy {
         const unread = error instanceof Error ? error.message : String(error);
         return fallback ? fallbackPlan(unread) : { route: "bao", why, unread };
       }
-      if (!(error instanceof ChromeProfileQuestion)) this.notOpened = failedPickLine(route, why, chromeApp(), named === undefined ? undefined : { directory: named, root });
+      if (!(error instanceof ChromeProfileQuestion)) this.call.notOpened = failedPickLine(route, why, chromeApp(), named === undefined ? undefined : { directory: named, root });
       throw error;
     }
   }
@@ -1397,8 +1452,8 @@ export class AgentBrowserProxy {
       const next = copy
         ? `The page stays in the Chrome copy, without this site's sign-in. To try your running Chrome yourself, call agent_browser with ${JSON.stringify({ command: "close", run_id: session.recording.id })}, then with ${JSON.stringify(open)}.`
         : "The session stays in Bao's window; Bao tries again on the next wait_for_owner.";
-      const failed = this.moved?.failed;
-      this.moved = { line: `${stopped}. Bao could not continue in your running Chrome over remote debugging: ${session.moveError}. ${next}`, ...failed ? { failed } : {} };
+      const failed = this.call.moved?.failed;
+      this.call.moved = { line: `${stopped}. Bao could not continue in your running Chrome over remote debugging: ${session.moveError}. ${next}`, ...failed ? { failed } : {} };
       return undefined;
     };
     if (!profile) return fail("Bao could not read Chrome's profiles, so it does not know which Chrome profile to use");
@@ -1429,7 +1484,7 @@ export class AgentBrowserProxy {
         failure = error;
         if (!routeOpen && nativeOpen) {
           fail(error);
-          this.moved = { ...this.moved!, failed: { error, ...opened ? { result: opened } : {} } };
+          this.call.moved = { ...this.call.moved!, failed: { error, ...opened ? { result: opened } : {} } };
         }
         if (routeOpen && moving) await this.completeRouteOpen(moving, routeOpen, opened, failure, before);
         try { if (moving) await this.flushHar(moving); }
@@ -1450,7 +1505,7 @@ export class AgentBrowserProxy {
       this.watch(session);
       await this.rebindTakeover(session);
       session.moveError = undefined;
-      this.moved = { line: `${stopped}; continued in your running Chrome (Chrome profile "${profile.directory}", ${profile.name})${MOVED_FOR_MODEL}`, pick: next.pick, site };
+      this.call.moved = { line: `${stopped}; continued in your running Chrome (Chrome profile "${profile.directory}", ${profile.name})${MOVED_FOR_MODEL}`, pick: next.pick, site };
       try { await this.stopDaemon(old.stateDir); }
       catch (error) { process.stderr.write(`Bao could not stop the agent-browser daemon of its own window: ${error instanceof Error ? error.message : String(error)}\n`); }
       finally {
@@ -1494,7 +1549,7 @@ export class AgentBrowserProxy {
       readLog: true,
       privatePage: failure === undefined && this.waitOf(session) !== "off",
       screenshot: failure === undefined ? () => this.screenshot(session, "open") : async () => { throw failure; },
-      context: failure === undefined ? { moved: this.moved!.line } : {},
+      context: failure === undefined ? { moved: this.call.moved!.line } : {},
       before,
     });
   }
@@ -1890,7 +1945,7 @@ export class AgentBrowserProxy {
   }
 
   private imported(session: Session, report: SignInImport): SignInImport {
-    this.imports.push(report);
+    this.call.imports.push(report);
     session.recording.signInImported(report);
     return report;
   }
@@ -2639,8 +2694,8 @@ export class AgentBrowserProxy {
 
   /** The notch names the command the owner asked for. A tab list taken for a picture or for tracking is not that command. */
   private async announceStep(session: Session, command: string): Promise<void> {
-    if (this.shown?.command !== command || !this.takeover) return;
-    const step = this.latest?.runId === session.recording.id ? this.latest.step : undefined;
+    if (this.call.shown?.command !== command || !this.takeover) return;
+    const step = this.call.evidence?.runId === session.recording.id ? this.call.evidence.step : undefined;
     if (!step || step.endedAt !== undefined || step.native.command !== command) return;
     await this.takeover.activityLine(step.caption?.text || "Working…").catch(() => undefined);
   }
