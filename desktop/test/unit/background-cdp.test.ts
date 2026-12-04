@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import sharp from "sharp";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
-import { connectCdp } from "../../src/cdp-live/socket";
+import { connectCdp, serverFrame, ServerFrameDecoder } from "../../src/cdp-live/socket";
 import { keepBehind, openBackgroundCdp } from "../../src/engines/background-cdp";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { scaledMs } from "../runtime";
@@ -45,6 +45,61 @@ test("a refused Chrome debugging connection is retried before the agent gets a g
       socket.addEventListener("error", () => reject(new Error("agent connection failed")), { once: true });
     });
     assert.equal(attempts, 2);
+  } finally {
+    socket.close();
+    background.close();
+    await new Promise<void>((resolve) => chrome.close(() => resolve()));
+  }
+});
+
+test("the native daemon reads the agent's tab first in Chrome's target list, so its start leaves restored tabs alone", { timeout: scaledMs(5_000) }, async () => {
+  // The native daemon starts on the first page in Target.getTargets whose renderer answers, and enables its domains there.
+  // Chrome can list a restored tab first; one whose renderer hangs right after that answer held the daemon's start 30 s.
+  const targets = [
+    { targetId: "RESTORED-1", type: "page", url: "https://restored.test/1" },
+    { targetId: "WORKER", type: "service_worker", url: "https://restored.test/sw.js" },
+    { targetId: "AGENT", type: "page", url: "about:blank" },
+    { targetId: "RESTORED-2", type: "page", url: "https://restored.test/2" },
+  ];
+  const chrome = net.createServer((socket) => {
+    const frames = new ServerFrameDecoder();
+    let upgraded = false;
+    socket.on("data", (chunk: Buffer) => {
+      if (!upgraded) {
+        upgraded = true;
+        socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
+        return;
+      }
+      for (const frame of frames.push(chunk)) {
+        const command = JSON.parse(frame.text!) as { id: number; method: string; sessionId?: string };
+        const result = command.method === "Target.getTargets" ? { targetInfos: targets } : {};
+        socket.write(serverFrame(1, Buffer.from(JSON.stringify({ id: command.id, result, ...command.sessionId ? { sessionId: command.sessionId } : {} }))));
+      }
+    });
+  });
+  await new Promise<void>((resolve) => chrome.listen(0, "127.0.0.1", resolve));
+  const background = await openBackgroundCdp({ port: (chrome.address() as net.AddressInfo).port, browserPath: "/devtools/browser/fake" }, "AGENT");
+  const socket = new WebSocket(`ws://127.0.0.1:${background.endpoint.port}${background.endpoint.browserPath}`);
+  const replies = new Map<number, (result: { targetInfos?: { targetId: string }[] }) => void>();
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(String(event.data)) as { id: number; result: { targetInfos?: { targetId: string }[] } };
+    replies.get(message.id)?.(message.result);
+  });
+  const send = (id: number, method: string) => new Promise<{ targetInfos?: { targetId: string }[] }>((resolve) => {
+    replies.set(id, resolve);
+    socket.send(JSON.stringify({ id, method, params: {} }));
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", () => reject(new Error("agent socket failed")), { once: true });
+    });
+    for (const id of [1, 3]) {
+      const { targetInfos } = await send(id, "Target.getTargets");
+      assert.deepEqual(targetInfos!.map((target) => target.targetId), ["AGENT", "RESTORED-1", "WORKER", "RESTORED-2"],
+        "the agent's tab leads, and the rest keep Chrome's order");
+      assert.deepEqual(await send(id + 1, "Browser.getVersion"), {}, "other replies pass through");
+    }
   } finally {
     socket.close();
     background.close();
