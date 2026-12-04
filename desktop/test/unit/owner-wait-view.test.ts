@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runViewer, type RunSummary } from "../../src/app/views";
+import { runViewer, type RunSummary } from "../../src/app/browser/views";
 
 function ownerRun(args: string[]): RunSummary {
   return {

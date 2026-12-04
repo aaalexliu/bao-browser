@@ -2,7 +2,7 @@
 
 The trace view is a debug view of one run, laid out like [Playwright's trace viewer](https://playwright.dev/docs/trace-viewer). It is a page of its own, `/trace?run=<runId>` on the app's port, and it does not replace the run receipt. A receipt with step records links to it with Open trace. `&step=<n>` opens a step; with none, the view opens on the first failed step, or the first step. The Run link goes back to the receipt (`/?run=<runId>`).
 
-The view records nothing. It reads the run file, the step records, and the pictures that [agent_browser evidence](agent-browser-engine.md#evidence) describes. `desktop/src/app/trace-view.ts` builds the HTML, `desktop/src/app/trace-client.ts` is the page's script, and `desktop/src/app/public/trace.html` holds the styles.
+The view records nothing. It reads the run file, the step records, and the pictures that [agent_browser evidence](agent-browser-engine.md#evidence) describes. `desktop/src/app/browser/trace-view.ts` builds the HTML, `desktop/src/app/browser/trace-client.ts` is the page's script, and `desktop/src/app/browser/public/trace.html` holds the styles.
 
 ## What each part reads
 

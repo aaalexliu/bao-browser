@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import test, { type TestContext } from "node:test";
-import { doctorChecks, signer } from "../../src/app/doctor";
-import { openPermissionWindow, PERMISSION_ALREADY_OPEN, PERMISSION_OPENED } from "../../src/app/mac-permissions";
-import { applyTarget, chosenByFlags, detectOthers, detectTargets, parseSetup, pickInTerminal, setupMain, type Probe, type SetupIo, type Target } from "../../src/app/setup";
+import { doctorChecks, signer } from "../../src/app/host/doctor";
+import { openPermissionWindow, PERMISSION_ALREADY_OPEN, PERMISSION_OPENED } from "../../src/app/host/mac-permissions";
+import { applyTarget, chosenByFlags, detectOthers, detectTargets, parseSetup, pickInTerminal, setupMain, type Probe, type SetupIo, type Target } from "../../src/app/config/setup";
 
 interface Lab {
   probe: Probe;
@@ -85,8 +85,8 @@ test("flags pick targets by name and refuse unknown or blocked ones", (t) => {
 });
 
 test("the app comes from the server copy that runs setup, unless --app names one", () => {
-  assert.equal(parseSetup([], "/Applications/Bao.app/Contents/Resources/bao/src/app/setup.js").app, "/Applications/Bao.app");
-  assert.equal(parseSetup([], "/repo/desktop/dist/desktop/src/app/setup.js").app, "/Applications/Bao.app");
+  assert.equal(parseSetup([], "/Applications/Bao.app/Contents/Resources/bao/src/app/config/setup.js").app, "/Applications/Bao.app");
+  assert.equal(parseSetup([], "/repo/desktop/dist/desktop/src/app/config/setup.js").app, "/Applications/Bao.app");
   assert.equal(parseSetup(["--app", "/nowhere/Other Bao.app"]).app, "/nowhere/Other Bao.app");
 });
 

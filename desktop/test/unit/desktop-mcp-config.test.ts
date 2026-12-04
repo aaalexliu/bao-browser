@@ -5,8 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import fs = require("node:fs");
 import { getStaticTOMLValue, parseTOML } from "toml-eslint-parser";
-import { upsertCodexServer } from "../../src/app/codex-config";
-import { DesktopMcpInstaller, desktopMcpFile, editChatgpt, editClaude, type DesktopMcpClient } from "../../src/app/desktop-mcp-config";
+import { upsertCodexServer } from "../../src/app/config/codex-config";
+import { DesktopMcpInstaller, desktopMcpFile, editChatgpt, editClaude, type DesktopMcpClient } from "../../src/app/config/desktop-mcp-config";
 
 const launcher = "/Applications/Bao.app/Contents/MacOS/bao-mcp";
 

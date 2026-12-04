@@ -22,7 +22,7 @@ module.exports = {
       name: "no-domain-to-views",
       severity: "error",
       from: { path: "^desktop/src/v1/" },
-      to: { path: "^desktop/src/app/(views|view-types)\\.ts$" },
+      to: { path: "^desktop/src/app/browser/(views|view-types)\\.ts$" },
     },
   ],
   options: {

@@ -4,8 +4,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { allowBaoTools, CLAUDE_BAO_RULE } from "../../src/app/claude-settings";
-import { CODEX_APPROVAL_MODE, CODEX_TOOL_TIMEOUT_SEC, codexServerBlock, upsertCodexServer } from "../../src/app/codex-config";
+import { allowBaoTools, CLAUDE_BAO_RULE } from "../../src/app/config/claude-settings";
+import { CODEX_APPROVAL_MODE, CODEX_TOOL_TIMEOUT_SEC, codexServerBlock, upsertCodexServer } from "../../src/app/config/codex-config";
 import { scaledMs } from "../runtime";
 
 const cli = path.join(process.cwd(), "desktop/dist/desktop/src/app/cli.js");

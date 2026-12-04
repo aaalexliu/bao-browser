@@ -2,7 +2,7 @@
 // A page title is a page title. A read-back is a read-back. A click is a click.
 // A missing record stays missing.
 
-import { tabSentence } from "../v1/caption";
+import { tabSentence } from "../../v1/caption";
 
 export interface OutlineStep {
   id?: string;

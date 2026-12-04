@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mhtmlPage } from "../../src/app/mhtml-page";
+import { mhtmlPage } from "../../src/app/host/mhtml-page";
 import { ARCHIVE_PICTURE, sampleArchive } from "../support/mhtml";
 
 function decoded(uri: string): string {

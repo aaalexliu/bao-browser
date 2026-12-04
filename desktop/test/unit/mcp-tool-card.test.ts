@@ -17,7 +17,7 @@ import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as profiles from "../../src/engines/chrome-profile-copy";
-import { consolePane, runConsoleLines, type RunSummary } from "../../src/app/views";
+import { consolePane, runConsoleLines, type RunSummary } from "../../src/app/browser/views";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { firstPage } from "../support/first-page";

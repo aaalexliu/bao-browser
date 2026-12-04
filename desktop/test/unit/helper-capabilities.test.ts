@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rail } from "../../src/app/views";
+import { rail } from "../../src/app/browser/views";
 import { chromeHelper } from "../../src/cdp-live/ax";
 import { capabilityReport, remoteDebuggingBlock, usesScreenRecording } from "../../src/helper-capabilities";
 import { MacOsHelper } from "../../src/proxy/os-macos";

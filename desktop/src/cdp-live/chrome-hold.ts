@@ -14,7 +14,7 @@ import { chmod, mkdir, rm } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { appBundleOf } from "../app/bundle";
+import { appBundleOf } from "../app/host/bundle";
 import { chromeDataPath } from "../chrome-access";
 import type { CurrentChrome } from "./current-chrome";
 import { REMOTE_CHECKBOX } from "./consent";

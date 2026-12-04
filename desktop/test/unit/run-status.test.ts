@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runKind, runsList, statusLabel, type RunSummary } from "../../src/app/views";
+import { runKind, runsList, statusLabel, type RunSummary } from "../../src/app/browser/views";
 
 function run(status: string): RunSummary {
   return { id: "run", workflowId: "wf", status };

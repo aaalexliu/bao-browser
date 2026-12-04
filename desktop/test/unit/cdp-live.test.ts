@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { liveShotUrl, publicLiveSession, liveLabel, shotNameOk } from "../../src/cdp-live/live-record";
 import { acquireCdpLock, lockIsStale, lockText, parseLock, releaseCdpLock } from "../../src/cdp-live/lock";
-import { liveSessionView, screenFromQuery } from "../../src/app/live-view";
+import { liveSessionView, screenFromQuery } from "../../src/app/browser/live-view";
 import {
   checkboxReach,
   dialogFromNodes,

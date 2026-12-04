@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { testChromium as chromium } from "../../src/test-browser.js";
 import { startApp } from "../../src/app/server";
-import { desktopMcpFile } from "../../src/app/desktop-mcp-config";
+import { desktopMcpFile } from "../../src/app/config/desktop-mcp-config";
 import { scaledMs } from "../runtime";
 
 test("Settings previews and confirms desktop config changes on an isolated HOME", { timeout: scaledMs(90_000) }, async () => {

@@ -7,11 +7,11 @@ import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync
 import path from "node:path";
 import { emitKeypressEvents } from "node:readline";
 import { getStaticTOMLValue, parseTOML } from "toml-eslint-parser";
-import { baoUserHome } from "../home";
-import { openPermissionWindow, PERMISSION_OPENED } from "./mac-permissions";
-import { firstPrompt } from "./welcome-tour";
+import { baoUserHome } from "../../home";
+import { openPermissionWindow, PERMISSION_OPENED } from "../host/mac-permissions";
+import { firstPrompt } from "../browser/welcome-tour";
 import { agentMain, codexConfigFile, writeConfig, type AgentIo } from "./agent-config";
-import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./bundle";
+import { appBundleOf, DEFAULT_APP, mcpLauncher } from "../host/bundle";
 import { DesktopMcpInstaller, desktopMcpFile, editClaude } from "./desktop-mcp-config";
 
 export const SETUP_USAGE = "usage: bao setup [--app /Applications/Bao.app] [--agents claude-code,codex,claude-desktop,cursor | --yes | --none]";

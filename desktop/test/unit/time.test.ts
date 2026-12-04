@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
-import { consolePane, importCard, networkPane, runsList } from "../../src/app/views";
+import { emptyLogin, loginsScreen } from "../../src/app/browser/logins-view";
+import { consolePane, importCard, networkPane, runsList } from "../../src/app/browser/views";
 
 const AT = Date.parse("2026-10-22T04:50:16.442Z");
 const NOW = Date.parse("2026-10-22T05:13:00.000Z");

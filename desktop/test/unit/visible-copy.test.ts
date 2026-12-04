@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
-import { networkPane, runViewer } from "../../src/app/views";
+import { emptyLogin, loginsScreen } from "../../src/app/browser/logins-view";
+import { networkPane, runViewer } from "../../src/app/browser/views";
 import { controlKey, expandControlKey, loopbackPlace, visibleCopy } from "../../src/v1/visible-copy";
 
 const LISTEN = "http://127.0.0.1:4787/fixture";

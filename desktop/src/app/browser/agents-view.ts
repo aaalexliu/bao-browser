@@ -1,7 +1,7 @@
 // The copy for each agent row, shared by the welcome tour's Connect page and Settings > Agents.
 
-import type { AgentRow } from "./agents";
-import type { TargetId } from "./setup";
+import type { AgentRow } from "../config/agents";
+import type { TargetId } from "../config/setup";
 import { esc } from "./views";
 
 const NAMES: Record<TargetId, string> = {

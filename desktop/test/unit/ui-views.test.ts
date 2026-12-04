@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attentionCount, commandItems, consolePane, htmlEsc, importErrorCard, plainFailure, rail, runsList, type RunSummary, runViewer, stopHeadline } from "../../src/app/views";
-import { importErrorView } from "../../src/app/import-error";
-import { liveSessionView } from "../../src/app/live-view";
-import { emptyLogin, loginsScreen } from "../../src/app/logins-view";
+import { attentionCount, commandItems, consolePane, htmlEsc, importErrorCard, plainFailure, rail, runsList, type RunSummary, runViewer, stopHeadline } from "../../src/app/browser/views";
+import { importErrorView } from "../../src/app/browser/import-error";
+import { liveSessionView } from "../../src/app/browser/live-view";
+import { emptyLogin, loginsScreen } from "../../src/app/browser/logins-view";
 import { ownerStopMessage, ownerStopText } from "../../src/v1/stop-copy";
 import { testChromium } from "../../src/test-browser.js";
 

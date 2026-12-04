@@ -1,9 +1,9 @@
 // Logins screen. Profiles and saved sites. Cookie values never appear here.
 
-import type { BotCookiePolicy, PublicImportResult, PublicPreview, PublicProfile, SiteLoginConfig } from "../login-import/types";
-import { formatWhen } from "../v1/time";
-import { controlKey } from "../v1/visible-copy";
-import { ownerStopMessage } from "../v1/stop-copy";
+import type { BotCookiePolicy, PublicImportResult, PublicPreview, PublicProfile, SiteLoginConfig } from "../../login-import/types";
+import { formatWhen } from "../../v1/time";
+import { controlKey } from "../../v1/visible-copy";
+import { ownerStopMessage } from "../../v1/stop-copy";
 import { esc, htmlEsc } from "./views";
 
 export interface SavedSite extends SiteLoginConfig {

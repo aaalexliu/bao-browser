@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import path from "node:path";
-import { mcpLauncher } from "./bundle";
+import { mcpLauncher } from "../host/bundle";
 import { applyTarget, defaultProbe, detectTargets, RESTART, type Probe, type TargetId } from "./setup";
 
 /** `other`: the agent starts a different bao-mcp, such as another copy of Bao.app. */

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { runViewer } from "../../src/app/views";
+import { runViewer } from "../../src/app/browser/views";
 import { uncapturablePage } from "../../src/engines/agent-browser-proxy";
 import { AgentBrowserRun, type RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { getRun } from "../../src/mcp/catalog";

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { productWindowTitle } from "../../src/app/views";
+import { productWindowTitle } from "../../src/app/browser/views";
 import { scaledMs } from "../runtime";
 
 function macCompileSkip(): string | false {
@@ -76,7 +76,7 @@ test("the native window keeps navigation, reopen, editing, downloads and server 
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root };
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "CURSOR_API_KEY"]) delete env[key];
-    const out = execFileSync(bin, [path.join(process.cwd(), "desktop/src/app/public/index.html")], { env, encoding: "utf8", timeout: scaledMs(20_000) });
+    const out = execFileSync(bin, [path.join(process.cwd(), "desktop/src/app/browser/public/index.html")], { env, encoding: "utf8", timeout: scaledMs(20_000) });
     assert.match(out, /^ok native window policy, reopen, menus, downloads and server cleanup\n$/);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -261,10 +261,10 @@ test("bao-mcp built into a Bao.app answers MCP from the app's library, not the a
 
 test("the product window title is Bao", () => {
   assert.equal(productWindowTitle(), "Bao");
-  const client = readFileSync(path.join(process.cwd(), "desktop/src/app/client.ts"), "utf8");
+  const client = readFileSync(path.join(process.cwd(), "desktop/src/app/browser/client.ts"), "utf8");
   assert.match(client, /productWindowTitle\(\)/);
   assert.equal(client.includes("location.origin"), false);
-  const html = readFileSync(path.join(process.cwd(), "desktop/src/app/public/index.html"), "utf8");
+  const html = readFileSync(path.join(process.cwd(), "desktop/src/app/browser/public/index.html"), "utf8");
   assert.match(html, /<title>Bao<\/title>/);
   assert.match(html, /select\s*\{\s*min-height:\s*32px;/);
 });

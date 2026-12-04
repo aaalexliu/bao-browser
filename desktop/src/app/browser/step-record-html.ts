@@ -1,5 +1,5 @@
 // HTML for one step's stored record in the run receipt. The browser script fills it in when the owner opens the step's section.
-import type { FieldRow, PageFacts, PageMap, Phase, RequestRow, StepRecordView } from "./step-record-view";
+import type { FieldRow, PageFacts, PageMap, Phase, RequestRow, StepRecordView } from "../host/step-record-view";
 import { esc } from "./views";
 
 const SHOWN_REQUESTS = 10;
