@@ -12,7 +12,7 @@ import type { RunRecordIndex } from "./step-record-view";
 import type { UpdateView } from "./update";
 import { ROUTE_LABELS } from "../engines/route-labels";
 import { shellPlaces, shellScreen, shellScreens, type Screen } from "./shell-navigation";
-import type { ImportLoginError } from "../v1/import-login-error";
+import type { ImportLoginError } from "../login-import/site-login-error";
 import { ownerWaitTimeout } from "../cdp-live/owner-wait";
 import { formatClock, formatTime, formatWhen } from "../v1/time";
 import { runTotals } from "../v1/run-totals";

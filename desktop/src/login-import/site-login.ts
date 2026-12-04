@@ -3,7 +3,7 @@
 // domain. The keychain password and cookie values stay in memory for the
 // inject call. They are not written to the audit file or to logs.
 
-import { createDecipheriv, createHash, pbkdf2Sync } from "node:crypto";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { ChromeFolderDenied } from "../chrome-access";
 import { ChromeMissing } from "../launch";
 import { boundCookie } from "../engines/bound-sign-in";
+import { decryptAes, deriveAesKey, MAC_ITERATIONS } from "./crypto";
 
 export interface ChromeProfile {
   directory: string;
@@ -145,10 +146,6 @@ export function cookiesDbPath(userDataDir: string, directory: string): string {
   throw new Error("Chrome cookies database was not found for that profile");
 }
 
-export function deriveChromeKey(password: string): Buffer {
-  return pbkdf2Sync(password, "saltysalt", 1003, 16, "sha1");
-}
-
 /** Chrome Safe Storage key from the login keychain. macOS prompts. The key is not saved. */
 export function readChromeSafeStoragePassword(): string {
   try {
@@ -167,7 +164,11 @@ export function readChromeSafeStoragePassword(): string {
   }
 }
 
-/** Chrome prepends SHA-256(host_key) to the cookie value before encrypting. */
+/**
+ * Chrome prepends SHA-256(host_key) to the cookie value before encrypting.
+ * This import strips a matching hash and keeps any other plaintext whole, so it
+ * needs no meta version. `decryptCookieValue` in ./crypto checks it by meta version.
+ */
 export function cookieValueFromPlain(plain: Buffer, hostKey?: string): string {
   if (hostKey) {
     const hash = createHash("sha256").update(hostKey).digest();
@@ -182,14 +183,9 @@ export function decryptV10(encrypted: Uint8Array, key: Buffer, hostKey?: string)
   if (encrypted.byteLength < 4) throw new Error("could not decrypt cookies");
   const prefix = Buffer.from(encrypted.subarray(0, 3)).toString("latin1");
   if (prefix !== "v10") throw new Error("unsupported cookie encryption");
-  try {
-    const iv = Buffer.alloc(16, " ");
-    const decipher = createDecipheriv("aes-128-cbc", key, iv);
-    const plain = Buffer.concat([decipher.update(Buffer.from(encrypted.subarray(3))), decipher.final()]);
-    return cookieValueFromPlain(plain, hostKey);
-  } catch {
-    throw new Error("could not decrypt cookies");
-  }
+  const plain = decryptAes(Buffer.from(encrypted.subarray(3)), key);
+  if (!plain) throw new Error("could not decrypt cookies");
+  return cookieValueFromPlain(plain, hostKey);
 }
 
 const CHROME_EPOCH_SECONDS = 11644473600;
@@ -361,7 +357,7 @@ export async function loadChromeSiteCookies(opts: {
 }): Promise<{ cookies: SiteCookie[]; audit: ImportAudit }> {
   const domain = assertDomain(opts.domain);
   const source = cookiesDbPath(opts.userDataDir, opts.profileDir);
-  const key = deriveChromeKey(opts.password);
+  const key = deriveAesKey(opts.password, MAC_ITERATIONS);
   try {
     const cookies = await withCookiesCopy(source, (dbPath) => {
       const rows = readSiteCookieRows(dbPath, domain);
