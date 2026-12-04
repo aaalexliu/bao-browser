@@ -77,6 +77,9 @@ test("Running Chrome open returns once the page is usable while an image never f
     return evaluate<string>(probe, targetInfos.find(target => target.url === url)!.targetId, expression);
   };
   try {
+    // The owner's tab. Bao reads the profile from a hidden chrome://version tab, which Chrome refuses while it has no tab
+    // or worker to debug. Bao then opens its task tab through Chrome's command line, a headed launch the guard refuses.
+    await probe.send("Target.createTarget", { url: "about:blank" });
     for (const route of ["/first", "/next"]) {
       const [opened] = await proxy.execute("open", [`${base}${route}`], route === "/first" ? "current" : undefined, false, undefined, {}, proxy.activeRunId);
       assert.equal(opened!.exitCode, 0, opened!.stderr);
