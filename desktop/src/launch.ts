@@ -596,7 +596,7 @@ interface OwnedChromeProcessOptions {
 /**
  * Readies a Bao-owned profile while its Chrome is stopped. It is never the daily profile, and it holds no Google sign-in, no Times
  * cookie, and no cookie of a site in `boundSites`: a copied Google session signs the owner out, and the Times counts another device.
- * Returns the switches that keep its session cookies.
+ * Returns the switches that keep its session cookies. Throws when it cannot remove those cookies, so Chrome does not start with them.
  */
 function prepareOwnedProfile(userDataDir: string, preserveRestoredTabs = false, boundSites: readonly string[] = []): string[] {
   assertNotDailyChrome(userDataDir);
@@ -605,7 +605,9 @@ function prepareOwnedProfile(userDataDir: string, preserveRestoredTabs = false, 
   // A copy brings its own Preferences, so it needs only the switch.
   const keep = preserveRestoredTabs ? ["--restore-last-session"] : keepSessionCookies(userDataDir);
   try { deleteCookieRows(path.join(userDataDir, "Default"), { sites: boundSites }); }
-  catch (error) { console.error(`Bao could not remove Google and Times sign-ins from its profile: ${error instanceof Error ? error.message : String(error)}`); }
+  catch (error) {
+    throw new Error(`Bao could not remove Google and Times sign-ins from its profile at ${userDataDir}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
   return keep;
 }
 
