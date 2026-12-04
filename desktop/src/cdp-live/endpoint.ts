@@ -93,12 +93,13 @@ export interface VersionProbe {
 
 /** The browser path from a /json/version body, when that body names one. */
 export function browserPathFromVersion(body: string): string | undefined {
-  let parsed: { webSocketDebuggerUrl?: unknown };
-  try { parsed = JSON.parse(body) as { webSocketDebuggerUrl?: unknown }; }
+  let parsed: unknown;
+  try { parsed = JSON.parse(body); }
   catch { return undefined; }
-  if (typeof parsed.webSocketDebuggerUrl !== "string") return undefined;
+  const url = parsed && typeof parsed === "object" && "webSocketDebuggerUrl" in parsed ? parsed.webSocketDebuggerUrl : undefined;
+  if (typeof url !== "string") return undefined;
   try {
-    const browserPath = new URL(parsed.webSocketDebuggerUrl).pathname;
+    const browserPath = new URL(url).pathname;
     return browserPath.startsWith("/devtools/browser") ? browserPath : undefined;
   } catch { return undefined; }
 }
