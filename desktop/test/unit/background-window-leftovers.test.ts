@@ -5,7 +5,7 @@ import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { AgentBrowserProxy, frontApplication, parseFrontPid } from "../../src/engines/agent-browser-proxy";
+import { AgentBrowserProxy, frontApplication, parseFrontPid, type AgentBrowserCommandResult } from "../../src/engines/agent-browser-proxy";
 import { openBackgroundCdp } from "../../src/engines/background-cdp";
 import * as copyFront from "../../src/engines/copy-front";
 import * as profiles from "../../src/engines/chrome-profile-copy";
@@ -101,11 +101,11 @@ function followSend(t: TestContext, cdp: CdpSocket): void {
   t.mock.method(cdp, "sendUntilProgress", (method: string, params?: Record<string, unknown>, sessionId?: string) => cdp.send(method, params ?? {}, sessionId));
 }
 
-function instruction(result: Awaited<ReturnType<AgentBrowserProxy["execute"]>>): string {
+function instruction(result: readonly AgentBrowserCommandResult[]): string {
   return (JSON.parse(result[0]!.stdout) as { instruction: string }).instruction;
 }
 
-function outcome(result: Awaited<ReturnType<AgentBrowserProxy["execute"]>>): string {
+function outcome(result: readonly AgentBrowserCommandResult[]): string {
   return (JSON.parse(result[0]!.stdout) as { outcome: string }).outcome;
 }
 
@@ -201,7 +201,7 @@ test("a handoff skips the Dock raise when Bao's Chrome is already the front app"
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
-    const result = await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" });
+    const result = (await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" })).results;
     assert.equal(outcome(result), "halted");
     assert.equal(methods.includes("Target.activateTarget"), true);
     assert.equal(methods.includes("Browser.setWindowBounds"), false);
@@ -246,7 +246,7 @@ test("a copy handoff brings that copy forward and does not Dock-cycle its window
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
-    const result = await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" });
+    const result = (await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" })).results;
     assert.equal(outcome(result), "halted");
     if (process.platform === "darwin") assert.equal(brought, 1, "a copy handoff still brings that copy forward");
     else assert.equal(brought, 0, "a non-Mac handoff does not bring the copy forward");
@@ -293,7 +293,7 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
         armed += 1;
         if (armed === 1) throw new Error("no page yet");
         probe = false;
-        const shot = await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
+        const shot = (await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).results;
         nested = instruction(shot);
         throw new Error("probe done");
       }
@@ -308,11 +308,11 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
     return cdp;
   });
   try {
-    const first = await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" });
+    const first = (await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" })).results;
     assert.equal(outcome(first), "halted");
     if (process.platform === "darwin") assert.match(instruction(first), /brought this window to the front/);
     page = { url: "http://127.0.0.1/done", title: "Done" };
-    const ready = await proxy.execute("wait_for_owner", ["5000"], { runId: proxy.activeRunId });
+    const ready = (await proxy.execute("wait_for_owner", ["5000"], { runId: proxy.activeRunId })).results;
     assert.equal(outcome(ready), "ready");
     page = { url: "http://127.0.0.1/login", title: "Sign in" };
     probe = true;

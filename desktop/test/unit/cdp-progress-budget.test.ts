@@ -245,7 +245,7 @@ else process.stdout.write('ok');
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable });
   const started = Date.now();
   try {
-    const [opened] = await proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" });
+    const { results: [opened] } = await proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" });
     const elapsed = Date.now() - started;
     assert.equal(opened!.exitCode, 0, opened!.stderr.slice(0, 200));
     assert.equal(await readFile(marker, "utf8"), "done");

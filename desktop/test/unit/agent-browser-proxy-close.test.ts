@@ -83,7 +83,7 @@ ${LIST_TARGETS}
     process.exitCode = 1;
   `, { mode: 0o700 });
   proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot: path.join(root, "source"), executable });
-  assert.equal((await proxy.execute("open", [], { browser: "current" }))[0]!.exitCode, 1);
+  assert.equal((await proxy.execute("open", [], { browser: "current" })).results[0]!.exitCode, 1);
   stateDir = await fs.readFile(stateMarker, "utf8");
   const remove = fs.rm;
   t.mock.method(fs, "rm", async (file: Parameters<typeof rm>[0], options: Parameters<typeof rm>[1]) => {
@@ -136,16 +136,16 @@ test("a close after the owner's Chrome ended still names the owner's Chrome", { 
   await writeFile(executable, `#!${process.execPath}\nprocess.exitCode = 1;\n`, { mode: 0o700 });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot: path.join(root, "source"), executable });
   t.after(async () => { await proxy.end().catch(() => undefined); await rm(root, { recursive: true, force: true }); });
-  await proxy.execute("open", [], { browser: "current" });
-  assert.equal(proxy.currentChrome, true);
+  const reply = await proxy.execute("open", [], { browser: "current" });
+  assert.equal(reply.current, true);
   resolveClosed();
   detached = true;
   while (proxy.activeRunId) await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(proxy.currentChrome, false, "no session and no close yet");
-  assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0);
-  assert.equal(proxy.currentChrome, true, "the close after the owner's Chrome ended belongs to that route");
-  await proxy.execute("close", [], { runId: proxy.activeRunId });
-  assert.equal(proxy.currentChrome, false, "a later close has no ended route left");
+  const reply2 = await proxy.execute("close", [], { runId: proxy.activeRunId });
+  assert.equal(reply2.results[0]!.exitCode, 0);
+  assert.equal(reply2.current, true, "the close after the owner's Chrome ended belongs to that route");
+  const reply3 = await proxy.execute("close", [], { runId: proxy.activeRunId });
+  assert.equal(reply3.current, false, "a later close has no ended route left");
 });
 
 test("window close awaits owned cleanup before browser choice and reopening", { timeout: scaledMs(30_000) }, async (t) => {
@@ -200,7 +200,7 @@ if (command === 'tab' && args.includes('--json')) {
   const proxy = new AgentBrowserProxy({ home, sourceRoot, executable });
   try {
     await proxy.execute("open", [], { browser: "copy" });
-    assert.equal((await proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId }))[0]!.stdout, "native success\n");
+    assert.equal((await proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId })).results[0]!.stdout, "native success\n");
     await assert.rejects(proxy.execute("open", [], { browser: "current", runId: proxy.activeRunId }), /close the current session before choosing a different browser/);
     const chrome = chromes[0]!;
     const endpoint = await readDevToolsActivePort(chrome.portFile);
@@ -228,9 +228,9 @@ if (command === 'tab' && args.includes('--json')) {
     assert.ok(startupError instanceof Error);
     assert.equal(startupError.message, "current startup reached");
     assert.equal(currentStarts, 1);
-    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0, "close after manual window close succeeds");
-    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0, "repeated close succeeds");
-    const reopened = await proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId });
+    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 0, "close after manual window close succeeds");
+    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 0, "repeated close succeeds");
+    const reopened = (await proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId })).results;
     assert.equal(reopened[0]!.stdout, "native success\n");
     assert.equal(chromes.length, 2);
     assert.notEqual(copies[0], copies[1]);
@@ -294,13 +294,13 @@ if (command === 'tab' && args.includes('--json')) {
     assert.ok(stoppedPid, "the synthetic browser PID must be known before stopping it");
     const stateDir = (await readFile(statesFile, "utf8")).trim();
     process.kill(stoppedPid, "SIGSTOP");
-    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId }))[0]!.exitCode, 0);
+    assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 0);
     assert.equal(chromes[0]!.isClosed(), true);
     assert.equal(launch.pidsForDataDir(copy).length, 0, "close must await every exact-profile process, including a stopped browser");
     await assert.rejects(access(copy), /ENOENT/, "the stopped browser's copy is removed only after its processes exit");
     await assert.rejects(access(stateDir), /ENOENT/);
     assert.ok(new Library(home).listRuns().every((run) => run.status === "passed"));
-    const reopened = await proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId });
+    const reopened = (await proxy.execute("open", [], { browser: "copy", runId: proxy.activeRunId })).results;
     assert.equal(reopened[0]!.stdout, "native success\n");
     assert.equal(chromes.length, 2);
     assert.notEqual(copies[0], copies[1]);
