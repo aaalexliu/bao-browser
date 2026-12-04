@@ -211,15 +211,39 @@ main().catch((error) => { console.error(error); process.exitCode = 1; });
   }
 });
 
+/**
+ * Returns once the restored tab at `url` runs its endless loop. Until its script starts, the tab answers a probe, and Chrome
+ * loads a restored tab it deferred when that probe arrives. So a request the server saw does not mean the renderer is stuck.
+ */
+async function untilStuck(portFile: string, url: string): Promise<void> {
+  const endpoint = await readDevToolsActivePort(portFile);
+  const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
+  try {
+    const deadline = Date.now() + scaledMs(10_000);
+    let targetId: string | undefined;
+    while (!(targetId = (await cdp.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets")).targetInfos.find(target => target.url === url)?.targetId)) {
+      if (Date.now() > deadline) throw new Error(`Chrome did not restore ${url}`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+    const answers = () => cdp.send("Runtime.evaluate", { expression: "1" }, sessionId, 300).then(() => true, (error: Error) => {
+      if (!/cdp timeout/.test(error.message)) throw error;
+      return false;
+    });
+    while (await answers()) {
+      if (Date.now() > deadline) throw new Error(`${url} never started its loop`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  } finally { cdp.close(); }
+}
+
 test("pass-through open lists every restored tab even when an unrelated renderer never answers", { timeout: scaledMs(30_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-stalled-start-"));
   const sourceRoot = path.join(root, "source");
   let block = false;
-  let blockedRequests = 0;
   const server = createServer((request, response) => {
     response.setHeader("Content-Type", "text/html");
     const blocked = block && request.url === "/blocked";
-    if (blocked) blockedRequests++;
     response.end(`<!doctype html><title>${request.url}</title><h1>Local restored tab</h1>${blocked ? "<script>while (true) {}</script>" : ""}`);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -232,12 +256,14 @@ test("pass-through open lists every restored tab even when an unrelated renderer
   block = true;
   const launch = launches.launchOwnedChromeEndpoint;
   let copyDir = "";
-  t.mock.method(launches, "launchOwnedChromeEndpoint", (options: Parameters<typeof launch>[0]) => {
+  t.mock.method(launches, "launchOwnedChromeEndpoint", async (options: Parameters<typeof launch>[0]) => {
     copyDir = options.userDataDir;
     assert.equal(options.headless, false, "product pass-through stays visible");
     assert.equal(options.loadExtensions, false);
     assert.equal(options.preserveRestoredTabs, true);
-    return launch({ ...options, headless: true });
+    const launched = await launch({ ...options, headless: true });
+    await untilStuck(launched.portFile, `${base}/blocked`);
+    return launched;
   });
   t.mock.method(chromium, "connectOverCDP", () => { throw new Error("pass-through must not attach Playwright"); });
   // A native CLI stand-in reads only Chrome's browser-level target inventory.
@@ -267,19 +293,6 @@ if (command === 'tab') {
     const tabs = parsed.data.tabs;
     assert.equal(tabs.length, 3, "both restored tabs stay beside the agent's new tab");
     for (const url of [`${base}/blocked`, `${base}/ready`]) assert.ok(tabs.some(tab => tab.url === url), url);
-    const deadline = Date.now() + scaledMs(5000);
-    while (blockedRequests === 0 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
-    assert.ok(blockedRequests > 0, "the restored blocked renderer must have started");
-    const endpoint = await readDevToolsActivePort(path.join(copyDir, "DevToolsActivePort"));
-    const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
-    try {
-      const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", {
-        targetId: tabs.find(tab => tab.url === `${base}/blocked`)!.targetId, flatten: true,
-      });
-      await assert.rejects(cdp.send("Runtime.evaluate", { expression: "1 + 1" }, sessionId, 300), /cdp timeout/);
-      const { targetInfos } = await cdp.send<{ targetInfos: { type: string }[] }>("Target.getTargets");
-      assert.equal(targetInfos.filter(target => target.type === "page").length, 3);
-    } finally { cdp.close(); }
     assert.equal(await readFile(path.join(sourceRoot, "Default", "Preferences"), "utf8"), before);
   } finally {
     proxy.disconnect();
