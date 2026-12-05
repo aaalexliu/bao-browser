@@ -69,7 +69,7 @@ function chromeFolderRow(view: SettingsView): string {
   const agents = access.certSigned ? "Agents that start Bao use this switch too." : app === "Bao" ? "Agents use their own app's switch, such as ChatGPT for Codex." : "";
   return row(
     `<b>Google Chrome's folder</b><p>Optional. Lets Bao import a site's sign-in from Chrome and use Running Chrome. macOS 27 and later ask first.${agents ? ` ${agents}` : ""}</p>${fix}`,
-    `<span class="settings-permission${allowed ? " allowed" : ""}">${allowed ? "✓ Allowed" : "Not allowed"}</span><button type="button" class="mac-permissions-setup">Set up</button>`, "folder");
+    `<span class="settings-permission${allowed ? " allowed" : ""}">${allowed ? "✓ Allowed" : "Not allowed"}</span><button id="chrome-folder-setup" type="button" class="mac-permissions-setup">Set up</button>`, "folder");
 }
 
 function row(copy: string, control: string, glyph = ""): string {
@@ -86,11 +86,11 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
   const accessibility = mac && helper ? view.helper?.accessibility ? "Allowed" : "Not allowed" : mac ? "Helper unavailable" : "Mac only";
   const sites = view.sites.map((site) => row(
     `<b>${esc(site.origin.replace(/^https?:\/\//, ""))}</b><p>${site.signedIn === false ? "Needs sign-in." : site.lastProbeLabel ? `Last checked ${esc(site.lastProbeLabel)}.` : "Saved login."} Bao reads this site's login only.</p>`,
-    `<button type="button" data-remove="${htmlEsc(controlKey(site.origin))}" aria-label="Remove the ${esc(site.origin)} login">Remove…</button>`, "globe")).join("");
+    `<button id="remove-login-${htmlEsc(controlKey(site.origin))}" type="button" data-remove="${htmlEsc(controlKey(site.origin))}" aria-label="Remove the ${esc(site.origin)} login">Remove…</button>`, "globe")).join("");
   return `<section id="settings" aria-label="Settings">
     ${group("perm", "Mac permissions", chromeFolderRow(view) + row(
       `<b>Device Control and Data Access</b><p>${mac ? "Ticks Chrome's remote-debugging box and presses Chrome's Allow, so agents can use the Chrome you're signed in to. Bao profiles and Chrome copies do not need it." : "Native Mac app control uses this permission on macOS. It does not apply on Linux."}</p>`,
-      `<span class="settings-permission${view.helper?.accessibility && mac ? " allowed" : ""}">${view.helper?.accessibility && mac ? "✓ " : ""}${accessibility}</span>${mac ? '<button type="button" class="mac-permissions-setup">Set up</button>' : ''}`, "hand")
+      `<span class="settings-permission${view.helper?.accessibility && mac ? " allowed" : ""}">${view.helper?.accessibility && mac ? "✓ " : ""}${accessibility}</span>${mac ? '<button id="device-control-setup" type="button" class="mac-permissions-setup">Set up</button>' : ''}`, "hand")
       + row(`<b>Screen Recording</b><p>${mac ? "Lets Bao's helper capture app windows for pictures and native-app control. Chrome screenshots do not need it." : "Mac window capture uses this permission on macOS. It does not apply on Linux."}</p>`,
         `<span class="settings-permission">${mac ? "Not checked" : "Mac only"}</span>${mac ? '<a id="screen-recording-settings" class="button" href="x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture">Open System Settings</a>' : ""}`, "eye"))}
     ${group("agents", "Agents", view.agents
@@ -101,6 +101,6 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
       `<p>What Bao does, the Mac permissions it needs, and connecting your agent.</p>`,
       `<button id="show-welcome-tour" type="button">Show the welcome tour</button>`, "flag"))}
     <p id="settings-feedback" role="status"></p>
-    <details class="settings-advanced" id="settings-advanced"><summary>Technical details</summary>${advanced}</details>
+    <details class="settings-advanced" id="settings-advanced"><summary id="settings-advanced-summary">Technical details</summary>${advanced}</details>
   </section>`;
 }

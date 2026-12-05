@@ -4,7 +4,7 @@ import { closeSync, constants, openSync, writeSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { startApp } from "../../src/app/server";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 import { testChromium } from "../../src/test-browser";
@@ -142,7 +142,11 @@ test("main-pane navigation shows a focus ring only for keyboard input", { timeou
   }
 });
 
-test("a settings load keeps the keyboard focus ring on Import a login", { timeout: scaledMs(60_000) }, async (t) => {
+/** A Settings button, named by its text and by text in its row. */
+interface SettingsButton { label: string; row: string }
+
+/** Tabs to `target` in Settings, then changes the login list, which rebuilds Settings, and checks the focus ring stays on `target`. */
+async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): Promise<void> {
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-focus-refresh-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
@@ -176,15 +180,15 @@ test("a settings load keeps the keyboard focus ring on Import a login", { timeou
       await hostHeld;
       await route.continue();
     });
-    // A Mac shows "Set up" buttons in Mac permissions before Logins; Linux shows none.
-    const readRing = () => page.evaluate(() => {
-      const node = document.getElementById("import-login");
+    const readRing = () => page.evaluate(({ label, row }) => {
+      const node = [...document.querySelectorAll<HTMLElement>("#settings button")]
+        .find((button) => button.textContent === label && button.closest(".settings-row")?.textContent?.includes(row));
       return {
-        focused: document.activeElement?.id ?? "",
+        focused: node !== undefined && document.activeElement === node,
         ring: node?.matches(":focus-visible") === true,
         element: document.activeElement?.outerHTML.slice(0, 120) ?? "",
       };
-    });
+    }, target);
     async function openByKeyboard(): Promise<void> {
       await page.keyboard.press("Tab");
       const settings = page.locator('#rail [data-place="settings"]');
@@ -199,12 +203,12 @@ test("a settings load keeps the keyboard focus ring on Import a login", { timeou
       });
       assert.deepEqual({ first: tabbed.first, ring: tabbed.ring }, { first: true, ring: true }, `Tab reached the first setting; focus was on ${tabbed.element}`);
       // No agents were found, so only Mac permission controls come before Import.
-      for (let presses = 0; presses < 5 && (await readRing()).focused !== "import-login"; presses++) await page.keyboard.press("Tab");
+      for (let presses = 0; presses < 5 && !(await readRing()).focused; presses++) await page.keyboard.press("Tab");
       const ring = await readRing();
       assert.deepEqual(
         { focused: ring.focused, ring: ring.ring },
-        { focused: "import-login", ring: true },
-        `Tab reached Import a login; focus was on ${ring.element}`,
+        { focused: true, ring: true },
+        `Tab reached ${target.label}; focus was on ${ring.element}`,
       );
     }
     const agentsRead = page.waitForResponse("**/api/agents");
@@ -225,8 +229,8 @@ test("a settings load keeps the keyboard focus ring on Import a login", { timeou
     const ring = await readRing();
     assert.deepEqual(
       { focused: ring.focused, ring: ring.ring },
-      { focused: "import-login", ring: true },
-      `a login-list refresh kept the keyboard ring; focus was on ${ring.element}`,
+      { focused: true, ring: true },
+      `a login-list refresh kept the keyboard ring on ${target.label}; focus was on ${ring.element}`,
     );
     await pane?.dispose();
   } finally {
@@ -239,6 +243,15 @@ test("a settings load keeps the keyboard focus ring on Import a login", { timeou
     else process.env.HOME = previousHome;
     await rm(home, { recursive: true, force: true });
   }
+}
+
+test("a settings load keeps the keyboard focus ring on Import a login", { timeout: scaledMs(60_000) }, async (t) => {
+  await loginRefreshKeepsFocus(t, { label: "Import a login…", row: "Bring in one site's login" });
+});
+
+// Only a Mac shows the Mac permissions "Set up" buttons.
+test("a settings load keeps the keyboard focus ring on Mac permissions Set up", { timeout: scaledMs(60_000), skip: process.platform !== "darwin" }, async (t) => {
+  await loginRefreshKeepsFocus(t, { label: "Set up", row: "Device Control and Data Access" });
 });
 
 test("grouped Settings saves live controls, preserves secondary settings, opens Logins", { timeout: scaledMs(60_000) }, async (t) => {

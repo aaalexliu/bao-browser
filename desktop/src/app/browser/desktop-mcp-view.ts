@@ -9,8 +9,8 @@ export function desktopMcpSettings(): string {
     <h3>Connect desktop apps</h3>
     <p>Add Bao's local MCP server. Review the exact config diff before Bao changes a file.</p>
     <div class="desktop-mcp-actions">
-      <button type="button" data-desktop-mcp="claude">Add to Claude</button>
-      <button type="button" data-desktop-mcp="chatgpt">Add to ChatGPT</button>
+      <button id="desktop-mcp-claude" type="button" data-desktop-mcp="claude">Add to Claude</button>
+      <button id="desktop-mcp-chatgpt" type="button" data-desktop-mcp="chatgpt">Add to ChatGPT</button>
     </div>
     <p class="quiet">ChatGPT uses the Codex config on this Mac. This change also affects the Codex CLI and IDE extension. Bao pre-approves only its own tools, so ChatGPT runs them without asking first.</p>
     <p id="desktop-mcp-feedback" role="status"></p>
