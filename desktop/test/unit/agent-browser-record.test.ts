@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { AgentBrowserRun, type RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
-import { readStepRecord } from "../../src/engines/step-har";
+import { readStepRecord } from "../../src/recording/step-har";
 import { Library } from "../../src/v1/store";
 import { runViewer, type RunSummary } from "../../src/app/browser/views";
 

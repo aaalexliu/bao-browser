@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { assignEntries, mergeHar, parseHar, readStepRecord, runHarPath, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord } from "../../src/engines/step-har";
+import { assignEntries, mergeHar, parseHar, readStepRecord, runHarPath, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord } from "../../src/recording/step-har";
 
 test("why keeps one sentence and drops a blank", () => {
   assert.equal(stepWhy("  Open the statement.  "), "Open the statement.");

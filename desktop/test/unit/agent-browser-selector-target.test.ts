@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as profiles from "../../src/engines/chrome-profile-copy";
-import { readStepRecord } from "../../src/engines/step-har";
+import { readStepRecord } from "../../src/recording/step-har";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { testChromium } from "../../src/test-browser";

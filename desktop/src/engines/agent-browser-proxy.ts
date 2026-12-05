@@ -13,7 +13,7 @@ import { isChromeTab, type ChromeTarget } from "../cdp-live/chrome-tabs";
 import { openRunningChrome, type RunningChrome } from "../extension/running-chrome";
 import { resolveNormalChrome } from "../launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
-import { PAGE_LOG_BATCH, parsePageLog } from "./step-har";
+import { PAGE_LOG_BATCH, parsePageLog } from "../recording/step-har";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, handbackResult, handedBack, MOVED_FOR_MODEL, replyResult, RUN_ENDED, sessionEnd, TASK_TAB_CLOSED, type OwnerReply, type OwnerWaitPage } from "./agent-browser-describe";
 import type { ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
@@ -41,8 +41,8 @@ import { activeNativeTab, parseNativeTabs, type NativeTab } from "./agent-browse
 import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./agent-browser-transfer";
-import { errorText, readPage, type PageCapture } from "./step-page";
-import { readElement, readFrame, type Frame } from "./step-evidence";
+import { errorText, readPage, type PageCapture } from "../recording/step-page";
+import { readElement, readFrame, type Frame } from "../recording/step-evidence";
 import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./scroll-measure";
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;

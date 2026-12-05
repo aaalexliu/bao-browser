@@ -15,8 +15,8 @@ import type { FileFact, FileTransfer } from "./agent-browser-files";
 import type { ScrollMove } from "./scroll-measure";
 import type { BrowserPick } from "./browser-pick";
 import type { SignInImport } from "./bao-profile";
-import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord, type StepPageLog, type StepTarget } from "./step-har";
-import { errorText, writePageState, type PageCapture, type PageStateEntry } from "./step-page";
+import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord, type StepPageLog, type StepTarget } from "../recording/step-har";
+import { errorText, writePageState, type PageCapture, type PageStateEntry } from "../recording/step-page";
 
 /** The run each agent step belongs to, so the MCP server can note what it returned for a step after the proxy recorded it. */
 const stepRuns = new WeakMap<RecordedAgentBrowserCommand, AgentBrowserRun>();
