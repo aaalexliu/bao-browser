@@ -49,22 +49,24 @@ test("the footer shows Update only for a checked release, a refusal shows as a n
     assert.equal(await pill.innerText(), "Update");
     assert.equal(await pill.getAttribute("title"), "Bao 0.3.8 is ready. Bao restarts to install it.");
     const rects = await page.evaluate(() => {
-      const rect = (node: Element | Range | null) => {
+      const rect = (node: Element | null) => {
         const r = node?.getBoundingClientRect();
         return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
       };
-      const words = (selector: string) => {
-        const range = document.createRange();
-        range.selectNodeContents(document.querySelector(selector)!);
-        return rect(range);
+      return {
+        pill: rect(document.querySelector("#update-app")),
+        arrow: rect(document.querySelector("#update-app svg")),
+        navIcon: rect(document.querySelector("#rail nav button svg")),
+        footer: rect(document.querySelector("#rail .rail-foot-row")),
+        rail: rect(document.querySelector("#rail")),
       };
-      return { pill: rect(document.querySelector("#update-app")), name: words("#rail .rail-foot strong"), status: words("#attention-label"), rail: rect(document.querySelector("#rail")) };
     });
-    const { pill: box, name, status, rail } = rects;
-    assert.ok(box && name && status && rail, "the pill and footer are on screen");
-    assert.ok(box.left >= name.right && box.right <= rail.right, "the pill sits right of Bao, inside the sidebar");
-    assert.ok(Math.abs((box.top + box.bottom) / 2 - (name.top + name.bottom) / 2) <= 1, "the pill is centered on the Bao line");
-    assert.ok(box.bottom <= status.top + 1, "the status line runs below the pill, not under it");
+    const { pill: box, arrow, navIcon, footer, rail } = rects;
+    assert.ok(box && arrow && navIcon && footer && rail, "the pill and footer are on screen");
+    assert.ok(box.bottom <= footer.top && footer.top - box.bottom <= 12, "the pill sits just above the footer, in the sidebar's bottom left corner");
+    assert.ok(box.left >= rail.left && box.right <= (rail.left + rail.right) / 2, "the pill keeps to the sidebar's left half");
+    assert.ok(Math.abs(arrow.left - navIcon.left) <= 1, "the pill's arrow lines up with the Runs and Settings icons");
+    assert.ok(box.bottom - box.top >= 24, "the pill is a 24px target");
 
     const note = page.locator("#rail #update-note[role=status]");
     assert.equal(await note.innerText(), "", "no note before a click");
@@ -72,6 +74,11 @@ test("the footer shows Update only for a checked release, a refusal shows as a n
     await pill.click();
     await page.waitForFunction(() => document.querySelector("#update-note")?.textContent === "Finish or stop the run first. Updating restarts Bao.");
     assert.equal(await pill.innerText(), "Update", "a refused click leaves the pill ready for another try");
+    const between = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return box("#update-note").top >= box("#update-app").bottom && box("#update-note").bottom <= box("#rail .rail-foot-row").top;
+    });
+    assert.ok(between, "the note sits under the pill, above the footer");
     assert.equal(await page.evaluate(() => document.activeElement?.id), "update-app", "focus stays on the pill");
 
     answer = "unreachable";
