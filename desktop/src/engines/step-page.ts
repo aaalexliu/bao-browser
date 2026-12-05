@@ -38,7 +38,7 @@ export type PageStateEntry =
   | { file: string; ms: number; mhtml?: string; mhtmlError?: string }
   | { error: string; ms: number };
 
-type CdpSend = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
+export type CdpSend = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
 
 const PAGE_FACTS = "({ url: location.href, title: document.title, x: scrollX, y: scrollY })";
 

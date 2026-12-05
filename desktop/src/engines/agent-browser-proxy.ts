@@ -15,7 +15,7 @@ import { resolveNormalChrome } from "../launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
 import { PAGE_LOG_BATCH, parsePageLog } from "./step-har";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, handbackResult, handedBack, MOVED_FOR_MODEL, replyResult, RUN_ENDED, sessionEnd, TASK_TAB_CLOSED, type OwnerReply, type OwnerWaitPage } from "./agent-browser-describe";
-import { BROWSER_PICTURE_BYTES, type ShotBox } from "../v1/shots";
+import type { ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
 import { openWhenUsable } from "./agent-browser-open";
 import * as copyFront from "./copy-front";
@@ -42,6 +42,7 @@ import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./agent-browser-transfer";
 import { errorText, readPage, type PageCapture } from "./step-page";
+import { readElement, readFrame, type Frame } from "./step-evidence";
 import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./scroll-measure";
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
@@ -2265,19 +2266,10 @@ export class AgentBrowserProxy {
     let cdp: CdpSocket | undefined;
     let attached: string | undefined;
     try {
-      cdp = await this.connectSession(session, { timeoutMs: remaining(), signal: session.abort.signal });
-      ({ sessionId: attached } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining()));
-      // A window behind other apps can match no `:focus`, so that selector falls back to the page's focused element.
-      const { result } = await cdp.send<{ result: { objectId?: string } }>("Runtime.evaluate", {
-        expression: `((selector) => { try { const found = document.querySelector(selector); if (found) return found; } catch {} return selector.trim() === ":focus" ? document.activeElement : null; })(${JSON.stringify(selector)})`,
-      }, attached, remaining());
-      if (!result.objectId) return undefined;
-      const { nodes } = await cdp.send<{ nodes: { ignored?: boolean; role?: { value?: unknown }; name?: { value?: unknown } }[] }>(
-        "Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false }, attached, remaining());
-      const node = nodes.find((item) => !item.ignored);
-      const role = typeof node?.role?.value === "string" ? node.role.value : undefined;
-      const name = typeof node?.name?.value === "string" ? node.name.value.trim() : "";
-      return role && (name || role !== "generic") ? { role, ...(name ? { name } : {}) } : undefined;
+      const socket = cdp = await this.connectSession(session, { timeoutMs: remaining(), signal: session.abort.signal });
+      const { sessionId } = await socket.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining());
+      attached = sessionId;
+      return await readElement(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, remaining()), selector);
     } catch (error) {
       if (session.abort.signal.aborted) throw error;
       return undefined;
@@ -2364,7 +2356,7 @@ export class AgentBrowserProxy {
     }
   }
 
-  private async captureFrame(session: Session, targetId: string, visual: boolean): Promise<{ bytes: Buffer; viewport?: { width: number; height: number } }> {
+  private async captureFrame(session: Session, targetId: string, visual: boolean): Promise<Frame> {
     if (this.shotDepth === 0 && this.overlayOn(session) && this.takeover) {
       this.shotDepth += 1;
       try { return await this.takeover.hideForShot(() => this.captureFrame(session, targetId, visual)); }
@@ -2378,29 +2370,11 @@ export class AgentBrowserProxy {
     const close = () => { if (session.kind === "copy") cdp?.close(); };
     signal.addEventListener("abort", close, { once: true });
     try {
-      cdp = await this.connectSession(session, { signal, timeoutMs: remaining() });
+      const socket = cdp = await this.connectSession(session, { signal, timeoutMs: remaining() });
       if (signal.aborted) throw new Error("screenshot timed out");
-      const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining());
+      const { sessionId } = await socket.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining());
       attached = sessionId;
-      const metrics = visual ? await cdp.send<{ cssLayoutViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number } }>("Page.getLayoutMetrics", {}, sessionId, remaining()) : undefined;
-      if (!metrics) {
-        const { data } = await cdp.send<{ data: string }>("Page.captureScreenshot", { format: "png" }, sessionId, remaining());
-        return { bytes: Buffer.from(data, "base64") };
-      }
-      const { result } = await cdp.send<{ result: { value: number } }>("Runtime.evaluate", { expression: "window.devicePixelRatio", returnByValue: true }, sessionId, remaining());
-      const ratio = result.value > 0 ? result.value : 1;
-      const view = metrics.cssLayoutViewport;
-      // Cards show the viewport about 480 CSS pixels wide, so up to 2 device pixels per CSS pixel keeps text sharp on a 2x screen.
-      // A picture over the card reader's limit falls back to CSS-pixel size, then to the older quality.
-      const tries = [{ scale: Math.min(2, ratio) / ratio, quality: 85 }, { scale: 1 / ratio, quality: 80 }, { scale: 1 / ratio, quality: 65 }];
-      let bytes = Buffer.alloc(0);
-      for (const shot of tries) {
-        const { data } = await cdp.send<{ data: string }>("Page.captureScreenshot", { format: "jpeg", quality: shot.quality,
-          clip: { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight, scale: shot.scale } }, sessionId, remaining());
-        bytes = Buffer.from(data, "base64");
-        if (bytes.length <= BROWSER_PICTURE_BYTES) break;
-      }
-      return { bytes, viewport: { width: view.clientWidth, height: view.clientHeight } };
+      return await readFrame(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, remaining()), visual);
     } finally {
       signal.removeEventListener("abort", close);
       if (session.kind === "copy") cdp?.close();
