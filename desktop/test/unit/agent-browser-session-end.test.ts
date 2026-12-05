@@ -373,7 +373,7 @@ test("owned shutdown terminates a stalled exact-profile browser before returning
   assert.equal(pidsForDataDir(profile).length, 0, "close must not succeed while its owned browser is still alive");
 });
 
-test("retained reclaim terminates its exact browser even when CDP acknowledges close without exiting", { timeout: scaledMs(30_000) }, async (t) => {
+test("retained reclaim terminates its exact browser even when CDP acknowledges close without exiting", { timeout: scaledMs(45_000) }, async (t) => {
   pinTestBrowser();
   const root = await mkdtemp(path.join(tmpdir(), "bao-reclaim-ack-"));
   const profile = path.join(root, "chrome");
@@ -390,7 +390,7 @@ test("retained reclaim terminates its exact browser even when CDP acknowledges c
   assert.equal(pidsForDataDir(profile).length, 0, "a close acknowledgement is not proof that Chrome exited");
 });
 
-test("retained reclaim terminates a stalled exact-profile browser before returning", { timeout: scaledMs(30_000) }, async (t) => {
+test("retained reclaim terminates a stalled exact-profile browser before returning", { timeout: scaledMs(45_000) }, async (t) => {
   pinTestBrowser();
   const root = await mkdtemp(path.join(tmpdir(), "bao-reclaim-stalled-"));
   const profile = path.join(root, "chrome");

@@ -912,7 +912,9 @@ export async function closeRetainedChrome(userDataDir: string): Promise<void> {
       try { process.kill(pid, "SIGTERM"); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
     }
-    const deadline = Date.now() + 4000;
+    // Reclaim runs before a launch, not inside MCP shutdown's budget, so it can wait longer than close's 4 s. On a busy
+    // Mac, Chrome's shutdown took over 4 s while macOS starved its background-priority threads.
+    const deadline = Date.now() + 15_000;
     while (remaining().length && Date.now() < deadline) await delay(50);
     if (ownedChromeBrowserCommand(exe, userDataDir, pid)) {
       console.error(`bao reclaim browser still shutting down pid=${pid} profile=${userDataDir}`);

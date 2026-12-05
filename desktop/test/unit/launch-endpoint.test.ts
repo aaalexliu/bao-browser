@@ -72,7 +72,7 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
   });
 }
 
-test("startup keeps its original error when cleanup cannot signal the browser", { timeout: scaledMs(15_000) }, async (t) => {
+test("startup keeps its original error when cleanup cannot signal the browser", { timeout: scaledMs(40_000) }, async (t) => {
   const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-startup-error-"));
   const startupError = new Error("discovery rejected during startup");
   const connect = sockets.connectCdp;
@@ -220,7 +220,7 @@ test("retained reclaim lets the profile's helpers exit before sending signals", 
   }
 });
 
-test("reclaim leaves no helper that the browser started just before it exited", { timeout: scaledMs(20_000) }, async (t) => {
+test("reclaim leaves no helper that the browser started just before it exited", { timeout: scaledMs(40_000) }, async (t) => {
   const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-late-helper-"));
   let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
   try {
@@ -246,7 +246,7 @@ test("reclaim leaves no helper that the browser started just before it exited", 
   }
 });
 
-test("a late close cannot kill the replacement of a retained browser", { timeout: scaledMs(20_000) }, async () => {
+test("a late close cannot kill the replacement of a retained browser", { timeout: scaledMs(40_000) }, async () => {
   const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-late-close-"));
   let original: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
   let replacement: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
