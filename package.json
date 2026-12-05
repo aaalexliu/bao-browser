@@ -1,6 +1,6 @@
 {
   "name": "bao-browser-m0",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "private": true,
   "description": "Bao desktop browser control and native-messaging extension.",
   "engines": {
