@@ -161,6 +161,7 @@ export function icon(name: string): string {
     runs: '<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>',
     record: '<circle cx="8" cy="8" r="6.25"/><circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>',
     sidebar: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/>',
+    update: '<circle cx="8" cy="8" r="5.75"/><path d="M8 5v5.5M5.75 8.5 8 10.75l2.25-2.25"/>',
     settings: '<path d="M6.60 2.89L6.90 1.09L9.10 1.09L9.40 2.89L10.63 3.40L12.11 2.34L13.66 3.89L12.60 5.37L13.11 6.60L14.91 6.90L14.91 9.10L13.11 9.40L12.60 10.63L13.66 12.11L12.11 13.66L10.63 12.60L9.40 13.11L9.10 14.91L6.90 14.91L6.60 13.11L5.37 12.60L3.89 13.66L2.34 12.11L3.40 10.63L2.89 9.40L1.09 9.10L1.09 6.90L2.89 6.60L3.40 5.37L2.34 3.89L3.89 2.34L5.37 3.40Z"/><circle cx="8" cy="8" r="2"/>',
   };
   return `<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${strokes[name] || ""}</svg>`;
@@ -200,17 +201,18 @@ export function rail(state: ShellState, screen: Screen = "runs"): string {
   const current = shellScreens[shellScreen(screen)].place;
   return `<button id="sidebar-close" type="button" aria-label="Close sidebar">Close</button>
     <nav aria-label="Places">${shellPlaces.map((place) => `<button type="button" data-place="${place.id}" data-screen="${place.screen}"${current === place.id ? ` class="on" aria-current="page"` : ""}>${icon(place.icon)} <span>${place.label}</span>${place.id === "runs" ? `<span class="place-count" id="attention" data-count="${count}" aria-label="${needsYouText(count, Boolean(state.runs?.length))}">${count || ""}</span>` : ""}</button>`).join("")}</nav>
-    <div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button>${updatePill(state.update)}</div>${state.update ? `<p id="update-note" class="update-note" role="status"></p>` : ""}`;
+    ${updatePill(state.update)}<div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button></div>`;
 }
 
 /**
- * The Update pill beside the footer once a newer release is downloaded and checked. While installing it stays
- * focusable, so a keyboard owner keeps their place; the client ignores its clicks.
+ * The Update pill in the sidebar's bottom left corner, above the footer, once a newer release is downloaded and
+ * checked, with the note a refused click writes under it. While installing it stays focusable, so a keyboard owner
+ * keeps their place; the client ignores its clicks.
  */
 function updatePill(update: UpdateView | undefined): string {
   if (!update) return "";
   const installing = update.phase === "installing";
-  return `<button type="button" id="update-app" class="update-pill" title="Bao ${esc(update.version)} is ready. Bao restarts to install it."${installing ? ' aria-disabled="true"' : ""}>${installing ? "Updating…" : "Update"}</button>`;
+  return `<div class="update-slot"><button type="button" id="update-app" class="update-pill" title="Bao ${esc(update.version)} is ready. Bao restarts to install it."${installing ? ' aria-disabled="true"' : ""}>${icon("update")}${installing ? "Updating…" : "Update"}</button><p id="update-note" class="update-note" role="status"></p></div>`;
 }
 
 export function shellList(screen: Screen, state: ShellState, selectedRun = "", available = true): string {
