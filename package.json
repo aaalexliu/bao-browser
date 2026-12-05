@@ -24,6 +24,7 @@
     "build:desktop": "tsc -p tsconfig.desktop.json",
     "test:desktop:unit": "npm run build:desktop && node desktop/test/run-v1.mjs",
     "test:focused": "npm run build:desktop && node desktop/test/run-v1.mjs --focused",
+    "test:loaded": "npm run build:desktop && node desktop/test/run-loaded.mjs",
     "package:mac": "bash desktop/packaging/macos/package-app.sh",
     "package:mcpb": "node desktop/packaging/build-mcpb.mjs",
     "check": "npm run typecheck && npm run test:desktop:unit",
