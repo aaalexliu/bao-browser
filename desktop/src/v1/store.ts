@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { RUN_SCHEMA_ID } from "./schema";
 import { libraryRunFiles, readLibraryFile, type BoundedRead } from "./library-read";
+import type { ProfileWhy, RouteWhy } from "../engines/browser-pick";
 
 export interface Settings {
   /** Chrome profile directory explicitly picked on this Mac. An agent that names no profile uses it. */
@@ -37,11 +38,7 @@ export interface StoredRun {
   schema: string;
   id: string;
   kind?: "replay" | "capture";
-  toolTimings?: import("../cdp-live/live-record").LiveToolTiming[];
-  /** Explicit permission for Experian freeze changes in this capture session, never inherited by replay. */
-  allowCommit?: boolean;
   pageEngine?: "old" | "agent-browser";
-  traceUnavailable?: string;
   workflowId: string;
   task?: string;
   /** The user's own messages for a pass-through task, word for word, from the latest agent_browser open or finish_task that gave them. */
@@ -55,10 +52,7 @@ export interface StoredRun {
   status: string;
   at: number;
   heals: unknown[];
-  /** Keep/revert choices, appended after the heal. The heal record stays as it was. */
-  decisions?: { ts: number; healId: string; decision: "keep" | "revert" }[];
   failure?: unknown;
-  navigationBlock?: import("../cdp-live/live-record").LiveNavigationBlock;
   steps: unknown[];
   /** Heal proposals that named a model. */
   modelCalls?: number;
@@ -80,12 +74,8 @@ export interface StoredRun {
   secretInputNames?: string[];
   video?: string;
   videoStartedAt?: number;
-  repairs?: unknown[];
   receipts?: unknown[];
-  promotion?: unknown;
-  precondition?: unknown;
   trail?: unknown[];
-  trajectory?: unknown[];
   pageLeftOpen?: boolean;
   /** Classifier decisions for this run, including the evidence. */
   pageClasses?: {
@@ -131,12 +121,8 @@ export class Library {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error("run not found");
       throw error;
     }
-    const run = JSON.parse(raw) as StoredRun;
-    if (!run || (run as { schema?: string }).schema !== RUN_SCHEMA_ID) throw new Error(`unsupported run schema ${typeof (run as { schema?: unknown })?.schema === "string" ? (run as { schema: string }).schema : "missing"}`);
-    if (run.id !== id || typeof run.workflowId !== "string" || typeof run.status !== "string"
-      || typeof run.at !== "number" || !Array.isArray(run.steps) || !Array.isArray(run.heals)) {
-      throw new Error("invalid run");
-    }
+    const run: unknown = JSON.parse(raw);
+    assertStoredRun(run, id);
     return run;
   }
 
@@ -189,6 +175,88 @@ export class Library {
     const settings: Settings = { ...this.settings(), ...patch };
     writeWhole(path.join(this.root, "settings.json"), settings);
     return settings;
+  }
+}
+
+type Check = (value: unknown) => boolean;
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const isString: Check = (value) => typeof value === "string";
+const isNumber: Check = (value) => typeof value === "number";
+const isBoolean: Check = (value) => typeof value === "boolean";
+const isTrue: Check = (value) => value === true;
+const oneOf = (...allowed: unknown[]): Check => (value) => allowed.includes(value);
+const listOf = (item: Check): Check => (value) => Array.isArray(value) && value.every(item);
+/** An object whose required keys pass their checks, and whose optional keys pass theirs when present. */
+const shape = (required: Record<string, Check>, optional: Record<string, Check> = {}): Check => (value) => isObject(value)
+  && Object.entries(required).every(([key, check]) => check(value[key]))
+  && Object.entries(optional).every(([key, check]) => value[key] === undefined || check(value[key]));
+
+// Keyed by the union, so the compiler flags a reason added to or dropped from browser-pick.ts.
+const ROUTE_WHYS: Record<RouteWhy, true> = {
+  "the default": true,
+  "named by the agent": true,
+  "fallback after a sign-in wall": true,
+  "this site ties its sign-in to your Chrome": true,
+  "fallback when running Chrome could not be used": true,
+  "the workflow moves files, which running Chrome cannot do yet": true,
+  "picked in the Bao app": true,
+};
+const PROFILE_WHYS: Record<ProfileWhy, true> = { "named by the agent": true, "the only profile": true, "picked in Bao Settings": true };
+const routeWhy = oneOf(...Object.keys(ROUTE_WHYS));
+const chosenProfile = shape({ directory: isString, name: isString, email: isString, root: isString, why: oneOf(...Object.keys(PROFILE_WHYS)) });
+const chromeRoute = { why: routeWhy, chrome: isString, userDataDir: isString };
+const browserPick: Check = (value) => {
+  if (!isObject(value)) return false;
+  if (value.route === "bao") return shape(chromeRoute, { profile: chosenProfile, unread: isString })(value);
+  if (value.route === "copy" || value.route === "current") return shape({ ...chromeRoute, profile: chosenProfile }, { background: isBoolean })(value);
+  return value.route === "extension" && routeWhy(value.why);
+};
+
+type OptionalField = { [K in keyof StoredRun]-?: undefined extends StoredRun[K] ? K : never }[keyof StoredRun];
+
+/** What each optional run field must hold when present. A run from an older build may lack any of them. */
+const OPTIONAL_FIELDS: Record<OptionalField, Check> = {
+  kind: oneOf("replay", "capture"),
+  pageEngine: oneOf("old", "agent-browser"),
+  task: isString,
+  prompts: listOf(isString),
+  done: listOf(isString),
+  plan: shape({ pastRunId: isString, changes: listOf(shape({ summary: isString, detail: isString, steps: listOf(isNumber) })) }),
+  files: listOf((value) => shape({ path: isString, bytes: isNumber, sha256: isString })(value) || shape({ path: isString, unread: isString })(value)),
+  // Typed unknown: each reader narrows it.
+  failure: () => true,
+  modelCalls: isNumber,
+  signInImports: listOf(shape({ origin: isString, found: isNumber, cookies: isNumber, storage: isNumber }, { error: isString, retry: isTrue, bound: isTrue })),
+  cleanupError: isString,
+  browser: browserPick,
+  routes: listOf(shape({ fromStep: isNumber, browser: browserPick })),
+  profileChoice: shape({ directory: isString }, { reason: isString }),
+  inputs: (value) => isObject(value) && Object.values(value).every(isString),
+  savedValues: isString,
+  secretInputNames: listOf(isString),
+  video: isString,
+  videoStartedAt: isNumber,
+  receipts: Array.isArray,
+  trail: Array.isArray,
+  pageLeftOpen: isBoolean,
+  pageClasses: listOf(shape(
+    { stepId: isString, class: isString, reason: isString },
+    { at: isNumber, vendor: isString, line: isString, evidence: listOf(shape({ source: isString, detail: isString })) },
+  )),
+  envelope: shape(
+    { status: isString },
+    { run_id: isString, step: isString, reason: isString, ask: isString, resume_token: isString, deadline: (value) => value === null || isString(value) },
+  ),
+};
+
+/** Throws unless a parsed run file holds a run Bao can read: the required fields, and each optional field present in its shape. */
+function assertStoredRun(run: unknown, id: string): asserts run is StoredRun {
+  if (!isObject(run) || run.schema !== RUN_SCHEMA_ID) throw new Error(`unsupported run schema ${isObject(run) && isString(run.schema) ? run.schema : "missing"}`);
+  if (run.id !== id || !isString(run.workflowId) || !isString(run.status) || !isNumber(run.at) || !Array.isArray(run.steps) || !Array.isArray(run.heals)) {
+    throw new Error("invalid run");
+  }
+  for (const [field, check] of Object.entries(OPTIONAL_FIELDS)) {
+    if (run[field] !== undefined && !check(run[field])) throw new Error(`invalid run: ${field}`);
   }
 }
 
