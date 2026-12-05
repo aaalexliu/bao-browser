@@ -189,12 +189,14 @@ async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): P
         element: document.activeElement?.outerHTML.slice(0, 120) ?? "",
       };
     }, target);
-    async function openByKeyboard(): Promise<void> {
+    /** Opens Settings and tabs to `target`. Returns the Settings pane as it was first drawn. */
+    async function openByKeyboard() {
       await page.keyboard.press("Tab");
       const settings = page.locator('#rail [data-place="settings"]');
       await settings.focus();
       await page.keyboard.press("Enter");
       await page.locator("#settings").waitFor();
+      const pane = await page.locator("#settings").elementHandle();
       assert.equal(await page.evaluate(() => document.activeElement?.id), "main");
       await page.keyboard.press("Tab");
       const tabbed = await page.evaluate(() => {
@@ -210,17 +212,20 @@ async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): P
         { focused: true, ring: true },
         `Tab reached ${target.label}; focus was on ${ring.element}`,
       );
+      return pane;
     }
     const agentsRead = page.waitForResponse("**/api/agents");
     await page.goto(`http://127.0.0.1:${app.port}`);
     await agentsRead;
-    await openByKeyboard();
-    const pane = await page.locator("#settings").elementHandle();
+    const pane = await openByKeyboard();
     const hostDone = page.waitForResponse("**/api/chrome-profiles");
     releaseHost();
     await hostDone;
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    assert.equal(await pane?.evaluate((node) => node.isConnected), true, "an unchanged host load rebuilt Settings and dropped the focused control");
+    // The client sends its next state poll only after it has drawn the last one.
+    await page.waitForResponse("**/api/state");
+    await page.waitForRequest("**/api/state");
+    assert.equal(await pane?.evaluate((node) => node.isConnected), true, "an unchanged host load or state poll rebuilt Settings");
     loginBody = { sites: [site] };
     const loginsDone = page.waitForResponse("**/api/login-sites");
     releaseLogins();
