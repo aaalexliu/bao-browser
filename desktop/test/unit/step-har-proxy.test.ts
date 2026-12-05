@@ -9,8 +9,8 @@ import * as profiles from "../../src/engines/chrome-profile-copy";
 import * as sockets from "../../src/cdp-live/socket";
 import { AGENT_WAIT_ENDED } from "../../src/v1/stop-copy";
 import { Library } from "../../src/v1/store";
-import { readStepRecord, runHarPath } from "../../src/engines/step-har";
-import type { PageState, PageStateEntry } from "../../src/engines/step-page";
+import { readStepRecord, runHarPath } from "../../src/recording/step-har";
+import type { PageState, PageStateEntry } from "../../src/recording/step-page";
 import { gunzipSync } from "node:zlib";
 import { replyOf } from "../support/command-reply";
 

@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { inspectRunView } from "../mcp/run-view";
 import { RETIRED_LIVE_TOOL } from "../mcp/version";
-import { runHarPath } from "../engines/step-har";
+import { runHarPath } from "../recording/step-har";
 import { chromeProfilesRoot as systemChromeProfilesRoot, listChromeProfiles } from "../engines/chrome-profile-copy";
 import { ownerBoundSites } from "../engines/bound-sign-in";
 import { askedApp, chromeFolderAccess } from "../chrome-access";

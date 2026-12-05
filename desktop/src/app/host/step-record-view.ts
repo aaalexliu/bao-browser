@@ -2,8 +2,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
-import { STEP_RECORD_SCHEMA, readStepRecord, runHarPath, runRecordDir, type HarEntry, type StepNetworkRecord, type StepTarget, type StepWait } from "../../engines/step-har";
-import type { PageState, PageStateEntry } from "../../engines/step-page";
+import { STEP_RECORD_SCHEMA, readStepRecord, runHarPath, runRecordDir, type HarEntry, type StepNetworkRecord, type StepTarget, type StepWait } from "../../recording/step-har";
+import type { PageState, PageStateEntry } from "../../recording/step-page";
 import { OVERLAY_HOST_ATTRIBUTE } from "../../../../shared/takeover-overlay";
 import { mhtmlPage } from "./mhtml-page";
 

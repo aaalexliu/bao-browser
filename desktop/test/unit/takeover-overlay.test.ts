@@ -13,7 +13,7 @@ import { holdDir, joinOrStartHold } from "../../src/cdp-live/chrome-hold";
 import { Takeover } from "../../src/cdp-live/takeover";
 import { AdmittedTakeover } from "../../src/cdp-live/takeover-hold";
 import { pageMap } from "../../src/app/host/step-record-view";
-import { readPage } from "../../src/engines/step-page";
+import { readPage } from "../../src/recording/step-page";
 import { launchOwnedChromeEndpoint } from "../../src/launch";
 
 const exec = promisify(execFile);
