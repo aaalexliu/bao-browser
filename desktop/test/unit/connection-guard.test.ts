@@ -82,6 +82,13 @@ const linux = path.join(home, ".config", "google-chrome", "DevToolsActivePort");
     spawnSync: await settle(Promise.resolve().then(() => require("node:child_process").spawnSync("/bin/echo", ["--remote-debugging-port=9222"]))),
     execFileSync: await settle(Promise.resolve().then(() => require("node:child_process").execFileSync("/bin/echo", ["9222"]))),
     execSync: await settle(Promise.resolve().then(() => require("node:child_process").execSync("/bin/echo :9222"))),
+    psPid: await settle(Promise.resolve().then(() => require("node:child_process").spawnSync("/bin/ps", ["-o", "command=", "-p", "9222"]))),
+    psPidShell: await settle(Promise.resolve().then(() => require("node:child_process").execSync("ps -o pid= -p 9222 -p 1"))),
+    psPortUrl: await settle(Promise.resolve().then(() => require("node:child_process").spawnSync("/bin/ps", ["-p", "http://127.0.0.1:9222/json/version"]))),
+    echoPid: await settle(Promise.resolve().then(() => require("node:child_process").spawnSync("/bin/echo", ["-p", "9222"]))),
+    shellAfterPs: await settle(Promise.resolve().then(() => require("node:child_process").execSync("ps -p 1 >/dev/null; /bin/echo -p 9222"))),
+    shellUrlAfterPs: await settle(Promise.resolve().then(() => require("node:child_process").execSync("ps -p 1 >/dev/null; /bin/echo -p http://127.0.0.1:9222/json/version"))),
+    lsofPid: await settle(new Promise((resolve) => require("node:child_process").execFile("lsof", ["-nP", "-a", "-p", "9222", "-iTCP", "-sTCP:LISTEN"], () => resolve()))),
     readFolder: await settle(Promise.resolve().then(() => fs.readdirSync(path.dirname(daily)))),
     readState: await settle(Promise.resolve().then(() => fs.readFileSync(path.join(path.dirname(daily), "Local State")))),
     own: await settle(fetch("http://127.0.0.1:" + port + "/").then((response) => response.text())),
@@ -101,7 +108,7 @@ function runGuarded() {
   return spawnSync(process.execPath, [probe], { env, encoding: "utf8", timeout: scaledMs(30_000) });
 }
 
-test("the guard refuses every route to the owner's Chrome port and folder, and fails the process", () => {
+test("the guard refuses every route to the owner's Chrome port and folder, lets a pid of 9222 through, and fails the process", () => {
   const result = runGuarded();
   assert.doesNotMatch(result.stdout, /REACHED/);
   const rows = JSON.parse(/^ROWS (.*)$/m.exec(result.stdout)?.[1] ?? "null") as Record<string, string>;
@@ -118,6 +125,13 @@ test("the guard refuses every route to the owner's Chrome port and folder, and f
     spawnSync: "EOWNERCHROME",
     execFileSync: "EOWNERCHROME",
     execSync: "EOWNERCHROME",
+    psPid: "ok",
+    psPidShell: "ok",
+    psPortUrl: "EOWNERCHROME",
+    echoPid: "EOWNERCHROME",
+    shellAfterPs: "EOWNERCHROME",
+    shellUrlAfterPs: "EOWNERCHROME",
+    lsofPid: "ok",
     readFolder: "EOWNERCHROME",
     readState: "EOWNERCHROME",
     own: "ok",
@@ -127,7 +141,7 @@ test("the guard refuses every route to the owner's Chrome port and folder, and f
   assert.match(result.stderr, /connection-guard: a test tried to start .* with ws:\/\/127\.0\.0\.1:9222\/devtools\/browser\/x/);
   assert.match(result.stderr, /connection-guard: a test tried to start \/bin\/echo with --remote-debugging-port=9222/);
   assert.match(result.stderr, /connection-guard: a test tried to start \/bin\/echo with 9222/);
-  assert.match(result.stderr, /connection-guard: a test tried to start a command with \/bin\/echo :9222/);
+  assert.match(result.stderr, /connection-guard: a test tried to start \/bin\/echo with :9222/);
   assert.equal(result.status, 1, "a refusal fails the test process even when the caller swallows the error");
 });
 

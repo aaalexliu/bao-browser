@@ -98,9 +98,15 @@ function headedBrowser(file, args) {
   return !hasHeadless(args);
 }
 
+// ps and lsof read the value after -p as a pid, and a Chrome the suite starts can get pid 9222.
+// An execSync string gets this only when it has no shell operator, so it runs one program.
+function pid9222(file, list, index) {
+  return list[index] === "9222" && list[index - 1] === "-p" && /^(ps|lsof)$/.test(path.basename(String(file)));
+}
+
 function checkSpawn(file, args) {
   const list = args.map(String);
-  const address = list.find((arg, index) => is9222(arg) || (arg === "--remote-debugging-port" && list[index + 1] === "9222"));
+  const address = list.find((arg, index) => (is9222(arg) && !pid9222(file, list, index)) || (arg === "--remote-debugging-port" && list[index + 1] === "9222"));
   if (address) throw refuse(`start ${file} with ${address}`);
   const folder = list.find((arg) => ownerChromeArg(arg));
   if (folder) throw refuse(`start ${file} with ${folder}`);
@@ -109,7 +115,8 @@ function checkSpawn(file, args) {
 
 function checkExec(command) {
   const text = String(command);
-  if (/:9222(?!\d)/.test(text) || /=9222(?!\d)/.test(text) || /(?:^|\s)9222(?:\s|$)/.test(text)) {
+  const oneProgram = !/[;&|<>`$(){}\n]/.test(text);
+  if (!oneProgram && (/:9222(?!\d)/.test(text) || /=9222(?!\d)/.test(text) || /(?:^|\s)9222(?:\s|$)/.test(text))) {
     throw refuse(`start a command with ${text}`);
   }
   const parts = text.split(/\s+/).filter(Boolean);
