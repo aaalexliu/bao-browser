@@ -163,6 +163,49 @@ test("a reply without a session reaches the one who asked, though Bao and a clie
   }
 });
 
+// Chrome sends Target.detachedFromTarget when a tab closes, and never answers a call still waiting on that tab. The native
+// daemon then waited out its 30 s command limit, and every later native call waited behind it.
+test("a call waiting on a tab that closes fails at once with Chrome's error for a gone session, for a client and for Bao", { timeout: scaledMs(60_000) }, async (t) => {
+  const f = await testChrome(t);
+  const bao = await connectCdp(f.endpoint.port, f.endpoint.browserPath);
+  const shared = await shareConnection(bao);
+  const client = new WebSocket(`ws://127.0.0.1:${shared.endpoint.port}${shared.endpoint.browserPath}`);
+  try {
+    type Reply = { id?: unknown; result?: { sessionId?: string }; error?: { code: number; message: string }; sessionId?: string };
+    const replies = new Map<number, Reply>();
+    let replied = () => {};
+    client.onmessage = (event) => {
+      const message = JSON.parse(String(event.data)) as Reply;
+      if (typeof message.id === "number") { replies.set(message.id, message); replied(); }
+    };
+    await new Promise((resolve, reject) => { client.onopen = resolve; client.onerror = reject; });
+    const ask = (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => {
+      client.send(JSON.stringify({ id, method, params, ...sessionId ? { sessionId } : {} }));
+      return new Promise<Reply | undefined>((resolve) => {
+        const timer = setTimeout(() => resolve(undefined), scaledMs(5000));
+        replied = () => { if (replies.has(id)) { clearTimeout(timer); resolve(replies.get(id)); } };
+        replied();
+      });
+    };
+    const never = { expression: "new Promise(() => {})", awaitPromise: true };
+    const { targetId } = await bao.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true });
+    const tab = (await ask(1, "Target.attachToTarget", { targetId, flatten: true }))!.result!.sessionId!;
+    const own = await bao.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+    const clientCall = ask(2, "Runtime.evaluate", never, tab);
+    const baoCall = assert.rejects(bao.send("Runtime.evaluate", never, own.sessionId, scaledMs(5000)), /Session with given id not found/);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(replies.has(2), false, "the call is still waiting while its tab is open");
+    await bao.send("Target.closeTarget", { targetId });
+
+    assert.deepEqual(await clientCall, { id: 2, error: { code: -32001, message: "Session with given id not found." }, sessionId: tab });
+    await baoCall;
+  } finally {
+    client.close();
+    shared.close();
+    bao.close();
+  }
+});
+
 const NATIVE = `#!${process.execPath}
 // A stand-in for agent-browser: every call opens its own browser connection to --cdp, as a fresh native daemon does.
 const fs = require('node:fs');
