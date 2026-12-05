@@ -265,3 +265,45 @@ test("a swallowed tab switch drives an unselected tab and does not forward the r
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// Chrome sends Target.detachedFromTarget when a tab closes, and never answers a call still waiting on that tab. The native
+// daemon then waited out its 30 s command limit, and every later native call waited behind it.
+test("an agent call waiting on a tab that closes fails at once with Chrome's error for a gone session", { timeout: scaledMs(60_000) }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-background-closed-"));
+  const chrome = await launchOwnedChromeEndpoint({ userDataDir: path.join(root, "chrome"), headless: true, background: "window" });
+  const endpoint = await readDevToolsActivePort(chrome.portFile);
+  const background = await openBackgroundCdp(endpoint);
+  const direct = await connectCdp(endpoint.port, endpoint.browserPath);
+  const socket = new WebSocket(`ws://127.0.0.1:${background.endpoint.port}${background.endpoint.browserPath}`);
+  type Reply = { id?: number; result?: { sessionId?: string }; error?: { code: number; message: string }; sessionId?: string };
+  const replies = new Map<number, Reply>();
+  let replied = () => {};
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(String(event.data)) as Reply;
+    if (message.id !== undefined) { replies.set(message.id, message); replied(); }
+  });
+  const ask = (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => {
+    socket.send(JSON.stringify({ id, method, params, ...sessionId ? { sessionId } : {} }));
+    return new Promise<Reply | undefined>((resolve) => {
+      const timer = setTimeout(() => resolve(undefined), scaledMs(5000));
+      replied = () => { if (replies.has(id)) { clearTimeout(timer); resolve(replies.get(id)); } };
+      replied();
+    });
+  };
+  try {
+    await new Promise((resolve, reject) => { socket.addEventListener("open", resolve, { once: true }); socket.addEventListener("error", reject, { once: true }); });
+    const { targetId } = await direct.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true });
+    const tab = (await ask(1, "Target.attachToTarget", { targetId, flatten: true }))!.result!.sessionId!;
+    const call = ask(2, "Runtime.evaluate", { expression: "new Promise(() => {})", awaitPromise: true }, tab);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(replies.has(2), false, "the call is still waiting while its tab is open");
+    await direct.send("Target.closeTarget", { targetId });
+    assert.deepEqual(await call, { id: 2, error: { code: -32001, message: "Session with given id not found." } });
+  } finally {
+    socket.close();
+    direct.close();
+    background.close();
+    await chrome.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
