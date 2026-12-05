@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { ChromeFolderDenied, assertChromeReadable, chromeDenied } from "../chrome-access";
-import { chromeProfilesRoot } from "../engines/chrome-profile-copy";
+import { chromeProfilesRoot } from "../profiles/chrome-profile-copy";
 import { killCommandToken, LAUNCH_SERVICES_RESTART, launchServicesStalled, processesNaming } from "../launch";
 import * as chromeAx from "./ax";
 import { chromeHelper, CHROME_BUNDLE, helperApp, inspectTabCloseArgs, INSPECT_URL, logAx, type ChromeAx } from "./ax";

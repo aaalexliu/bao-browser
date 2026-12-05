@@ -13,7 +13,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { parseDevToolsActivePort, readDevToolsActivePort } from "./cdp-live/endpoint";
 import { connectCdp, type CdpSocket } from "./cdp-live/socket";
 import { assertNotDailyChrome } from "./profile";
-import { deleteCookieRows } from "./engines/bound-sign-in";
+import { deleteCookieRows } from "./profiles/bound-sign-in";
 import { TEST_MEDIA_ARGS } from "./test-media-args.js";
 
 export const ACCOUNT_CHROME_MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

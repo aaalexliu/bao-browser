@@ -3,9 +3,9 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ChromeProfileQuestion } from "../../src/engines/browser-pick";
-import { cookieOnSite, listProfileSites, siteOf } from "../../src/engines/profile-sites";
-import { agentProfileText } from "../../src/engines/profile-tabs";
+import { ChromeProfileQuestion } from "../../src/profiles/browser-pick";
+import { cookieOnSite, listProfileSites, siteOf } from "../../src/profiles/profile-sites";
+import { agentProfileText } from "../../src/profiles/profile-tabs";
 import { profileQuestionResult } from "../../src/mcp/tool-card";
 
 const NOW = Date.parse("2026-11-16T12:00:00Z");

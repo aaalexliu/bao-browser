@@ -22,7 +22,7 @@ import {
   type RemoteDebuggingDeps,
 } from "../../src/cdp-live/remote-debugging";
 import { MacOsHelper, type AxHit } from "../../src/proxy/os-macos";
-import * as profileCopy from "../../src/engines/chrome-profile-copy";
+import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import * as launch from "../../src/launch";
 import { trapPort } from "../support/trap-port";
 

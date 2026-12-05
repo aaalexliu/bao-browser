@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 import { AgentBrowserProxy, frontApplication, parseFrontPid, type AgentBrowserCommandResult } from "../../src/engines/agent-browser-proxy";
 import { openBackgroundCdp } from "../../src/engines/background-cdp";
 import * as copyFront from "../../src/engines/copy-front";
-import * as profiles from "../../src/engines/chrome-profile-copy";
+import * as profiles from "../../src/profiles/chrome-profile-copy";
 import { clientFrame, ServerFrameDecoder, serverFrame, type CdpSocket } from "../../src/cdp-live/socket";
 import * as sockets from "../../src/cdp-live/socket";
 import { scaledMs } from "../runtime";

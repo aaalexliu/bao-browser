@@ -12,7 +12,7 @@ import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp-liv
 import { shareConnection } from "../../src/cdp-live/shared-connection";
 import { connectCdp } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import * as profileCopy from "../../src/engines/chrome-profile-copy";
+import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import type { AxHit } from "../../src/proxy/os-macos";
 import { chromeProfiles } from "../support/chrome-profiles";

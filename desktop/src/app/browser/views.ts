@@ -6,11 +6,11 @@ import type { inspectRunView } from "../../mcp/run-view";
 
 /** The receipt fields Bao desktop draws. The live goal fields are for the MCP run card. */
 type ReceiptView = Omit<ReturnType<typeof inspectRunView>, "live" | "latest" | "ask" | "finish">;
-import type { BrowserPick, RunRoute } from "../../engines/browser-pick";
+import type { BrowserPick, RunRoute } from "../../profiles/browser-pick";
 import type { FileTransfer } from "../../engines/agent-browser-files";
 import type { RunRecordIndex } from "../host/step-record-view";
 import type { UpdateView } from "../host/update";
-import { ROUTE_LABELS } from "../../engines/route-labels";
+import { ROUTE_LABELS } from "../../profiles/route-labels";
 import { shellPlaces, shellScreen, shellScreens, type Screen } from "./shell-navigation";
 import type { ImportLoginError } from "../../login-import/site-login-error";
 import { ownerWaitTimeout } from "../../cdp-live/owner-wait";

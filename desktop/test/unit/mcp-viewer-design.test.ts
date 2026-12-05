@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Browser, Page } from "playwright";
 import { pinTestBrowser } from "../../src/launch";
-import { ChromeProfileQuestion } from "../../src/engines/browser-pick";
+import { ChromeProfileQuestion } from "../../src/profiles/browser-pick";
 import { profileQuestionResult } from "../../src/mcp/tool-card";
 import { viewerHtml } from "../../src/mcp/viewer";
 import { testChromium } from "../../src/test-browser";

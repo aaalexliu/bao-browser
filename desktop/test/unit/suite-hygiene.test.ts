@@ -5,7 +5,7 @@ import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { artifactsRoot, testArtifacts, tryWriteEvidence } from "../artifacts";
-import { chromeProfilesRoot } from "../../src/engines/chrome-profile-copy";
+import { chromeProfilesRoot } from "../../src/profiles/chrome-profile-copy";
 import { ACCOUNT_CHROME_MAC, LINUX_CHROME, formatShutdown, ownedChromeLaunchArgs, ownedHeadless, resolveNormalChrome } from "../../src/launch";
 import { assertNotDailyChrome } from "../../src/profile";
 import { classifyStatus, compiledTestPlan, cookieKeys, laneChildEnv, liveSkip, MAC_MOCK_KEYCHAIN_PASSWORD, ownApiOutage, scaledMs } from "../runtime";

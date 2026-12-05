@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
 import { assertChromeReadable } from "../chrome-access";
-import { purgeBoundSites } from "../engines/bound-sign-in";
+import { purgeBoundSites } from "../profiles/bound-sign-in";
 import { launchOwnedChrome, productHeadless } from "../launch";
 import { boundLoginSite } from "./import-login";
 import { assertDomain, auditLine, chooseProfile, chromeUserDataDir, importConfirmText, injectCookies, loadChromeSiteCookies, readChromeSafeStoragePassword, readProfileNames, safeImportError, type ChromeProfile, type ImportAudit } from "./site-login";

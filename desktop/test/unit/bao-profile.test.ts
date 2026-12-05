@@ -11,7 +11,7 @@ import { connectCdp } from "../../src/cdp-live/socket";
 import * as sockets from "../../src/cdp-live/socket";
 import type { BrowserChoice } from "../../src/browser-choice";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import { baoAgentProfileDir, openBaoChromeForProxy } from "../../src/engines/bao-profile";
+import { baoAgentProfileDir, openBaoChromeForProxy } from "../../src/profiles/bao-profile";
 import * as launches from "../../src/launch";
 import { TOOLS } from "../../src/mcp/server";
 import { readLocalStorage } from "../../src/login-import/storage";
