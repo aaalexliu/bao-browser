@@ -142,7 +142,7 @@ test("main-pane navigation shows a focus ring only for keyboard input", { timeou
   }
 });
 
-test("a settings load keeps the keyboard focus ring on the first control", { timeout: scaledMs(60_000) }, async (t) => {
+test("a settings load keeps the keyboard focus ring on Import a login", { timeout: scaledMs(60_000) }, async (t) => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-focus-refresh-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
@@ -176,7 +176,7 @@ test("a settings load keeps the keyboard focus ring on the first control", { tim
       await hostHeld;
       await route.continue();
     });
-    // With no Mac permission rows and no agents found, Logins' Import button is the first control in Settings.
+    // A Mac shows "Set up" buttons in Mac permissions before Logins; Linux shows none.
     const readRing = () => page.evaluate(() => {
       const node = document.getElementById("import-login");
       return {
@@ -193,11 +193,18 @@ test("a settings load keeps the keyboard focus ring on the first control", { tim
       await page.locator("#settings").waitFor();
       assert.equal(await page.evaluate(() => document.activeElement?.id), "main");
       await page.keyboard.press("Tab");
+      const tabbed = await page.evaluate(() => {
+        const first = document.querySelector("#settings")?.querySelector("button, a[href], input, select, textarea");
+        return { first: first !== null && document.activeElement === first, ring: document.activeElement?.matches(":focus-visible"), element: document.activeElement?.outerHTML.slice(0, 120) };
+      });
+      assert.deepEqual({ first: tabbed.first, ring: tabbed.ring }, { first: true, ring: true }, `Tab reached the first setting; focus was on ${tabbed.element}`);
+      // No agents were found, so only Mac permission controls come before Import.
+      for (let presses = 0; presses < 5 && (await readRing()).focused !== "import-login"; presses++) await page.keyboard.press("Tab");
       const ring = await readRing();
       assert.deepEqual(
         { focused: ring.focused, ring: ring.ring },
         { focused: "import-login", ring: true },
-        `Tab reached the first setting; focus was on ${ring.element}`,
+        `Tab reached Import a login; focus was on ${ring.element}`,
       );
     }
     const agentsRead = page.waitForResponse("**/api/agents");
