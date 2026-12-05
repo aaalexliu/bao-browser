@@ -114,25 +114,28 @@ test("startup keeps its original error when cleanup cannot signal the browser", 
   }
 });
 
-test("retained reclaim lets Chrome save a cookie before sending signals", { timeout: scaledMs(20_000) }, async (t) => {
+test("retained reclaim lets Chrome save a cookie before sending signals", { timeout: scaledMs(60_000) }, async (t) => {
   const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-reclaim-cookie-"));
   const connect = sockets.connectCdp;
   const kill = process.kill.bind(process);
-  const signals: Array<NodeJS.Signals | number | undefined> = [];
+  const signalledAt: number[] = [];
   t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | number) => {
-    if (signal === "SIGTERM" || signal === "SIGKILL") signals.push(signal);
+    if (signal === "SIGTERM" || signal === "SIGKILL") signalledAt.push(Date.now());
     return kill(pid, signal);
   });
   let delayClose = false;
+  let acknowledgedAt = 0;
   let requestedClose: Promise<unknown> | undefined;
   t.mock.method(sockets, "connectCdp", async (...args: Parameters<typeof connect>) => {
     const cdp = await connect(...args);
     const send = cdp.send.bind(cdp);
     t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>, sessionId?: string, timeoutMs?: number) => {
       if (delayClose && method === "Browser.close") {
-        // A close acknowledgement does not mean the browser has flushed its profile.
+        // A close acknowledgement does not mean the browser has flushed its profile. On a busy Mac, Chrome's shutdown
+        // after it took over 4 s; this one starts 5 s after it.
+        acknowledgedAt = Date.now();
         const close = cdp.close.bind(cdp);
-        requestedClose = new Promise((resolve) => setTimeout(resolve, 200)).then(() => send(method, params, sessionId, timeoutMs)).catch(() => undefined).finally(close);
+        requestedClose = new Promise((resolve) => setTimeout(resolve, 5_000)).then(() => send(method, params, sessionId, timeoutMs)).catch(() => undefined).finally(close);
         t.mock.method(cdp, "close", () => undefined);
         return Promise.resolve({});
       }
@@ -152,7 +155,8 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
     delayClose = true;
     await closeRetainedChrome(userDataDir);
     await requestedClose;
-    assert.deepEqual(signals, [], "accepted graceful close must finish before signal escalation");
+    // Reclaim gives an accepted close 15 s. A starved Chrome can need longer, and only then may reclaim signal it.
+    assert.deepEqual(signalledAt.filter((at) => at - acknowledgedAt < 15_000), [], "an accepted close gets reclaim's whole grace before any signal");
     delayClose = false;
     chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
     endpoint = await readDevToolsActivePort(chrome.portFile);
