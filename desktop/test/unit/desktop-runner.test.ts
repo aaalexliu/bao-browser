@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { cpus, tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pidsForDataDir, processesNaming } from "../../src/launch";
@@ -66,6 +66,61 @@ exports.laneChildEnv = () => { throw new Error("must not prepare a browser"); };
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 }
+
+// Runs run-loaded.mjs in a throwaway root where `yes` is a fake that records its pid and sleeps, and run-v1.mjs only counts
+// its runs. Each run lasts a second, so a burner started before it has time to record itself.
+function runLoaded(args: string[], slot: string | undefined) {
+  const root = mkdtempSync(path.join(tmpdir(), "bao-loaded-"));
+  const bin = path.join(root, "bin");
+  const burnerLog = path.join(root, "burners");
+  const runLog = path.join(root, "runs");
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, "yes"), `#!/bin/sh\necho $$ >> ${JSON.stringify(burnerLog)}\nexec sleep 600\n`, { mode: 0o755 });
+  const runner = path.join(root, "desktop/test/run-loaded.mjs");
+  mkdirSync(path.dirname(runner), { recursive: true });
+  copyFileSync(path.resolve("desktop/test/run-loaded.mjs"), runner);
+  writeFileSync(path.join(root, "desktop/test/run-v1.mjs"), `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(runLog)}, "run\\n");\nawait new Promise((resolve) => setTimeout(resolve, 1000));\n`);
+  const lines = (file: string) => existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
+  try {
+    const result = spawnSync(process.execPath, [runner, ...args], {
+      cwd: root,
+      env: runnerEnv(root, { PATH: `${bin}:${process.env.PATH}`, HEAVY_SLOT: slot }),
+      encoding: "utf8",
+      timeout: scaledMs(20_000),
+    });
+    return { result, burners: lines(burnerLog).length, runs: lines(runLog).length };
+  } finally {
+    for (const pid of lines(burnerLog)) {
+      try { process.kill(Number(pid), "SIGKILL"); } catch { /* already gone */ }
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("run-loaded.mjs starts no burner outside the heavy slot and names the command that takes it", () => {
+  const { result, burners, runs } = runLoaded(["--runs=1", "--min-load=0.01", "one.test.js"], undefined);
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr.trim().split("\n").length, 1, result.stderr);
+  assert.match(result.stderr, /heavy-slot run KEY -- npm run test:loaded -- --runs=1 --min-load=0\.01 one\.test\.js$/m);
+  assert.equal(burners, 0);
+  assert.equal(runs, 0);
+});
+
+test("run-loaded.mjs runs at most one burner per core, however high the load floor", () => {
+  const { result, burners, runs } = runLoaded(["--runs=2", "--min-load=100000", "one.test.js"], "ALE-TEST");
+  assert.ok(burners <= cpus().length, `${burners} burners on ${cpus().length} cores`);
+  assert.ok(burners > 0, "burners start inside the slot when the load is under the floor");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(runs, 2);
+});
+
+test("run-loaded.mjs counts others' load toward the floor and adds no burner once it is met", () => {
+  const { result, burners, runs } = runLoaded(["--runs=1", "--min-load=0.01", "one.test.js"], "ALE-TEST");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(burners, 0);
+  assert.equal(runs, 1);
+});
 
 async function until<T>(read: () => T | undefined, what: string, timeoutMs = 30_000): Promise<T> {
   const deadline = Date.now() + scaledMs(timeoutMs);
