@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { openBaoChromeForProxy } from "../../src/profiles/bao-profile";
-import { openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
+import { openCopiedChrome, openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
 import * as launches from "../../src/launch";
 import { scaledMs } from "../runtime";
 
@@ -35,6 +35,7 @@ async function withSource(run: (sourceRoot: string, home: string, site: string) 
     const sourceRoot = path.join(root, "source");
     const source = await launches.launchOwnedChrome({ userDataDir: sourceRoot, headless: true });
     await source.pages()[0]!.goto(`${site}/restored`);
+    await (await source.newPage()).goto(`${site}/second`);
     await source.close();
     await run(sourceRoot, path.join(root, "home"), site);
   } finally {
@@ -51,20 +52,39 @@ test("the copy route's Chrome keeps the agent's background tab at normal rendere
       const browser = listed.find((row) => row.pid === chrome.pid);
       assert.ok(browser?.command.split(/\s+/).includes(KEEP_PRIORITY), `Chrome started with ${browser?.command}`);
       if (process.platform === "darwin") {
-        // Chrome lowers a hidden renderer's priority shortly after it starts, and macOS then shows it at scheduling priority 4.
-        const backgrounded = new Set<number>();
-        let renderers = 0;
-        for (const deadline = Date.now() + 3000; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 200))) {
-          const rows = processes().filter((row) => row.ppid === chrome.pid && row.command.includes("--type=renderer"));
-          renderers = Math.max(renderers, rows.length);
-          for (const row of rows) if (row.pri <= 4) backgrounded.add(row.pid);
-        }
+        const { renderers, backgrounded } = await watchRenderers(chrome.pid!);
         assert.ok(renderers >= 2, "the restored tab and the agent's tab have renderers");
-        assert.deepEqual([...backgrounded], [], "no renderer runs at background priority");
+        assert.deepEqual(backgrounded, [], "no renderer runs at background priority");
       }
     } finally { await chrome.close(); }
   });
 });
+
+test("the Playwright copy route keeps its restored background tab at normal renderer priority", { skip: process.platform !== "darwin", timeout: scaledMs(60_000) }, async () => {
+  await withSource(async (sourceRoot, home) => {
+    const opened = await openCopiedChrome({ sourceRoot, directory: "Default", home });
+    try {
+      const profilePids = launches.pidsForDataDir(path.dirname(opened.target.portFile));
+      const browser = processes().find((row) => profilePids.includes(row.pid) && !row.command.includes("--type="));
+      assert.ok(browser, "the copy's Chrome is running");
+      const { renderers, backgrounded } = await watchRenderers(browser.pid);
+      assert.ok(renderers >= 2, "both restored tabs have renderers");
+      assert.deepEqual(backgrounded, [], "no renderer runs at background priority");
+    } finally { await opened.close(); }
+  });
+});
+
+/** Chrome lowers a hidden renderer's priority shortly after it starts, and macOS then shows it at scheduling priority 4. */
+async function watchRenderers(browserPid: number): Promise<{ renderers: number; backgrounded: number[] }> {
+  const backgrounded = new Set<number>();
+  let renderers = 0;
+  for (const deadline = Date.now() + 3000; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 200))) {
+    const rows = processes().filter((row) => row.ppid === browserPid && row.command.includes("--type=renderer"));
+    renderers = Math.max(renderers, rows.length);
+    for (const row of rows) if (row.pri <= 4) backgrounded.add(row.pid);
+  }
+  return { renderers, backgrounded: [...backgrounded] };
+}
 
 test("the Bao-profile route's Chrome keeps its renderers at normal priority", { timeout: scaledMs(60_000) }, async () => {
   await withSource(async (sourceRoot, home) => {
