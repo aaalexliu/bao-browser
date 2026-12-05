@@ -133,7 +133,7 @@ test("the guard refuses every route to the owner's Chrome port and folder, lets 
   assert.match(result.stderr, /connection-guard: a test tried to start .* with ws:\/\/127\.0\.0\.1:9222\/devtools\/browser\/x/);
   assert.match(result.stderr, /connection-guard: a test tried to start \/bin\/echo with --remote-debugging-port=9222/);
   assert.match(result.stderr, /connection-guard: a test tried to start \/bin\/echo with 9222/);
-  assert.match(result.stderr, /connection-guard: a test tried to start a command with \/bin\/echo :9222/);
+  assert.match(result.stderr, /connection-guard: a test tried to start \/bin\/echo with :9222/);
   assert.equal(result.status, 1, "a refusal fails the test process even when the caller swallows the error");
 });
 
