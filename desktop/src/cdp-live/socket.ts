@@ -157,8 +157,8 @@ interface Pending {
   sessionId?: string;
 }
 
-/** Chrome's answer to a call on a session it no longer has. */
-const SESSION_GONE = { code: -32001, message: "Session with given id not found." };
+/** Chrome's answer to a call on a session it no longer has. It names no session. */
+export const SESSION_GONE = { code: -32001, message: "Session with given id not found." };
 
 type Handler = (params: Record<string, unknown>) => void;
 
@@ -362,7 +362,7 @@ export class CdpSocket {
     for (const [id, call] of this.calls) {
       if (call.sessionId !== sessionId) continue;
       this.calls.delete(id);
-      const reply = { id: call.id, error: SESSION_GONE, sessionId };
+      const reply = { id: call.id, error: SESSION_GONE };
       call.route(JSON.stringify(reply), reply);
     }
     for (const [id, waiter] of this.pending) {

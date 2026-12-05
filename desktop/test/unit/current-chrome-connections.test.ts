@@ -197,7 +197,7 @@ test("a call waiting on a tab that closes fails at once with Chrome's error for 
     assert.equal(replies.has(2), false, "the call is still waiting while its tab is open");
     await bao.send("Target.closeTarget", { targetId });
 
-    assert.deepEqual(await clientCall, { id: 2, error: { code: -32001, message: "Session with given id not found." }, sessionId: tab });
+    assert.deepEqual(await clientCall, { id: 2, error: { code: -32001, message: "Session with given id not found." } });
     await baoCall;
   } finally {
     client.close();
