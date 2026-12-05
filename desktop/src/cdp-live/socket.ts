@@ -154,7 +154,11 @@ export function clientFrame(opcode: number, payload: Buffer): Buffer {
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
+  sessionId?: string;
 }
+
+/** Chrome's answer to a call on a session it no longer has. It names no session. */
+export const SESSION_GONE = { code: -32001, message: "Session with given id not found." };
 
 type Handler = (params: Record<string, unknown>) => void;
 
@@ -164,7 +168,7 @@ export interface CdpMessage {
   sessionId?: string;
   params?: Record<string, unknown>;
   result?: Record<string, unknown>;
-  error?: { message?: string };
+  error?: { code?: number; message?: string };
 }
 
 /** Takes the messages of a session that another client owns, and the replies to that client's commands. */
@@ -173,6 +177,7 @@ export type CdpRoute = (text: string, message: CdpMessage) => void;
 interface ClientCall {
   id: number;
   route: CdpRoute;
+  sessionId?: string;
 }
 
 export class CdpSocket {
@@ -215,6 +220,7 @@ export class CdpSocket {
           clearTimeout(timer);
           reject(err);
         },
+        sessionId,
       });
       this.socket.write(clientFrame(1, Buffer.from(JSON.stringify(message))));
     });
@@ -268,6 +274,7 @@ export class CdpSocket {
           resolve(value as T);
         },
         reject: (err) => fail(err),
+        sessionId,
       });
       arm();
       this.socket.write(clientFrame(1, Buffer.from(JSON.stringify(message))));
@@ -297,7 +304,7 @@ export class CdpSocket {
   write(message: CdpMessage, route: CdpRoute): void {
     if (this.closed) return;
     const id = this.nextId++;
-    this.calls.set(id, { id: message.id as number, route });
+    this.calls.set(id, { id: message.id as number, route, sessionId: message.sessionId });
     this.socket.write(clientFrame(1, Buffer.from(JSON.stringify({ ...message, id }))));
   }
 
@@ -334,16 +341,34 @@ export class CdpSocket {
       return;
     }
     const route = msg.sessionId === undefined ? undefined : this.routes.get(msg.sessionId);
-    if (route) {
-      route(text, msg);
-      return;
+    if (route) route(text, msg);
+    else if (msg.method) {
+      for (const listener of this.listeners) {
+        if (listener.method !== msg.method) continue;
+        if (listener.sessionId && listener.sessionId !== msg.sessionId) continue;
+        if (!listener.sessionId && msg.sessionId) continue;
+        listener.handler(msg.params || {});
+      }
     }
-    if (!msg.method) return;
-    for (const listener of this.listeners) {
-      if (listener.method !== msg.method) continue;
-      if (listener.sessionId && listener.sessionId !== msg.sessionId) continue;
-      if (!listener.sessionId && msg.sessionId) continue;
-      listener.handler(msg.params || {});
+    const detached = msg.method === "Target.detachedFromTarget" ? msg.params?.sessionId : undefined;
+    if (typeof detached === "string") this.endSession(detached);
+  }
+
+  /**
+   * Chrome never answers a call still waiting on a session when that session detaches, as it does when a tab closes.
+   * Each such call, a client's or Bao's, gets the error Chrome gives a call sent after the detach.
+   */
+  private endSession(sessionId: string): void {
+    for (const [id, call] of this.calls) {
+      if (call.sessionId !== sessionId) continue;
+      this.calls.delete(id);
+      const reply = { id: call.id, error: SESSION_GONE };
+      call.route(JSON.stringify(reply), reply);
+    }
+    for (const [id, waiter] of this.pending) {
+      if (waiter.sessionId !== sessionId) continue;
+      this.pending.delete(id);
+      waiter.reject(new Error(SESSION_GONE.message));
     }
   }
 
