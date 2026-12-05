@@ -163,7 +163,6 @@ test("the owner's Chrome keeps its active tab while the agent works in a backgro
     assert.deepEqual(pages, [owner], "only the task tab closes");
     assert.deepEqual(await ownerState(), { visibility: "visible", events: [] });
     const run = new Library(path.join(root, "home")).listRuns()[0]!;
-    assert.deepEqual([run.video, run.videoStartedAt], [undefined, undefined], "a Running Chrome run records no tab video");
     const shots = run.steps.map((step) => { const s = step as { native?: { command?: string }; afterShot?: string; afterShotError?: string }; return [s.native?.command, s.afterShot ? true : s.afterShotError]; });
     assert.deepEqual(shots, [["open", true], ["fill", true], ["click", true], ["close", "Session closed; no page remains."]], "each step on the page keeps its picture; close leaves no page");
     assert.deepEqual(await readdir(path.join(root, "home")).then((names) => names.includes("videos")), false);

@@ -50,7 +50,6 @@ function receipt(run: OutlineRun): string {
       at: run.at ?? 1_000,
       kind: "capture",
       stepCount: run.steps?.length || 0,
-      modelCalls: null,
     },
     reason: run.envelope?.reason,
     steps: [],
@@ -327,7 +326,6 @@ test("a long ten-place report appears once under Agent said", async () => {
       pageEngine: "agent-browser",
       status: "passed",
       at: 1_000,
-      heals: [],
       steps: places.map((place, index) => ({
         id: `command-${index + 1}`,
         status: "passed",
@@ -344,21 +342,6 @@ test("a long ten-place report appears once under Agent said", async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
-
-test("a replay read-back is shown as a read-back", () => {
-  const run: OutlineRun = {
-    id: "replay-read",
-    status: "passed",
-    at: 1_000,
-    steps: [{ id: "step-1", status: "passed", startedAt: 1_000, endedAt: 1_200 }],
-    receipts: [{ stepId: "step-1", source: "heading", expected: "Thank you. Order submitted", actual: "Thank you. Order submitted", pass: true }],
-  };
-  const outline = receiptOutline(run);
-  assert.deepEqual(outline.readBack, ["Read back from the page, heading: \"Thank you. Order submitted\""]);
-  const outcome = receipt(run).match(/<section class="receipt-done"[\s\S]*?<\/section>/)?.[0] || "";
-  assert.match(outcome, /Read back from the page, heading: &quot;Thank you\. Order submitted&quot;/);
-  assert.doesNotMatch(outcome, /No page title or confirmation was recorded|Submitted/);
 });
 
 test("a task-tab fallback is captioned as the other tab", () => {
@@ -412,7 +395,6 @@ test("an inspector keeps the label and read-back past the first page", () => {
       at: 1_000,
       kind: "replay",
       stepCount: 21,
-      modelCalls: null,
     },
     steps: steps.slice(0, 20).map((item) => ({ id: item.id, index: Number(item.id.slice(5)), label: "Step", status: "passed", durationMs: 200, picturesAllowed: true })),
     stepOffset: 0,
@@ -424,11 +406,8 @@ test("an inspector keeps the label and read-back past the first page", () => {
     status: "passed",
     at: 1_000,
     steps,
-    receipts: [{ stepId: "step-21", source: "heading", expected: "Done", actual: "Done", pass: true }],
   });
   assert.match(html, /<strong>Open the last report<\/strong>/);
-  assert.match(html, /Read back from the page, heading: expected &quot;Done&quot;, saw &quot;Done&quot;\. It matches\./);
-  assert.doesNotMatch(html, /submitted\. matches\./);
   assert.match(html, /data-search="[^"]*Open the last report/);
   assert.doesNotMatch(html, /Next steps|Previous steps/);
   assert.match(stepList(html), /<li data-step="21"><div class="receipt-step"><span class="receipt-step-number">21<\/span><span class="receipt-step-line">Open the last report<\/span>/, "the step list names a step by its recorded label");
@@ -642,20 +621,19 @@ test("a row carries the note kept with its picture, in plain words", () => {
   assert.match(stepList(html), /<li data-step="2" data-picture="\/api\/runs\/noted\/shots\/b\.png" data-picture-note="The active tab could not be pictured, so Bao kept a picture of another tab\.">/);
 });
 
-test("a run with a video plays its step pictures, and with no picture it has no player", () => {
+test("a run plays its step pictures, and with no picture it has no player", () => {
   const steps = [
     step({ label: "Open example.com", command: "open", args: ["https://example.com"], title: "Example", url: "https://example.com", at: 9_800, shot: "a.png" }),
     step({ label: "Click Save", command: "click", args: ["@save"], title: "Example", url: "https://example.com", at: 11_000, shot: "b.png" }),
     step({ label: "Read the page", command: "snapshot", title: "Saved", url: "https://example.com/saved", at: 23_200 }),
   ];
-  const html = receipt({ id: "filmed", status: "passed", steps, video: "filmed.mp4", videoStartedAt: 10_000 } as OutlineRun);
+  const html = receipt({ id: "filmed", status: "passed", steps });
   const player = html.match(/<section class="receipt-player"[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(player, /<img id="player-picture"/);
-  assert.doesNotMatch(html, /<video|\/api\/runs\/filmed\/video/, "the player never loads the run's video");
   assert.deepEqual([...stepList(html).matchAll(/<li data-step="(\d)"( data-picture="[^"]+")?>/g)].map((found) => [found[1], Boolean(found[2])]), [["1", true], ["2", true], ["3", false]]);
 
-  const blind = receipt({ id: "blind", status: "passed", video: "blind.mp4", videoStartedAt: 10_000, steps: steps.map((item) => ({ ...item, afterShot: undefined })) } as OutlineRun);
-  assert.doesNotMatch(blind, /receipt-player/, "a video with no step picture is no player");
+  const blind = receipt({ id: "blind", status: "passed", steps: steps.map((item) => ({ ...item, afterShot: undefined })) });
+  assert.doesNotMatch(blind, /receipt-player/, "a run with no step picture is no player");
 });
 
 test("what got done lists each file the record holds once, apart from the agent's list", () => {
@@ -688,7 +666,7 @@ test("what got done lists each file the record holds once, apart from the agent'
   ], "a screenshot with no path of the agent's own, and a failed download, are not files the run made");
 
   const html = runReceipt(
-    { view: "receipt", run: { id: "files-run", workflowId: "agent-browser", name: "Receipt", status: "passed", at: 1_000, kind: "capture", stepCount: 5, modelCalls: null }, reason: undefined, steps: [], stepOffset: 0, nextStepOffset: null } as unknown as ReturnType<typeof inspectRunView>,
+    { view: "receipt", run: { id: "files-run", workflowId: "agent-browser", name: "Receipt", status: "passed", at: 1_000, kind: "capture", stepCount: 5 }, reason: undefined, steps: [], stepOffset: 0, nextStepOffset: null } as unknown as ReturnType<typeof inspectRunView>,
     "Receipt", run as never, undefined, { onDisk: [true, true, true, false] },
   );
   const done = html.match(/<section class="receipt-done"[\s\S]*?<\/section>/)?.[0] || "";

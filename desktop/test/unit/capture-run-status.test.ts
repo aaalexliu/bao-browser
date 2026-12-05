@@ -18,7 +18,7 @@ const command: RecordedAgentBrowserCommand = {
 };
 const capture: StoredRun = {
   schema: "bao.run/v4",
-  id: "run-capture", kind: "capture", workflowId: "agent-browser", status: "recording", at: 1, heals: [], steps: [command],
+  id: "run-capture", kind: "capture", workflowId: "agent-browser", status: "recording", at: 1, steps: [command],
 };
 
 for (const [status, outcome] of [

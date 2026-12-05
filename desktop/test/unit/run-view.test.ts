@@ -16,12 +16,9 @@ function fixture(t: test.TestContext) {
   const reason = "The report needs review: private-value";
   const run: StoredRun = {
     schema: "bao.run/v4",
-    id: "run-fixture", workflowId: "fixture", task: "Preview report", at: 1_700_000_001_000, videoStartedAt: 1_700_000_000_000, status: "paused",
+    id: "run-fixture", workflowId: "fixture", task: "Preview report", at: 1_700_000_001_000, status: "paused",
     steps: [{ id: "preview", status: "paused", caption: { text: "Preview report" }, startedAt: 1_700_000_000_000, endedAt: 1_700_000_000_100, reason, readBack: "private-value", snapshot: { ax: "raw snapshot" } }],
-    receipts: [{ kind: "read-back", ts: 1, runId: "run-fixture", workflowId: "fixture", stepId: "preview", source: "text", expected: "private-value", actual: "private-value", pass: true }],
-    failure: { stepId: "preview", reason },
     envelope: { status: "needs_human", step: "preview", reason, ask: "Review private-value", deadline: "2030-01-01", resume_token: "resume-fixture" },
-    heals: [],
   };
   library.saveRun(run);
   const shots = path.join(library.root, "shots", "runs", run.id);
@@ -36,7 +33,7 @@ function assertEvidence(library: Library, run: StoredRun, reason: string): void 
   const detail = inspectRunView(library, { run_id: run.id });
   assert.equal(detail.reason, reason);
   assert.equal(detail.steps[0]?.reason, reason);
-  assert.equal(detail.steps[0]?.result, "Read back text: expected private-value, saw private-value. matches.");
+  assert.equal(detail.steps[0]?.result, "private-value");
   assert.equal(detail.steps[0]?.picturesAllowed, true);
   assert.equal(detail.handoff?.ask, "Review private-value");
   assert.equal(detail.handoff?.reason, reason);
@@ -47,21 +44,16 @@ function assertEvidence(library: Library, run: StoredRun, reason: string): void 
   assert.deepEqual(JSON.parse(reply.content[0]!.text), JSON.parse(JSON.stringify(detail)));
 }
 
-test("history and receipt read Library data without inventing model counts", (t) => {
+test("history and receipt read Library data", (t) => {
   const { library, run, reason } = fixture(t);
   assertEvidence(library, run, reason);
   assert.equal(listRunViews(library, {}).runs[0]?.name, "Preview report");
-  assert.equal(inspectRunView(library, { run_id: run.id }).run.modelCalls, null);
-  library.saveRun({ ...run, modelCalls: 0 });
-  assert.equal(inspectRunView(library, { run_id: run.id }).run.modelCalls, 0);
-  library.saveRun({ ...run, modelCalls: -1 });
-  assert.equal(listRunViews(library, {}).runs[0]?.modelCalls, null);
 });
 
 test("viewer text preserves slash separators, web paths, and local paths", (t) => {
   const { library, run } = fixture(t);
   for (const value of ["Invoice / March", "/orders/1042", "Home / Orders / 1042", "ENOENT open '/Users/O'Brien/secret.txt'", "C:\\Users\\Owner Name\\report.csv", "https://example.test/export-/report.csv"]) {
-    library.saveRun({ ...run, task: value, receipts: [], steps: [{ id: "preview", status: "failed", caption: { text: value }, reason: value, readBack: value }], failure: { reason: value }, envelope: { status: "failed", reason: value, ask: value } });
+    library.saveRun({ ...run, task: value, steps: [{ id: "preview", status: "failed", caption: { text: value }, reason: value, readBack: value }], envelope: { status: "failed", reason: value, ask: value } });
     const detail = inspectRunView(library, { run_id: run.id });
     assert.equal(detail.run.name, value);
     assert.equal(detail.steps[0]?.label, value);
@@ -73,34 +65,18 @@ test("viewer text preserves slash separators, web paths, and local paths", (t) =
   }
 });
 
-test("receipt projects every read-back with its outcome or uses the recorded step read-back", (t) => {
-  const { library, run } = fixture(t);
-  library.saveRun({ ...run, receipts: [
-    { stepId: "preview", source: "text", expected: "Ready", actual: "Ready", pass: true },
-    { stepId: "preview", source: "text", expected: "Done", actual: "Pending", pass: false },
-    { stepId: "other", source: "text", expected: "Unrelated", actual: "Unrelated", pass: true },
-  ] });
-  assert.equal(inspectRunView(library, { run_id: run.id }).steps[0]?.result, "Read back text: expected Ready, saw Ready. matches.\nRead back text: expected Done, saw Pending. does not match.");
-  library.saveRun({ ...run, receipts: [] });
-  assert.equal(inspectRunView(library, { run_id: run.id }).steps[0]?.result, "private-value");
-});
-
-test("failure and stopped-step reasons remain available without an envelope or workflow", (t) => {
+test("a stopped step's reason stands in without an envelope or workflow", (t) => {
   const { library, run, reason } = fixture(t);
-  for (const source of ["failure", "step"]) {
-    library.saveRun({ ...run, workflowId: "missing", envelope: undefined, failure: source === "failure" ? { reason } : undefined,
-      steps: [{ id: "unknown", status: "failed", reason: source === "step" ? reason : undefined }] });
-    assert.equal(inspectRunView(library, { run_id: run.id }).reason, reason);
-  }
+  library.saveRun({ ...run, workflowId: "missing", envelope: undefined, steps: [{ id: "unknown", status: "failed", reason }] });
+  assert.equal(inspectRunView(library, { run_id: run.id }).reason, reason);
 });
 
 test("capture runs open recorded pictures without a saved workflow", (t) => {
   const { library, run, shots, png } = fixture(t);
   writeFileSync(path.join(shots, "0-after.png"), png);
-  library.saveRun({ ...run, task: undefined, kind: "capture", workflowId: "agent-browser", receipts: [], steps: [{ id: "command-1", status: "passed", reason: "Filled the field", afterShot: "0-after.png", native: { command: "fill", args: ["@e1", "value"], results: [{ stdout: "Done" }] } }] });
+  library.saveRun({ ...run, task: undefined, kind: "capture", workflowId: "agent-browser", steps: [{ id: "command-1", status: "passed", reason: "Filled the field", afterShot: "0-after.png", native: { command: "fill", args: ["@e1", "value"], results: [{ stdout: "Done" }] } }] });
   const detail = inspectRunView(library, { run_id: run.id });
   assert.equal(detail.run.name, "Browser task", "a capture with no task, done list or workflow");
-  assert.equal(detail.run.modelCalls, null);
   assert.equal(detail.steps[0]?.label, "fill");
   assert.equal(detail.steps[0]?.reason, "Filled the field");
   assert.equal(detail.steps[0]?.picturesAllowed, true);

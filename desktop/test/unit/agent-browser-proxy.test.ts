@@ -757,7 +757,6 @@ test("proxy saves raw commands, native errors, timing, screenshots, partial runs
     assert.equal(partial.status, "recording");
     assert.equal(partial.kind, "capture");
     assert.equal(partial.pageEngine, "agent-browser");
-    assert.equal(partial.modelCalls, undefined);
     const text = "ghp_syntheticsecretvalue";
     const filled = (await replyOf(f.proxy.execute("fill", ["@e2", text], { runId: f.proxy.activeRunId }))).results;
     const failed = (await replyOf(f.proxy.execute("click", ["fail"], { runId: f.proxy.activeRunId }))).results;

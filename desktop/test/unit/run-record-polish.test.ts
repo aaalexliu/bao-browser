@@ -23,7 +23,7 @@ function command(id: string, status: "passed" | "failed", extra: Partial<Recorde
 }
 
 function capture(id: string, status: StoredRun["status"], steps: RecordedAgentBrowserCommand[], extra: Partial<StoredRun> = {}): StoredRun {
-  return { schema: "bao.run/v4", id, kind: "capture", workflowId: "agent-browser", status, at: 1, heals: [], steps, ...extra };
+  return { schema: "bao.run/v4", id, kind: "capture", workflowId: "agent-browser", status, at: 1, steps, ...extra };
 }
 
 test("get_run on a passed capture points at the last step, not an earlier failure", () => {
@@ -39,9 +39,6 @@ test("get_run on a passed capture points at the last step, not an earlier failur
 
     library.saveRun(capture("run-envelope", "passed", steps, { envelope: { status: "passed", step: "human", reason: "Envelope reason" } }));
     assert.equal(getRun(library, "run-envelope").step, "human");
-
-    library.saveRun(capture("run-pointed", "passed", steps, { failure: { stepId: "human", index: 0, phase: "action", reason: "Saved stop reason" } }));
-    assert.equal(getRun(library, "run-pointed").step, "human");
 
     library.saveRun(capture("run-failed", "failed", steps));
     assert.equal(getRun(library, "run-failed").step, "command-4");

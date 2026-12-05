@@ -36,7 +36,7 @@ test("historical live sessions create no rows or attention, and stored waits kee
     assert.equal(await page.locator('#runs section[aria-label="Now"]').count(), 0);
     assert.equal(await page.locator('#needs-you-heading .run-count').innerText(), "0");
     const deadline = formatClock(Date.now() + 112 * 60_000);
-    app.library.saveRun({ id: "waiting-replay", workflowId: "agent-browser", status: "paused", at: 3000, steps: [], heals: [], envelope: { status: "needs_human", ask: "Press Reserve", deadline } });
+    app.library.saveRun({ id: "waiting-replay", workflowId: "agent-browser", status: "paused", at: 3000, steps: [], envelope: { status: "needs_human", ask: "Press Reserve", deadline } });
     const waiting = page.locator('#runs [data-open-run="waiting-replay"]').first();
     await waiting.waitFor();
     assert.ok((await waiting.innerText()).includes(`Waits until ${deadline}`));

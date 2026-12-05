@@ -2,7 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createReadStream, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { inspectRunView } from "../mcp/run-view";
@@ -14,7 +14,6 @@ import { askedApp, chromeFolderAccess } from "../chrome-access";
 import { publicLiveSession, shotNameOk } from "../cdp-live/live-record";
 import { capabilityReport, type HelperStatus } from "../helper-capabilities";
 import { bundledHelperApp, MacOsHelper } from "../proxy/os-macos";
-import { isElementCrop } from "../v1/redacted-png";
 import { shotFormat } from "../v1/shots";
 import { Library, type Settings } from "../v1/store";
 import { defaultChromeUserData } from "../login-import/chrome-path";
@@ -197,27 +196,11 @@ export async function startApp(opts: {
         const answered = signInImport.answer(body.id, body.accept, body.profile);
         return "status" in answered ? json(res, { error: answered.error }, answered.status) : json(res, answered);
       }
-      if (req.method === "GET" && url.pathname.startsWith("/api/runs/") && url.pathname.endsWith("/video")) {
-        const id = decodeURIComponent(url.pathname.split("/")[3] || "");
-        const run = library.readRun(id);
-        const name = run.video;
-        if (!name || !/^[\w.-]+\.(mp4|webm)$/.test(name)) return json(res, { error: "no video" }, 404);
-        const file = path.join(library.root, "videos", name);
-        if (!existsSync(file)) return json(res, { error: "no video" }, 404);
-        return sendVideo(req, res, file);
-      }
       if (req.method === "GET" && url.pathname.startsWith("/api/runs/") && url.pathname.includes("/shots/")) {
         const parts = url.pathname.split("/");
         const id = decodeURIComponent(parts[3] || "");
         const file = path.basename(decodeURIComponent(parts[5] || ""));
         return sendPicture(res, path.join(library.root, "shots", "runs", id, file));
-      }
-      if (req.method === "GET" && url.pathname.startsWith("/api/runs/") && url.pathname.endsWith("/poster")) {
-        const id = decodeURIComponent(url.pathname.split("/")[3] || "");
-        const frame = path.join(library.root, "videos", `${id}.png`);
-        const file = existsSync(frame) ? frame : newestRunShot(path.join(library.root, "shots", "runs", id));
-        if (!file) return json(res, { error: "no picture" }, 404);
-        return sendPicture(res, file);
       }
       // The files a run's record holds, by their place in recordedFiles: whether each is on this Mac now, or Finder showing one.
       const runFile = /^\/api\/runs\/([^/]+)\/files(?:\/(\d+)\/(reveal))?$/.exec(url.pathname);
@@ -465,55 +448,6 @@ export async function startApp(opts: {
   };
 }
 
-function sendVideo(req: IncomingMessage, res: ServerResponse, file: string): void {
-  const contentType = path.extname(file) === ".mp4" ? "video/mp4" : "video/webm";
-  const size = statSync(file).size;
-  const asked = byteRange(req.headers.range, size);
-  if (req.headers.range && !asked) {
-    res.writeHead(416, { "content-range": `bytes */${size}`, "accept-ranges": "bytes" });
-    res.end();
-    return;
-  }
-  if (size === 0) {
-    res.writeHead(200, { "content-type": contentType, "content-length": 0, "accept-ranges": "bytes", "cache-control": "no-store" });
-    res.end();
-    return;
-  }
-  const start = asked?.start ?? 0;
-  const end = asked?.end ?? size - 1;
-  const headers: Record<string, number | string> = {
-    "content-type": contentType,
-    "accept-ranges": "bytes",
-    "content-length": end - start + 1,
-    "cache-control": "no-store",
-  };
-  if (asked) headers["content-range"] = `bytes ${start}-${end}/${size}`;
-  res.writeHead(asked ? 206 : 200, headers);
-  const stream = createReadStream(file, { start, end });
-  stream.on("error", () => res.destroy());
-  stream.pipe(res);
-}
-
-/** A single `bytes=` range. Unparseable or multipart ranges return null. */
-function byteRange(header: string | string[] | undefined, size: number): { start: number; end: number } | null {
-  const raw = Array.isArray(header) ? header[0] : header;
-  if (!raw || size <= 0) return null;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(raw.trim());
-  if (!match) return null;
-  const startRaw = match[1] ?? "";
-  const endRaw = match[2] ?? "";
-  if (startRaw === "" && endRaw === "") return null;
-  if (startRaw === "") {
-    const suffix = Number(endRaw);
-    if (!Number.isFinite(suffix) || suffix <= 0) return null;
-    return { start: Math.max(0, size - suffix), end: size - 1 };
-  }
-  const start = Number(startRaw);
-  const end = endRaw === "" ? size - 1 : Number(endRaw);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size || end < start) return null;
-  return { start, end: Math.min(end, size - 1) };
-}
-
 function readLiveSessionFile(root: string): ReturnType<typeof publicLiveSession> {
   try {
     return publicLiveSession(JSON.parse(readFileSync(path.join(root, "live-session", "session.json"), "utf8")));
@@ -539,35 +473,14 @@ function onThisMac(file: string): string {
   return file.startsWith("~/") ? path.join(homedir(), file.slice(2)) : file;
 }
 
-function newestRunShot(dir: string): string | undefined {
-  if (!existsSync(dir)) return;
-  const ranked = readdirSync(dir)
-    .filter((name) => /^[\w.-]+\.(png|jpe?g)$/.test(name))
-    .map((name) => {
-      const file = path.join(dir, name);
-      return { file, mtime: statSync(file).mtimeMs, after: /-after\.(png|jpe?g)$/.test(name), cropped: /\.jpe?g$/.test(name) || croppedPng(file) };
-    })
-    .filter((item) => item.cropped)
-    .sort((a, b) => Number(b.after) - Number(a.after) || b.mtime - a.mtime);
-  return ranked[0]?.file;
-}
-
-/** A run poster may still be an element crop. */
-function croppedPng(file: string): boolean {
-  return isElementCrop(readFileSync(file));
-}
-
-/** A run for the Runs list: no step pictures or failure snapshot. Old replay runs also drop their outputs and heal records. */
+/** A run for the Runs list: no step pictures. Old replay runs also drop their outputs. */
 function slimRun(run: ReturnType<Library["readRun"]>) {
   const { outputs: _outputs, ...kept } = run as typeof run & { outputs?: unknown };
   const steps = Array.isArray(kept.steps) ? kept.steps.map((step) => {
     const { beforeShot: _before, afterShot: _after, ...row } = step as { beforeShot?: string; afterShot?: string };
     return row;
   }) : [];
-  const failure = run.failure && typeof run.failure === "object"
-    ? { ...(run.failure as Record<string, unknown>), snapshot: undefined, beforeShot: undefined }
-    : run.failure;
-  return { ...kept, steps, failure, heals: [] };
+  return { ...kept, steps };
 }
 
 function helperStatus(report: unknown): HelperStatus {

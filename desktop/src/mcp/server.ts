@@ -8,7 +8,7 @@ import { fileFacts, fullPath } from "../engines/agent-browser-files";
 import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, PROFILE_DESCRIPTION, browserChoice } from "../browser-choice";
 import { supportsViewer, UI_EXTENSION, VIEWER_MIME, VIEWER_RESOURCE, VIEWER_URI, viewerResource } from "./viewer";
 import { callViewerTool, isViewerTool, LIST_RUNS_TOOL, stepThumbnailsTool, VIEWER_TOOLS } from "./viewer-tools";
-import { finishCardFor, inspectMcpRunView, listRunViews } from "./run-view";
+import { finishCardFor, inspectRunView, listRunViews } from "./run-view";
 import { outputTokens } from "./output-tokens";
 import { batchItemBlocks, batchToolResult, browserToolResult, runCardId, finishToolResult, pageShotLine, profileQuestionResult, runLine, scrollMeasureLine, stepSentence, textToolResult, type BatchRan } from "./tool-card";
 import { parseBatch } from "../engines/agent-browser-batch";
@@ -28,7 +28,7 @@ interface Rpc {
 const CATALOG_TOOLS = [
   {
     name: "get_run",
-    description: "Read one run by run id, including its current status. A bot check or a session that expired is needs_human, with the reason and pageClass. It returns the task name, the user's prompts, and totals (durationMs, steps, outputTokens: the tokens of text Bao returned to the agent), then the steps 50 a page from step_offset: each step's number, sentence, command and args, page address, status, durationMs, error, the agent's why, and outputTokens. nextStepOffset names the next page, or is null. Read every page of a past run of the same task before you start, and look for steps to skip, such as repeated full page reads, and for the commands that worked.",
+    description: "Read one run by run id, including its current status. A bot check or a session that expired is needs_human, with the reason. It returns the task name, the user's prompts, and totals (durationMs, steps, outputTokens: the tokens of text Bao returned to the agent), then the steps 50 a page from step_offset: each step's number, sentence, command and args, page address, status, durationMs, error, the agent's why, and outputTokens. nextStepOffset names the next page, or is null. Read every page of a past run of the same task before you start, and look for steps to skip, such as repeated full page reads, and for the commands that worked.",
     inputSchema: { type: "object", properties: { run_id: { type: "string" }, step_offset: { type: "integer", minimum: 0, description: "The first step to list, from 0. Pass the nextStepOffset of the page before." } }, required: ["run_id"] },
   },
   LIST_RUNS_TOOL,
@@ -274,7 +274,7 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
         // A host that forwards _meta draws the run card at once; Claude Desktop drops it, and the app reads the run by the id in content.
         const runId = ctx.ui ? runCardId(opened.content) : undefined;
         let view;
-        try { view = typeof runId === "string" ? inspectMcpRunView(ctx.library, { run_id: runId }) : undefined; }
+        try { view = typeof runId === "string" ? inspectRunView(ctx.library, { run_id: runId }) : undefined; }
         catch { view = undefined; }
         result = view ? { ...opened, _meta: { baoViewer: view } } : opened;
       }
@@ -310,7 +310,7 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
       }
       if (ctx.ui && name === "get_run") {
         try {
-          send({ jsonrpc: "2.0", id: msg.id, result: { ...result, _meta: { baoViewer: inspectMcpRunView(ctx.library, args) } } });
+          send({ jsonrpc: "2.0", id: msg.id, result: { ...result, _meta: { baoViewer: inspectRunView(ctx.library, args) } } });
         } catch {
           // A missing/oversized viewer record must not change the existing text receipt.
           send({ jsonrpc: "2.0", id: msg.id, result });

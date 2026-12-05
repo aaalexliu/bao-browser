@@ -182,8 +182,7 @@ test("the receipt opens the trace view, which loads each step from its stored fi
     await app.close();
     if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
   });
-  // An older run kept a tab video. The view shows the steps' pictures, not its frames.
-  app.library.saveRun({ ...run, heals: [], video: `${RUN}.mp4`, videoStartedAt: AT } as never);
+  app.library.saveRun(run as never);
   assert.deepEqual((await runRecordIndex(home, RUN)).steps.sort(), ["command-2", "command-3"]);
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   const errors: string[] = [];
@@ -204,7 +203,6 @@ test("the receipt opens the trace view, which loads each step from its stored fi
   assert.equal(await page.locator("#snapshot .shot img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth), 1);
   assert.equal(await page.locator("#snapshot .target").count(), 1);
   assert.equal(await page.locator('#timeline .bar[aria-current="true"]').innerText(), "2");
-  assert.equal(await page.locator("#timeline video").count(), 0);
   assert.ok((await page.locator("#timeline .film img").evaluateAll((imgs) => imgs.map((img) => img.getAttribute("src")))).includes(`/api/runs/${RUN}/shots/command-2-after.png`), "the film strip shows the steps' pictures");
   const strip = await page.locator("#timeline").boundingBox();
   const bars = await page.locator("#timeline .bars").boundingBox();

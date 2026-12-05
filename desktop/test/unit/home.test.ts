@@ -293,7 +293,7 @@ test("bao mcp passes --home through without putting the directory on the tool re
 
 test("get_run returns the stored run without a home path", async () => {
   const dirs = layout();
-  new Library(dirs.flagged).saveRun({ id: "run-1", workflowId: "wf", at: 1, steps: [], heals: [], status: "passed" });
+  new Library(dirs.flagged).saveRun({ id: "run-1", workflowId: "wf", at: 1, steps: [], status: "passed" });
   const called = await mcpCall(dirs.cwdA, ["--home", dirs.flagged], childEnv(dirs.user), "get_run", { run_id: "run-1" });
   assert.equal("home" in called.payload, false);
   assert.equal(called.payload.status, "passed");
@@ -473,7 +473,7 @@ test("darwin run replies identify the active Library and do not read inactive da
   const fresh = path.join(dirs.user, "Library", "Application Support", "bao");
   plantWorkflow(legacy, "keep");
   plantWorkflow(fresh, "fresh");
-  new Library(fresh).saveRun({ id: "run-1", workflowId: "fresh", at: 1, steps: [], heals: [], status: "passed" });
+  new Library(fresh).saveRun({ id: "run-1", workflowId: "fresh", at: 1, steps: [], status: "passed" });
   const updated = new Date("2026-10-28T12:00:00.000Z");
   utimesSync(path.join(legacy, "workflows", "keep.json"), updated, updated);
   const env = childEnv(dirs.user);
@@ -498,7 +498,7 @@ test("stdio MCP distinguishes today's active run from an inactive October live s
   const active = platformDefault(dirs.user, "darwin");
   const legacy = path.join(dirs.user, ".local", "share", "bao");
   plantWorkflow(active, "today");
-  new Library(active).saveRun({ id: "today-run", workflowId: "today", at: 1, steps: [], heals: [], status: "passed" });
+  new Library(active).saveRun({ id: "today-run", workflowId: "today", at: 1, steps: [], status: "passed" });
   mkdirSync(path.join(legacy, "live-session"), { recursive: true });
   const session = path.join(legacy, "live-session", "session.json");
   const oldSession = JSON.stringify({ id: "october-live", status: "passed" });

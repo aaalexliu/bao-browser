@@ -30,8 +30,8 @@ test("main-pane navigation shows a focus ring only for keyboard input", { timeou
   try {
     const page = await browser.newPage();
     const url = `http://127.0.0.1:${app.port}`;
-    app.library.saveRun({ id: "focus-run", workflowId: "focus-fixture", status: "passed", at: 1, steps: [], heals: [] });
-    app.library.saveRun({ id: "default-run", workflowId: "focus-fixture", status: "passed", at: 2, steps: [], heals: [] });
+    app.library.saveRun({ id: "focus-run", workflowId: "focus-fixture", status: "passed", at: 1, steps: [] });
+    app.library.saveRun({ id: "default-run", workflowId: "focus-fixture", status: "passed", at: 2, steps: [] });
     let runFailure = "";
     await page.route("**/api/runs/focus-run**", async (route) => {
       const receipt = new URL(route.request().url()).pathname.endsWith("/receipt");

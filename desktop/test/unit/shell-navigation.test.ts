@@ -34,7 +34,7 @@ test("native narrow headers reserve one clearance and keep controls clickable", 
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
-    app.library.saveRun({ id: "native-wait", workflowId: "agent-browser", status: "paused", at: 1, steps: [], heals: [] });
+    app.library.saveRun({ id: "native-wait", workflowId: "agent-browser", status: "paused", at: 1, steps: [] });
     const page = await browser.newPage();
     page.setDefaultTimeout(8_000);
     for (const native of [false, true]) {
@@ -82,7 +82,7 @@ test("the running app keeps navigation, details, keyboard focus and narrow layou
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const name = "Read the local fixture";
-  app.library.saveRun({ id: "run-shell", workflowId: "agent-browser", kind: "capture", task: name, status: "passed", at: 1, steps: [], heals: [] });
+  app.library.saveRun({ id: "run-shell", workflowId: "agent-browser", kind: "capture", task: name, status: "passed", at: 1, steps: [] });
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

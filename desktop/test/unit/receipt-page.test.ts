@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +11,7 @@ import { scaledMs } from "../runtime";
 /** A recorded run of `count` steps, two to a page. Each step has the picture `picture` names for it, by default one shared file. */
 function recorded(id: string, count: number, picture: (step: number) => string | undefined = () => "page.png") {
   return {
-    id, workflowId: "agent-browser", kind: "capture" as const, pageEngine: "agent-browser" as const, status: "passed", at: 1_000, heals: [], task: `Run of ${count}`,
+    id, workflowId: "agent-browser", kind: "capture" as const, pageEngine: "agent-browser" as const, status: "passed", at: 1_000, task: `Run of ${count}`,
     steps: Array.from({ length: count }, (_, index) => {
       const pageNumber = Math.floor(index / 2) + 1;
       return {
@@ -120,7 +120,7 @@ test("an open receipt stays in place when another run changes the state", { time
     })), { kept: "yes", page: scrolled, list: 300 }, "a new run in the list does not rebuild the open receipt or move its scrolling");
 
     const open = app.library.readRun("open");
-    app.library.saveRun({ ...open, status: "failed", failure: { reason: "The page stopped." } });
+    app.library.saveRun({ ...open, status: "failed" });
     await page.locator("#run-receipt .receipt-recorded-status").filter({ hasText: "Recorded as failed" }).waitFor();
     assert.equal(await page.locator("#run-receipt").getAttribute("data-kept"), null, "a change to the open run itself still redraws it");
   } finally {
@@ -129,9 +129,6 @@ test("an open receipt stays in place when another run changes the state", { time
     await rm(home, { recursive: true, force: true });
   }
 });
-
-/** Seven seconds of one colour, 64 by 40, VP8, a keyframe each second. Made with: ffmpeg -f lavfi -i "color=c=0x336699:size=64x40:rate=4:duration=7" -c:v libvpx -b:v 10k -g 4 -an */
-const SEVEN_SECONDS_WEBM = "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";
 
 /** What the player shows now, read in one pass so the parts belong to the same step. */
 async function playerNow(page: import("playwright-core").Page) {
@@ -249,7 +246,7 @@ test("the player steps through a run by itself, and the step list follows it", {
     await page.locator("#player-toggle").click();
     const held = await playerNow(page);
     const open = app.library.readRun("long");
-    app.library.saveRun({ ...open, status: "failed", failure: { reason: "The page stopped." } });
+    app.library.saveRun({ ...open, status: "failed" });
     await page.locator("#run-receipt .receipt-recorded-status").filter({ hasText: "Recorded as failed" }).waitFor();
     assert.deepEqual([(await playerNow(page)).count, (await playerNow(page)).toggle], [held.count, "Play"], "a redraw of the open receipt keeps the player on its step");
 
@@ -326,40 +323,6 @@ test("with reduced motion the player does not start by itself", { timeout: scale
     assert.deepEqual([(await playerNow(page)).count, (await playerNow(page)).toggle], ["1 / 6", "Play"]);
     await page.locator("#player-toggle").click();
     await page.waitForFunction(() => document.querySelector("#player-count")?.textContent === "2 / 6");
-  } finally {
-    await browser.close(); await app.close();
-    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
-    await rm(home, { recursive: true, force: true });
-  }
-});
-
-test("a run with a video plays its step pictures, and a step picked past the video's end stays picked", { timeout: scaledMs(60_000) }, async () => {
-  const home = await mkdtemp(path.join(tmpdir(), "bao-receipt-film-"));
-  const previousHome = process.env.HOME;
-  process.env.HOME = home;
-  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
-  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" });
-  try {
-    // Steps start a second apart, so the seven-second video covers only steps 1 to 7.
-    mkdirSync(path.join(home, "videos"), { recursive: true });
-    writeFileSync(path.join(home, "videos", "film.webm"), Buffer.from(SEVEN_SECONDS_WEBM, "base64"));
-    const shots = path.join(home, "shots", "runs", "film");
-    mkdirSync(shots, { recursive: true });
-    await page.goto(`http://127.0.0.1:${app.port}/fixture`);
-    await page.screenshot({ path: path.join(shots, "shot-1.png") });
-    for (let n = 2; n <= 40; n++) copyFileSync(path.join(shots, "shot-1.png"), path.join(shots, `shot-${n}.png`));
-    app.library.saveRun({ ...recorded("film", 40, (n) => `shot-${n}.png`), video: "film.webm", videoStartedAt: 1_000 } as never);
-    await page.goto(`http://127.0.0.1:${app.port}/`);
-    await page.locator('[data-open-run="film"]').click();
-    await page.locator("#receipt-player").evaluate((node) => node.scrollIntoView());
-    await page.waitForFunction(() => document.querySelector("#player-count")?.textContent === "1 / 40");
-
-    await page.locator("#player-seek").fill("30");
-    await page.waitForTimeout(scaledMs(1_000));
-    const picked = await playerNow(page);
-    assert.deepEqual([picked.count, picked.picture, picked.current], ["30 / 40", "shot-30.png", [30]], "the bar lands on the picked step");
-    assert.equal(await page.locator("#receipt-player video").count(), 0, "the player has no video");
   } finally {
     await browser.close(); await app.close();
     if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;

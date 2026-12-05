@@ -55,7 +55,6 @@ let paletteQuery = "";
 let paletteActive = 0;
 let theme: "light" | "dark" = "light";
 let login: LoginForm = emptyLogin();
-let pendingSeek: number | undefined;
 let seenOpen = "";
 /** The welcome tour page on screen in place of the Runs page, or empty while the tour is closed. */
 let tourPage = "";
@@ -156,8 +155,7 @@ async function loadState(): Promise<void> {
     settings: state.settings,
     runs: (state.runs || []).map((run) => ({
       id: run.id, workflowId: run.workflowId, status: run.status, envelopeStatus: run.envelope?.status,
-      at: run.at, kind: run.kind, modelCalls: run.modelCalls,
-      envelope: run.envelope, failure: run.failure,
+      at: run.at, kind: run.kind, envelope: run.envelope,
     })),
     day: new Date().toDateString(),
     helper: state.helper,
@@ -166,7 +164,7 @@ async function loadState(): Promise<void> {
     agents,
     live: state.liveSession ? { status: state.liveSession.status, updatedAt: state.liveSession.updatedAt, n: state.liveSession.audit.length } : null,
     update: state.update,
-    // Step selection stays out of this key. The run viewer owns it, and a poll rebuild would drop the video seek.
+    // Step selection stays out of this key. The run viewer owns it.
     screen,
     openRun,
     opened: state.opened,
@@ -652,7 +650,6 @@ async function loadRun(id: string, request: number): Promise<void> {
   }
   host.dataset.run = id;
   shownRun.set(host, html);
-  seekPending();
 }
 
 function bindRunReceipt(host: HTMLElement, id: string): void {
@@ -709,10 +706,7 @@ function bindRunEvidence(host: HTMLElement, run: RunSummary): void {
   evidence.ontoggle = () => { if (evidence.isConnected) evidenceOpen = evidence.open; };
   host.querySelectorAll("[data-select-step]").forEach((btn) => {
     (btn as HTMLButtonElement).onclick = () => {
-      const stepId = (btn as HTMLButtonElement).dataset.selectStep || "";
-      const step = (run.steps || []).find((item) => item.id === stepId);
-      selectedStep = stepId;
-      pendingSeek = stepMoment(step);
+      selectedStep = (btn as HTMLButtonElement).dataset.selectStep || "";
       void showRun(id);
     };
   });
@@ -750,24 +744,8 @@ function bindRunEvidence(host: HTMLElement, run: RunSummary): void {
     const step = (run.steps || [])[index];
     if (!step) return;
     selectedStep = step.id;
-    pendingSeek = stepMoment(step);
     void showRun(id);
   };
-  host.querySelectorAll("[data-marker]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => {
-      const stepId = (btn as HTMLButtonElement).dataset.marker || "";
-      const step = (run.steps || []).find((item) => item.id === stepId);
-      selectedStep = stepId;
-      pendingSeek = stepMoment(step) ?? Number((btn as HTMLButtonElement).dataset.at || 0);
-      void showRun(id);
-    };
-  });
-  host.querySelectorAll("[data-speed]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => {
-      const video = document.getElementById("run-video") as HTMLVideoElement | null;
-      if (video) video.playbackRate = Number((btn as HTMLButtonElement).dataset.speed || 1);
-    };
-  });
   const consoleTab = host.querySelector("[data-run-tab=console]");
   if (consoleTab) (consoleTab as HTMLButtonElement).onclick = () => {
     const extra = document.getElementById("run-extra");
@@ -778,62 +756,6 @@ function bindRunEvidence(host: HTMLElement, run: RunSummary): void {
     const extra = document.getElementById("run-extra");
     if (extra) extra.innerHTML = networkPane(run.network, selectedStep);
   };
-  bindVideoSkip();
-}
-
-function seekPending(): void {
-  if (typeof pendingSeek !== "number") return;
-  const at = pendingSeek;
-  pendingSeek = undefined;
-  seekVideo(at);
-}
-
-function bindVideoSkip(): void {
-  const video = document.getElementById("run-video") as HTMLVideoElement | null;
-  if (!video) return;
-  let skips: { from: number; to: number; label: string }[] = [];
-  try { skips = JSON.parse(video.dataset.skips || "[]") as { from: number; to: number; label: string }[]; } catch { skips = []; }
-  const follow = () => highlightStepAt(video.currentTime);
-  video.ontimeupdate = () => {
-    if (!video.paused) {
-      const hit = skips.find((item) => video.currentTime >= item.from && video.currentTime < item.to - 0.05);
-      if (hit) {
-        video.currentTime = hit.to;
-        const live = document.getElementById("skip-live");
-        if (live) live.textContent = hit.label;
-        return;
-      }
-    }
-    follow();
-  };
-  video.onseeked = follow;
-}
-
-/** The step whose start is at or before the video time stays highlighted. */
-function highlightStepAt(time: number): void {
-  const origin = Number((document.getElementById("video-bar") as HTMLElement | null)?.dataset.origin || 0);
-  const frames = [...document.querySelectorAll<HTMLElement>("#filmstrip [data-select-step]")];
-  let chosen = "";
-  let best = -Infinity;
-  for (const frame of frames) {
-    const at = Number(frame.dataset.at);
-    if (!Number.isFinite(at)) continue;
-    const start = (at - origin) / 1000;
-    if (start <= time + 0.04 && start >= best) {
-      best = start;
-      chosen = frame.dataset.selectStep || "";
-    }
-  }
-  if (!chosen) return;
-  selectedStep = chosen;
-  document.querySelectorAll<HTMLElement>("[data-select-step], [data-marker]").forEach((el) => {
-    const id = el.dataset.selectStep || el.dataset.marker || "";
-    el.classList.toggle("on", id === chosen);
-  });
-  const listed = [...document.querySelectorAll<HTMLElement>("#step-list [data-select-step]")];
-  const index = listed.findIndex((el) => el.dataset.selectStep === chosen);
-  const scrub = document.getElementById("scrubber") as HTMLInputElement | null;
-  if (scrub && index >= 0) scrub.value = String(index);
 }
 
 function bindSidebarToggle(): void {
@@ -1126,38 +1048,6 @@ function runCommand(item?: CommandItem): void {
   }
   renderKey = "";
   render();
-}
-
-function stepMoment(step: { startedAt?: number; endedAt?: number } | undefined): number | undefined {
-  if (!step) return undefined;
-  if (typeof step.endedAt === "number") return step.endedAt;
-  return step.startedAt;
-}
-
-function seekVideo(at: number | undefined): void {
-  const video = document.getElementById("run-video") as HTMLVideoElement | null;
-  const origin = Number((document.getElementById("video-bar") as HTMLElement | null)?.dataset.origin || 0);
-  if (!video || typeof at !== "number" || !Number.isFinite(at)) return;
-  const target = Math.max(0, (at - origin) / 1000);
-  const apply = () => {
-    if (video.seekable.length === 0) return false;
-    const end = video.seekable.end(video.seekable.length - 1);
-    if (!(end > 0)) return false;
-    const clamped = Math.min(target, Math.max(0, end - 0.001));
-    if (Math.abs(video.currentTime - clamped) > 0.05) video.currentTime = clamped;
-    video.pause();
-    return true;
-  };
-  if (apply()) return;
-  const retry = () => {
-    if (!apply()) return;
-    video.removeEventListener("loadedmetadata", retry);
-    video.removeEventListener("progress", retry);
-    video.removeEventListener("canplay", retry);
-  };
-  video.addEventListener("loadedmetadata", retry);
-  video.addEventListener("progress", retry);
-  video.addEventListener("canplay", retry);
 }
 
 function placeShotBox(host: HTMLElement, box: string): void {

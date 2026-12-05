@@ -11,17 +11,11 @@ test("a filmstrip frame uses the cropped shot and an icon when the step has none
     status: "failed",
     steps: [
       { id: "type", status: "passed", label: "type the note", action: "type", beforeShot: "type-before.png", afterShot: "type-after.png", startedAt: 0, endedAt: 400 },
-      { id: "save", status: "failed", label: "save", phase: "find", startedAt: 800, endedAt: 900 },
+      {
+        id: "save", status: "failed", label: "save", phase: "find", reason: "below-threshold", startedAt: 800, endedAt: 900,
+        identity: { accepted: false, candidates: [{ label: "testid missing-save", score: 0, attrs: [] }, { label: "role button Save", score: 42, attrs: [] }] },
+      },
     ],
-    failure: {
-      stepId: "save",
-      phase: "find",
-      reason: "below-threshold",
-      locators: [
-        { kind: "testid", label: "testid missing-save", score: 0 },
-        { kind: "role", label: "role button Save", score: 42 },
-      ],
-    },
   }, { name: "upload note", steps: [{ id: "type", label: "type the note" }, { id: "save", label: "save" }] }, "save");
   assert.match(html, /class="frame has-shot[^"]*" data-select-step="type"/);
   assert.match(html, /src="\/api\/runs\/run-gap\/shots\/type-after\.png"/);
