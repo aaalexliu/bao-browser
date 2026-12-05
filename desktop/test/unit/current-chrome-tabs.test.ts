@@ -18,7 +18,7 @@ import * as socket from "../../src/cdp-live/socket";
 import type { CdpMessage, CdpRoute, CdpSocket } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { HANDED_BACK, OWNER_IN_CONTROL } from "../../../shared/takeover-overlay";
-import * as bao from "../../src/engines/bao-profile";
+import * as bao from "../../src/profiles/bao-profile";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { pinTestBrowser } from "../../src/launch";
 import { stepSentence } from "../../src/mcp/tool-card";

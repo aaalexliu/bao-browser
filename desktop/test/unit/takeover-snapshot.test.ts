@@ -8,7 +8,7 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp-live/socket";
-import { baoAgentProfileDir } from "../../src/engines/bao-profile";
+import { baoAgentProfileDir } from "../../src/profiles/bao-profile";
 import { closeRetainedChrome } from "../../src/launch";
 import { McpClient } from "../support/mcp-client";
 import { laneChildEnv, scaledMs } from "../runtime";

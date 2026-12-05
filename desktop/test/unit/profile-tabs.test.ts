@@ -11,12 +11,12 @@ import { holdDir } from "../../src/cdp-live/chrome-hold";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { connectCdp, ServerFrameDecoder } from "../../src/cdp-live/socket";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
-import { ChromeProfileQuestion } from "../../src/engines/browser-pick";
+import { ChromeProfileQuestion } from "../../src/profiles/browser-pick";
 import {
   agentProfileText, capTabs, confirmOpenTabs, listProfileTabs, readListeningProfileTabs, readLivePages, tabHost, trimField,
   type LivePage, type ProfileTab, type TabSocket,
-} from "../../src/engines/profile-tabs";
-import { openTabsFromSnss, readSavedProfileTabs } from "../../src/engines/snss-tabs";
+} from "../../src/profiles/profile-tabs";
+import { openTabsFromSnss, readSavedProfileTabs } from "../../src/profiles/snss-tabs";
 import { profileQuestionResult } from "../../src/mcp/tool-card";
 import { getRun } from "../../src/mcp/catalog";
 import { testChromium } from "../../src/test-browser.js";

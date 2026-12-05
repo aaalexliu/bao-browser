@@ -13,8 +13,8 @@ import { describeStep, handedBack, landmarkKeys, sessionEnd, type OwnerWaitPage,
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import type { FileFact, FileTransfer } from "./agent-browser-files";
 import type { ScrollMove } from "./scroll-measure";
-import type { BrowserPick } from "./browser-pick";
-import type { SignInImport } from "./bao-profile";
+import type { BrowserPick } from "../profiles/browser-pick";
+import type { SignInImport } from "../profiles/bao-profile";
 import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord, type StepPageLog, type StepTarget } from "../recording/step-har";
 import { errorText, writePageState, type PageCapture, type PageStateEntry } from "../recording/step-page";
 

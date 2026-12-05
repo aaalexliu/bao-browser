@@ -21,7 +21,7 @@ import {
   type DecryptedCookie,
   type ProfileInfo,
 } from "./read";
-import { boundInProfiles, boundSessionSites, ownerProfileDirs } from "../engines/bound-sign-in";
+import { boundInProfiles, boundSessionSites, ownerProfileDirs } from "../profiles/bound-sign-in";
 import { setCookiesOneAtATime, type CookieSetter } from "./set-cookies";
 import { siteHost, siteOrigin } from "./sites";
 import { clearIndexedDbLocks, copyIndexedDb, matchingIndexedDbOrigins, originsForSite, readLocalStorage, setLocalStorageItems, type StorageItem } from "./storage";

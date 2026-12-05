@@ -11,7 +11,7 @@ import { shareConnection } from "../../src/cdp-live/shared-connection";
 import { connectCdp, type CdpSocket } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
-import * as profileCopy from "../../src/engines/chrome-profile-copy";
+import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import { Library } from "../../src/v1/store";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { chromeProfiles } from "../support/chrome-profiles";

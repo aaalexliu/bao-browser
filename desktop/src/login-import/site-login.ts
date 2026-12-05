@@ -12,7 +12,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ChromeFolderDenied } from "../chrome-access";
 import { ChromeMissing } from "../launch";
-import { boundCookie } from "../engines/bound-sign-in";
+import { boundCookie } from "../profiles/bound-sign-in";
 import { decryptAes, deriveAesKey, MAC_ITERATIONS } from "./crypto";
 
 export interface ChromeProfile {

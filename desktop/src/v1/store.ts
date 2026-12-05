@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { RUN_SCHEMA_ID } from "./schema";
 import { libraryRunFiles, readLibraryFile, type BoundedRead } from "./library-read";
-import type { ProfileWhy, RouteWhy } from "../engines/browser-pick";
+import type { ProfileWhy, RouteWhy } from "../profiles/browser-pick";
 
 export interface Settings {
   /** Chrome profile directory explicitly picked on this Mac. An agent that names no profile uses it. */
@@ -57,13 +57,13 @@ export interface StoredRun {
   /** Heal proposals that named a model. */
   modelCalls?: number;
   /** Each sign-in import a Bao-profile session ran, with what it read and wrote, or why it could not. */
-  signInImports?: import("../engines/bao-profile").SignInImport[];
+  signInImports?: import("../profiles/bao-profile").SignInImport[];
   /** A pass-through session's cleanup failed after its outcome was recorded. */
   cleanupError?: string;
   /** The latest browser route a pass-through session used, with its Chrome app, user-data-dir, profile, and why. Older runs store only this. */
-  browser?: import("../engines/browser-pick").BrowserPick;
+  browser?: import("../profiles/browser-pick").BrowserPick;
   /** Every browser route this run used, oldest first, each with the step it started at. Absent on older runs. */
-  routes?: import("../engines/browser-pick").RunRoute[];
+  routes?: import("../profiles/browser-pick").RunRoute[];
   /** The folder the agent named on the opening call, and its stated reason when it sent one. */
   profileChoice?: { directory: string; reason?: string };
   /** File values are names, not paths. */

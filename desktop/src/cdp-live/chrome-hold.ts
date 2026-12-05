@@ -950,7 +950,7 @@ export async function settleDebugSwitch(): Promise<void> {
   if (testProcess()) return;
   if (process.platform !== "darwin") return;
   try {
-    const { chromeProfilesRoot } = await import("../engines/chrome-profile-copy");
+    const { chromeProfilesRoot } = await import("../profiles/chrome-profile-copy");
     const root = chromeDataPath(chromeProfilesRoot());
     const dir = holdDir(root);
     if (!claimOwned(dir)) return;

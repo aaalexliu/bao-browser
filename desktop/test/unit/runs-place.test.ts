@@ -7,7 +7,7 @@ import { startApp } from "../../src/app/server";
 import { rail, runAttention, runsList, shellAttentionCount, shellList } from "../../src/app/browser/views";
 import { testChromium } from "../../src/test-browser";
 import type { inspectRunView } from "../../src/mcp/run-view";
-import { ROUTE_LABELS, type BrowserPick } from "../../src/engines/browser-pick";
+import { ROUTE_LABELS, type BrowserPick } from "../../src/profiles/browser-pick";
 import { scaledMs } from "../runtime";
 import { openEvidence, openReceiptDetails } from "../run-evidence";
 

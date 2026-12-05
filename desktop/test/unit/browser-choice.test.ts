@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import { BROWSER_CHOICES, BROWSER_OPTIONS, DEFAULT_BROWSER, browserChoice } from "../../src/browser-choice";
 import { TOOLS } from "../../src/mcp/server";
-import * as profiles from "../../src/engines/chrome-profile-copy";
+import * as profiles from "../../src/profiles/chrome-profile-copy";
 
 test("agent_browser offers the named browser choices and its schema sets no default", () => {
   assert.equal(browserChoice(undefined), "current");

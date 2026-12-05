@@ -2,7 +2,7 @@
 // Network.setCookie is one cookie per call, so a bad __Host- row does not drop
 // the session cookie that follows it.
 
-import { boundCookie } from "../engines/bound-sign-in";
+import { boundCookie } from "../profiles/bound-sign-in";
 import type { DecryptedCookie } from "./read";
 
 export interface SetCookieCall {

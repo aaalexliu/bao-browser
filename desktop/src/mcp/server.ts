@@ -14,7 +14,7 @@ import { batchItemBlocks, batchToolResult, browserToolResult, runCardId, finishT
 import { parseBatch } from "../engines/agent-browser-batch";
 import { handedBack, ownerOutcome } from "../engines/agent-browser-describe";
 import { ChromeFolderDenied } from "../chrome-access";
-import { ChromeProfileQuestion } from "../engines/browser-pick";
+import { ChromeProfileQuestion } from "../profiles/browser-pick";
 import { createMcpVersionCheck, McpVersionError, MCP_UPDATE_POLL_MS } from "./version";
 import { baoVersion } from "../app/host/bundle";
 

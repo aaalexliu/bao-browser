@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { chromium, type BrowserContext } from "playwright";
 import { launchOwnedChrome } from "../../src/launch";
-import { copyChromeProfile, listChromeProfiles, openCopiedChrome, openCopiedChromeForProxy } from "../../src/engines/chrome-profile-copy";
+import { copyChromeProfile, listChromeProfiles, openCopiedChrome, openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
 import { startApp } from "../../src/app/server";
 import { scaledMs } from "../runtime";
 

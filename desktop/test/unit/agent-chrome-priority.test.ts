@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { openBaoChromeForProxy } from "../../src/engines/bao-profile";
-import { openCopiedChromeForProxy } from "../../src/engines/chrome-profile-copy";
+import { openBaoChromeForProxy } from "../../src/profiles/bao-profile";
+import { openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
 import * as launches from "../../src/launch";
 import { scaledMs } from "../runtime";
 

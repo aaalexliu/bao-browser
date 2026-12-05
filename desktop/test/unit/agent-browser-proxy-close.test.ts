@@ -9,7 +9,7 @@ import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { connectCdp } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import * as profileCopy from "../../src/engines/chrome-profile-copy";
+import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import * as launch from "../../src/launch";
 import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
