@@ -183,6 +183,7 @@ function render(focusDetail = true): void {
   if (screen === "logins") readLoginForm();
   const railHtml = rail(state, screen);
   const focused = document.activeElement as HTMLElement | null;
+  // A rebuild refocuses a Settings control by its id, so every focusable Settings control needs one.
   const settingsFocus = screen === "settings" && focused?.closest("#settings") ? focused.id : "";
   const settingsFocusVisible = Boolean(settingsFocus && focused?.matches(":focus-visible"));
   const settingsDetails = screen === "settings" ? [...document.querySelectorAll<HTMLDetailsElement>("#settings details[id][open]")].map((details) => details.id) : [];

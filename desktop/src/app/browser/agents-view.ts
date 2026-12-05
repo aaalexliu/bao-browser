@@ -39,5 +39,5 @@ export function agentStatus(row: AgentRow): string {
 export function agentControl(row: AgentRow): string {
   if (row.state === "connected") return `<span class="tour-allowed">✓ Connected</span>`;
   if (row.state === "missing" || row.blocked) return "";
-  return `<button type="button" data-agent-connect="${row.id}" aria-describedby="agent-${row.id}-name agent-${row.id}-status">Connect</button>`;
+  return `<button id="agent-connect-${row.id}" type="button" data-agent-connect="${row.id}" aria-describedby="agent-${row.id}-name agent-${row.id}-status">Connect</button>`;
 }
