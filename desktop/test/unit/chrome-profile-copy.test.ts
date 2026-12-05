@@ -774,6 +774,38 @@ test("keepOpen joins a copied-profile close instead of retaining a directory bei
   }
 });
 
+test("copy skips files and folders the running source Chrome deletes mid-copy", async () => {
+  const f = await fixture();
+  const copies: Awaited<ReturnType<typeof copyChromeProfile>>[] = [];
+  let copying = true;
+  // Like Chrome's SQLite journals: entries that appear and vanish while the copy walks the profile.
+  const churn = async (worker: number) => {
+    for (let round = 0; copying; round++) {
+      const folder = path.join(f.sourceRoot, "Default", `churn-${worker}`);
+      const files = Array.from({ length: 20 }, (_, index) => path.join(folder, `DIPS-journal-${index}`));
+      await mkdir(folder, { recursive: true });
+      await Promise.all(files.map((file) => writeFile(file, `round ${round}`)));
+      await Promise.all(files.map((file) => rm(file, { force: true })));
+      await rm(folder, { recursive: true, force: true });
+    }
+  };
+  const workers = Array.from({ length: 8 }, (_, worker) => churn(worker));
+  try {
+    for (let run = 0; run < 10; run++) {
+      const copy = await copyChromeProfile({ ...f, directory: "Default" });
+      copies.push(copy);
+      assert.equal(await readFile(path.join(copy.userDataDir, "Default", "Cookies"), "utf8"), "synthetic-cookie-file");
+      await copy.close();
+    }
+  } finally {
+    copying = false;
+    await Promise.all(workers);
+    await Promise.all(copies.map((copy) => copy.close()));
+    if (copies[0]) await rm(path.dirname(copies[0].userDataDir), { recursive: true, force: true });
+    await f.close();
+  }
+});
+
 test("copy refuses links rather than following them into another profile", async () => {
   const f = await fixture();
   try {
