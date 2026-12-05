@@ -4,6 +4,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { pinTestBrowser } from "../../src/launch";
 import { ownerChrome, stripWhen } from "../support/owner-chrome";
 import { scaledMs } from "../runtime";
+import { replyOf } from "../support/command-reply";
 
 pinTestBrowser();
 
@@ -16,10 +17,10 @@ test("agent-browser drives a folded Bao tab in the owner's Chrome while he keeps
   const chrome = await ownerChrome(t, { "/task": TASK });
   const proxy = new AgentBrowserProxy({ home: chrome.home, executable: binary, extensionRoute: () => true });
   t.after(() => proxy.end());
-  const opened = (await proxy.execute("open", [`${chrome.base}/task`], { browser: "current" })).results;
+  const opened = (await replyOf(proxy.execute("open", [`${chrome.base}/task`], { browser: "current" }))).results;
   assert.equal(opened[0]!.exitCode, 0, opened[0]!.stderr);
   for (const [command, args] of [["fill", ["#q", "Ada"]], ["click", ["#b"]], ["tab", ["new"]]] as const) {
-    const { results: [result] } = await proxy.execute(command, [...args], { runId: proxy.activeRunId });
+    const { results: [result] } = await replyOf(proxy.execute(command, [...args], { runId: proxy.activeRunId }));
     assert.equal(result!.exitCode, 0, result!.stderr);
   }
   const strip = await stripWhen(chrome, (s) => s.tabs.length === 3);
@@ -33,7 +34,7 @@ test("agent-browser drives a folded Bao tab in the owner's Chrome while he keeps
   { text: "clicked, typed: Ada", visibility: "visible", painting: true }, "focus emulation keeps the folded tab live");
   assert.deepEqual(await chrome.ownerEvents(), [], "the owner's tab never left the front");
 
-  assert.equal((await proxy.execute("close", [], { runId: proxy.activeRunId })).results[0]!.exitCode, 0);
+  assert.equal((await replyOf(proxy.execute("close", [], { runId: proxy.activeRunId }))).results[0]!.exitCode, 0);
   const after = await stripWhen(chrome, (s) => s.tabs.length === 1);
   assert.deepEqual(after.tabs.map((tab) => tab.id), [chrome.ownerTabId], "only Bao's tabs close");
   assert.deepEqual(after.groups, []);

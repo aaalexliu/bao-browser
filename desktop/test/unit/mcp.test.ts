@@ -436,18 +436,19 @@ test("update polling preserves a long in-flight call and an idle browser session
     proxy.execute = async function (command) {
       if (command === "close") {
         active = false;
-        return { results: [{ stdout: "closed", stderr: "", exitCode: 0 }], pick: [], current: false };
+        return { ok: true, reply: { results: [{ stdout: "closed", stderr: "", exitCode: 0 }], pick: [], current: false } };
       }
       require("node:fs").writeFileSync(${JSON.stringify(started)}, "started");
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, 6000);
+      const aborted = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), 6000);
         abort.signal.addEventListener("abort", () => {
           clearTimeout(timer);
-          reject(new Error("browser operation was aborted"));
+          resolve(true);
         }, { once: true });
       });
+      if (aborted) return { ok: false, reply: { results: [], pick: [], current: false }, cause: new Error("browser operation was aborted") };
       active = true;
-      return { results: [{ stdout: "finished", stderr: "", exitCode: 0 }], pick: [], current: false };
+      return { ok: true, reply: { results: [{ stdout: "finished", stderr: "", exitCode: 0 }], pick: [], current: false } };
     };
     require(${JSON.stringify(path.resolve(__dirname, "../../src/mcp/server.js"))}).mcpMain();
   `;

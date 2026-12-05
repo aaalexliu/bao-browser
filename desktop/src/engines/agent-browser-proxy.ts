@@ -88,7 +88,7 @@ export interface CallNotices {
   refused?: { runId?: string };
 }
 
-/** One execute call's whole reply. A call that throws carries it on the error; read it with `failedReply`. */
+/** One execute call's whole reply. */
 export interface CommandReply extends CallNotices {
   results: AgentBrowserCommandResult[];
   evidence?: CommandEvidence;
@@ -100,12 +100,10 @@ export interface CommandReply extends CallNotices {
   current: boolean;
 }
 
-const failedReplies = new WeakMap<object, CommandReply>();
-
-/** The reply of the execute call that threw `error`. */
-export function failedReply(error: unknown): CommandReply | undefined {
-  return typeof error === "object" && error !== null ? failedReplies.get(error) : undefined;
-}
+/** How one execute call ended. A failed call keeps its reply and the error it ended with. */
+export type CommandOutcome =
+  | { ok: true; reply: CommandReply }
+  | { ok: false; reply: CommandReply; cause: unknown };
 
 /** What one execute or finishTask call learned, for its reply. */
 interface CallState {
@@ -758,14 +756,13 @@ export class AgentBrowserProxy {
     return () => { this.pendingCloses--; };
   }
 
-  /** Runs one command and returns its whole reply. */
-  async execute(command: unknown, args: unknown = [], options: ExecuteOptions = {}): Promise<CommandReply> {
+  /** Runs one command and returns how it ended, with its whole reply. */
+  async execute(command: unknown, args: unknown = [], options: ExecuteOptions = {}): Promise<CommandOutcome> {
     const call: CallState = this.call = { imports: [] };
     try {
-      return this.reply(call, await this.runCommand(command, args, options));
-    } catch (error) {
-      if (typeof error === "object" && error !== null) failedReplies.set(error, this.reply(call, []));
-      throw error;
+      return { ok: true, reply: this.reply(call, await this.runCommand(command, args, options)) };
+    } catch (cause) {
+      return { ok: false, reply: this.reply(call, []), cause };
     }
   }
 
@@ -1212,8 +1209,9 @@ export class AgentBrowserProxy {
       await this.remove(this.session);
       return;
     }
-    const { results: [result] } = await this.execute("close", [], { runId: this.session.recording.id });
-    if (result!.exitCode !== 0) throw new Error("agent-browser close failed");
+    const closed = await this.execute("close", [], { runId: this.session.recording.id });
+    if (!closed.ok) throw closed.cause;
+    if (closed.reply.results[0]!.exitCode !== 0) throw new Error("agent-browser close failed");
   }
 
   /**

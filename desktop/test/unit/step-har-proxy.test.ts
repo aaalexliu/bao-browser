@@ -12,6 +12,7 @@ import { Library } from "../../src/v1/store";
 import { readStepRecord, runHarPath } from "../../src/engines/step-har";
 import type { PageState, PageStateEntry } from "../../src/engines/step-page";
 import { gunzipSync } from "node:zlib";
+import { replyOf } from "../support/command-reply";
 
 async function pageFile(home: string, runId: string, entry: PageStateEntry | undefined): Promise<PageState> {
   assert.ok(entry && "file" in entry, `page read failed: ${entry && "error" in entry ? entry.error : "missing"}`);
@@ -135,10 +136,10 @@ if (command === 'network' && args.includes('start') && fs.existsSync(${JSON.stri
 test("a session arms HAR before open and copies the tool file on close", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open the statement page." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open the statement page." }));
     const runId = f.proxy.activeRunId!;
-    await f.proxy.execute("click", ["@e1", "fail"], { runId });
-    await f.proxy.execute("close", [], { runId });
+    await replyOf(f.proxy.execute("click", ["@e1", "fail"], { runId }));
+    await replyOf(f.proxy.execute("close", [], { runId }));
     const calls = await f.calls();
     const commands = calls.map((call) => commandOf(call.args));
     assert.ok(commands.indexOf("network") < commands.indexOf("open"));
@@ -168,12 +169,12 @@ test("a session arms HAR before open and copies the tool file on close", async (
 test("each step keeps agent-browser's console and errors read at its end, and close and owner waits read none", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
     const home = path.join(f.root, "home");
-    await f.proxy.execute("click", ["@e1", "fail"], { runId });
-    await f.proxy.execute("wait_for_owner", ["50"], { runId });
-    await f.proxy.execute("close", [], { runId });
+    await replyOf(f.proxy.execute("click", ["@e1", "fail"], { runId }));
+    await replyOf(f.proxy.execute("wait_for_owner", ["50"], { runId }));
+    await replyOf(f.proxy.execute("close", [], { runId }));
     const batches = (await f.calls()).filter((call) => commandOf(call.args) === "batch");
     assert.equal(batches.length, 2);
     for (const batch of batches) assert.deepEqual(batch.args.slice(batch.args.indexOf("batch")), ["batch", "--json", "console", "console --clear", "errors", "errors --clear"]);
@@ -200,10 +201,10 @@ test("a failed HAR start still records the step and does not fail the command", 
   const f = await fixture(t);
   try {
     await writeFile(path.join(f.root, "har-start-fail"), "");
-    const opened = (await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Still open." })).results;
+    const opened = (await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Still open." }))).results;
     assert.equal(opened[0]?.exitCode, 0);
     const runId = f.proxy.activeRunId!;
-    await f.proxy.execute("close", [], { runId });
+    await replyOf(f.proxy.execute("close", [], { runId }));
     const saved = await readStepRecord(path.join(f.root, "home"), runId, "command-1");
     assert.equal(saved.why, "Still open.");
     assert.equal(saved.network.entries.length, 0);
@@ -216,10 +217,10 @@ test("a failed HAR start still records the step and does not fail the command", 
 test("a tab list failure records the click that asked for it", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
     await writeFile(path.join(f.root, "tab-fail"), "");
-    await assert.rejects(f.proxy.execute("click", ["@e1"], { runId }), /tab list failed/);
+    await assert.rejects(replyOf(f.proxy.execute("click", ["@e1"], { runId })), /tab list failed/);
     const click = await readStepRecord(path.join(f.root, "home"), runId, "command-2");
     assert.equal(click.command, "click");
     assert.equal(click.status, "failed");
@@ -232,11 +233,11 @@ test("a tab list failure records the click that asked for it", async (t) => {
 test("a rejected upload or download argument is the step that failed", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
     const home = path.join(f.root, "home");
-    await assert.rejects(f.proxy.execute("upload", ["#f", "never.pdf"], { runId }), /no file named never\.pdf/);
-    await assert.rejects(f.proxy.execute("download", ["@e5", "../statement.pdf"], { runId }), /plain file name/);
+    await assert.rejects(replyOf(f.proxy.execute("upload", ["#f", "never.pdf"], { runId })), /no file named never\.pdf/);
+    await assert.rejects(replyOf(f.proxy.execute("download", ["@e5", "../statement.pdf"], { runId })), /plain file name/);
     const upload = await readStepRecord(home, runId, "command-2");
     const download = await readStepRecord(home, runId, "command-3");
     assert.equal(upload.command, "upload");
@@ -255,11 +256,11 @@ test("a rejected upload or download argument is the step that failed", async (t)
 test("a wait starts before a failed tab list spends its timeout", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
     await writeFile(path.join(f.root, "tab-fail"), "");
     const started = Date.now();
-    await f.proxy.execute("wait_for_owner", ["120"], { runId });
+    await replyOf(f.proxy.execute("wait_for_owner", ["120"], { runId }));
     const waited = Date.now() - started;
     assert.ok(waited >= 100);
     const wait = await readStepRecord(path.join(f.root, "home"), runId, "command-2");
@@ -274,13 +275,13 @@ test("a wait starts before a failed tab list spends its timeout", async (t) => {
 test("closing during a sign-in wait writes the ended wait to the step file and the run", async (t) => {
   const f = await fixture(t);
   try {
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
     const home = path.join(f.root, "home");
     f.page.title = "Sign in";
     f.page.url = "http://127.0.0.1/login";
-    await f.proxy.execute("wait_for_owner", ["80"], { runId });
-    await f.proxy.execute("close", [], { runId });
+    await replyOf(f.proxy.execute("wait_for_owner", ["80"], { runId }));
+    await replyOf(f.proxy.execute("close", [], { runId }));
     const saved = await readStepRecord(home, runId, "command-2");
     const run = new Library(home).readRun(runId);
     const step = run.steps.find((item): item is { id: string; status: string; reason?: string } =>
@@ -300,13 +301,13 @@ test("each step keeps the page before and after, one archive per page, and the e
   const f = await fixture(t);
   try {
     const home = path.join(f.root, "home");
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open the statement page." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open the statement page." }));
     const runId = f.proxy.activeRunId!;
-    await f.proxy.execute("snapshot", ["-i"], { runId });
-    await f.proxy.execute("click", ["@e3"], { runId, why: "Upload the statement." });
+    await replyOf(f.proxy.execute("snapshot", ["-i"], { runId }));
+    await replyOf(f.proxy.execute("click", ["@e3"], { runId, why: "Upload the statement." }));
     f.page.url = "http://127.0.0.1/api/upload";
-    await f.proxy.execute("click", ["@e4", "fail"], { runId });
-    await f.proxy.execute("close", [], { runId });
+    await replyOf(f.proxy.execute("click", ["@e4", "fail"], { runId }));
+    await replyOf(f.proxy.execute("close", [], { runId }));
 
     const open = await readStepRecord(home, runId, "command-1");
     assert.equal(open.page?.before, undefined, "the first open has no page before it");
@@ -356,11 +357,11 @@ test("a flags-first click records the element, not the flag", async (t) => {
   const f = await fixture(t);
   try {
     const home = path.join(f.root, "home");
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
-    await f.proxy.execute("snapshot", ["-i"], { runId });
-    await f.proxy.execute("click", ["--json", "@e3"], { runId });
-    await f.proxy.execute("fill", ["--max-output", "9", "@e3", "quarterly"], { runId });
+    await replyOf(f.proxy.execute("snapshot", ["-i"], { runId }));
+    await replyOf(f.proxy.execute("click", ["--json", "@e3"], { runId }));
+    await replyOf(f.proxy.execute("fill", ["--max-output", "9", "@e3", "quarterly"], { runId }));
     const click = await readStepRecord(home, runId, "command-3");
     assert.deepEqual(click.target, { ref: "@e3", role: "button", name: "Upload statement", box: { x: 10, y: 20, width: 120, height: 30 } });
     const fill = await readStepRecord(home, runId, "command-4");
@@ -379,7 +380,7 @@ test("each hash route keeps its own MHTML archive", async (t) => {
   try {
     const home = path.join(f.root, "home");
     f.page.url = "http://127.0.0.1/#/statements";
-    await f.proxy.execute("open", ["http://127.0.0.1/#/statements"], { browser: "copy", why: "Open statements." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/#/statements"], { browser: "copy", why: "Open statements." }));
     const runId = f.proxy.activeRunId!;
     const statements = await readStepRecord(home, runId, "command-1");
     const statementsArchive = statements.page?.after && "mhtml" in statements.page.after ? statements.page.after.mhtml : undefined;
@@ -387,18 +388,18 @@ test("each hash route keeps its own MHTML archive", async (t) => {
     assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, statementsArchive!))).toString("utf8"), "MHTML http://127.0.0.1/#/statements");
 
     f.page.url = "http://127.0.0.1/#/upload";
-    await f.proxy.execute("snapshot", [], { runId });
+    await replyOf(f.proxy.execute("snapshot", [], { runId }));
     const upload = await readStepRecord(home, runId, "command-2");
     const uploadArchive = upload.page?.before && "mhtml" in upload.page.before ? upload.page.before.mhtml : undefined;
     assert.equal(uploadArchive, "steps/command-2.before.mhtml.gz", "a different fragment is a different page");
     assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, uploadArchive!))).toString("utf8"), "MHTML http://127.0.0.1/#/upload");
 
-    await f.proxy.execute("snapshot", [], { runId });
+    await replyOf(f.proxy.execute("snapshot", [], { runId }));
     const again = await readStepRecord(home, runId, "command-3");
     assert.ok(again.page?.before && !("mhtml" in again.page.before), "the same URL, fragment included, is not archived again");
 
     f.page.url = "http://127.0.0.1/";
-    await f.proxy.execute("snapshot", [], { runId });
+    await replyOf(f.proxy.execute("snapshot", [], { runId }));
     const bare = await readStepRecord(home, runId, "command-4");
     assert.equal(bare.page?.before && "mhtml" in bare.page.before ? bare.page.before.mhtml : undefined, "steps/command-4.before.mhtml.gz", "the URL without that fragment is a different page");
   } finally {
@@ -410,15 +411,15 @@ test("a page read that fails is kept as an error and the command still runs", as
   const f = await fixture(t);
   try {
     const home = path.join(f.root, "home");
-    await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." });
+    await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
     f.failing.add("DOMSnapshot.captureSnapshot");
-    const read = (await f.proxy.execute("snapshot", [], { runId })).results;
+    const read = (await replyOf(f.proxy.execute("snapshot", [], { runId }))).results;
     assert.equal(read[0]?.exitCode, 0);
     f.failing.delete("DOMSnapshot.captureSnapshot");
     f.failing.add("Page.captureSnapshot");
     f.page.url = "http://127.0.0.1/next";
-    await f.proxy.execute("snapshot", [], { runId });
+    await replyOf(f.proxy.execute("snapshot", [], { runId }));
     const broken = await readStepRecord(home, runId, "command-2");
     assert.deepEqual(broken.page?.before && "error" in broken.page.before ? broken.page.before.error : undefined, "DOMSnapshot.captureSnapshot failed");
     assert.equal(broken.status, "passed");

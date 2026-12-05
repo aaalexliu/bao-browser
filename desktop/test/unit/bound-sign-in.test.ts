@@ -21,6 +21,7 @@ import { withCookieDb } from "../../src/login-import/read";
 import { boundSessions, chromeProfiles } from "../support/chrome-profiles";
 import { chromeExpiry, writeCookieDb, writeLocalState, writeSqliteLocalStorage } from "./login-import-fixture";
 import { scaledMs } from "../runtime";
+import { replyOf } from "../support/command-reply";
 
 launches.pinTestBrowser();
 
@@ -360,7 +361,7 @@ test("a Bao profile open purges the owner list and the imported profile's device
     throw new Error("stop before Chrome");
   });
   const home = path.join(root, "home");
-  const open = (proxy: AgentBrowserProxy, profile: string) => proxy.execute("open", ["https://news.example/"], { browser: "bao", profile });
+  const open = (proxy: AgentBrowserProxy, profile: string) => replyOf(proxy.execute("open", ["https://news.example/"], { browser: "bao", profile }));
   const agent = (settings?: string) => new AgentBrowserProxy({ home, sourceRoot, executable: process.execPath, ...settings ? { settingsProfile: () => settings } : {} });
   try {
     await assert.rejects(open(agent(), "Profile 2"), /stop before Chrome/);

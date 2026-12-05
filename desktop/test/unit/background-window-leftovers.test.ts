@@ -12,6 +12,7 @@ import * as profiles from "../../src/engines/chrome-profile-copy";
 import { clientFrame, ServerFrameDecoder, serverFrame, type CdpSocket } from "../../src/cdp-live/socket";
 import * as sockets from "../../src/cdp-live/socket";
 import { scaledMs } from "../runtime";
+import { replyOf } from "../support/command-reply";
 
 test("parseFrontPid reads the lsappinfo pid line and ignores a bare ASN", () => {
   assert.equal(parseFrontPid("pid = 15133"), 15133);
@@ -160,7 +161,7 @@ test("a kept window selects the agent's last tab before it disconnects", { timeo
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable, keepOpen: () => true });
   try {
-    await proxy.execute("open", ["http://127.0.0.1/article"], { browser: "copy" });
+    await replyOf(proxy.execute("open", ["http://127.0.0.1/article"], { browser: "copy" }));
     await proxy.finishTask({ outcome: "passed", reason: "The form is filled." }, proxy.activeRunId);
     assert.deepEqual(order, ["activate:CHECKOUT", "keepOpen"]);
   } finally {
@@ -201,7 +202,7 @@ test("a handoff skips the Dock raise when Bao's Chrome is already the front app"
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
-    const result = (await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" })).results;
+    const result = (await replyOf(proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" }))).results;
     assert.equal(outcome(result), "halted");
     assert.equal(methods.includes("Target.activateTarget"), true);
     assert.equal(methods.includes("Browser.setWindowBounds"), false);
@@ -246,14 +247,14 @@ test("a copy handoff brings that copy forward and does not Dock-cycle its window
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
-    const result = (await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" })).results;
+    const result = (await replyOf(proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" }))).results;
     assert.equal(outcome(result), "halted");
     if (process.platform === "darwin") assert.equal(brought, 1, "a copy handoff still brings that copy forward");
     else assert.equal(brought, 0, "a non-Mac handoff does not bring the copy forward");
     assert.equal(methods.includes("Browser.setWindowBounds"), false, "a copy handoff does not Dock-cycle the window");
     const again = methods.length;
     const broughtOnce = brought;
-    await proxy.execute("snapshot", [], { runId: proxy.activeRunId });
+    await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }));
     assert.equal(brought, broughtOnce, "a later command does not bring the copy forward again");
     assert.equal(methods.includes("Browser.setWindowBounds"), false);
     assert.equal(methods.length, again, "a later command does not select or raise again");
@@ -293,7 +294,7 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
         armed += 1;
         if (armed === 1) throw new Error("no page yet");
         probe = false;
-        const shot = (await proxy.execute("snapshot", [], { runId: proxy.activeRunId })).results;
+        const shot = (await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }))).results;
         nested = instruction(shot);
         throw new Error("probe done");
       }
@@ -308,15 +309,15 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
     return cdp;
   });
   try {
-    const first = (await proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" })).results;
+    const first = (await replyOf(proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" }))).results;
     assert.equal(outcome(first), "halted");
     if (process.platform === "darwin") assert.match(instruction(first), /brought this window to the front/);
     page = { url: "http://127.0.0.1/done", title: "Done" };
-    const ready = (await proxy.execute("wait_for_owner", ["5000"], { runId: proxy.activeRunId })).results;
+    const ready = (await replyOf(proxy.execute("wait_for_owner", ["5000"], { runId: proxy.activeRunId }))).results;
     assert.equal(outcome(ready), "ready");
     page = { url: "http://127.0.0.1/login", title: "Sign in" };
     probe = true;
-    await proxy.execute("wait_for_owner", ["300"], { runId: proxy.activeRunId });
+    await replyOf(proxy.execute("wait_for_owner", ["300"], { runId: proxy.activeRunId }));
     assert.notEqual(nested, "");
     assert.equal(nested.includes("brought this window to the front"), false);
   } finally {
