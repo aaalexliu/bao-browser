@@ -318,9 +318,11 @@ for (const mode of ["close", "retained-close", "failed-close", "disconnect", "pr
           const closing = chrome.close();
           assert.equal(chrome.close(), closing);
           await closing;
-          if (mode === "retained-close" || mode === "failed-close") {
+          if (mode === "failed-close") {
             assert.ok(Date.now() - started < 3000, "close without a sent Browser.close must fit within the last four seconds of MCP shutdown");
           }
+          // A retained close reconnects and asks Chrome to close, so it gets the grace of a sent Browser.close.
+          if (mode === "retained-close") assert.ok(methods.includes("Browser.close"));
         }
         await chrome.closed;
         await chrome.close();
