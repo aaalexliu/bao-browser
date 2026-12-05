@@ -771,10 +771,13 @@ async function waitForRestoredTabs(userDataDir: string, timeoutMs = 15_000): Pro
  * debugging pipe, and a pile of --disable-* switches, and that launch reports
  * navigator.webdriver true. A normal process with only a debugging port keeps
  * webdriver false after connectOverCDP, including after Runtime.evaluate.
- * noDefaults skips viewport and media emulation.
+ * noDefaults skips viewport and media emulation. connectOverCDP waits for every restored tab to answer Page.enable, so restored
+ * background tabs keep normal priority.
  */
 export async function launchOwnedChrome(opts: OwnedChromeProcessOptions & { deviceScaleFactor?: number }): Promise<BrowserContext> {
-  const { owner, port } = await spawnNormalChrome(opts);
+  const { owner, port } = await spawnNormalChrome(opts.preserveRestoredTabs
+    ? { ...opts, appendArgs: [...(opts.appendArgs ?? []), ...AGENT_CHROME_ARGS] }
+    : opts);
   const ownedPids = new Set(pidsForDataDir(opts.userDataDir));
   const stop = () => releaseProfileProcesses(owner, false, ownedPids);
   try {
