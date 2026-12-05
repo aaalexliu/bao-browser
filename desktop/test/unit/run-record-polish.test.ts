@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { runViewer } from "../../src/app/browser/views";
 import { uncapturablePage } from "../../src/engines/agent-browser-proxy";
+import { replyResult } from "../../src/engines/agent-browser-describe";
 import { AgentBrowserRun, type RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { getRun } from "../../src/mcp/catalog";
 import { browserToolResult, pageShotLine } from "../../src/mcp/tool-card";
@@ -106,7 +107,7 @@ test("a missing page picture names the cause in the tool result", async () => {
 
     for (const command of ["open", "click"] as const) {
       const halted = recording.begin(command, command === "open" ? ["https://fixture.invalid/login"] : ["@e1"]);
-      await recording.complete(halted, [{ stdout: JSON.stringify({ outcome: "halted", instruction: "Ask the owner" }), stderr: "", exitCode: 0 }], home, async () => png, undefined, true);
+      await recording.complete(halted, [replyResult({ outcome: "halted", instruction: "Ask the owner" })], home, async () => png, undefined, true);
       const reply = browserToolResult(command, halted.native.results, { runId: recording.id, step: halted });
       assert.equal(halted.afterShotError, "Owner input is private; no page screenshot or snapshot was taken.");
       assert.equal(pageShotLine(halted), undefined);

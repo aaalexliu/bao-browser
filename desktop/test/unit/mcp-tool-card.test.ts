@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import type { Page } from "playwright";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
+import { handbackResult, replyResult } from "../../src/engines/agent-browser-describe";
 import { browserToolResult, finishToolResult, profileQuestionResult, textToolResult, type BrowserToolCard } from "../../src/mcp/tool-card";
 import { ChromeProfileQuestion } from "../../src/engines/browser-pick";
 import { callViewerTool } from "../../src/mcp/viewer-tools";
@@ -183,7 +184,7 @@ test("owner waits and calls without picture evidence keep run identity without b
     await f.recording.actionPicture(f.step, png, target);
     await f.recording.complete(f.step, native, f.home, async () => png);
     for (const command of ["wait_for_owner", "close"]) {
-      const results = command === "close" ? [] : [{ stdout: '{"outcome":"waiting","instruction":"Keep waiting"}', stderr: "", exitCode: 0 }];
+      const results = command === "close" ? [] : [replyResult({ outcome: "waiting", instruction: "Keep waiting" })];
       const reply = browserToolResult(command, results, undefined, f.recording.id);
       assert.equal(reply._meta.baoToolCard.picture.kind, "unavailable");
       assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: null });
@@ -434,7 +435,7 @@ test("a live run view names the newest ended step's picture, skips a command sti
 
     const signIn = f.recording.begin("open", ["https://accounts.example.com/signin"]);
     assert.deepEqual(view().latest, { index: 1, status: "passed", parts: f.step.summary!.parts, picture: clicked }, "a command still running has no sentence yet");
-    const halted = [{ stdout: JSON.stringify({ outcome: "halted", instruction: "Call wait_for_owner." }), stderr: "", exitCode: 0 }];
+    const halted = [replyResult({ outcome: "halted", instruction: "Call wait_for_owner." })];
     await f.recording.complete(signIn, halted, f.home, async () => png, undefined, true, { owner: { url: "https://accounts.example.com/signin", title: "Sign in" } });
     f.recording.ownerWaiting(true);
     const waiting = view();
@@ -630,7 +631,7 @@ test("a host that forwards only content and isError still draws each step's card
   const unknown = [{ stdout: "", stderr: "✗ Unknown ref: e9\n", exitCode: 1 }];
   await f.recording.complete(missed, unknown, f.home, async () => png, undefined, false, { page: cart });
   const wait = f.recording.begin("wait_for_owner", ["60000"]);
-  const waiting = [{ stdout: JSON.stringify({ outcome: "waiting", instruction: "Keep waiting" }), stderr: "", exitCode: 0 }];
+  const waiting = [replyResult({ outcome: "waiting", instruction: "Keep waiting" })];
   await f.recording.complete(wait, waiting, f.home, async () => png, undefined, true, { owner: { url: "https://shop.example/signin", title: "Sign in to Shop", since: wait.startedAt - 240_000 } });
   await f.recording.finish({ outcome: "passed", reason: "Added blueberries to the cart.", done: ["Added blueberries"] });
   const steps = f.recording.steps;
@@ -771,7 +772,7 @@ test("the Chrome profile question is a sentence and the exact retry call, with a
 test("a card speaks to the person and the model's sentence keeps its guidance", async () => {
   const f = await recorded();
   try {
-    const handed = [{ stdout: "The owner took control of this tab and handed it back. Take a fresh snapshot before acting.\n", stderr: "", exitCode: 0 }];
+    const handed = [handbackResult()];
     await f.recording.complete(f.step, handed, f.home, async () => png);
     const reply = browserToolResult("click", handed, f.evidence);
     assert.deepEqual(reply._meta.baoToolCard.parts, ["You took over this tab and handed it back"]);
@@ -817,7 +818,7 @@ test("the Codex CLI's 3-line preview of a text result shows its sentence, whethe
 
 test("an owner wait and finish_task carry the browser lines in structuredContent, which Codex and Claude Code read instead of text", () => {
   const browser = ['Browser: Bao profile, Chrome profile "Default".', 'If the site asks for a sign-in that did not carry over, the fallback is the owner\'s running Chrome.'];
-  const wait = textToolResult([{ stdout: JSON.stringify({ outcome: "waiting", instruction: "Keep waiting." }), stderr: "", exitCode: 0 }],
+  const wait = textToolResult([replyResult({ outcome: "waiting", instruction: "Keep waiting." })],
     "Waited for the owner.", ["Current Chrome: note.", ...browser], browser, "run-1");
   assert.deepEqual(wait.structuredContent, { summary: "Waited for the owner.", outcome: "waiting", instruction: "Keep waiting.", run_id: "run-1", browser });
   assert.deepEqual(wait.content.map((block) => block.text), ["Waited for the owner.", "Run run-1 · waiting", "Keep waiting.", "Current Chrome: note.", ...browser, "Waited for the owner."]);

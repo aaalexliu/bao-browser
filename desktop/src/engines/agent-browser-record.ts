@@ -9,8 +9,7 @@ import { AGENT_CLOSED_ASK, AGENT_STEP_FAILED, AGENT_WAIT_ENDED } from "../v1/sto
 import { RUN_SCHEMA_ID, stepTitle, type StepCaption } from "../v1/schema";
 import { Library, type RunPlan, type StoredRun } from "../v1/store";
 import { shotFile, shotFormat, type ShotBox } from "../v1/shots";
-import { handedBack } from "../../../shared/takeover-overlay";
-import { describeStep, landmarkKeys, ownerReply, TASK_TAB_CLOSED, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
+import { describeStep, handedBack, landmarkKeys, sessionEnd, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import type { FileFact, FileTransfer } from "./agent-browser-files";
 import type { ScrollMove } from "./scroll-measure";
@@ -236,7 +235,7 @@ export class AgentBrowserRun {
     this.persist();
     await this.saveStep(step);
     // The session already ended. A picture error would sit next to the closed result and hide the cause.
-    if (ownerReply(results)?.instruction === TASK_TAB_CLOSED) return;
+    if (sessionEnd(results) === "task-tab") return;
     if (step.native.command === "screenshot") {
       for (const result of results.filter((item) => item.exitCode === 0)) {
         const original = screenshotPath(result.stdout);

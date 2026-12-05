@@ -41,11 +41,6 @@ export function askLine(task: string): string {
   return `${sentence}, then click Done`;
 }
 
-/** A result that skipped the command because the owner held the tab. Success bookkeeping must not treat it as done. */
-export function handedBack(result: { stdout: string; exitCode: number }): boolean {
-  return result.exitCode === 0 && result.stdout.trim() === HANDED_BACK;
-}
-
 /**
  * A mutation admitted before a take does not run after that take, even if Done already returned the tab.
  * A mutation that is held now waits. Anything else runs.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { controlState, handedBack, HANDED_BACK, holdCommand, staleHold, stepControl } from "../../../shared/takeover-overlay";
+import { controlState, HANDED_BACK, holdCommand, staleHold, stepControl } from "../../../shared/takeover-overlay";
 
 test("an acting command while the owner holds the tab waits and does not run", async () => {
   let ran = false;
@@ -80,9 +80,6 @@ test("a take during prep skips the command after Done, and a tab that is still h
   assert.equal(staleHold(false, false, "click"), "run");
   assert.equal(staleHold(true, false, "snapshot"), "run");
   assert.equal(staleHold(true, false, "close"), "run");
-  assert.equal(handedBack({ stdout: `${HANDED_BACK}\n`, exitCode: 0 }), true);
-  assert.equal(handedBack({ stdout: "\u2713 Done\n", exitCode: 0 }), false);
-  assert.equal(handedBack({ stdout: `${HANDED_BACK}\n`, exitCode: 1 }), false);
 });
 
 test("an ask goes straight to the in-control pill", () => {

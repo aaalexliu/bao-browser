@@ -1,10 +1,10 @@
 import type { OwnerPage } from "../cdp-live/owner-wait";
-import { describeStep, ownerOutcome, ownerReply, personParts, scrollLine, type OwnerHandoff, type OwnerWaitPage, type StepSummary, type SummaryPart } from "../engines/agent-browser-describe";
+import { describeStep, handedBack, ownerOutcome, ownerReply, personParts, scrollLine, type OwnerHandoff, type OwnerWaitPage, type StepSummary, type SummaryPart } from "../engines/agent-browser-describe";
 import type { AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import type { ChromeProfileQuestion } from "../engines/browser-pick";
 import { agentProfileRetry, agentProfileText } from "../engines/profile-tabs";
-import { handedBack, isActing } from "../../../shared/takeover-overlay";
+import { isActing } from "../../../shared/takeover-overlay";
 import type { StoredRun } from "../v1/store";
 import { runTotals } from "../v1/run-totals";
 
@@ -271,7 +271,7 @@ export function textToolResult(results: readonly AgentBrowserCommandResult[], se
     content: endWithSentence([textBlock(sentence), ...(runId ? [textBlock(runLine(runId, reply?.outcome))] : []),
       ...(reply ? [textBlock(reply.instruction)] : nativeBlocks(results)),
       ...notices.map(textBlock)], sentence),
-    ...(reply ? { structuredContent: { summary: sentence, ...reply, ...runId ? { run_id: runId } : {}, ...browser.length ? { browser } : {} } } : {}),
+    ...(reply ? { structuredContent: { summary: sentence, outcome: reply.outcome, instruction: reply.instruction, ...runId ? { run_id: runId } : {}, ...browser.length ? { browser } : {} } } : {}),
     isError: results.some((result) => result.exitCode !== 0),
   };
 }
