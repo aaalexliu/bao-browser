@@ -891,7 +891,7 @@ test("a stale hold error from a dead holder does not cancel a fresh start", { ti
   chrome.detach();
 });
 
-async function olderHoldSetup(t: TestContext, press: string, record: boolean) {
+async function olderHoldSetup(t: TestContext, press: "in this Chrome" | "before this Chrome", record: boolean) {
   const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-older-"));
   const root = await realpath(await chromeProfiles(path.join(scratch, "chrome")));
   const owned = await launchOwnedChromeEndpoint({ userDataDir: root, headless: true, args: ["--no-startup-window"] });
@@ -926,7 +926,9 @@ async function olderHoldSetup(t: TestContext, press: string, record: boolean) {
   const olderLog = path.join(scratch, "older-home", "audit", "current-chrome.jsonl");
   const axLog = path.join(scratch, "new-home", "audit", "current-chrome.jsonl");
   await mkdir(path.dirname(olderLog), { recursive: true });
-  await writeFile(olderLog, `${JSON.stringify({ what: "AXPress", role: "AXCheckBox", name: "Allow remote debugging for this browser instance", window: "Inspect with Chrome Developer Tools", at: press, via: "BaoOSHelper" })}\n`);
+  // Stamped after Chrome started: a press stamped before the launch can fall in an earlier second than Chrome's start.
+  const at = press === "in this Chrome" ? new Date().toISOString() : "2026-01-01T00:00:00.000Z";
+  await writeFile(olderLog, `${JSON.stringify({ what: "AXPress", role: "AXCheckBox", name: "Allow remote debugging for this browser instance", window: "Inspect with Chrome Developer Tools", at, via: "BaoOSHelper" })}\n`);
   // A holder from before the owner lock: same command line, one Chrome connection of its own, a record with no session port.
   const stubFile = path.join(scratch, "older-holder.js");
   await writeFile(stubFile, `
@@ -976,7 +978,7 @@ async function holderAfterLastSession(root: string, chrome: CurrentChrome): Prom
 }
 
 test("an older Bao's live hold is retired before the new hold connects, and the switch it turned on is turned off at the last session end", { timeout: scaledMs(60_000) }, async (t) => {
-  const older = await olderHoldSetup(t, new Date().toISOString(), true);
+  const older = await olderHoldSetup(t, "in this Chrome", true);
   const chrome = await joinOrStartHold({ root: older.root, axLog: older.axLog });
   await older.olderExit();
   assert.equal(older.mostLive(), 1, "Chrome never had two Bao connections at once");
@@ -993,7 +995,7 @@ test("an older Bao's live hold is retired before the new hold connects, and the 
 });
 
 test("an older Bao's hold whose record is already gone is retired, and a switch Bao did not turn on in this Chrome stays the owner's", { timeout: scaledMs(60_000) }, async (t) => {
-  const older = await olderHoldSetup(t, "2026-01-01T00:00:00.000Z", false);
+  const older = await olderHoldSetup(t, "before this Chrome", false);
   const chrome = await joinOrStartHold({ root: older.root, axLog: older.axLog });
   await older.olderExit();
   assert.equal(older.mostLive(), 1);
