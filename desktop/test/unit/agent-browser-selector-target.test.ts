@@ -13,6 +13,7 @@ import { chromeProfiles } from "../support/chrome-profiles";
 import { firstPage } from "../support/first-page";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { scaledMs } from "../runtime";
+import { replyOf } from "../support/command-reply";
 
 test("a click or fill on a CSS selector names the element the page matched, not the selector", { timeout: scaledMs(30000) }, async (t) => {
   pinTestBrowser();
@@ -55,10 +56,10 @@ const endpoint=new URL(args[args.indexOf('--cdp')+1]);
 })().catch(e=>{console.error(e);process.exitCode=1;});
 `, { mode: 0o700 });
   proxy = new AgentBrowserProxy({ home, sourceRoot: await chromeProfiles(path.join(home, "source")), executable });
-  await proxy.execute("open", ["about:blank"], { browser: "copy", visual: true });
+  await replyOf(proxy.execute("open", ["about:blank"], { browser: "copy", visual: true }));
   const runId = proxy.activeRunId!;
   const sentence = async (command: string, args: string[]) => {
-    return (await proxy!.execute(command, args, { visual: true, runId })).evidence!.step;
+    return (await replyOf(proxy!.execute(command, args, { visual: true, runId }))).evidence!.step;
   };
 
   const filled = await sentence("fill", [":focus", "Lungi is part of a vanguard"]);

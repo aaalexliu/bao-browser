@@ -2,10 +2,10 @@ import { baoUserHome, resolveLibraryIdentity, tildePath, type LibraryIdentity } 
 import { getRun } from "./catalog";
 import { frameRpc, takeRpcChunk } from "./frame";
 import { Library, type RunPlan, type StoredRun } from "../v1/store";
-import { AGENT_BROWSER_COMMANDS, AgentBrowserProxy, failedReply, otherTaskClosed, type CallNotices, type CommandReply } from "../engines/agent-browser-proxy";
+import { AGENT_BROWSER_COMMANDS, AgentBrowserProxy, otherTaskClosed, type CallNotices, type CommandReply } from "../engines/agent-browser-proxy";
 import { noteStepOutput, type RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import { fileFacts, fullPath } from "../engines/agent-browser-files";
-import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, PROFILE_DESCRIPTION, browserChoice, type BrowserChoice } from "../browser-choice";
+import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, PROFILE_DESCRIPTION, browserChoice } from "../browser-choice";
 import { supportsViewer, UI_EXTENSION, VIEWER_MIME, VIEWER_RESOURCE, VIEWER_URI, viewerResource } from "./viewer";
 import { callViewerTool, isViewerTool, LIST_RUNS_TOOL, stepThumbnailsTool, VIEWER_TOOLS } from "./viewer-tools";
 import { finishCardFor, inspectMcpRunView, listRunViews } from "./run-view";
@@ -338,21 +338,15 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
  * the result and the reply of the call's last command.
  */
 async function proxyTool(args: Record<string, unknown>, ctx: Context, card: "step" | "run" = "step") {
-  try {
-    if (args.command !== "batch") {
-      const { result, reply } = await commandTool(args, ctx, card);
-      await noteOutput(reply.evidence?.step, result.content);
-      return { result, reply };
-    }
-    const { result, ran, reply } = await batchTool(args, ctx);
-    await noteOutput(reply?.evidence?.step ?? [...ran].reverse().find((item) => item.evidence)?.evidence?.step, result.content, ran);
-    return { result, reply };
-  } catch (error) {
-    // The agent reads the error's message as the call's whole result. A text-only client's error wraps the one execute threw.
-    const failed = failedReply(error) ?? failedReply(error instanceof Error ? error.cause : undefined);
-    await noteOutput(failed?.evidence?.step, [{ type: "text", text: error instanceof Error ? error.message : String(error) }]);
-    throw error;
+  const call = args.command === "batch" ? await batchTool(args, ctx) : await commandTool(args, ctx, card);
+  if (!call.ok) {
+    // The agent reads the error's message as the call's whole result.
+    await noteOutput(call.reply.evidence?.step, [{ type: "text", text: call.error instanceof Error ? call.error.message : String(call.error) }]);
+    throw call.error;
   }
+  const { result, reply, ran } = call;
+  await noteOutput(reply?.evidence?.step ?? [...ran].reverse().find((item) => item.evidence)?.evidence?.step, result.content, ran);
+  return { result, reply };
 }
 
 /**
@@ -379,35 +373,25 @@ async function noteOutput(last: RecordedAgentBrowserCommand | undefined, content
 }
 
 async function commandTool(args: Record<string, unknown>, ctx: Context, card: "step" | "run") {
-  let reply: CommandReply;
-  let error: string | undefined;
-  let browser: BrowserChoice | undefined;
-  let started = false;
-  try {
-    browser = args.browser === undefined ? undefined : browserChoice(args.browser);
-    const prompts = args.prompts === undefined ? undefined : promptList(args.prompts, "agent_browser");
-    started = true;
-    reply = await ctx.proxy.execute(args.command, args.args, { browser, visual: ctx.ui, profile: args.profile, snapshot: { find: args.find, diff: args.diff }, runId: args.run_id, profileReason: args.profile_reason, why: args.why, task: args.task, prompts });
+  const browser = args.browser === undefined ? undefined : browserChoice(args.browser);
+  const prompts = args.prompts === undefined ? undefined : promptList(args.prompts, "agent_browser");
+  const outcome = await ctx.proxy.execute(args.command, args.args, { browser, visual: ctx.ui, profile: args.profile, snapshot: { find: args.find, diff: args.diff }, runId: args.run_id, profileReason: args.profile_reason, why: args.why, task: args.task, prompts });
+  if (outcome.ok) return { ok: true as const, result: commandResult(args, outcome.reply, undefined, ctx, card), reply: outcome.reply, ran: [] };
+  const { reply: failed, cause } = outcome;
+  if (cause instanceof ChromeProfileQuestion) {
+    const asked = profileQuestionResult(cause, { command: "open", ...(Array.isArray(args.args) && args.args.length ? { args: args.args } : {}), ...(browser ? { browser } : {}) }, ctx.ui);
+    const ended = failed.endedWait;
+    return { ok: true as const, result: ended ? { ...asked, content: [...asked.content, { type: "text" as const, text: ended }] } : asked, reply: failed, ran: [] };
   }
-  catch (cause) {
-    const failed = started ? failedReply(cause) : undefined;
-    if (!failed) throw cause;
-    if (cause instanceof ChromeProfileQuestion) {
-      const asked = profileQuestionResult(cause, { command: "open", ...(Array.isArray(args.args) && args.args.length ? { args: args.args } : {}), ...(browser ? { browser } : {}) }, ctx.ui);
-      const ended = failed.endedWait;
-      return { result: ended ? { ...asked, content: [...asked.content, { type: "text" as const, text: ended }] } : asked, reply: failed };
-    }
-    if (!ctx.ui) {
-      const shot = pageShotLine(failed.evidence?.step);
-      const runId = failed.refused ? undefined : failed.evidence?.runId ?? ctx.proxy.activeRunId;
-      const notice = [...runId ? [runLine(runId)] : [], ...shot ? [shot] : [], ...sessionNotices(failed, ctx.ui)];
-      if (notice.length) throw new Error([cause instanceof Error ? cause.message : String(cause), ...notice].join("\n"), { cause });
-      throw cause;
-    }
-    reply = { ...failed, results: failed.evidence?.step.native.results ?? [] };
-    error = cause instanceof Error ? cause.message : String(cause);
+  if (!ctx.ui) {
+    // A text-only client gets an error. It wraps the command's own error when Bao adds lines after it.
+    const shot = pageShotLine(failed.evidence?.step);
+    const runId = failed.refused ? undefined : failed.evidence?.runId ?? ctx.proxy.activeRunId;
+    const notice = [...runId ? [runLine(runId)] : [], ...shot ? [shot] : [], ...sessionNotices(failed, ctx.ui)];
+    return { ok: false as const, error: notice.length ? new Error([cause instanceof Error ? cause.message : String(cause), ...notice].join("\n"), { cause }) : cause, reply: failed };
   }
-  return { result: commandResult(args, reply, error, ctx, card), reply };
+  const reply = { ...failed, results: failed.evidence?.step.native.results ?? [] };
+  return { ok: true as const, result: commandResult(args, reply, cause instanceof Error ? cause.message : String(cause), ctx, card), reply, ran: [] };
 }
 
 const savedLine = (reply: CommandReply) => reply.saved ? [`Bao saved the file at ${reply.saved}.`] : [];
@@ -461,19 +445,19 @@ async function batchTool(args: Record<string, unknown>, ctx: Context) {
   let reply: CommandReply | undefined;
   for (const [index, inner] of batch.commands.entries()) {
     let error: string | undefined;
-    try {
-      reply = await ctx.proxy.execute(inner.command, inner.args, { visual: ctx.ui, runId: args.run_id, why: args.why });
-    } catch (cause) {
-      const failed = failedReply(cause);
-      if (!ran.length || !failed) throw cause;
-      reply = { ...failed, results: failed.evidence?.step.native.results ?? [] };
-      error = cause instanceof Error ? cause.message : String(cause);
+    const outcome = await ctx.proxy.execute(inner.command, inner.args, { visual: ctx.ui, runId: args.run_id, why: args.why });
+    if (outcome.ok) reply = outcome.reply;
+    else {
+      // A batch whose first command fails gives the client that command's error.
+      if (!ran.length) return { ok: false as const, error: outcome.cause, reply: outcome.reply };
+      reply = { ...outcome.reply, results: outcome.reply.evidence?.step.native.results ?? [] };
+      error = outcome.cause instanceof Error ? outcome.cause.message : String(outcome.cause);
     }
     const { results } = reply;
     if (reply.refused || ownerOutcome(results)) {
       const lone = commandResult({ ...args, command: inner.command, args: inner.args }, reply, error, ctx);
       const before = batchToolResult(ran, [], null, []).content.slice(1);
-      return { result: { ...lone, content: [...before, ...lone.content] }, ran, reply };
+      return { ok: true as const, result: { ...lone, content: [...before, ...lone.content] }, ran, reply };
     }
     ran.push({ command: inner.command, args: inner.args, results, error, evidence: reply.evidence, owner: reply.owner, current: reply.current });
     saved.push(...savedLine(reply));
@@ -483,7 +467,7 @@ async function batchTool(args: Record<string, unknown>, ctx: Context) {
       break;
     }
   }
-  return { result: batchToolResult(ran, notRun, reply?.evidence?.runId ?? ctx.proxy.activeRunId ?? null, [...saved, ...reply ? sessionNotices(reply, ctx.ui) : []], ctx.ui), ran, reply };
+  return { ok: true as const, result: batchToolResult(ran, notRun, reply?.evidence?.runId ?? ctx.proxy.activeRunId ?? null, [...saved, ...reply ? sessionNotices(reply, ctx.ui) : []], ctx.ui), ran, reply };
 }
 
 async function callTool(library: Library, identity: LibraryIdentity, name: string, args: Record<string, unknown>): Promise<unknown> {

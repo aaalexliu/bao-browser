@@ -12,6 +12,7 @@ import { assertSocketPath, createSocketSession, prepareSocketPath, socketRoot } 
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as launches from "../../src/launch";
 import { scaledMs } from "../runtime";
+import { replyOf } from "../support/command-reply";
 
 function deepTmpdir(t: TestContext, value: string): void {
   const previous = process.env.TMPDIR;
@@ -144,7 +145,7 @@ test("the pinned agent-browser starts its session socket with deep TMPDIR", { sk
   assert.ok(address && typeof address !== "string");
   const proxy = new AgentBrowserProxy({ home, sourceRoot: path.join(root, "no-chrome-profile"), executable: native });
   try {
-    const results = (await proxy.execute("open", [`http://127.0.0.1:${address.port}/`], { browser: "bao" })).results;
+    const results = (await replyOf(proxy.execute("open", [`http://127.0.0.1:${address.port}/`], { browser: "bao" }))).results;
     assert.equal(results[0]!.exitCode, 0, results[0]!.stdout + results[0]!.stderr);
     const session = (await readdir(socketRoot(home))).find(name => name.startsWith("proxy-"));
     assert.ok(session);

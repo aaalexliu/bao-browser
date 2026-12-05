@@ -11,6 +11,7 @@ import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
+import { replyOf } from "../support/command-reply";
 
 const SWITCH = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
 
@@ -152,7 +153,7 @@ test("opening the owner's Chrome waits out a slow attach reply", { timeout: scal
   const started = Date.now();
   try {
     await assert.rejects(
-      proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" }),
+      replyOf(proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" })),
       (error: Error) => {
         assert.doesNotMatch(error.message, /cdp timeout Target.attachToTarget/);
         return true;
@@ -185,7 +186,7 @@ test("opening the owner's Chrome waits out a slow focus-emulation reply", { time
   const started = Date.now();
   try {
     await assert.rejects(
-      proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" }),
+      replyOf(proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" })),
       (error: Error) => {
         assert.doesNotMatch(error.message, /cdp timeout Emulation.setFocusEmulationEnabled/);
         return true;
@@ -245,7 +246,7 @@ else process.stdout.write('ok');
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable });
   const started = Date.now();
   try {
-    const { results: [opened] } = await proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" });
+    const { results: [opened] } = await replyOf(proxy.execute("open", ["http://fixture.test/"], { browser: "current", profile: "Default" }));
     const elapsed = Date.now() - started;
     assert.equal(opened!.exitCode, 0, opened!.stderr.slice(0, 200));
     assert.equal(await readFile(marker, "utf8"), "done");

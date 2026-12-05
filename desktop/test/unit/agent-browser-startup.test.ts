@@ -12,6 +12,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as launches from "../../src/launch";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { scaledMs } from "../runtime";
+import { replyOf } from "../support/command-reply";
 
 launches.pinTestBrowser();
 
@@ -56,7 +57,7 @@ test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keep
   });
   const proxy = new AgentBrowserProxy({ sourceRoot, home: path.join(root, "home"), executable: binary });
   try {
-    const result = (await proxy.execute("open", [`${base}/app`], { browser: "copy" })).results;
+    const result = (await replyOf(proxy.execute("open", [`${base}/app`], { browser: "copy" }))).results;
     assert.equal(result[0]!.exitCode, 0, result[0]!.stdout + result[0]!.stderr);
     assert.deepEqual(loads, ["visible"]);
     const endpoint = await readDevToolsActivePort(path.join(copyDir, "DevToolsActivePort"));
@@ -68,7 +69,7 @@ test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keep
         [...restored, `${base}/app`].sort(), "every restored tab stays on its own URL beside the agent's tab");
     } finally { cdp.close(); }
     // The native daemon's start with 20 restored tabs used to outlast a fixed tab read, so only the session's end bounds that first call.
-    const clicked = (await proxy.execute("click", ['[data-testid="go"]'], { runId: proxy.activeRunId })).results;
+    const clicked = (await replyOf(proxy.execute("click", ['[data-testid="go"]'], { runId: proxy.activeRunId }))).results;
     assert.equal(clicked[0]!.exitCode, 0, clicked[0]!.stdout + clicked[0]!.stderr);
     await proxy.finishTask({ outcome: "passed", reason: "Clicked Go." }, proxy.activeRunId);
   } finally {
@@ -192,9 +193,9 @@ main().catch((error) => { console.error(error); process.exitCode = 1; });
 `, { mode: 0o700 });
   const proxy = new AgentBrowserProxy({ sourceRoot, home, executable });
   try {
-    const opened = (await proxy.execute("open", [`${base}/app`], { browser: "copy" })).results;
+    const opened = (await replyOf(proxy.execute("open", [`${base}/app`], { browser: "copy" }))).results;
     assert.equal(opened[0]!.exitCode, 0, opened[0]!.stdout + opened[0]!.stderr);
-    const clicked = (await proxy.execute("click", ['[data-testid="go"]'], { runId: proxy.activeRunId })).results;
+    const clicked = (await replyOf(proxy.execute("click", ['[data-testid="go"]'], { runId: proxy.activeRunId }))).results;
     assert.equal(clicked[0]!.exitCode, 0, clicked[0]!.stdout + clicked[0]!.stderr);
     await proxy.finishTask({ outcome: "passed", reason: "Clicked Go." }, proxy.activeRunId);
     const recorded = (await readFile(calls, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { command: string; args: string[]; first: boolean; sleptMs: number });
@@ -283,12 +284,12 @@ if (command === 'tab') {
   const proxy = new AgentBrowserProxy({ sourceRoot, home: path.join(root, "home"),
     executable: process.env.AGENT_BROWSER_PROXY_BINARY || executable });
   try {
-    const result = (await proxy.execute("open", [`${base}/ready`], { browser: "copy" })).results;
+    const result = (await replyOf(proxy.execute("open", [`${base}/ready`], { browser: "copy" }))).results;
     assert.equal(result[0]!.exitCode, 0, result[0]!.stderr);
     assert.equal(result[1]!.exitCode, 0, result[1]!.stderr);
     assert.ok(result[1]!.stdout.includes(`${base}/blocked`), "open returns the unrelated restored tab too");
     assert.ok(result[1]!.stdout.includes(`${base}/ready`));
-    const { results: [listed] } = await proxy.execute("tab", ["list", "--json"], { runId: proxy.activeRunId });
+    const { results: [listed] } = await replyOf(proxy.execute("tab", ["list", "--json"], { runId: proxy.activeRunId }));
     const parsed = JSON.parse(listed!.stdout) as { data: { tabs: { url: string; targetId: string }[] } };
     const tabs = parsed.data.tabs;
     assert.equal(tabs.length, 3, "both restored tabs stay beside the agent's new tab");
