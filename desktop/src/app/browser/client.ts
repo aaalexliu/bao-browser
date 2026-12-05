@@ -150,7 +150,16 @@ async function loadState(): Promise<void> {
   if (firstLoad && screen === "runs" && !opened && !asked && !state.settings?.welcomeTour && !state.runs?.length) {
     tourPage = shownTourPages(tourGrants(state))[0]!.id;
   }
-  const key = JSON.stringify({
+  paintDockBadge();
+  if (drawnKey() === renderKey) return;
+  render(!firstLoad);
+  if (recovering) focusMain({ preventScroll: true });
+}
+
+/** What the screen draws from the state poll and the agent list. A poll redraws only when this changed since the last render. */
+function drawnKey(): string {
+  return JSON.stringify({
+    connectionError: initialConnectionError,
     pending: state.pendingImport,
     settings: state.settings,
     runs: (state.runs || []).map((run) => ({
@@ -169,14 +178,10 @@ async function loadState(): Promise<void> {
     openRun,
     opened: state.opened,
   });
-  paintDockBadge();
-  if (key === renderKey) return;
-  renderKey = key;
-  render(!firstLoad);
-  if (recovering) focusMain({ preventScroll: true });
 }
 
 function render(focusDetail = true): void {
+  renderKey = drawnKey();
   applyTheme();
   if (screen === "logins") readLoginForm();
   const railHtml = rail(state, screen);
@@ -291,7 +296,6 @@ function settings(): string {
 function navigate(next: Screen): void {
   screen = next;
   if (screen === "runs" && !tourPage) selectDefaultRun();
-  renderKey = "";
   if (screen === "logins") void loadSaved();
   if (screen === "settings") {
     settingsSection = "perm";
@@ -340,7 +344,6 @@ function bindSettings(): void {
 function showTourPage(id: string): void {
   tourPage = id;
   if (id === "agents") void loadAgents();
-  renderKey = "";
   render();
   document.getElementById("tour-title")?.focus({ preventScroll: true });
 }
@@ -351,7 +354,6 @@ async function loadAgents(): Promise<void> {
   if (!body?.agents || JSON.stringify(body.agents) === JSON.stringify(agents)) return;
   agents = body.agents;
   if (!stateLoaded) return;
-  renderKey = "";
   render();
 }
 
@@ -365,7 +367,6 @@ function bindAgents(): void {
       const body = await fetch("/api/agents/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) })
         .then((response) => response.json() as Promise<{ agents?: AgentRow[] }>).catch(() => undefined);
       if (body?.agents) agents = body.agents;
-      renderKey = "";
       render();
       document.getElementById(`agent-${id}-status`)?.focus({ preventScroll: true });
     };
@@ -376,7 +377,6 @@ function bindAgents(): void {
 async function endTour(how: "finished" | "skipped"): Promise<void> {
   tourPage = "";
   if (screen === "runs") selectDefaultRun();
-  renderKey = "";
   render();
   focusMain();
   await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ welcomeTour: how }) }).catch(() => undefined);
@@ -408,7 +408,6 @@ function bindTour(): void {
       const grant = button.dataset.tourAllow as MacGrant;
       tourAsked.add(grant);
       await fetch("/api/mac-permissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grant }) }).catch(() => undefined);
-      renderKey = "";
       render();
     };
   });
@@ -485,7 +484,6 @@ function bind(): void {
       const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
       if (sidebar.open) sidebar.close("navigate");
       selectRun((btn as HTMLButtonElement).dataset.openRun || "");
-      renderKey = "";
       render();
     };
   });
@@ -836,12 +834,12 @@ function loginPayload(): Record<string, unknown> {
   };
 }
 
-async function loadSaved(): Promise<void> {
+/** Reads the saved logins, and redraws when they changed or when `redraw` says the caller changed what Logins shows. */
+async function loadSaved(redraw = false): Promise<void> {
   const listed = await (await fetch("/api/login-sites")).json() as { sites?: SavedSite[] };
   const saved = listed.sites || [];
-  if (JSON.stringify(saved) === JSON.stringify(login.saved)) return;
+  if (!redraw && JSON.stringify(saved) === JSON.stringify(login.saved)) return;
   login.saved = saved;
-  renderKey = "";
   render();
 }
 
@@ -863,21 +861,19 @@ function bindLogins(): void {
       login.error = body.error || "Import failed";
       login.preview = null;
       login.selected = "";
-      renderKey = "";
       render();
       return;
     }
     login.preview = body;
     const profiles = body.profiles || [];
     login.selected = profiles.some((profile) => profile.directory === body.preferred) ? (body.preferred || "") : preferredDirectory(profiles);
-    await loadSaved();
+    await loadSaved(true);
   };
   document.querySelectorAll<HTMLButtonElement>("#main [data-import-profile]").forEach((btn) => {
     btn.onclick = () => {
       readLoginForm();
       login.selected = btn.dataset.importProfile || "";
       login.settled = false;
-      renderKey = "";
       render();
     };
   });
@@ -895,19 +891,17 @@ function bindLogins(): void {
     const body = await res.json() as PublicImportResult & { error?: string };
     if (!res.ok) {
       login.error = body.error || "Import failed";
-      renderKey = "";
       render();
       return;
     }
     login.report = body;
     login.settled = true;
-    await loadSaved();
+    await loadSaved(true);
   };
   const decline = document.getElementById("import-decline");
   if (decline) decline.onclick = () => {
     readLoginForm();
     login.settled = true;
-    renderKey = "";
     render();
   };
   document.querySelectorAll<HTMLButtonElement>("#main [data-recheck]").forEach((btn) => {
@@ -922,7 +916,7 @@ function bindLogins(): void {
       });
       const body = await res.json() as { error?: string };
       if (!res.ok) login.error = body.error || "Re-check failed";
-      await loadSaved();
+      await loadSaved(true);
     };
   });
   document.querySelectorAll<HTMLButtonElement>("#main [data-remove]").forEach((btn) => {
@@ -953,7 +947,6 @@ async function signInOnce(url?: string): Promise<void> {
   const body = await res.json() as { error?: string };
   if (!res.ok) {
     login.error = body.error || "Could not open Bao's window";
-    renderKey = "";
     render();
   }
 }
@@ -1047,7 +1040,6 @@ function runCommand(item?: CommandItem): void {
     navigate(item.screen as Screen);
     return;
   }
-  renderKey = "";
   render();
 }
 
