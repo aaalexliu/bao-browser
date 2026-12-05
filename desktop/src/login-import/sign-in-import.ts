@@ -1,5 +1,6 @@
 // The Chrome sign-in import the app window asks for: one pending import, the owner's answer, and the Bao profile window it writes cookies into.
 
+import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
@@ -30,7 +31,8 @@ export interface ImportRefusal {
 
 export class SignInImport {
   private pending: PendingImport | undefined;
-  private importing = false;
+  /** The import that reads Chrome or writes the Bao profile now. An import the owner accepts meanwhile waits for it. */
+  private running: Promise<void> | undefined;
   /** The Bao profile window a Chrome sign-in import writes cookies into. */
   private site: { context: BrowserContext; page: Page } | undefined;
 
@@ -61,7 +63,7 @@ export class SignInImport {
     if (bound) return { status: 400, error: bound };
     if (this.pending && this.open()) return publicPending(this.pending);
     this.pending = {
-      id: `imp-${Date.now()}`,
+      id: `imp-${randomUUID()}`,
       domain,
       profile,
       phase: "confirm",
@@ -81,7 +83,9 @@ export class SignInImport {
     if (pending.phase !== "confirm" && pending.phase !== "pick") return publicPending(pending);
     if (pending.phase === "pick" && !profile) return { status: 400, error: "pick a profile" };
     if (profile) pending.profile = profile;
-    void this.settle();
+    const run = this.running ? this.running.then(() => this.settle(pending)) : this.settle(pending);
+    this.running = run;
+    void run.finally(() => { if (this.running === run) this.running = undefined; });
     return publicPending(pending);
   }
 
@@ -103,63 +107,62 @@ export class SignInImport {
     return live;
   }
 
-  private async settle(): Promise<void> {
-    if (!this.pending || this.importing) return;
-    if (this.pending.phase === "done" || this.pending.phase === "cancelled" || this.pending.phase === "error") return;
-    this.importing = true;
+  /** Runs one import. It changes only `pending`, never the import that replaced it. */
+  private async settle(pending: PendingImport): Promise<void> {
+    if (pending.phase !== "confirm" && pending.phase !== "pick") return;
+    const cancelled = () => pending.phase === "cancelled";
     try {
       const userData = chromeUserDataDir();
       if (!existsSync(path.join(userData, "Local State"))) throw new Error("Chrome was not found");
       assertChromeReadable(userData);
       const profiles = readProfileNames(path.join(userData, "Local State"));
-      const choice = chooseProfile(profiles, this.pending.profile);
+      const choice = chooseProfile(profiles, pending.profile);
       if (!choice.ok) {
         if (choice.reason === "none") throw new Error("Chrome has no profiles");
-        this.pending.profile = undefined;
-        this.pending.profiles = profiles;
-        this.pending.phase = "pick";
+        pending.profile = undefined;
+        pending.profiles = profiles;
+        pending.phase = "pick";
         return;
       }
-      const refused = boundLoginSite(`https://${this.pending.domain}/`, userData, choice.profile.directory, this.opts.settingsDirectory());
+      const refused = boundLoginSite(`https://${pending.domain}/`, userData, choice.profile.directory, this.opts.settingsDirectory());
       if (refused) {
-        this.pending.phase = "error";
-        this.pending.error = refused;
-        const audit = { domain: this.pending.domain, count: 0, at: Date.now(), reason: refused, profile: choice.profile.directory };
+        pending.phase = "error";
+        pending.error = refused;
+        const audit = { domain: pending.domain, count: 0, at: Date.now(), reason: refused, profile: choice.profile.directory };
         writeImportAudit(this.opts.home, audit);
-        this.pending.audit = audit;
+        pending.audit = audit;
         return;
       }
-      this.pending.phase = "running";
+      pending.phase = "running";
       const password = readChromeSafeStoragePassword();
       const loaded = await loadChromeSiteCookies({
         userDataDir: userData,
         profileDir: choice.profile.directory,
-        domain: this.pending.domain,
+        domain: pending.domain,
         password,
       });
-      let count = loaded.cookies.length;
-      const page = await this.sitePage();
+      let count: number;
       try {
+        if (cancelled()) return;
+        const page = await this.sitePage();
+        if (cancelled()) return;
         count = await injectCookies(page, loaded.cookies, purgeBoundSites(userData, this.opts.settingsDirectory(), path.join(userData, choice.profile.directory)));
       } finally {
         for (const cookie of loaded.cookies) cookie.value = "";
       }
       const audit = { ...loaded.audit, count };
       writeImportAudit(this.opts.home, audit);
-      this.pending.audit = audit;
-      this.pending.phase = "done";
-      this.pending.profiles = undefined;
+      pending.audit = audit;
+      pending.phase = "done";
+      pending.profiles = undefined;
     } catch (err) {
-      if (this.pending) {
-        const profile = this.pending.profile;
-        this.pending.phase = "error";
-        this.pending.error = safeImportError(err, profile);
-        const audit = { domain: this.pending.domain, count: 0, at: Date.now(), reason: this.pending.error, profile };
-        writeImportAudit(this.opts.home, audit);
-        this.pending.audit = audit;
-      }
-    } finally {
-      this.importing = false;
+      if (cancelled()) return;
+      const profile = pending.profile;
+      pending.phase = "error";
+      pending.error = safeImportError(err, profile);
+      const audit = { domain: pending.domain, count: 0, at: Date.now(), reason: pending.error, profile };
+      writeImportAudit(this.opts.home, audit);
+      pending.audit = audit;
     }
   }
 }
