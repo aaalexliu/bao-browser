@@ -24,7 +24,7 @@ const finish = { outcome: "passed", reason: "", done: [] as string[], steps: 0, 
 
 function receipt(name: string) {
   return {
-    view: "receipt", run: { id: "run-fixture", workflowId: "fixture", name, at: 1, kind: "replay", status: "passed", stepCount: 0, modelCalls: 0 },
+    view: "receipt", run: { id: "run-fixture", workflowId: "fixture", name, at: 1, kind: "replay", status: "passed", stepCount: 0 },
     live: false, latest: null, finish, steps: [], handoff: null, stepOffset: 0, nextStepOffset: null,
   };
 }
@@ -144,7 +144,7 @@ test("a recording run's card leads with its task and latest step, reads the run 
   t.after(() => browser.close());
   const recording = (index: number, parts: unknown[]) => ({
     ...receipt("Life Time Sep–Nov 2026 receipts"),
-    run: { ...receipt("").run, name: "Life Time Sep–Nov 2026 receipts", kind: "capture", status: "recording", stepCount: index, modelCalls: null },
+    run: { ...receipt("").run, name: "Life Time Sep–Nov 2026 receipts", kind: "capture", status: "recording", stepCount: index },
     live: true, latest: { index, status: "passed", parts }, finish: { ...finish, outcome: "recording", steps: index, duration: "7 min 9 s" },
   });
   const page = await mount(browser, {}, true);
@@ -207,7 +207,7 @@ const stepRows = (from: number, to: number) => Array.from({ length: Math.abs(to 
 function shopRun(total: number, steps: unknown[] = [], live = true) {
   const base = receipt("Weekly groceries");
   return {
-    ...base, run: { ...base.run, kind: "capture", status: live ? "recording" : "passed", stepCount: total, modelCalls: null },
+    ...base, run: { ...base.run, kind: "capture", status: live ? "recording" : "passed", stepCount: total },
     live, latest: { index: total, status: "passed", parts: [`Clicked Item ${total}`] }, finish: { ...finish, outcome: live ? "recording" : "passed", steps: total }, steps,
   };
 }
@@ -350,7 +350,7 @@ test("a live run card shows the newest step's picture, reads it again only when 
   type Args = { run_id?: string; step_id?: string; phase?: string };
   const recording = (index: number, caption: string, picture: { stepId: string; phase: string } | null, ask: string[] | null = null) => ({
     ...receipt("Add NYT restaurants to a Google Maps list"),
-    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: ask ? "needs_human" : "recording", stepCount: index, modelCalls: null },
+    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: ask ? "needs_human" : "recording", stepCount: index },
     live: true, latest: { index, status: "passed", parts: [caption], picture }, ask,
     handoff: ask ? { status: "needs_human", ask: "Bao is waiting for you to sign in or clear the check in its browser window.", reason: "owner_signin" } : null,
     finish: { ...finish, outcome: "recording", steps: index, duration: "1 min 20 s" },
@@ -413,7 +413,7 @@ test("start_task's result in a host that drops _meta draws the live run card for
   assert.deepEqual((read.params as unknown as { arguments: unknown }).arguments, { run_id: "run-fixture" });
   const live = {
     ...receipt("Add NYT restaurants to a Google Maps list"),
-    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: "recording", stepCount: 1, modelCalls: null },
+    run: { ...receipt("").run, name: "Add NYT restaurants to a Google Maps list", kind: "capture", status: "recording", stepCount: 1 },
     live: true, latest: { index: 1, status: "passed", parts: ["Went to ", { cite: "Google Maps" }], picture: null }, ask: null, finish: { ...finish, outcome: "recording", steps: 1, duration: "3 s" },
   };
   await deliver(page, { jsonrpc: "2.0", id: read.id, result: { _meta: { baoViewer: live } } });

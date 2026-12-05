@@ -35,7 +35,7 @@ async function mount(browser: Browser, hostContext: object = {}, serverTools = t
   return page;
 }
 
-const run = { id: "run-design", workflowId: "design", name: "Weekly report", at: 1, kind: "replay", status: "passed", stepCount: 1, modelCalls: 0 };
+const run = { id: "run-design", workflowId: "design", name: "Weekly report", at: 1, kind: "replay", status: "passed", stepCount: 1 };
 const finish = { outcome: "passed", reason: "", done: [], steps: 1, pageLoads: 0, reads: 0, clicks: 0, typed: 0, failedSteps: 0 };
 const step = { id: "project", index: 1, label: "Enter project name", status: "passed", picturesAllowed: true, command: "fill", parts: ["Typed ", { value: "Q3" }, " into ", { cite: "Project name" }], atMs: 4000, url: "https://reports.example/new", picture: null };
 const receipt = { view: "receipt", run, live: false, latest: null, finish, steps: [step], handoff: null, stepOffset: 0, nextStepOffset: null };
@@ -234,7 +234,7 @@ test("viewer design survives long labels, host updates, errors and text resize",
       assert.match(words, /No picture of this step/);
       assert.doesNotMatch(words, /\bBAO\b|overlay timeout|target picture/);
 
-      await deliver(page, view({ ...receipt, run: { ...run, modelCalls: null } }));
+      await deliver(page, view({ ...receipt, run }));
       await openSteps(page, 2);
       const receiptWords = await page.locator("#root").innerText();
       assert.doesNotMatch(receiptWords, /\bBAO\b|Read-only|read-back|Model calls|run-design|Library/);

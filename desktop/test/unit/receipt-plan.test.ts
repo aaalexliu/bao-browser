@@ -11,7 +11,7 @@ import { scaledMs } from "../runtime";
 /** A recorded run: each step reads or clicks on one Maps page, ends a second after it starts, and returned `tokens` tokens. */
 function recorded(id: string, task: string, at: number, steps: { command: "snapshot" | "click" | "fill"; label: string; tokens?: number; status?: "passed" | "failed"; picture?: string }[], extra: Record<string, unknown> = {}) {
   return {
-    id, workflowId: "agent-browser", kind: "capture" as const, pageEngine: "agent-browser" as const, status: "passed", at, heals: [], task,
+    id, workflowId: "agent-browser", kind: "capture" as const, pageEngine: "agent-browser" as const, status: "passed", at, task,
     steps: steps.map((step, index) => ({
       id: `command-${index + 1}`, status: step.status ?? "passed", label: step.label,
       startedAt: at + index * 1_000, endedAt: at + (index + 1) * 1_000, ...(step.picture ? { afterShot: step.picture } : {}),

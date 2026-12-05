@@ -18,12 +18,12 @@ import { formatClock, formatTime, formatWhen } from "../../v1/time";
 import { runTotals } from "../../v1/run-totals";
 import type { RunPlan } from "../../v1/store";
 import { stepTitle } from "../../v1/schema";
-import { filmstripSpans, idleSkippedMs, idleSkips, skipLabel } from "../../v1/filmstrip";
+import { filmstripSpans, idleSkippedMs, skipLabel } from "../../v1/filmstrip";
 import { notchCss, notchHtml } from "../../../../shared/takeover-overlay";
 import { visibleCopy } from "../../v1/visible-copy";
 import { tabSentence } from "../../v1/caption";
 import { AGENT_CLOSED_ASK, AGENT_DISCONNECTED, AGENT_IDLE_REASON, AGENT_STEP_FAILED, AGENT_WAIT_ENDED, NEWER_TASK_REASON, agentRunText, ownerStopMessage, ownerStopText } from "../../v1/stop-copy";
-import { readBackSentence, receiptOutline, type OutlineRun, type ReceiptChapter, type ReceiptFile, type ReceiptOutline } from "./receipt-outline";
+import { receiptOutline, type OutlineRun, type ReceiptChapter, type ReceiptFile, type ReceiptOutline } from "./receipt-outline";
 import type { ConsoleLine, IdentityView, NetworkLine, SnapshotNode, StepView } from "./view-types";
 
 /** Chromium app mode uses the document title as the window title. */
@@ -46,15 +46,7 @@ export interface RunSummary {
   plan?: RunPlan;
   status: string;
   at?: number;
-  modelCalls?: number;
   steps?: StepView[];
-  failure?: FailureView;
-  inputs?: Record<string, string>;
-  /** Saved values this run used. Secrets are listed as "saved password". */
-  savedValues?: string;
-  video?: string;
-  videoStartedAt?: number;
-  receipts?: { stepId?: string; source?: string; expected?: string; actual?: string; pass?: boolean }[];
   console?: ConsoleLine[];
   network?: NetworkLine[];
   trail?: { kind?: string; text?: string; ts?: number; phase?: string; stepId?: string }[];
@@ -67,27 +59,6 @@ export interface RunSummary {
     deadline?: string | null;
     resume_token?: string;
   };
-  pageClasses?: {
-    stepId: string;
-    class: string;
-    reason: string;
-    vendor?: string;
-    evidence?: { source: string; detail: string }[];
-    line?: string;
-  }[];
-}
-
-export interface FailureView {
-  stepId?: string;
-  index?: number;
-  intent?: string;
-  reason?: string;
-  phase?: string;
-  brokenAttr?: string;
-  identity?: IdentityView;
-  locators?: { kind: string; label: string; score: number }[];
-  beforeShot?: string;
-  snapshot?: { screenshot?: string; screenshotRef?: string; dom?: SnapshotNode[]; ax?: string };
 }
 
 export interface ImportPending {
@@ -322,7 +293,6 @@ export function stopHeadline(input: {
   identity?: IdentityView;
   reason?: string;
   instruction?: string;
-  brokenAttr?: string;
 }): string {
   const name = input.label || input.action || "step";
   const identity = input.identity;
@@ -337,9 +307,7 @@ export function stopHeadline(input: {
     bits.push(head);
   }
   if (identity?.changed) bits.push(`What changed since recording: ${identity.changed}.`);
-  else if (input.brokenAttr || identity?.brokenAttr) {
-    bits.push(`Attribute that changed: ${input.brokenAttr || identity?.brokenAttr}.`);
-  }
+  else if (identity?.brokenAttr) bits.push(`Attribute that changed: ${identity.brokenAttr}.`);
   return bits.join(" ");
 }
 
@@ -384,40 +352,26 @@ export function runViewer(
   const failed = finishedPass ? undefined : steps.find((step) => step.status === "failed" || step.status === "paused");
   const selected = steps.find((step) => step.id === selectedId) || failed || steps[steps.length - 1];
   const selectedIndex = Math.max(0, selected ? steps.indexOf(selected) : 0);
-  const modelCalls = countedModelCalls(run);
   const passed = steps.filter((step) => step.status === "passed").length;
   const stopped = failed ? steps.indexOf(failed) + 1 : steps.length;
-  const failure = run.failure;
-  const identity = selected?.identity || (failure && failure.stepId === selected?.id ? failure.identity : undefined);
-  const wall = (run.pageClasses || []).find((item) =>
-    (item.class === "bot_wall" || item.class === "login_wall") && (!failed || item.stepId === failed.id),
-  );
-  const wallLine = failed && wall
-    ? wallStopLine((failure?.index ?? steps.indexOf(failed)) + 1, failed.label || failure?.intent || failed.id, wall)
-    : "";
+  const identity = selected?.identity;
   const agentBrowser = run.pageEngine === "agent-browser";
   const ownerCheck = agentBrowser && steps.at(-1)?.native?.command === "wait_for_owner" ? steps.at(-1) : undefined;
   const envelopeWait = failed ? ownerCheck || failed : undefined;
   const nativeRecording = agentBrowser && workflow.recordedOnly;
   const headline = failed && nativeRecording
     ? `Step ${stopped} ${failed.label || failed.id} failed${failed.reason ? `: ${agentRunText(failed.reason)}` : "."}`
-    : wallLine
-    ? wallLine
     : failed
       ? stopHeadline({
-        stepNumber: (failure?.index ?? steps.indexOf(failed)) + 1,
-        label: failed.label || failure?.intent || failed.id,
+        stepNumber: steps.indexOf(failed) + 1,
+        label: failed.label || failed.id,
         action: failed.action,
-        identity: failed.identity || failure?.identity,
-        reason: failed.reason || failure?.reason,
+        identity: failed.identity,
+        reason: failed.reason,
         instruction: run.envelope?.ask,
-        brokenAttr: failure?.brokenAttr,
       })
       : `${esc(workflow.name)} ${run.kind === "capture" ? "recorded" : "passed"}`;
   const statusWord = statusLabel(runKind(run));
-  const badge = modelCalls === undefined ? "" : modelCalls === 0
-    ? `<span class="badge quiet-badge" id="model-calls">0 model calls</span>`
-    : `<span class="badge" id="model-calls">${modelCalls} model call${modelCalls === 1 ? "" : "s"}</span>`;
   const segs = steps.map((step) => `<span class="seg ${esc(step.status)}" data-step="${esc(step.id)}" title="${esc(step.label || step.id)}"></span>`).join("");
   const list = steps.map((step) => {
     const mark = step.status === "passed" ? "✓" : step.status === "failed" ? "✗" : step.status === "paused" ? "⏸" : "·";
@@ -432,34 +386,32 @@ export function runViewer(
         : "";
     return `<button type="button" class="step ${esc(step.status)} ${selected && step.id === selected.id ? "on" : ""}" data-select-step="${esc(step.id)}" data-at="${step.startedAt ?? ""}"><span>${mark}</span><span class="step-label">${esc(step.label || step.id)}</span><em class="step-duration">${esc(dur)}</em>${routeMark}${recoveredMark}${askMark}</button>`;
   }).join("");
-  const before = selected ? frameUrl(run.id, selected, failure, "before") : "";
-  const after = selected ? frameUrl(run.id, selected, failure, "after") : "";
+  const before = selected ? imageRef(run.id, selected.beforeShot) : "";
+  const after = selected ? imageRef(run.id, selected.afterShot) : "";
   const shot = shotPane(before, after, selected?.action, stepLabel(selected || { id: "" }, workflow.steps), selected?.beforeShotError, selected?.afterShotError, selected?.target);
   const table = identityTable(identity);
-  const panel = failurePanel(selected, failure, identity);
-  const video = videoBar(run, steps);
+  const panel = failurePanel(selected, identity);
   const safeHeadline = agentBrowser && run.status === "recording" && !failed
     ? `${esc(workflow.name)} recording`
     : failed ? esc(headline) : headline;
-  const phase = selected?.phase || (failure && failure.stepId === selected?.id ? failure.phase : undefined);
+  const phase = selected?.phase;
   const recoveredRow = selected?.reason?.startsWith("recovered:")
     ? `<p id="recovered-row">${esc(ownerStopText(selected.reason))}</p>`
     : "";
-  const stepReceipts = (run.receipts || []).filter((item) => !selected || item.stepId === selected.id);
-  const snapDom = selected?.snapshot?.dom || (failure && failure.stepId === selected?.id ? failure.snapshot?.dom : undefined);
-  const snapAx = selected?.snapshot?.ax || (failure && failure.stepId === selected?.id ? failure.snapshot?.ax : undefined);
-  const showPlain = !nativeRecording && !wallLine && (!!failed || phase === "auth");
+  const snapDom = selected?.snapshot?.dom;
+  const snapAx = selected?.snapshot?.ax;
+  const showPlain = !nativeRecording && (!!failed || phase === "auth");
   const words = showPlain ? plainFailure({
     phase,
-    changed: identity?.changed || (failure && failure.stepId === selected?.id ? failure.identity?.changed : undefined),
-    reason: selected?.reason || failure?.reason,
+    changed: identity?.changed,
+    reason: selected?.reason,
     instruction: selected?.id === failed?.id ? run.envelope?.ask : undefined,
   }) : "";
   const spans = filmstripSpans(steps);
   const skipped = idleSkippedMs(steps);
   const film = spans.map((span) => {
     const step = steps.find((item) => item.id === span.id)!;
-    const face = frameFace(run.id, step, failure);
+    const face = frameFace(run.id, step);
     const marker = span.skippedMs > 0 ? skipMark(span.skippedMs) : "";
     const shotClass = face.src ? " has-shot" : "";
     return `${marker}<button type="button" class="frame${shotClass} ${selected && step.id === selected.id ? "on" : ""}" data-select-step="${esc(step.id)}" data-at="${step.startedAt ?? ""}" data-skipped="${span.skippedMs}" aria-label="${esc(step.label || step.id)}" title="${esc(step.label || step.id)}" style="flex:${span.flex} 1 72px">${face.body}</button>`;
@@ -468,10 +420,8 @@ export function runViewer(
   return `<section id="run-viewer" data-run="${esc(run.id)}" data-status="${esc(run.status)}">
     <header class="run-head">
       <h2>${esc(workflow.name)} · ${esc(run.id)}</h2>
-      <p class="${esc(run.status)}" id="run-status"><strong>${esc(statusWord)}</strong> ${failed ? `at step ${stopped}` : ""} ${badge}</p>
+      <p class="${esc(run.status)}" id="run-status"><strong>${esc(statusWord)}</strong> ${failed ? `at step ${stopped}` : ""}</p>
     </header>
-    ${video}
-    ${pageClassPane(run)}
     ${envelopePane(run.envelope, envelopeWait ? { stepNumber: steps.indexOf(envelopeWait) + 1, label: envelopeWait.label || envelopeWait.id } : undefined, ownerCheckLimit(ownerCheck))}
     ${handoffPane(run.trail)}
     <div class="why" id="why-stopped"><p>${safeHeadline}</p>${words ? `<p id="plain-failure">${esc(words)}</p>` : ""}${failed && !workflow.recordedOnly ? `<p class="quiet">${stopped <= 1 ? "No steps ran." : `Nothing after step ${stopped - 1} ran.`}</p>` : ""}${failed ? `<button type="button" class="link" id="open-failed-step" data-select-step="${esc(failed.id)}">Open this step</button>` : ""}</div>
@@ -485,7 +435,6 @@ export function runViewer(
         <div class="row"><strong>${esc(selected?.label || "")}</strong></div>
         ${recoveredRow}
         ${shot}
-        ${stepReceipts.length ? receiptLines(stepReceipts) : ""}
         ${nativeRecording ? "" : `<h3 class="section">Identity</h3>
         ${table}
         ${snapshotPane(snapDom, snapAx)}`}
@@ -498,44 +447,6 @@ export function runViewer(
     </div>
     <div id="run-extra"></div>
   </section>`;
-}
-
-function pageClassPane(run: RunSummary): string {
-  const items = run.pageClasses || [];
-  if (!items.length) return "";
-  const rows = items.map((item) => {
-    const evidence = (item.evidence || []).map((bit) => `${bit.source}: ${ownerStopText(bit.detail)}`).join(" · ");
-    const label = classLabel(item.class);
-    const detail = evidence || ownerStopMessage(item.reason);
-    const note = detail?.trim().toLowerCase() === label.toLowerCase() ? "" : detail;
-    return `<li data-class="${esc(item.class)}"><strong>${esc(label)}</strong>${item.vendor ? ` · ${esc(item.vendor)}` : ""}${note ? ` <span class="quiet">${esc(note)}</span>` : ""}</li>`;
-  }).join("");
-  const calls = countedModelCalls(run);
-  return `<section id="page-class" data-class="${esc(items[items.length - 1]?.class || "")}">
-    <h3>Page</h3>
-    <ul id="page-class-list">${rows}</ul>
-    ${calls === undefined ? "" : `<p id="page-class-calls">${calls} model calls</p>`}
-  </section>`;
-}
-
-function classLabel(name: string): string {
-  if (name === "bot_wall") return "bot check";
-  if (name === "login_wall") return "sign-in needed";
-  if (name === "clutter") return "popup";
-  if (name === "changed") return "page changed";
-  return ownerStopText(name);
-}
-
-function wallStopLine(stepNumber: number, label: string, item: { class: string; vendor?: string }): string {
-  const name = label || "this step";
-  if (item.class === "login_wall") {
-    return `Step ${stepNumber} '${name}' stopped because a sign-in is needed. bao didn't try to fix it, since signing in needs a person.`;
-  }
-  const vendor = (item.vendor || "").trim();
-  const check = !vendor || vendor.toLowerCase() === "captcha"
-    ? "a bot check"
-    : `${/^[aeiou]/i.test(vendor) ? "an" : "a"} ${vendor} bot check`;
-  return `Step ${stepNumber} '${name}' stopped at ${check}. bao didn't try to fix it, since bot checks need a person.`;
 }
 
 function envelopePane(
@@ -596,9 +507,9 @@ function duration(step: StepView): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-function frameFace(runId: string, step: StepView, failure: FailureView | undefined): { src: string; body: string } {
-  const before = frameUrl(runId, step, failure, "before");
-  const after = frameUrl(runId, step, failure, "after");
+function frameFace(runId: string, step: StepView): { src: string; body: string } {
+  const before = imageRef(runId, step.beforeShot);
+  const after = imageRef(runId, step.afterShot);
   const src = step.target && before ? before : after || before;
   const hold = placeholder(step.action, step.label || step.id);
   if (!src) return { src: "", body: hold };
@@ -608,17 +519,15 @@ function frameFace(runId: string, step: StepView, failure: FailureView | undefin
   };
 }
 
-function failurePanel(step: StepView | undefined, failure: FailureView | undefined, identity: IdentityView | undefined): string {
+function failurePanel(step: StepView | undefined, identity: IdentityView | undefined): string {
   if (!step || step.status !== "failed") return "";
-  const phase = step.phase || (failure && failure.stepId === step.id ? failure.phase : "") || "";
+  const phase = step.phase || "";
   if (!phase) return "";
-  const fromFailure = failure && failure.stepId === step.id ? failure.locators : undefined;
-  const fromIdentity = (identity?.candidates || []).map((candidate) => ({
+  const rows = (identity?.candidates || []).map((candidate) => ({
     kind: "identity",
     label: candidate.label,
     score: candidate.score,
   }));
-  const rows = fromFailure && fromFailure.length ? fromFailure : fromIdentity;
   const list = rows.length
     ? `<ol id="locator-tries">${rows.map((row) => `<li data-kind="${esc(row.kind)}" data-score="${row.score}"><span>${esc(row.label)}</span> <em>${row.score}</em></li>`).join("")}</ol>`
     : `<p class="quiet" id="locator-tries">No locator was tried.</p>`;
@@ -628,16 +537,6 @@ function failurePanel(step: StepView | undefined, failure: FailureView | undefin
     <h4>Locators tried</h4>
     ${list}
   </aside>`;
-}
-
-function frameUrl(runId: string, step: StepView, failure: FailureView | undefined, which: "before" | "after"): string {
-  if (which === "before") return imageRef(runId, step.beforeShot);
-  const own = imageRef(runId, step.afterShot);
-  if (own) return own;
-  if (!failure || failure.stepId !== step.id) return "";
-  return imageRef(runId, failure.snapshot?.screenshot)
-    || imageRef(runId, failure.snapshot?.screenshotRef)
-    || imageRef(runId, failure.beforeShot);
 }
 
 function shotPane(before: string, after: string, action?: string, label?: string, beforeError?: string, afterError?: string, target?: StepView["target"]): string {
@@ -678,37 +577,8 @@ export function identityTable(identity: IdentityView | undefined): string {
   </table>`;
 }
 
-export function videoBar(run: RunSummary, steps: StepView[]): string {
-  const timed = steps.filter((step) => typeof step.startedAt === "number");
-  if (timed.length === 0 && !run.video) return `<div id="video-bar" hidden></div>`;
-  const origin = run.videoStartedAt || timed[0]?.startedAt || 0;
-  const spans = filmstripSpans(steps);
-  const total = spans.reduce((sum, span) => sum + span.flex, 0) || 1;
-  let cursor = 0;
-  const markers = spans.map((span) => {
-    const step = steps.find((item) => item.id === span.id);
-    const at = (cursor / total) * 100;
-    cursor += span.flex;
-    if (!step || typeof step.startedAt !== "number") return "";
-    const index = steps.indexOf(step);
-    const mark = step.status === "failed" ? "✗" : String(index + 1);
-    const gap = span.skippedMs > 0 ? skipMark(span.skippedMs, `${at}%`) : "";
-    return `${gap}<button type="button" class="marker ${esc(step.status)}" data-marker="${esc(step.id)}" data-at="${step.startedAt}" style="left:${at}%">${mark}</button>`;
-  }).join("");
-  const src = run.video ? `/api/runs/${encodeURIComponent(run.id)}/video` : "";
-  const skipData = esc(JSON.stringify(idleSkips(steps, origin).map((item) => ({ from: item.from, to: item.to, label: item.label }))));
-  if (!src) return `<div id="video-bar" hidden data-origin="${origin}">${markers}</div>`;
-  return `<div id="video-bar" data-origin="${origin}">
-    <video id="run-video" src="${esc(src)}" poster="/api/runs/${encodeURIComponent(run.id)}/poster" data-skips="${skipData}" controls preload="auto" style="display:block;width:100%;height:240px;object-fit:contain;background:#1c1915"></video>
-    <div class="timeline">${markers}</div>
-    <p id="skip-live" class="quiet"></p>
-    <div class="row"><button type="button" data-speed="1">1×</button><button type="button" data-speed="2">2×</button><button type="button" data-speed="4">4×</button></div>
-  </div>`;
-}
-
-function skipMark(ms: number, left?: string): string {
-  const style = left ? ` style="left:${left}"` : "";
-  return `<span class="skip-marker" data-skipped="${ms}"${style}>${esc(skipLabel(ms))}</span>`;
+function skipMark(ms: number): string {
+  return `<span class="skip-marker" data-skipped="${ms}">${esc(skipLabel(ms))}</span>`;
 }
 
 export function snapshotPane(dom: SnapshotNode[] | undefined, ax: string | undefined): string {
@@ -760,12 +630,6 @@ export function notices(items: { id?: string; title?: string; body?: string }[])
   return items.map((item) => `<div class="toast" data-notice="${esc(item.id || item.title || "")}"><div><strong>${esc(ownerStopText(item.title || ""))}</strong><div>${esc(ownerStopText(item.body || ""))}</div></div><button type="button" data-dismiss="${esc(item.id || item.title || "")}" aria-label="Dismiss">Close</button></div>`).join("");
 }
 
-function countedModelCalls(run: RunSummary): number | undefined {
-  // A live capture records an outside agent, whose model calls Bao does not count.
-  if (run.kind === "capture") return undefined;
-  return typeof run.modelCalls === "number" && Number.isSafeInteger(run.modelCalls) && run.modelCalls >= 0 ? run.modelCalls : undefined;
-}
-
 export function runKind(run: RunSummary): string {
   if (run.status === "timed-out" || run.status === "timeout") return "timed-out";
   if (run.status === "waiting-for-sign-in" || run.status === "needs-sign-in" || run.status === "needs_signin") return "waiting-for-sign-in";
@@ -797,14 +661,6 @@ export function plainFailure(input: {
   else if (input.reason) bits.push(ownerStopMessage(input.reason, input.instruction));
   bits.push("Bao did not try a cheap repair.");
   return bits.join(" ");
-}
-
-export function receiptLines(receipts: { source?: string; expected?: string; actual?: string; pass?: boolean }[]): string {
-  if (!receipts.length) return `<p class="quiet" id="receipts">No read-back on this step.</p>`;
-  return `<ul id="receipts">${receipts.map((item) => {
-    const word = item.pass ? "matches" : "does not match";
-    return `<li class="${item.pass ? "passed" : "failed"}">Read back ${esc(item.source || "value")}: expected ${esc(item.expected || "")}, saw ${esc(item.actual || "")}. ${word}.</li>`;
-  }).join("")}</ul>`;
 }
 
 function isAgentBrowserSession(run: { workflowId?: string; kind?: string }): boolean {
@@ -880,12 +736,10 @@ function plainAgentReason(run: RunSummary): string | undefined {
   if (!agentSessionBlocked(run)) return undefined;
   const reason = run.envelope?.reason?.trim();
   const ask = run.envelope?.ask?.trim();
-  const failure = run.failure?.reason?.trim();
   const step = (run.steps || []).find((item) => item.status === "failed" && item.reason)?.reason?.trim();
-  const spoken = sentence(reason) || sentence(ask) || sentence(failure) || sentence(step);
+  const spoken = sentence(reason) || sentence(ask) || sentence(step);
   return (spoken ? agentRunText(spoken) : undefined)
-    || (reason ? ownerStopText(reason) : undefined)
-    || (failure ? ownerStopText(failure) : undefined);
+    || (reason ? ownerStopText(reason) : undefined);
 }
 
 /** A run's name in Runs. A run of a saved workflow, from before replay was removed, has no name Bao still reads. */
@@ -964,15 +818,14 @@ export function runsList(runs: RunSummary[], selectedRun = "", now = Date.now(),
     const word = statusLabel(kind);
     const label = attentionLabel || word.charAt(0).toUpperCase() + word.slice(1);
     const when = at === undefined ? "Time unknown" : formatTime(at);
-    const reason = (runWaiting(run) ? run.envelope?.ask : undefined) || run.envelope?.reason || run.failure?.reason;
-    const stoppedAt = run.failure?.index === undefined ? "" : `Stopped at step ${run.failure.index + 1}${attentionLabel ? "." : ""}`;
+    const reason = (runWaiting(run) ? run.envelope?.ask : undefined) || run.envelope?.reason;
     const spoken = plainAgentReason(run);
-    const detail = spoken || (kind === "paused" ? reason : kind === "failed" ? stoppedAt || reason : reason || runDuration(run));
+    const detail = spoken || (kind === "paused" || kind === "failed" ? reason : reason || runDuration(run));
     const report = agentReport(run);
     const fromAgent = summaryFromAgent(run, spoken, detail);
     const shown = fromAgent && report ? report : spoken || (detail ? ownerStopText(detail) : "");
     const agentLine = fromAgent && report ? `Agent said: ${report}` : "";
-    const extra = attentionLabel && kind === "failed" && stoppedAt ? reason : attentionLabel && kind === "paused" && run.envelope?.deadline ? `Waits until ${run.envelope.deadline}` : "";
+    const extra = attentionLabel && kind === "paused" && run.envelope?.deadline ? `Waits until ${run.envelope.deadline}` : "";
     const recorded = kind === "passed" && !attentionLabel;
     const failedSteps = recorded ? (run.steps || []).filter((step) => step.status === "failed").length : 0;
     const statusKind = recorded ? "recorded" : kind;
@@ -1152,13 +1005,12 @@ function receiptDoneHtml(run: RunSummary, outline: ReceiptOutline, onDisk: reado
   const files = count
     ? `<h4>${count === 1 ? "1 file" : `${count} files`} in the record</h4>${allMissing ? `<p class="receipt-quiet">None of them are on this Mac now.</p>` : ""}<ul class="receipt-outputs">${rows.slice(0, FILES_SHOWN).join("")}</ul>${more}`
     : "";
-  const read = outline.readBack.map((line) => `<p class="receipt-recorded">${esc(keepStreet(line))}</p>`).join("");
   const listed = outline.listed.length
     ? `<h4>Agent listed</h4><p class="receipt-quiet">The agent's own list. Bao did not check it.</p><ul class="receipt-listed">${outline.listed.map((item) => `<li>${esc(keepStreet(item))}</li>`).join("")}</ul>`
     : "";
   // A run that changed pages rather than saving files leads with the agent's list; the missing files get one quiet line after it.
   const none = count ? "" : `<p class="receipt-quiet receipt-no-files">The record holds no files from this run.</p>`;
-  return `<section class="receipt-done" aria-labelledby="receipt-done-heading"><h3 id="receipt-done-heading">What got done</h3>${files}${read}${listed}${none}</section>`;
+  return `<section class="receipt-done" aria-labelledby="receipt-done-heading"><h3 id="receipt-done-heading">What got done</h3>${files}${listed}${none}</section>`;
 }
 
 function chapterRange(chapter: ReceiptChapter): string {
@@ -1290,12 +1142,6 @@ export function receiptFiles(transfer: FileTransfer | undefined): string {
   return `<section class="receipt-files" aria-label="Files"><p>${verb} ${count === 1 ? "1 file" : `${count} files`}. ${esc(how)}</p>${rows}</section>`;
 }
 
-function receiptReadBack(run: RunSummary, stepId: string | undefined): string | undefined {
-  if (!stepId) return undefined;
-  const lines = (run.receipts || []).filter((item) => item.stepId === stepId).map((item) => readBackSentence(item, "compare"));
-  return lines.length ? lines.join("\n") : undefined;
-}
-
 function receiptInspector(view: ReceiptView, run: RunSummary, record?: ReceiptRecord): string {
   const labels = new Map(view.steps.flatMap((step) => step.id ? [[step.id, step]] as const : []));
   const stored = (run.steps || []) as InspectorStep[];
@@ -1305,13 +1151,13 @@ function receiptInspector(view: ReceiptView, run: RunSummary, record?: ReceiptRe
     const viewed = step.id ? labels.get(step.id) : view.steps[index];
     const label = step.native?.command === "tab" ? tabSentence(step.native?.args) : step.label || step.caption?.text || viewed?.label || (run.kind === "capture" ? step.native?.command : undefined) || step.id || "Step";
     const status = receiptStepStatus(step.status || viewed?.status || "unknown", step.id, run);
-    const reason = step.reason || receiptReadBack(run, step.id) || viewed?.result;
+    const reason = step.reason || viewed?.result;
     const native = step.native;
     const args = shownArgs(label, native);
     const timing = typeof step.startedAt === "number" && typeof run.at === "number" ? receiptClock(step.startedAt - run.at) : "";
     const duration = typeof step.startedAt === "number" && typeof step.endedAt === "number" ? receiptDuration(step.endedAt - step.startedAt) : "";
     const command = [native?.command, ...args, timing, duration].filter(Boolean).join(" · ");
-    const search = [label, native?.command, ...args, status, receiptReadBack(run, step.id), step.why].filter(Boolean).join(" ");
+    const search = [label, native?.command, ...args, status, step.why].filter(Boolean).join(" ");
     const shot = imageRef(run.id, step.afterShot);
     const shotNote = step.shotNote?.trim() ? plainPictureNote(step.shotNote.trim()) : "";
     const shotAlt = shotNote || label;
@@ -1407,15 +1253,12 @@ export interface ReceiptShown {
 export function runReceipt(view: ReceiptView, name: string, run: RunSummary, record?: ReceiptRecord, shown: ReceiptShown = {}): string {
   const kind = runListKind(run);
   const at = view.run.at === null ? "Time unknown" : formatWhen(view.run.at);
-  const calls = view.run.modelCalls;
   const spoken = plainAgentReason(run);
   const ask = spoken ? undefined : view.handoff?.ask || run.envelope?.ask;
   const outline = receiptOutline(run as OutlineRun);
-  const unlabeled = view.reason || run.failure?.reason || "";
+  const unlabeled = view.reason || "";
   const skipUnlabeled = Boolean(outline.claim);
   const recordedKind = kind === "failed" || kind === "timed-out" ? kind : "";
-  // The step count lives in the step list; the kicker names model calls only when Bao counted some.
-  const meta = calls === null ? "" : ` · ${calls} model call${calls === 1 ? "" : "s"}`;
   const said = outline.claim ? `<p class="receipt-claim"><span class="receipt-label">Agent said</span> ${esc(keepStreet(outline.claim))}</p>` : "";
   // Shown as recorded, word for word. A message of only spaces has nothing to show.
   const prompts = (run.prompts || []).filter((item) => item.trim());
@@ -1427,7 +1270,7 @@ export function runReceipt(view: ReceiptView, name: string, run: RunSummary, rec
     : "";
   const details = receiptBrowsers(run) + receiptHar(run.id, record) + receiptInspector(view, run, record);
   return `<section id="run-receipt" aria-label="Run receipt">
-    <header class="receipt-goal"><p class="receipt-kicker"><span class="receipt-recorded-status${recordedKind ? ` run-state ${esc(recordedKind)}` : ""}">Recorded as ${esc(statusLabel(kind))}</span> · ${esc(at)}${meta}</p><h2>${esc(name)}</h2>${named}${said}${asked}
+    <header class="receipt-goal"><p class="receipt-kicker"><span class="receipt-recorded-status${recordedKind ? ` run-state ${esc(recordedKind)}` : ""}">Recorded as ${esc(statusLabel(kind))}</span> · ${esc(at)}</p><h2>${esc(name)}</h2>${named}${said}${asked}
     ${spoken ? `<p class="receipt-reason">${summaryFromAgent(run, spoken, undefined) ? `<span class="receipt-label">Agent said</span> ` : ""}${esc(spoken)}</p>` : ask ? runWaiting(run) ? `<aside class="receipt-handoff"><h3>Needs you</h3><p>${esc(ownerStopText(ask))}</p>${view.handoff?.deadline ? `<p>Deadline: ${esc(view.handoff.deadline)}</p>` : ""}</aside>` : `<h3>${esc(statusLabel(kind))}</h3><p class="receipt-reason">${esc(ownerStopText(ask))}</p>` : ""}
     ${spoken || (isAgentBrowserSession(run) && ask && runWaiting(run)) || skipUnlabeled ? "" : unlabeled ? `<p class="receipt-reason">${esc(ownerStopText(unlabeled))}</p>` : ""}</header>
     ${receiptPlanHtml(run, shown.past)}

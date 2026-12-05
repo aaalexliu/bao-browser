@@ -44,9 +44,7 @@ export interface OutlineRun {
   done?: string[];
   /** The files the agent named in finish_task, as Bao found them on disk then. */
   files?: OutlineFileFact[];
-  receipts?: { stepId?: string; source?: string; expected?: string; actual?: string; pass?: boolean }[];
   envelope?: { status?: string; reason?: string; ask?: string };
-  failure?: { reason?: string };
   steps?: OutlineStep[];
 }
 
@@ -97,7 +95,6 @@ export interface ReceiptFile extends OutlineFileFact {
 export interface ReceiptOutline {
   pageTitle?: string;
   shot?: ReceiptShot;
-  readBack: string[];
   claim?: string;
   listed: string[];
   files: ReceiptFile[];
@@ -202,14 +199,6 @@ function unchangedLine(step: OutlineStep): string | undefined {
   return undefined;
 }
 
-export function readBackSentence(item: { source?: string; expected?: string; actual?: string; pass?: boolean }, mode: "saw" | "compare"): string {
-  const source = item.source?.trim();
-  const where = source ? `Read back from the page, ${source}` : "Read back from the page";
-  if (mode === "saw") return `${where}: ${quoted(item.actual?.trim() || "")}`;
-  const verdict = item.pass ? "It matches" : "It does not match";
-  return `${where}: expected ${quoted(item.expected || "")}, saw ${quoted(item.actual || "")}. ${verdict}.`;
-}
-
 function siteSuffix(title: string): string | undefined {
   const cut = title.lastIndexOf(" - ");
   if (cut <= 0) return undefined;
@@ -306,15 +295,6 @@ function lastPageShot(steps: OutlineStep[]): { title?: string; shot?: ReceiptSho
   return {};
 }
 
-function readBackLines(run: OutlineRun): string[] {
-  const lines: string[] = [];
-  for (const item of run.receipts || []) {
-    if (!item.actual?.trim()) continue;
-    lines.push(readBackSentence(item, "saw"));
-  }
-  return lines;
-}
-
 /**
  * Every file the record holds, each once, where it first appears. A later record of the same path replaces the facts:
  * a page saved twice shows its last step, and a file the agent named at the end shows the size Bao read then.
@@ -341,7 +321,6 @@ export function receiptOutline(run: OutlineRun): ReceiptOutline {
   return {
     pageTitle: page.title,
     shot: page.shot,
-    readBack: readBackLines(run),
     claim: claim || undefined,
     listed: (run.done || []).map((item) => item.trim()).filter(Boolean),
     files: recordedFiles(run),

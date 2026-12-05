@@ -16,7 +16,7 @@ function step(index: number, url: string) {
 
 function run(id: string, task: string, url: string, prompts: string[] | undefined, steps: number, mtime: number): (library: Library) => void {
   return (library) => {
-    const stored: StoredRun = { schema: "bao.run/v4", id, kind: "capture", workflowId: "agent-browser", status: "passed", at: 1000, heals: [], task,
+    const stored: StoredRun = { schema: "bao.run/v4", id, kind: "capture", workflowId: "agent-browser", status: "passed", at: 1000, task,
       ...(prompts ? { prompts } : {}), steps: Array.from({ length: steps }, (_, index) => step(index, url)) };
     library.saveRun(stored);
     utimesSync(path.join(library.root, "runs", `${id}.json`), mtime, mtime);

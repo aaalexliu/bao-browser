@@ -1,5 +1,5 @@
 // The filmstrip is action time. A gap longer than 3 seconds is collapsed
-// so a pause between steps does not stretch the strip or the replay video.
+// so a pause between steps does not stretch the strip.
 
 export interface FilmStep {
   id: string;
@@ -21,36 +21,6 @@ export const IDLE_GAP_MS = 3000;
 export function skipLabel(ms: number): string {
   const seconds = Math.max(1, Math.round(ms / 1000));
   return `skipped ${seconds}s`;
-}
-
-export interface IdleSkip {
-  /** Seconds from the video origin. */
-  from: number;
-  to: number;
-  label: string;
-  ms: number;
-}
-
-/** Gaps the video player jumps. Times are seconds in the replay video. */
-export function idleSkips(steps: FilmStep[], origin: number, idleMs = IDLE_GAP_MS): IdleSkip[] {
-  let prevEnd: number | undefined;
-  const out: IdleSkip[] = [];
-  for (const step of steps) {
-    const start = step.startedAt;
-    const end = step.endedAt;
-    if (typeof prevEnd === "number" && typeof start === "number" && start - prevEnd > idleMs) {
-      const ms = start - prevEnd;
-      out.push({
-        from: Math.max(0, (prevEnd - origin) / 1000),
-        to: Math.max(0, (start - origin) / 1000),
-        label: skipLabel(ms),
-        ms,
-      });
-    }
-    if (typeof end === "number") prevEnd = end;
-    else if (typeof start === "number") prevEnd = start;
-  }
-  return out;
 }
 
 export function filmstripSpans(steps: FilmStep[], idleMs = IDLE_GAP_MS): FilmSpan[] {

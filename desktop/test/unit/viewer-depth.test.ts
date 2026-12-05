@@ -69,26 +69,21 @@ test("an active agent-browser recording keeps failed and paused command headline
 });
 
 test("agent-browser failure columns follow the selected step's rendered panel", () => {
-  for (const phaseSource of ["step", "failure"] as const) {
-    for (const recordedOnly of [true, false]) {
-      const steps: NonNullable<RunSummary["steps"]> = [
-        { id: "command-1", caption: { text: "open" }, status: "failed", ...(phaseSource === "step" ? { phase: "action" as const } : {}) },
-        { id: "command-2", caption: { text: "snapshot" }, status: "passed" },
-        { id: "command-3", caption: { text: "click" }, status: "failed", reason: "Native command failed." },
-        { id: "command-4", caption: { text: "wait" }, status: "paused", phase: "action" },
-      ];
-      const run: RunSummary = {
-        id: "native", workflowId: "agent-browser", pageEngine: "agent-browser", kind: "capture", status: "failed", steps,
-        ...(phaseSource === "failure" ? { failure: { stepId: "command-1", index: 0, phase: "action" as const, reason: "Navigation failed." } } : {}),
-      };
-      for (const selectedId of [undefined, "command-1", "command-2", "command-3", "command-4"]) {
-        const html = runViewer(run, { name: "agent-browser", recordedOnly, steps }, selectedId);
-        if (!selectedId || selectedId === "command-1") {
-          assert.match(html, /class="split with-failure"/);
-          assert.match(html, /id="failure-panel" data-phase="action"/);
-        } else {
-          assert.doesNotMatch(html, /class="split with-failure"|id="failure-panel"/);
-        }
+  for (const recordedOnly of [true, false]) {
+    const steps: NonNullable<RunSummary["steps"]> = [
+      { id: "command-1", caption: { text: "open" }, status: "failed", phase: "action" },
+      { id: "command-2", caption: { text: "snapshot" }, status: "passed" },
+      { id: "command-3", caption: { text: "click" }, status: "failed", reason: "Native command failed." },
+      { id: "command-4", caption: { text: "wait" }, status: "paused", phase: "action" },
+    ];
+    const run: RunSummary = { id: "native", workflowId: "agent-browser", pageEngine: "agent-browser", kind: "capture", status: "failed", steps };
+    for (const selectedId of [undefined, "command-1", "command-2", "command-3", "command-4"]) {
+      const html = runViewer(run, { name: "agent-browser", recordedOnly, steps }, selectedId);
+      if (!selectedId || selectedId === "command-1") {
+        assert.match(html, /class="split with-failure"/);
+        assert.match(html, /id="failure-panel" data-phase="action"/);
+      } else {
+        assert.doesNotMatch(html, /class="split with-failure"|id="failure-panel"/);
       }
     }
   }
@@ -114,7 +109,6 @@ test("the run viewer links a failure to its step and shows the snapshot", () => 
     id: "run-14",
     workflowId: "wf",
     status: "failed",
-    modelCalls: 0,
     steps: [
       { id: "a", status: "passed", startedAt: 0, endedAt: 200 },
       {
@@ -130,7 +124,6 @@ test("the run viewer links a failure to its step and shows the snapshot", () => 
     ],
     console: [{ stepId: "c", type: "info", text: "bao fixture ready" }],
     network: [{ stepId: "c", method: "GET", url: "http://127.0.0.1/fixture", status: 200 }],
-    failure: { stepId: "c", index: 1, phase: "find", reason: "tie" },
   }, { name: "upload note", steps: [{ id: "c", label: "click Upload" }] }, "c");
   assert.match(html, /id="open-failed-step"[^>]*data-select-step="c"/);
   assert.match(html, /class="split with-failure"/);

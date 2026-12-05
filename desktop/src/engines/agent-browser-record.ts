@@ -99,7 +99,7 @@ export class AgentBrowserRun {
     steps: RecordedAgentBrowserCommand[];
   } = {
     id: `run-${randomUUID()}`, schema: RUN_SCHEMA_ID, kind: "capture", pageEngine: "agent-browser", workflowId: "agent-browser",
-    status: "recording", at: Date.now(), steps: [], heals: [],
+    status: "recording", at: Date.now(), steps: [],
   };
   private readonly shots: string;
   private snapshot: string | undefined;

@@ -32,12 +32,7 @@ test("historical sessions and Runs keep their content aligned in the app", { tim
     writeFileSync(path.join(sessionDir, "session.json"), JSON.stringify({ id: "live", intent: "Read member report", status: "passed", host: "", updatedAt: 1, steps: liveSteps, audit, note: "" }));
     const label = 'Click "View full credit report"';
     const steps = [{ id: "s1", label, action: "click", status: "passed", startedAt: 1000, endedAt: 1100 }];
-    app.library.saveRun({ id: "run-ui-polish", workflowId: "wf-ui-polish", at: 1, status: "passed", steps, heals: [] });
-    app.library.saveRun({ id: "run-ui-paused", workflowId: "wf-ui-polish", at: 2, status: "paused", steps: [{ ...steps[0], status: "paused" }], heals: [], pageClasses: [
-      { stepId: "s1", class: "changed", reason: "page changed", evidence: [] },
-      { stepId: "s1", class: "changed", reason: "The upload control moved", evidence: [] },
-      { stepId: "s1", class: "changed", reason: "page changed", evidence: [{ source: "dom", detail: "A new form appeared" }] },
-    ] });
+    app.library.saveRun({ id: "run-ui-polish", workflowId: "wf-ui-polish", at: 1, status: "passed", steps });
 
     for (const width of [1280, 900, 760]) {
       await page.setViewportSize({ width, height: 900 });
@@ -97,19 +92,7 @@ test("historical sessions and Runs keep their content aligned in the app", { tim
         return { lines: rects.length, within: rects.every((rect) => rect.bottom < row.getBoundingClientRect().bottom), beside: label.right <= duration.getBoundingClientRect().left };
       });
       assert.deepEqual(timing, { lines: 1, within: true, beside: true }, `duration has its own column at ${width}px`);
-
     }
-
-    if (await page.getByRole("button", { name: "Show sidebar", exact: true }).isVisible()) {
-      await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
-    }
-    await page.locator('#rail button[data-place="runs"]').click();
-    await page.locator('#runs [data-open-run="run-ui-paused"]').first().click();
-    await openEvidence(page);
-    await page.locator("#page-class-list").waitFor();
-    assert.deepEqual(await page.locator("#page-class-list li").allTextContents(), [
-      "page changed", "page changed The upload control moved", "page changed dom: A new form appeared",
-    ], "hide only a repeated class label, not a distinct reason or evidence");
   } finally {
     await browser.close();
     await app.close();

@@ -510,10 +510,9 @@ test("an installed bundle serves the app and trace scripts and imports synthetic
     assert.equal(STRIPPED_SECRET, '[secret stripped]');
     const library = new Library(process.env.BAO_FAKE_HOME);
     for (const [index, value] of ['short-password', 'sk-stagedFixtureToken', '4111111111111111'].entries()) {
-      const run = { id: 'run-staged-' + index, workflowId: 'staged', at: 1, status: 'passed', heals: [], steps: [{ id: 'command-1', status: 'passed', reason: value }], receipts: [{ kind: 'read-back', expected: value, actual: value, hash: 'signed' }] };
+      const run = { id: 'run-staged-' + index, workflowId: 'staged', at: 1, status: 'passed', steps: [{ id: 'command-1', status: 'passed', reason: value }] };
       const original = structuredClone(run);
       library.saveRun(run);
-      assert.deepEqual(library.readRun(run.id).receipts, original.receipts);
       assert.equal(library.readRun(run.id).steps[0].reason, value);
       assert.deepEqual(run, original);
     }

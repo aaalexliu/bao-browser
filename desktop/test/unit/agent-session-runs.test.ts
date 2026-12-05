@@ -77,7 +77,7 @@ test("ended agent sessions show their reason and stay out of Needs you", () => {
       steps: [{ id: "command-1", status: "paused", native: { command: "wait_for_owner", args: [] } }],
       envelope: { status: "needs_human", ask: "Sign in or clear the check in the Bao window." },
     }),
-    { id: "bill", workflowId: "bill", status: "failed", at: now - 500, failure: { index: 0, reason: "The Download PDF button is gone." } },
+    { id: "bill", workflowId: "bill", status: "failed", at: now - 500 },
   ];
   assert.deepEqual(runAttention(runs).map((item) => item.run.id), ["signin", "bill"]);
   const html = runsList(runs, "", now);
@@ -98,7 +98,7 @@ test("ended agent sessions show their reason and stay out of Needs you", () => {
   assert.doesNotMatch(html, /finish_task|wait_for_owner/);
   const receipt = runReceipt({
     view: "receipt",
-    run: { id: "github", workflowId: "agent-browser", name: "Browser capture", status: "failed", at: now, kind: "capture", stepCount: 1, modelCalls: null },
+    run: { id: "github", workflowId: "agent-browser", name: "Browser capture", status: "failed", at: now, kind: "capture", stepCount: 1 },
     reason: "session_closed",
     handoff: { status: "failed", ask: closed, reason: "session_closed", deadline: undefined },
     steps: [],
@@ -127,7 +127,7 @@ test("a receipt shows each file a download saved or an upload attached, with its
         native: { command: "download", args: ["#newtab", statement], results: [], isError: false, screenshots: [] },
         transfer: { command: "download", source: "link", url: "https://robinhood.example/statements/2026-10.pdf", files: [{ path: statement, bytes: 48213, sha256: sha }] } },
     ];
-    library.saveRun({ id: "run-files", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "passed", at: 1, heals: [], steps } as never);
+    library.saveRun({ id: "run-files", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "passed", at: 1, steps } as never);
     const html = runReceipt(inspectRunView(library, { run_id: "run-files" }), "Statements", library.readRun("run-files") as unknown as RunSummary);
     const download = html.match(/id="receipt-step-1"[\s\S]*?<\/section>/)?.[0] ?? "";
     assert.match(download, /Saved 1 file\. Chrome showed it as a PDF instead of downloading it, so Bao fetched it from https:\/\/robinhood\.example\/statements\/2026-10\.pdf with the page&#39;s sign-in\./);
@@ -152,7 +152,7 @@ test("a receipt names a download's address without its query, so a signed link s
       native: { command: "download", args: ["@e45", file], results: [], isError: false, screenshots: [] },
       transfer: { command: "download", source: "download", url, files: [{ path: file, bytes: 48213, sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" }] },
     });
-    library.saveRun({ id: "run-signed", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "passed", at: 1, heals: [],
+    library.saveRun({ id: "run-signed", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "passed", at: 1,
       steps: [step("command-1", signed), step("command-2", "https://storage.example/files/october.pdf")] } as never);
     const html = runReceipt(inspectRunView(library, { run_id: "run-signed" }), "Statements", library.readRun("run-signed") as unknown as RunSummary);
     const files = (id: number) => html.match(new RegExp(`id="receipt-step-${id}"[\\s\\S]*?<section class="receipt-files"[\\s\\S]*?</section>`))?.[0] ?? "";
@@ -182,7 +182,7 @@ test("an ended agent session receipt names its steps in words and marks the cut-
       step("command-3", "Wait for you to sign in", "pending", { startedAt: 5, native: { command: "wait_for_owner", args: ["60000"] } }),
       step("command-4", "Read the page", "pending", { native: { command: "snapshot", args: [] } }),
     ];
-    const saved = { workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "failed", heals: [], steps } as const;
+    const saved = { workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "failed", steps } as const;
     library.saveRun({ ...saved, id: "old-idle", at: 2, envelope: { status: "failed", reason: "Session ended without finish_task after 10 minutes of inactivity." } } as never);
     library.saveRun({ ...saved, id: "old-closed", at: 1, envelope: { status: "failed", reason: "session_closed", ask: "The Bao session ended before the owner wait completed. This session cannot continue." } } as never);
     const read = (id: string) => library.readRun(id) as unknown as RunSummary;
@@ -243,7 +243,7 @@ test("a waiting agent session receipt shows the sign-in ask and not a stop sente
   });
   const receipt = runReceipt({
     view: "receipt",
-    run: { id: "signin", workflowId: "agent-browser", name: "Browser capture", status: "needs_human", at: 1, kind: "capture", stepCount: 1, modelCalls: null },
+    run: { id: "signin", workflowId: "agent-browser", name: "Browser capture", status: "needs_human", at: 1, kind: "capture", stepCount: 1 },
     reason: "owner_signin",
     handoff: { status: "needs_human", ask: signInAsk, reason: "owner_signin", deadline: undefined },
     steps: [],
@@ -266,29 +266,28 @@ test("Runs names agent sessions, shows the failure reason, and leaves ended sess
   const now = Date.now();
   try {
     app.library.saveRun({
-      id: "bill", workflowId: "bill", kind: "replay", status: "failed", at: now - 500, heals: [],
+      id: "bill", workflowId: "bill", kind: "replay", status: "failed", at: now - 500,
       steps: [{ id: "open", status: "failed", label: "Open account" }],
-      failure: { index: 0, reason: "The Download PDF button is gone." },
     });
     app.library.saveRun({
       id: "milk", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "failed",
-      at: now - 1000, task: "Add milk", heals: [],
+      at: now - 1000, task: "Add milk",
       steps: [{ id: "command-1", status: "passed", native: { command: "open", args: ["https://www.instacart.com/store"] } }],
       envelope: { status: "failed", reason: "The item was sold out." },
     });
     app.library.saveRun({
       id: "github", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "failed",
-      at: now - 2000, heals: [],
+      at: now - 2000,
       steps: [{ id: "command-1", status: "passed", native: { command: "open", args: ["https://github.com/aaalexliu/bao-browser"] } }],
       envelope: { status: "failed", reason: "session_closed", ask: closed },
     });
     app.library.saveRun({
       id: "blank", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "passed",
-      at: now - 3000, heals: [], steps: [],
+      at: now - 3000, steps: [],
     });
     app.library.saveRun({
       id: "signin", workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "needs_human",
-      at: now, heals: [],
+      at: now,
       steps: [{ id: "command-1", status: "paused", native: { command: "open", args: ["https://instacart.com/"] } }],
       envelope: { status: "needs_human", ask: "Sign in or clear the check in the Bao window." },
     });

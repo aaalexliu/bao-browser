@@ -23,9 +23,7 @@ test("every stop code stays out of every owner renderer without changing the rec
       const run: RunSummary = {
         id: "run", workflowId: "wf", status: "needs_human", at: 1,
         steps: [{ id: "step", label: "Review credit", status: "paused", phase: "action", reason: code }],
-        failure: { stepId: "step", phase: "action", reason: code },
         envelope: { status: "needs_human", reason: code, ask: code },
-        pageClasses: [{ stepId: "step", class: "changed", reason: code, line: code, evidence: [{ source: "text", detail: code }] }],
         trail: [{ kind: "handoff", text: code }],
       };
       const session = {
@@ -62,7 +60,6 @@ test("every stop code stays out of every owner renderer without changing the rec
       }
       assert.equal(JSON.stringify({ run, session }), original, "rendering must retain the protocol tokens");
       assert.equal(run.steps![0]!.reason, code);
-      assert.equal(run.failure!.reason, code);
     }
   } finally { await browser.close(); }
 });
@@ -83,7 +80,7 @@ test("owner stop copy retains approved asks and hides technical opt-in instructi
     assert.equal(ownerStopText(`action: ${code}`), ownerStopMessage(code));
   }
   const ask = "The final unfreeze button is on screen. Bao stopped before clicking it.";
-  const html = runViewer({ id: "run", workflowId: "wf", status: "needs_human", steps: [{ id: "step", status: "paused", reason: "experian_commit" }], failure: { stepId: "step", reason: "experian_commit" }, envelope: { status: "needs_human", reason: "experian_commit", ask: `${ask} Start a new session with allowCommit: true.` } }, { name: "Read credit", steps: [{ id: "step" }] });
+  const html = runViewer({ id: "run", workflowId: "wf", status: "needs_human", steps: [{ id: "step", status: "paused", reason: "experian_commit" }], envelope: { status: "needs_human", reason: "experian_commit", ask: `${ask} Start a new session with allowCommit: true.` } }, { name: "Read credit", steps: [{ id: "step" }] });
   assert.ok(html.includes(ask));
   assert.doesNotMatch(html, /experian_commit|allowCommit/);
   const useful = "Sign in to credit.test in Chrome, then run the workflow again.";
@@ -127,19 +124,17 @@ test("import errors render code, cause, and hint from the structured fields", ()
   assert.equal(fallback.cause.includes("could not import"), false);
 });
 
-test("run viewer shows the stop, one segment per step, and zero model calls", () => {
+test("run viewer shows the stop and one segment per step", () => {
   const refused = runViewer({
     id: "run-14",
     workflowId: "wf",
     status: "failed",
-    modelCalls: 0,
     steps: [
       { id: "a", status: "passed", startedAt: 1000, endedAt: 1400 },
       { id: "b", status: "passed", startedAt: 1400, endedAt: 2500 },
       { id: "c", status: "failed", startedAt: 2500, endedAt: 3000, reason: "tie" },
       { id: "d", status: "pending" },
     ],
-    failure: { stepId: "c", index: 2, intent: "click Upload", reason: "tie" },
   }, {
     name: "upload note",
     steps: [
@@ -155,17 +150,12 @@ test("run viewer shows the stop, one segment per step, and zero model calls", ()
   assert.match(refused, /Step 3, click Upload/);
   assert.equal((refused.match(/class="seg /g) || []).length, 4);
   assert.match(refused, /data-steps="4"/);
-  assert.match(refused, /id="model-calls">0 model calls/);
-  assert.match(refused, /id="video-bar"/);
-  assert.match(refused, /data-marker="c"/);
   const passed = runViewer({
     id: "run-2",
     workflowId: "wf",
     status: "passed",
-    modelCalls: 0,
     steps: [{ id: "a", status: "passed", startedAt: 1, endedAt: 2 }],
   }, { name: "calculator add", steps: [{ id: "a", label: "equals" }] });
-  assert.match(passed, /0 model calls/);
   assert.match(passed, /passed/);
 });
 

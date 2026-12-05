@@ -102,7 +102,7 @@ interface Reply {
     resources?: { uri: string; mimeType: string }[];
     contents?: { uri: string; mimeType: string; text: string; _meta?: unknown }[];
     structuredContent?: unknown;
-    _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; name?: string; modelCalls: number | null }; live?: boolean; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
+    _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; name?: string }; live?: boolean; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
     tools?: { name: string; description?: string; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
     instructions?: string;
     serverInfo?: { name?: string };
@@ -207,7 +207,7 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
     assert.match(first.result?.instructions || "", /Use Bao's tools to find and read runs, not filesystem browsing/);
     assert.match(first.result?.instructions || "", /Bao does not use or search those roots/);
     for (const client of [legacy, unsupported]) {
-      const run = { id: "run-capture", workflowId: "agent-browser", kind: "capture" as const, at: 1_700_000_000_000, steps: [], heals: [], status: "passed", task: "Download October receipt" };
+      const run = { id: "run-capture", workflowId: "agent-browser", kind: "capture" as const, at: 1_700_000_000_000, steps: [], status: "passed", task: "Download October receipt" };
       new Library(client.home).saveRun(run);
       const history = await client.request("tools/call", { name: "list_runs", arguments: {} });
       assert.equal(history.result?.isError, false);
@@ -215,7 +215,7 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
       const data = JSON.parse(history.result?.content?.[0]?.text || "null") as HistoryPayload;
       assert.deepEqual(data.library, { active: { path: client.home }, inactive: [] });
       assert.equal(data.runs.length, 1);
-      assert.deepEqual(data.runs[0], { id: run.id, workflowId: run.workflowId, name: "Download October receipt", status: "passed", at: run.at, kind: "capture", stepCount: 0, modelCalls: null, hosts: [] });
+      assert.deepEqual(data.runs[0], { id: run.id, workflowId: run.workflowId, name: "Download October receipt", status: "passed", at: run.at, kind: "capture", stepCount: 0, hosts: [] });
       const receipt = await client.request("tools/call", { name: "get_run", arguments: { run_id: data.runs[0].id } });
       assert.equal(receipt.result?.isError, false);
       assert.equal(receiptPayload(client.home, receipt).run_id, run.id);
@@ -263,7 +263,7 @@ test("get_run attaches a bounded exact-run view for a capture larger than two Mi
   try {
     await mcp.request("initialize", { capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } } });
     new Library(mcp.home).saveRun({
-      id: "run-large-capture", kind: "capture", workflowId: "agent-browser", status: "recording", at: Date.now(), heals: [],
+      id: "run-large-capture", kind: "capture", workflowId: "agent-browser", status: "recording", at: Date.now(),
       steps: [{ id: "command-1", status: "passed", native: { command: "snapshot", results: [{ stdout: "large snapshot content ".repeat(150000), stderr: "", exitCode: 0 }] } }],
     });
     const reply = await mcp.request("tools/call", { name: "get_run", arguments: { run_id: "run-large-capture" } });
@@ -313,7 +313,7 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     assert.equal(resource.result?.contents?.[0]?.mimeType, VIEWER_MIME);
     assert.match(resource.result?.contents?.[0]?.text || "", /^<!doctype html>/);
     assert.equal((await mcp.request("resources/read", { uri: "file:///etc/passwd" })).error?.code, -32002);
-    const run = { id: "run-ui", workflowId: "wf-shelf", at: 1, steps: [], heals: [], status: "passed" };
+    const run = { id: "run-ui", workflowId: "wf-shelf", at: 1, steps: [], status: "passed" };
     for (const home of [mcp.home, legacy.home]) new Library(home).saveRun(run);
     const history = await mcp.request("tools/call", { name: "list_runs", arguments: {} });
     assert.equal(history.result?._meta?.baoViewer?.runs?.[0]?.id, run.id);
@@ -322,7 +322,6 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     const receipt = await mcp.request("tools/call", { name: "get_run", arguments: { run_id: run.id } });
     const plainReceipt = await legacy.request("tools/call", { name: "get_run", arguments: { run_id: run.id } });
     assert.deepEqual(receiptPayload(mcp.home, receipt), receiptPayload(legacy.home, plainReceipt));
-    assert.equal(receipt.result?._meta?.baoViewer?.run?.modelCalls, null);
     const detail = await mcp.request("tools/call", { name: "inspect_run", arguments: { run_id: run.id } });
     assert.equal(detail.result?._meta?.baoViewer?.run?.id, run.id);
     assert.equal(detail.result?._meta?.baoPictures, undefined);
@@ -334,7 +333,7 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
     const startedAt = 1_700_000_000_000;
     for (const reason of ["ZXQLEFTZXQRIGHT.txt", "open /Users/owner/private/report.csv"]) {
       for (const home of [mcp.home, legacy.home]) {
-        new Library(home).saveRun({ ...run, at: startedAt + 1000, videoStartedAt: startedAt, status: "failed", steps: [{ id: "preview", status: "failed", startedAt, reason }], failure: { stepId: "preview", reason }, envelope: { status: "failed", step: "preview", reason, ask: reason } });
+        new Library(home).saveRun({ ...run, at: startedAt + 1000, status: "failed", steps: [{ id: "preview", status: "failed", startedAt, reason }], envelope: { status: "failed", step: "preview", reason, ask: reason } });
       }
       const projected = await mcp.request("tools/call", { name: "get_run", arguments: { run_id: run.id } });
       const plain = await legacy.request("tools/call", { name: "get_run", arguments: { run_id: run.id } });

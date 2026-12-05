@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import sharp from "sharp";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
-import { inspectMcpRunView } from "../../src/mcp/run-view";
+import { inspectRunView } from "../../src/mcp/run-view";
 import { stepThumbnailsTool } from "../../src/mcp/viewer-tools";
 import { Library } from "../../src/v1/store";
 
@@ -38,14 +38,14 @@ async function run25(t: test.TestContext) {
 
 test("inspect_run pages a run's steps newest first, each with its sentence, time, address and the picture its card shows", async (t) => {
   const { library, runId } = await run25(t);
-  const newest = inspectMcpRunView(library, { run_id: runId, step_order: "newest" });
+  const newest = inspectRunView(library, { run_id: runId, step_order: "newest" });
   assert.deepEqual(newest.steps.map((step) => step.index), [25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6]);
   assert.equal(newest.nextStepOffset, 20);
-  const older = inspectMcpRunView(library, { run_id: runId, step_order: "newest", step_offset: 20 });
+  const older = inspectRunView(library, { run_id: runId, step_order: "newest", step_offset: 20 });
   assert.deepEqual(older.steps.map((step) => step.index), [5, 4, 3, 2, 1]);
   assert.equal(older.nextStepOffset, null);
-  assert.deepEqual(inspectMcpRunView(library, { run_id: runId }).steps.map((step) => step.index), Array.from({ length: 20 }, (_, i) => i + 1), "oldest first stays the default");
-  assert.throws(() => inspectMcpRunView(library, { run_id: runId, step_order: "sideways" }), /Invalid step order/);
+  assert.deepEqual(inspectRunView(library, { run_id: runId }).steps.map((step) => step.index), Array.from({ length: 20 }, (_, i) => i + 1), "oldest first stays the default");
+  assert.throws(() => inspectRunView(library, { run_id: runId, step_order: "sideways" }), /Invalid step order/);
 
   const click = older.steps.find((step) => step.index === 3)!;
   assert.equal(click.command, "click");

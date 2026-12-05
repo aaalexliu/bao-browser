@@ -29,18 +29,18 @@ test("Runs receipts name the saved browser and reason without guessing for older
     for (const kind of ["replay", "capture"] as const) {
       for (const { pick } of picks) app.library.saveRun({
         id: `${kind}-${pick.route}`, kind, workflowId: "deleted-workflow", browser: pick,
-        status: "passed", at: Date.now(), steps: [], heals: [],
+        status: "passed", at: Date.now(), steps: [],
       });
     }
-    app.library.saveRun({ id: "legacy", workflowId: "deleted-workflow", status: "passed", at: Date.now(), steps: [], heals: [] });
+    app.library.saveRun({ id: "legacy", workflowId: "deleted-workflow", status: "passed", at: Date.now(), steps: [] });
     const bao = picks[0]!.pick;
     const current = picks[2]!.pick;
     app.library.saveRun({
-      id: "history", workflowId: "deleted-workflow", browser: current, status: "passed", at: Date.now(), steps: [], heals: [],
+      id: "history", workflowId: "deleted-workflow", browser: current, status: "passed", at: Date.now(), steps: [],
       routes: [{ fromStep: 1, browser: bao }, { fromStep: 3, browser: current }],
     });
     app.library.saveRun({
-      id: "one-route", workflowId: "deleted-workflow", browser: bao, status: "passed", at: Date.now(), steps: [], heals: [],
+      id: "one-route", workflowId: "deleted-workflow", browser: bao, status: "passed", at: Date.now(), steps: [],
       routes: [{ fromStep: 1, browser: bao }],
     });
     const stored = JSON.stringify(app.library.listRuns());
@@ -97,7 +97,7 @@ test("Runs shows stored step reasons for a run whose workflow Bao no longer read
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage();
   try {
-    app.library.saveRun({ id: "historical", workflowId: "edited", status: "paused", at: Date.now() - 1000, heals: [],
+    app.library.saveRun({ id: "historical", workflowId: "edited", status: "paused", at: Date.now() - 1000,
       steps: [{ id: "review", status: "paused", reason: "The saved report needs review." }],
       envelope: { status: "needs_human", step: "review", ask: "Review the report total.", reason: "Waiting for your review." } });
     for (const theme of ["light", "dark"]) {
@@ -133,14 +133,13 @@ test("Runs counts waiting runs and failures without changing records", () => {
 test("Runs rows use filled glyphs, stop reasons and elapsed time without invented metrics", () => {
   const html = runsList([
     { id: "pass", workflowId: "wf", status: "passed", steps: [{ id: "step", status: "passed", startedAt: 1000, endedAt: 42000 }] },
-    { id: "fail", workflowId: "wf", status: "failed", failure: { index: 4, reason: "The Download PDF button is gone." } },
+    { id: "fail", workflowId: "wf", status: "failed", envelope: { status: "failed", reason: "The Download PDF button is gone." } },
     { id: "unknown", workflowId: "wf", status: "passed" },
   ]);
   assert.match(html, /<circle cx="7" cy="7" r="7"/);
   assert.match(html, />Recorded as passed<\/span> · 41 s/);
   assert.doesNotMatch(html, /class="run-state passed"/);
   assert.doesNotMatch(html, /class="run-glyph passed"/);
-  assert.match(html, /Stopped at step 5\./);
   assert.match(html, /The Download PDF button is gone/);
   assert.doesNotMatch(html, /model calls|0 s/);
   const side = rail({ runs: [{ id: "fail", workflowId: "wf", status: "failed" }], helper: { label: "helper available", platform: "darwin", accessibility: false, screenCapture: false } });
@@ -244,8 +243,8 @@ test("Runs first load opens the top Needs-you run, else newest, without replacin
   page.setDefaultTimeout(8_000);
   const url = `http://127.0.0.1:${app.port}`;
   try {
-    app.library.saveRun({ id: "newest", workflowId: "agent-browser", status: "passed", at: 300, steps: [], heals: [] });
-    app.library.saveRun({ id: "waiting", workflowId: "agent-browser", status: "paused", at: 200, steps: [], heals: [], envelope: { status: "needs_human", ask: "Press Reserve yourself." } });
+    app.library.saveRun({ id: "newest", workflowId: "agent-browser", status: "passed", at: 300, steps: [] });
+    app.library.saveRun({ id: "waiting", workflowId: "agent-browser", status: "paused", at: 200, steps: [], envelope: { status: "needs_human", ask: "Press Reserve yourself." } });
     await page.goto(url);
     await page.locator('#run-receipt').waitFor();
     assert.equal(await page.locator('#runs [aria-current=true]').count(), 1, "only the pinned copy carries the selection");
@@ -261,7 +260,7 @@ test("Runs first load opens the top Needs-you run, else newest, without replacin
     await page.locator('#run-receipt').waitFor();
     assert.equal(await page.locator('#runs [aria-current=true]').getAttribute("data-open-run"), "waiting");
     await page.locator('#runs [data-open-run=newest]').click();
-    app.library.saveRun({ id: "another", workflowId: "agent-browser", status: "paused", at: 400, steps: [], heals: [] });
+    app.library.saveRun({ id: "another", workflowId: "agent-browser", status: "paused", at: 400, steps: [] });
     await page.waitForFunction(() => document.querySelector('#attention')?.getAttribute('data-count') === '2');
     assert.equal(await page.locator('#runs [aria-current=true]').first().getAttribute("data-open-run"), "newest");
     await page.setViewportSize({ width: 720, height: 820 });
@@ -306,7 +305,7 @@ test("Runs keeps current owner waits actionable and ended asks informational", {
   try {
     for (const item of cases) app.library.saveRun({
       id: item.id, workflowId: "agent-browser", kind: item.id === "ended-session" ? "capture" : "replay", status: item.status,
-      at: Date.now(), steps: [], heals: [],
+      at: Date.now(), steps: [],
       envelope: { status: item.envelopeStatus, ask: item.ask, deadline: "Nov 6, 12:30 PM UTC" },
     });
     await page.goto(`http://127.0.0.1:${app.port}/`);
@@ -359,18 +358,17 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await page.locator("#runs-welcome").waitFor();
     assert.equal(await page.locator("#needs-you-heading .run-count").innerText(), "0");
-    app.library.saveRun({ id: "raw-old", workflowId: workflow.id, status: "passed", at: +older, steps: [], heals: [], modelCalls: 0 });
-    app.library.saveRun({ id: "raw-yesterday", workflowId: workflow.id, status: "passed", at: +yesterday, steps: [], heals: [] });
-    app.library.saveRun({ id: "raw-failed", workflowId: workflow.id, status: "failed", at: now - 1, steps: [{ id: "open", label: "Open account", status: "failed" }], heals: [], failure: { reason: "The Download PDF button is gone." } });
-    app.library.saveRun({ id: "raw-paused", workflowId: workflow.id, status: "paused", at: now, steps: [], heals: [], envelope: { status: "needs_human", ask: "Press Reserve in the Bao window." } });
-    app.library.saveRun({ id: "raw-browser", workflowId: "agent-browser", kind: "capture", status: "passed", at: now - 3, steps: Array.from({ length: 21 }, (_, index) => ({ id: `command-${index}`, label: "Read fixture", status: "passed" })), heals: [] });
+    app.library.saveRun({ id: "raw-old", workflowId: workflow.id, status: "passed", at: +older, steps: [] });
+    app.library.saveRun({ id: "raw-yesterday", workflowId: workflow.id, status: "passed", at: +yesterday, steps: [] });
+    app.library.saveRun({ id: "raw-failed", workflowId: workflow.id, status: "failed", at: now - 1, steps: [{ id: "open", label: "Open account", status: "failed", reason: "The Download PDF button is gone." }] });
+    app.library.saveRun({ id: "raw-paused", workflowId: workflow.id, status: "paused", at: now, steps: [], envelope: { status: "needs_human", ask: "Press Reserve in the Bao window." } });
+    app.library.saveRun({ id: "raw-browser", workflowId: "agent-browser", kind: "capture", status: "passed", at: now - 3, steps: Array.from({ length: 21 }, (_, index) => ({ id: `command-${index}`, label: "Read fixture", status: "passed" })) });
     await page.locator("#rail [data-place=runs]").click();
     await page.locator("#needs-you-heading .run-count").filter({ hasText: "2" }).waitFor();
     const history = page.locator('#runs section[aria-label="Today"]');
     assert.deepEqual(await history.locator("button").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-open-run"))), ["raw-paused", "raw-failed", "raw-browser"]);
     assert.equal(await page.locator('#runs section[aria-label="Yesterday"]').count(), 1);
     assert.doesNotMatch(await page.locator("#runs").innerText(), /raw-/);
-    assert.doesNotMatch(await history.locator("[data-open-run=raw-failed]").innerText(), /model calls/);
     assert.equal(await page.locator('#runs section[aria-label="Now"]').count(), 0);
     assert.equal(await page.locator('#runs ul[aria-label="Needs you"] [data-open-run=raw-paused]').count(), 1);
     assert.match(await page.locator("#runs [data-open-run=raw-old]").innerText(), /Recorded as passed/);
@@ -378,7 +376,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     assert.equal(await history.getByRole("button", { name: workflow.name, exact: true }).count(), 2);
     const row = history.locator("[data-open-run=raw-failed]");
     await row.focus();
-    app.library.saveRun({ id: "raw-later", workflowId: "agent-browser", kind: "capture", status: "passed", at: now - 2, steps: [], heals: [] });
+    app.library.saveRun({ id: "raw-later", workflowId: "agent-browser", kind: "capture", status: "passed", at: now - 2, steps: [] });
     await page.locator("#runs [data-open-run=raw-later]").waitFor();
     assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement)?.dataset.openRun), "raw-failed", "polling keeps focus on the same workflow row");
     assert.equal(await page.evaluate(() => document.activeElement?.closest("section")?.getAttribute("aria-label")), "Today", "polling does not move a history-row focus to its pinned copy");
@@ -389,7 +387,6 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     assert.equal(await page.locator("#main").evaluate((node) => document.activeElement === node), true);
     const receipt = await (await fetch(`${url}/api/runs/raw-failed/receipt`)).json() as ReturnType<typeof inspectRunView>;
     assert.equal(receipt.run.name, workflow.name);
-    assert.equal(receipt.run.modelCalls, null);
     await openEvidence(page);
     assert.equal(await page.locator("#run-viewer").isVisible(), true);
     await page.locator("#runs [data-open-run=raw-browser]").click();
@@ -400,7 +397,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     assert.equal(await search.evaluate((node) => node === document.activeElement), true, "search filters the open receipt without a refetch");
     await search.evaluate((node) => (node as HTMLInputElement).setSelectionRange(1, 4));
     const focusedRun = app.library.readRun("raw-browser");
-    app.library.saveRun({ ...focusedRun, status: "failed", failure: { reason: "The page stopped." } });
+    app.library.saveRun({ ...focusedRun, status: "failed" });
     await page.locator("#run-receipt .run-state").filter({ hasText: "failed" }).waitFor();
     assert.deepEqual(await page.locator("#receipt-search").evaluate((node) => {
       const input = node as HTMLInputElement;

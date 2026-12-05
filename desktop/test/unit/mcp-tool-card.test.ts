@@ -591,7 +591,7 @@ test("the host resource renders a step card from result metadata, keeps it on a 
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await page.getByRole("button", { name: "View run", exact: true }).click();
   const next = (await hostRequests(page, 3))[2]!;
-  await hostDeliver(page, { jsonrpc: "2.0", id: next.id, result: { _meta: { baoViewer: { view: "receipt", run: { id: "run-exact", name: "Buy blueberries", status: "recording", stepCount: 5, at: 1, modelCalls: null },
+  await hostDeliver(page, { jsonrpc: "2.0", id: next.id, result: { _meta: { baoViewer: { view: "receipt", run: { id: "run-exact", name: "Buy blueberries", status: "recording", stepCount: 5, at: 1 },
     live: true, latest: { index: 5, status: "passed", parts: card.parts }, finish: { outcome: "recording", reason: "", done: [], steps: 5, pageLoads: 1, reads: 1, clicks: 1, typed: 0, failedSteps: 0 },
     steps: [], handoff: null, stepOffset: 0, nextStepOffset: null } } } });
   await page.getByRole("heading", { name: "Buy blueberries" }).waitFor();

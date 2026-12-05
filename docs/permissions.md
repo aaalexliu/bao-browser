@@ -62,7 +62,7 @@ Bao keeps typed values in the local Library. Runs, receipts, pending prompts and
 
 Older records can contain `[secret stripped]` or a redacted key with no value. These mean missing data, not the value that was typed.
 
-Read-back receipts seal the original expected and actual values with the previous receipt hash. Later local saves keep those bodies intact. `verifyReceiptChain` still checks the chain. The MCP run viewer replaces read-back values equal to the run's saved secret inputs with `[secret stripped]`. Local saved receipts stay raw. The Runs receipt hides some field values on screen; [Runs](v1.md#install-and-run) owns that display.
+The Runs receipt hides some field values on screen; [Runs](v1.md#install-and-run) owns that display.
 
 Outbound copies still use `shared/outbound-secrets.ts` to replace eligible whole user values with `[secret stripped]`; they do not scan arbitrary metadata or secret fragments inside free text. Local saves do not use that filter. Browser pictures have no Bao-added masks or blur. Chrome still draws its own password fields. DOM and accessibility snapshots, console text, titles, labels, and navigation notes retain captured text within their existing size limits.
 

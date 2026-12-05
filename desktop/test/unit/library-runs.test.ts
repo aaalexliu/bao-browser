@@ -6,7 +6,7 @@ import test from "node:test";
 import { listRunViews } from "../../src/mcp/run-view";
 import { Library } from "../../src/v1/store";
 
-const legacy = { schema: "bao.run/v4", workflowId: "agent-browser", status: "passed", at: 1, heals: [], steps: [] };
+const legacy = { schema: "bao.run/v4", workflowId: "agent-browser", status: "passed", at: 1, steps: [] };
 
 const profile = { directory: "Default", name: "Work", email: "a@b.test", root: "/u", why: "the only profile" };
 
@@ -18,8 +18,6 @@ const wellShaped = {
   done: ["Added milk"],
   plan: { pastRunId: "run-past", changes: [{ summary: "Skip search", detail: "Go to the list", steps: [2, 3] }] },
   files: [{ path: "/tmp/a.pdf", bytes: 3, sha256: "abc" }, { path: "/tmp/b.pdf", unread: "gone" }],
-  failure: "anything",
-  modelCalls: 0,
   signInImports: [{ origin: "https://example.com", found: 1, cookies: 1, storage: 0 }, { origin: "https://bank.test", found: 0, cookies: 0, storage: 0, error: "no cookies", retry: true, bound: true }],
   cleanupError: "close failed",
   browser: { route: "bao", why: "the default", chrome: "/c", userDataDir: "/u", unread: "no profiles" },
@@ -28,15 +26,7 @@ const wellShaped = {
     { fromStep: 2, browser: { route: "copy", why: "named by the agent", chrome: "/c", userDataDir: "/u", background: true, profile } },
   ],
   profileChoice: { directory: "Default", reason: "work account" },
-  inputs: { name: "Ada" },
-  savedValues: "name",
-  secretInputNames: [],
-  video: "run.webm",
-  videoStartedAt: 1,
-  receipts: [{ stepId: "s1" }],
   trail: [],
-  pageLeftOpen: false,
-  pageClasses: [{ stepId: "s1", class: "login_wall", reason: "form", evidence: [{ source: "dom", detail: "password" }] }],
   envelope: { status: "needs_human", ask: "Sign in", deadline: null },
 };
 
@@ -48,7 +38,6 @@ const wrongShapes: [field: string, value: unknown][] = [
   ["done", [1]],
   ["plan", { pastRunId: "run-past", changes: "skip" }],
   ["files", [{ bytes: 3 }]],
-  ["modelCalls", "7"],
   ["signInImports", [{ origin: "https://bank.test", found: 0, cookies: 0, storage: 0, error: 17 }]],
   ["signInImports", [{ origin: "https://bank.test", found: 0, cookies: 0, storage: 0, retry: "yes" }]],
   ["browser", { route: "bao" }],
@@ -58,10 +47,6 @@ const wrongShapes: [field: string, value: unknown][] = [
   ["browser", { route: "extension", why: "because" }],
   ["routes", [{ fromStep: 1, browser: "bao" }]],
   ["profileChoice", "Default"],
-  ["inputs", { name: 1 }],
-  ["secretInputNames", "name"],
-  ["receipts", {}],
-  ["pageClasses", [{ stepId: "s1" }]],
   ["envelope", { ask: "Sign in" }],
 ];
 
@@ -92,6 +77,15 @@ test("a run whose optional field has the wrong shape is rejected and left out of
       assert.throws(() => library.readRun(`run-${index}`), new RegExp(`invalid run: ${field}$`), `${field}: ${JSON.stringify(value)}`);
     }
     assert.deepEqual(library.listRuns().map((run) => run.id), ["run-legacy"]);
+  });
+});
+
+test("a run from before replay was removed reads back, whatever its replay fields hold", async () => {
+  await withLibrary(async (library, write) => {
+    const replay = { ...legacy, kind: "replay", heals: "none", failure: 3, modelCalls: "7", receipts: {}, inputs: { name: 1 }, savedValues: 1, secretInputNames: "name", pageLeftOpen: "yes", pageClasses: [{ stepId: "s1" }], video: 1, videoStartedAt: "now" };
+    await write("run-replay", replay);
+    assert.equal(library.readRun("run-replay").id, "run-replay");
+    assert.deepEqual(library.listRuns().map((run) => run.id), ["run-replay"]);
   });
 });
 

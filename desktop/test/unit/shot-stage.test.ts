@@ -32,7 +32,7 @@ test("a run's step frame fits the captured viewport without letterboxing or crop
     const jpeg = await fetch(`http://127.0.0.1:${app.port}/api/runs/${runId}/shots/after.jpg`);
     assert.equal(jpeg.status, 200);
     assert.equal(jpeg.headers.get("content-type"), "image/jpeg");
-    app.library.saveRun({ id: runId, workflowId: "wf-shot-stage", task: "Step screenshot fixture", at: 1, status: "passed", modelCalls: 0, heals: [],
+    app.library.saveRun({ id: runId, workflowId: "wf-shot-stage", task: "Step screenshot fixture", at: 1, status: "passed",
       steps: [
         { id: "shot", status: "passed", beforeShot: "before.png", afterShot: "after.png" },
         { id: "crop", status: "passed", afterShot: "crop.png" },

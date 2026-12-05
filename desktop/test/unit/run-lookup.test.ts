@@ -17,7 +17,7 @@ const cli = path.resolve(__dirname, "../../src/app/cli.js");
 const stored: StoredRun = {
   schema: "bao.run/v4",
   id: "run-imported", kind: "capture", workflowId: "agent-browser", task: "Cloud", status: "passed", at: 1234,
-  heals: [], steps: [{ id: "note", status: "passed" }], video: "run-imported.webm",
+  steps: [{ id: "note", status: "passed" }],
 };
 
 function mcp(home: string, user: string, id: string): WorkflowOutcome {
@@ -46,9 +46,6 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
       mkdirSync(shotDir, { recursive: true });
       const crop = blankPng(8, 8);
       writeFileSync(path.join(shotDir, shotFile("note", "after")), crop);
-      mkdirSync(path.join(library.root, "videos"));
-      const video = Buffer.from("isolated run video fixture");
-      writeFileSync(path.join(library.root, "videos", stored.video!), video);
       const app = await startApp({ home: library.root, port: 0 });
       const base = `http://127.0.0.1:${app.port}`;
       const surfaces: Record<string, () => void | Promise<void>> = {
@@ -94,11 +91,6 @@ test("runs/stored: every run lookup finds an imported run with a temp HOME", asy
           assert.equal(result.id, stored.id);
           assert.equal(result.status, "passed");
         },
-        "video API": async () => {
-          const response = await fetch(`${base}/api/runs/${stored.id}/video`);
-          assert.equal(response.status, 200);
-          assert.deepEqual(Buffer.from(await response.arrayBuffer()), video);
-        },
       };
       try {
         for (const [name, check] of Object.entries(surfaces)) await t.test(name, check);
@@ -125,7 +117,7 @@ for (const [status, outcome] of [
       try {
         const library = new Library(root);
         const run: StoredRun = {
-          ...stored, status, steps: [], failure: { reason: "Saved stop reason" },
+          ...stored, status, steps: [],
           ...(withEnvelope ? { envelope: { status, reason: "Envelope reason", ask: "Act now", step: "human", deadline: null, resume_token: "r_saved" } } : {}),
         };
         library.saveRun(run);
@@ -133,8 +125,8 @@ for (const [status, outcome] of [
         const result = getRun(library, stored.id);
         assert.equal(result.outcome, outcome);
         assert.equal(result.status, status);
-        assert.equal(result.reason, withEnvelope ? "Envelope reason" : "Saved stop reason");
-        assert.equal(result.ask, withEnvelope ? "Act now" : outcome === "ok" ? undefined : "Saved stop reason");
+        assert.equal(result.reason, withEnvelope ? "Envelope reason" : undefined);
+        assert.equal(result.ask, withEnvelope ? "Act now" : undefined);
         assert.equal(result.step, withEnvelope ? "human" : undefined);
         assert.equal(result.resume_token, withEnvelope ? "r_saved" : undefined);
         if (withEnvelope) assert.equal(result.deadline, null);
@@ -146,44 +138,16 @@ for (const [status, outcome] of [
   }
 }
 
-for (const wall of ["bot_wall", "login_wall", "normal"]) {
-  test(`stored MCP projects the final page classification: ${wall}`, () => {
-    const root = mkdtempSync(path.join(tmpdir(), "bao-run-wall-"));
-    try {
-      const library = new Library(root);
-      const pageClass = { class: wall, stepId: "read", reason: "Wall evidence", vendor: "site", evidence: [{ source: "dom", detail: "Blocked" }], line: "Blocked" };
-      library.saveRun({ ...stored, pageClasses: [{ ...pageClass, class: "login_wall" }, pageClass] });
-      assert.deepEqual(getRun(library, stored.id).pageClass, wall === "normal" ? undefined : pageClass);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-}
-
-test("stored MCP defaults missing wall evidence to an empty array", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "bao-run-wall-"));
-  try {
-    const library = new Library(root);
-    for (const wall of ["bot_wall", "login_wall"]) {
-      const pageClass = { class: wall, stepId: "read", reason: "Wall detected" };
-      library.saveRun({ ...stored, pageClasses: [pageClass] });
-      assert.deepEqual(getRun(library, stored.id).pageClass, { ...pageClass, vendor: undefined, line: undefined, evidence: [] });
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("stored-only MCP lookup keeps failure and human-step details", () => {
+test("stored-only MCP lookup keeps a failed step's reason and human-step details", () => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-run-outcome-"));
   try {
     const library = new Library(root);
-    library.saveRun({ ...stored, status: "failed", failure: { stepId: "read", reason: "Page changed" }, steps: [{ id: "read", status: "failed" }] });
+    library.saveRun({ ...stored, status: "failed", steps: [{ id: "read", status: "failed", reason: "Page changed" }] });
     const failed = getRun(library, stored.id);
     assert.equal(failed.outcome, "failed");
     assert.equal(failed.reason, "Page changed");
     assert.deepEqual(failed.stops, [{ stepId: "read", outcome: "failed", reason: "Page changed" }]);
-    assert.deepEqual(failed.steps, [{ number: 1, id: "read", action: "Step", status: "failed" }]);
+    assert.deepEqual(failed.steps, [{ number: 1, id: "read", action: "Step", status: "failed", error: "Page changed" }]);
     library.saveRun({ ...stored, status: "needs_human", envelope: { status: "needs_human", ask: "Check the page", resume_token: "r_check", step: "read" } });
     const paused = getRun(library, stored.id);
     assert.equal(paused.outcome, "needs_human");

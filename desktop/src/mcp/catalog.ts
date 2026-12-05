@@ -29,18 +29,6 @@ export interface WorkflowOutcome {
   /** Local-zone clock, or "No timeout". */
   deadline?: string | null;
   resume_token?: string;
-  /** Saved values this run used. A secret is "saved password", never the value. */
-  savedValues?: string;
-  pageLeftOpen?: boolean;
-  /** The page class that stopped this run, with the evidence that named it. */
-  pageClass?: {
-    class: string;
-    reason: string;
-    vendor?: string;
-    stepId: string;
-    evidence: { source: string; detail: string }[];
-    line?: string;
-  };
   /**
    * What the run's browser runs on and why: on a run that opened one, the route, Chrome app, user data, and Chrome profile, and each
    * sign-in import; on a resumed held run, the route and profile in one line; on an open that failed, what Bao tried. A sign-in or
@@ -122,15 +110,13 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Scrubbe
   const status = envelope?.status ?? stored.status;
   const outcome = Object.hasOwn(runOutcomes, status) ? runOutcomes[status as keyof typeof runOutcomes] : "unknown";
   const recording = stored.kind === "capture" && status === "recording";
-  const failure = recording ? undefined : stored.failure as { stepId?: string; reason?: string } | undefined;
   const steps = stored.steps as { id?: string; status?: string; reason?: string }[];
   const passed = outcome === "ok";
   const stoppedStep = passed ? undefined : steps
     .find((item) => item?.status === "paused" || item?.status === "failed" || item?.status === "timeout");
   const lastStep = passed ? [...steps].reverse().find((item) => item?.id) : undefined;
-  const reason = recording ? undefined : envelope?.reason || failure?.reason || stoppedStep?.reason;
-  const step = recording ? stoppedStep?.id : envelope?.step || failure?.stepId || stoppedStep?.id || lastStep?.id;
-  const lastClass = stored.pageClasses?.[stored.pageClasses.length - 1];
+  const reason = recording ? undefined : envelope?.reason || stoppedStep?.reason;
+  const step = recording ? stoppedStep?.id : envelope?.step || stoppedStep?.id || lastStep?.id;
   const page = stored.steps.slice(stepOffset, stepOffset + RUN_STEP_PAGE).map((item, index) => stepRow(item, stepOffset + index));
   return scrubSaved<RunView>({
     outcome,
@@ -141,7 +127,6 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Scrubbe
     ...(stored.task ? { task: stored.task } : {}),
     stops: outcome !== "ok" && outcome !== "recording" && step ? [{ stepId: step, outcome, reason: reason || "" }] : [],
     link: receiptLink(stored.id),
-    ...(stored.savedValues ? { savedValues: stored.savedValues } : {}),
     ...(stored.profileChoice ? { profileChoice: stored.profileChoice } : {}),
     ...(stored.prompts ? { prompts: stored.prompts } : {}),
     ...(stored.done ? { done: stored.done } : {}),
@@ -151,7 +136,6 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Scrubbe
     steps: page,
     stepOffset,
     nextStepOffset: stepOffset + RUN_STEP_PAGE < stored.steps.length ? stepOffset + RUN_STEP_PAGE : null,
-    pageLeftOpen: stored.pageLeftOpen,
     status,
     ...(stored.kind === "capture" ? { nativeOutputNote: `get_run leaves out native output. For it, open ${receiptLink(stored.id)}.` } : {}),
     step,
@@ -159,15 +143,5 @@ export function getRun(library: Library, runId: string, stepOffset = 0): Scrubbe
     deadline: envelope?.deadline,
     resume: envelope?.resume_token,
     resume_token: envelope?.resume_token,
-    ...(lastClass && (lastClass.class === "bot_wall" || lastClass.class === "login_wall") ? {
-      pageClass: {
-        class: lastClass.class,
-        reason: lastClass.reason,
-        vendor: lastClass.vendor,
-        stepId: lastClass.stepId,
-        evidence: lastClass.evidence ?? [],
-        line: lastClass.line,
-      },
-    } : {}),
-  }, { args: stored.inputs });
+  });
 }

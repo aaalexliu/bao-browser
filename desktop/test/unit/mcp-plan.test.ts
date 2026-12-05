@@ -20,7 +20,7 @@ test("start_task stores the agent's changes against a past run, and refuses a pa
   const root = mkdtempSync(path.join(tmpdir(), "bao-plan-"));
   const mcp = startMcp(root, "library", fakeNative(root));
   const past = "run-past-maps";
-  mcp.library.saveRun({ id: past, kind: "capture", workflowId: "agent-browser", status: "passed", at: 1, heals: [], task: "Add places to a Maps list",
+  mcp.library.saveRun({ id: past, kind: "capture", workflowId: "agent-browser", status: "passed", at: 1, task: "Add places to a Maps list",
     steps: Array.from({ length: 5 }, (_, index) => ({ id: `command-${index + 1}`, status: "passed" })) });
   const changes = [
     { summary: "  Skip the page reads;\n go straight to Add a place ", detail: "The past run read the whole page before each place. Search and add each place in one batch.", steps: [4, 2, 2, 3] },

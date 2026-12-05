@@ -1,5 +1,4 @@
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
-import { STRIPPED_SECRET } from "../../../shared/saved-secrets";
 import { libraryRunFiles, readLibraryFile, readLibraryPrefix } from "../v1/library-read";
 import { BROWSER_PICTURE_BYTES, shotFile, shotFormat } from "../v1/shots";
 import { Library, type StoredRun } from "../v1/store";
@@ -39,10 +38,6 @@ function text(value: unknown, limit = 500): string | undefined {
   return typeof value === "string" ? value.slice(0, limit) : undefined;
 }
 
-function count(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
 function order(value: unknown): "oldest" | "newest" {
   if (value === undefined || value === "oldest") return "oldest";
   if (value === "newest") return "newest";
@@ -67,7 +62,7 @@ function summary(run: StoredRun) {
     name: text(run.task?.trim(), 120) || text(run.done?.join("; "), 120) || (run.kind === "capture" ? "Browser task" : "Saved workflow run"),
     status: text(run.envelope?.status || run.status, 60),
     at: Number.isFinite(run.at) ? run.at : null, kind: run.kind === "capture" ? "capture" : "replay",
-    stepCount: run.steps.length, modelCalls: count(run.modelCalls),
+    stepCount: run.steps.length,
   };
 }
 
@@ -120,39 +115,21 @@ function readViewerRun(library: Library, runId: string): StoredRun {
 
 export function inspectRunView(library: Library, args: Record<string, unknown>) {
   const run = readViewerRun(library, viewerId(args.run_id));
-  return runView(run, args, text);
-}
-
-export function inspectMcpRunView(library: Library, args: Record<string, unknown>) {
-  const run = readViewerRun(library, viewerId(args.run_id));
-  const secrets = new Set((run.secretInputNames ?? []).map((name) => run.inputs?.[name]).filter((value): value is string => typeof value === "string" && value.length > 0));
-  return runView(run, args, (value) => text(typeof value === "string" && secrets.has(value) ? STRIPPED_SECRET : value));
-}
-
-function runView(
-  run: StoredRun,
-  args: Record<string, unknown>,
-  readBackText: (value: unknown) => string | undefined,
-) {
   const stepOffset = offset(args.step_offset);
   const stepOrder = order(args.step_order);
   const recording = run.kind === "capture" && (run.envelope?.status || run.status) === "recording";
-  const failure = record(recording ? undefined : run.failure);
   const stopped = recording ? undefined : run.steps.map(record).find((step) => ["paused", "failed", "timeout", "timed-out"].includes(String(step.status)));
-  const results = (run.receipts || []).map(record);
   const stepView = (item: unknown, index: number) => {
     const step = record(item);
     const native = record(step.native);
     const stepSummary = record(step.summary);
     const ended = typeof step.endedAt === "number" ? step.endedAt : step.startedAt;
-    const readBacks = results.filter((result) => result.stepId === step.id).map((receipt) =>
-      `Read back ${text(receipt.source, 60) || "value"}: expected ${readBackText(receipt.expected) || ""}, saw ${readBackText(receipt.actual) || ""}. ${receipt.pass ? "matches" : "does not match"}.`);
     return {
       id: text(step.id, 128), index: index + 1,
       label: text(record(step.caption).text, 160) || text(step.label, 160) || (run.kind === "capture" ? text(native.command, 40) || "Captured command" : text(step.id, 128)),
       status: text(step.status, 60) || "unknown",
       reason: text(step.reason),
-      result: readBacks.length ? readBacks.join("\n") : readBackText(step.readBack),
+      result: text(step.readBack),
       durationMs: typeof step.startedAt === "number" && typeof step.endedAt === "number" ? Math.max(0, step.endedAt - step.startedAt) : null,
       picturesAllowed: isViewerId(step.id),
       command: text(native.command, 40),
@@ -195,7 +172,7 @@ function runView(
     ask: waiting ? ownerAsk ?? (envelopeAsk ? [envelopeAsk] : null) : null,
     /** The outcome, done list, step counts and duration, the same summary the finish_task card shows. */
     finish: finishCard(run).finish!,
-    reason: recording ? undefined : text(run.envelope?.reason) || text(failure.reason) || text(stopped?.reason),
+    reason: recording ? undefined : text(run.envelope?.reason) || text(stopped?.reason),
     handoff: !recording && run.envelope ? { status: text(run.envelope.status, 60), ask: text(run.envelope.ask), reason: text(run.envelope.reason), deadline: text(run.envelope.deadline, 80) } : null,
     steps, stepOffset, nextStepOffset: stepOffset + STEP_PAGE_SIZE < run.steps.length ? stepOffset + STEP_PAGE_SIZE : null,
   };
