@@ -120,12 +120,8 @@ export class Library {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error("run not found");
       throw error;
     }
-    const run = JSON.parse(raw) as StoredRun;
-    if (!run || (run as { schema?: string }).schema !== RUN_SCHEMA_ID) throw new Error(`unsupported run schema ${typeof (run as { schema?: unknown })?.schema === "string" ? (run as { schema: string }).schema : "missing"}`);
-    if (run.id !== id || typeof run.workflowId !== "string" || typeof run.status !== "string"
-      || typeof run.at !== "number" || !Array.isArray(run.steps) || !Array.isArray(run.heals)) {
-      throw new Error("invalid run");
-    }
+    const run: unknown = JSON.parse(raw);
+    assertStoredRun(run, id);
     return run;
   }
 
@@ -178,6 +174,70 @@ export class Library {
     const settings: Settings = { ...this.settings(), ...patch };
     writeWhole(path.join(this.root, "settings.json"), settings);
     return settings;
+  }
+}
+
+type Check = (value: unknown) => boolean;
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const isString: Check = (value) => typeof value === "string";
+const isNumber: Check = (value) => typeof value === "number";
+const oneOf = (...allowed: unknown[]): Check => (value) => allowed.includes(value);
+const listOf = (item: Check): Check => (value) => Array.isArray(value) && value.every(item);
+/** An object whose required keys pass their checks, and whose optional keys pass theirs when present. */
+const shape = (required: Record<string, Check>, optional: Record<string, Check> = {}): Check => (value) => isObject(value)
+  && Object.entries(required).every(([key, check]) => check(value[key]))
+  && Object.entries(optional).every(([key, check]) => value[key] === undefined || check(value[key]));
+
+/** A route's profile is checked only as an object: no reader looks inside it. */
+const browserPick: Check = (value) => isObject(value) && (value.route === "extension"
+  ? isString(value.why)
+  : shape({ route: oneOf("bao", "copy", "current"), why: isString, chrome: isString, userDataDir: isString }, { profile: isObject })(value));
+
+type OptionalField = { [K in keyof StoredRun]-?: undefined extends StoredRun[K] ? K : never }[keyof StoredRun];
+
+/** What each optional run field must hold when present. A run from an older build may lack any of them. */
+const OPTIONAL_FIELDS: Record<OptionalField, Check> = {
+  kind: oneOf("replay", "capture"),
+  pageEngine: oneOf("old", "agent-browser"),
+  task: isString,
+  prompts: listOf(isString),
+  done: listOf(isString),
+  plan: shape({ pastRunId: isString, changes: listOf(shape({ summary: isString, detail: isString, steps: listOf(isNumber) })) }),
+  files: listOf((value) => shape({ path: isString, bytes: isNumber, sha256: isString })(value) || shape({ path: isString, unread: isString })(value)),
+  // Typed unknown: each reader narrows it.
+  failure: () => true,
+  modelCalls: isNumber,
+  signInImports: listOf(shape({ origin: isString, found: isNumber, cookies: isNumber, storage: isNumber })),
+  cleanupError: isString,
+  browser: browserPick,
+  routes: listOf(shape({ fromStep: isNumber, browser: browserPick })),
+  profileChoice: shape({ directory: isString }, { reason: isString }),
+  inputs: (value) => isObject(value) && Object.values(value).every(isString),
+  savedValues: isString,
+  secretInputNames: listOf(isString),
+  video: isString,
+  videoStartedAt: isNumber,
+  receipts: Array.isArray,
+  trail: Array.isArray,
+  pageLeftOpen: (value) => typeof value === "boolean",
+  pageClasses: listOf(shape(
+    { stepId: isString, class: isString, reason: isString },
+    { at: isNumber, vendor: isString, line: isString, evidence: listOf(shape({ source: isString, detail: isString })) },
+  )),
+  envelope: shape(
+    { status: isString },
+    { run_id: isString, step: isString, reason: isString, ask: isString, resume_token: isString, deadline: (value) => value === null || isString(value) },
+  ),
+};
+
+/** Throws unless a parsed run file holds a run Bao can read: the required fields, and each optional field present in its shape. */
+function assertStoredRun(run: unknown, id: string): asserts run is StoredRun {
+  if (!isObject(run) || run.schema !== RUN_SCHEMA_ID) throw new Error(`unsupported run schema ${isObject(run) && isString(run.schema) ? run.schema : "missing"}`);
+  if (run.id !== id || !isString(run.workflowId) || !isString(run.status) || !isNumber(run.at) || !Array.isArray(run.steps) || !Array.isArray(run.heals)) {
+    throw new Error("invalid run");
+  }
+  for (const [field, check] of Object.entries(OPTIONAL_FIELDS)) {
+    if (run[field] !== undefined && !check(run[field])) throw new Error(`invalid run: ${field}`);
   }
 }
 
