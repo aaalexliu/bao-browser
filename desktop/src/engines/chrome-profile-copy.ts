@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, cp, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { chmod, copyFile, lstat, mkdir, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { constants, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
@@ -109,7 +109,8 @@ export async function copyChromeProfile(options: {
   const choice = choices.find((entry) => entry.directory === options.directory);
   if (!choice) throw new Error("choose an existing Chrome profile before starting agent-browser");
   const source = path.join(options.sourceRoot, choice.directory);
-  if (!(await lstat(source)).isDirectory()) throw new Error("the selected Chrome profile is not a plain directory");
+  const sourceStat = await lstat(source);
+  if (!sourceStat.isDirectory()) throw new Error("the selected Chrome profile is not a plain directory");
   const namespace = createHash("sha256").update(path.resolve(options.home)).digest("hex").slice(0, 20);
   const root = path.join(tmpdir(), `bao-profile-copies-${namespace}`);
   await mkdir(root, { recursive: true, mode: 0o700 });
@@ -183,18 +184,27 @@ export async function copyChromeProfile(options: {
       throw error;
     }
   };
+  // The source Chrome keeps running, so an entry such as a SQLite journal can vanish after the copy lists it; skip it.
+  const vanished = (error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return undefined; throw error; };
+  const copyFolder = async (from: string, to: string, mode: number): Promise<void> => {
+    await mkdir(to);
+    for (const name of await readdir(from).catch(vanished) ?? []) {
+      if (SKIPPED_ENTRIES.has(name)) continue;
+      const file = path.join(from, name);
+      const stat = await lstat(file).catch(vanished);
+      if (!stat) continue;
+      if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) throw new Error("profile copy refused a link or special file");
+      const size = stat.isFile() ? stat.size : 0;
+      if (Date.now() - started > 300_000 || bytes + size > 20 * 1024 ** 3) throw new Error("profile copy exceeded its five-minute or 20 GiB limit");
+      if (stat.isDirectory()) { await copyFolder(file, path.join(to, name), stat.mode); continue; }
+      if (!await copyFile(file, path.join(to, name), constants.COPYFILE_EXCL).then(() => true, vanished)) continue;
+      bytes += size;
+      await utimes(path.join(to, name), stat.atime, stat.mtime);
+    }
+    await chmod(to, mode);
+  };
   try {
-    await cp(source, path.join(userDataDir, choice.directory), {
-      recursive: true, preserveTimestamps: true, force: false, errorOnExist: true,
-      filter: async (file) => {
-        const stat = await lstat(file);
-        if (SKIPPED_ENTRIES.has(path.basename(file))) return false;
-        if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) throw new Error("profile copy refused a link or special file");
-        if (stat.isFile()) bytes += stat.size;
-        if (Date.now() - started > 300_000 || bytes > 20 * 1024 ** 3) throw new Error("profile copy exceeded its five-minute or 20 GiB limit");
-        return true;
-      },
-    });
+    await copyFolder(source, path.join(userDataDir, choice.directory), sourceStat.mode);
     // The copy never holds a Google sign-in, the Times' session, or a device-bound site's cookies; those sites open in running Chrome.
     deleteCookieRows(path.join(userDataDir, choice.directory), { sites: boundSessionSites(source) });
     // Nor is it signed in to Chrome: no Google refresh token, no signed-in account.
