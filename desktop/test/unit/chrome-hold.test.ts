@@ -976,7 +976,10 @@ async function holderAfterLastSession(root: string, chrome: CurrentChrome): Prom
 }
 
 test("an older Bao's live hold is retired before the new hold connects, and the switch it turned on is turned off at the last session end", { timeout: scaledMs(60_000) }, async (t) => {
-  const older = await olderHoldSetup(t, new Date().toISOString(), true);
+  // Repro (ALE-691): the press time is taken before olderHoldSetup launches Chrome. A slow setup crosses a second.
+  const press = new Date().toISOString();
+  await new Promise((resolve) => setTimeout(resolve, 1_100));
+  const older = await olderHoldSetup(t, press, true);
   const chrome = await joinOrStartHold({ root: older.root, axLog: older.axLog });
   await older.olderExit();
   assert.equal(older.mostLive(), 1, "Chrome never had two Bao connections at once");
