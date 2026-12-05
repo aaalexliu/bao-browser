@@ -385,6 +385,8 @@ type Opened = { pick: BrowserPick } & (
 );
 
 type Session = SessionData & Opened;
+/** A command `admit` let through: the session it runs in, and its step when starting the session began one. */
+type Admitted = { session: Session; step?: RecordedAgentBrowserCommand; continuing: boolean };
 type OwnedChrome = Awaited<ReturnType<typeof openCopiedChromeForProxy>> | Awaited<ReturnType<typeof openBaoChromeForProxy>>;
 
 /** A page the owner wait is on. `wall` is set when Bao recognized a sign-in or check, by URL and title or by one snapshot, without keeping that snapshot. */
@@ -790,7 +792,6 @@ export class AgentBrowserProxy {
     if (profileReason !== undefined && (command !== "open" || typeof profileReason !== "string")) {
       throw new Error("profile_reason is only accepted on open and must be a short reason");
     }
-    const statedReason = typeof profileReason === "string" ? profileReason : undefined;
     if (task !== undefined && (command !== "open" || typeof task !== "string")) {
       throw new Error("task is only accepted on open and must be a short name for the task");
     }
@@ -799,109 +800,12 @@ export class AgentBrowserProxy {
       if (args.length > 1) throw new Error("wait_for_owner accepts only an optional timeout in milliseconds");
       ownerWaitTimeout(args[0] === undefined ? undefined : Number(args[0]));
     }
-    // Snapshot, click, and the rest change nothing unless they name the open run. An open with no run_id starts a new task. An open that names a run a newer task ended does not.
-    if (claimed !== undefined && this.endedByNewer.has(claimed)) {
-      this.call.refused = { runId: claimed };
-      return [replyResult({ outcome: "closed", ended: "run", instruction: otherTaskClosed(claimed) })];
-    }
-    if (foreign && command !== "open") {
-      if (claimed === undefined) throw new Error(runIdNeeded(String(command)));
-      return [replyResult({ outcome: "closed", ended: "run", instruction: otherTaskClosed(claimed) })];
-    }
-    if (foreign && command === "open") {
-      try {
-        if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
-        else if (this.session && !this.removingOf(this.session!)) await this.endForNewerTask(this.session);
-        else if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
-      } catch (error) {
-        if (this.session) {
-          const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
-          const message = cause instanceof Error ? cause.message : String(cause);
-          throw new Error(`Bao could not clean up the earlier browser session: ${message}`, { cause });
-        }
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-      }
-      this.call.refused = undefined;
-    } else if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
-    this.call.endedWait = this.staleWait;
-    this.staleWait = undefined;
-    this.call.shown = this.session && { session: this.session, command: String(command) };
-    const run = claimed;
-    if (!this.session && command === "wait_for_owner" && run !== undefined) {
-      this.call.refused = { runId: run };
-      this.call.shown = undefined;
-      const ended = this.endedRuns.get(run);
-      const instruction = ended === "chrome" ? CURRENT_CHROME_ENDED : ended === "task-tab" ? TASK_TAB_CLOSED : `${RUN_ENDED} Run ${run} is not Bao's open browser session.`;
-      return [replyResult({ outcome: "closed", ended: ended ?? "run", instruction })];
-    }
-    const named = typeof profile === "string" ? profile.trim() : undefined;
-    if (this.session && named !== undefined && this.session.pick.route !== "extension" && named !== this.session.pick.profile?.directory) {
-      throw new Error("close the current session before choosing a different Chrome profile");
-    }
-    if (browser !== undefined && (this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
-    if (this.session?.kind === "current" && this.session.chrome.isClosed()) await this.remove(this.session);
-    if (browser !== undefined && this.starting) throw new Error("choose the browser only on the first open of a session");
-    if (this.session && browser !== undefined && browser !== this.session.browser) {
-      throw new Error("close the current session before choosing a different browser");
-    }
-    const leftOpen = command === "close" && this.isCurrentEnded() && !this.taskTabEnded;
-    const endedClose: AgentBrowserCommandResult[] = [{ stdout: leftOpen ? `${CURRENT_CHROME_LEFT_OPEN}\n` : "", stderr: "", exitCode: 0 }];
-    this.closedCurrent = command === "close" && (this.isCurrentEnded() || this.taskTabEnded);
-    if (command === "close") {
-      this.clearCurrentEnded();
-      this.taskTabEnded = false;
-      if (this.session) this.requestClose(this.session);
-      if (this.gone()) {
-        await this.end(true);
-        return endedClose;
-      }
-    }
-    if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
-    if (this.gone()) throw new Error(AGENT_DISCONNECTED);
-    if (!this.session && command === "close") return endedClose;
-    if (!this.session && this.taskTabEnded && (command !== "open" || browser === undefined)) throw new Error(TASK_TAB_CLOSED);
-    if (!this.session && this.isCurrentEnded() && (command !== "open" || browser === undefined)) throw new Error(CURRENT_CHROME_ENDED);
-    if (!this.session && command !== "open") throw new Error("start agent-browser with open before sending commands");
-    if (this.session?.abort.signal.aborted) {
-      const session = this.session;
-      if (command === "close") await this.remove(session);
-      return this.ownerResult("closed", session);
-    }
-    if (isFileCommand(command) && this.session?.kind === "current" && this.session.relay) {
-      throw new Error("upload and download need Running Chrome over remote debugging, the Bao profile, or a copy, not the Bao extension.");
-    }
+    const admitted = await this.admit(command as string, args, options, claimed, foreign);
+    if (Array.isArray(admitted)) return admitted;
+    const { session, continuing } = admitted;
+    const recording = session.recording;
+    let step = admitted.step;
     let files: FileArgs | undefined;
-    const continuing = !!this.session;
-    // The route and profile are settled before any run record, so a question about the profile opens and records nothing.
-    const plan = continuing ? undefined : await this.plan(browser as AgentBrowser | undefined, named, webSite(args[0]));
-    const recording = this.session?.recording ?? new AgentBrowserRun(this.options.home);
-    if (!continuing && named) recording.noteProfileChoice(named, statedReason);
-    if (typeof task === "string") recording.noteTask(task);
-    if (prompts?.length) recording.notePrompts(prompts);
-    let step = continuing ? undefined : recording.begin(command as string, args, why);
-    if (step) this.call.evidence = { runId: recording.id, step, steps: recording.steps };
-    if (!this.session) {
-      try {
-        const session = await this.start(recording, plan!, webSite(args[0]));
-        this.adopt(session);
-        this.clearCurrentEnded();
-        this.taskTabEnded = false;
-        if ("signIn" in session.chrome && session.chrome.signIn) this.imported(session, session.chrome.signIn);
-        this.watch(session);
-      } catch (error) {
-        this.call.notOpened = error instanceof RoutesFailed ? error.line
-          : failedPickLine(plan!.route, plan!.why, chromeApp(), plan!.route === "extension" ? undefined : plan!.profile);
-        step!.failedToStart = true;
-        await recording.complete(step!, [], this.options.home, async () => { throw error; }, error);
-        await recording.finish();
-        throw error;
-      } finally {
-        this.clearStart();
-      }
-    }
-    const session = this.session;
-    if (!session) throw new Error("start agent-browser with open before sending commands");
-    this.call.shown = { session, command: command as string };
     const ownerPrivate = continuing && command !== "close" && command !== "wait_for_owner" && this.waitOf(session) !== "off";
     clearTimeout(session.idleTimer);
     let commandDone!: () => void;
@@ -1025,21 +929,12 @@ export class AgentBrowserProxy {
         results.push(blocked);
         return results;
       }
-      await (async () => {
-        const result = command === "close" && (session.kind === "current" || session.chrome.isClosed())
-          ? { stdout: session.kind === "current" ? "Disconnected from the owner's own Chrome. Only Bao's task tabs close; the owner's tabs and windows stay open." : "", stderr: "", exitCode: 0 }
-          : files ? await this.transfer(session, command as FileCommand, files).then((done) => { context.transfer = done.transfer; return done.result; })
-            : command === "scroll" ? await this.measuredScroll(session, nativeArgs, () => this.runNative(session, "scroll", nativeArgs)).then((done) => {
-              if (done.scrolled) context.scrolled = done.scrolled;
-              return done.result;
-            })
-              : await this.runNative(session, command as string, nativeArgs);
-        results.push(result);
-        if (handedBack(result)) return result;
+      const result = await this.dispatch(session, command as string, nativeArgs, files, context);
+      results.push(result);
+      if (!handedBack(result)) {
         if (files?.saved && result.exitCode === 0) this.call.saved = files.saved;
         if (command !== "close" && result.exitCode === 0) await this.noteWall(session, command === "open" ? webSite(args[0]) : undefined);
-        return result;
-      })();
+      }
       if (command === "tab") await this.followAgentTab(session);
       if (command !== "close" && results[0]?.exitCode === 0) {
         inPage = this.waitOf(session) === "off" && command === "snapshot" && this.movable(session) && pageWall(results[0].stdout);
@@ -1107,6 +1002,137 @@ export class AgentBrowserProxy {
         } else this.armIdle(session);
       }
     }
+  }
+
+  /**
+   * Admits one command: ends a run a newer open replaces, refuses a call for another run, and starts the session on a first open.
+   * Returns the reply when admission already answers the command, or the session the command runs in.
+   */
+  private async admit(command: string, args: string[], options: ExecuteOptions, claimed: string | undefined, foreign: boolean): Promise<AgentBrowserCommandResult[] | Admitted> {
+    const { browser, profile, profileReason, why, task, prompts } = options;
+    const statedReason = typeof profileReason === "string" ? profileReason : undefined;
+    // Snapshot, click, and the rest change nothing unless they name the open run. An open with no run_id starts a new task. An open that names a run a newer task ended does not.
+    if (claimed !== undefined && this.endedByNewer.has(claimed)) {
+      this.call.refused = { runId: claimed };
+      return [replyResult({ outcome: "closed", ended: "run", instruction: otherTaskClosed(claimed) })];
+    }
+    if (foreign && command !== "open") {
+      if (claimed === undefined) throw new Error(runIdNeeded(command));
+      return [replyResult({ outcome: "closed", ended: "run", instruction: otherTaskClosed(claimed) })];
+    }
+    if (foreign && command === "open") {
+      try {
+        if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
+        else if (this.session && !this.removingOf(this.session!)) await this.endForNewerTask(this.session);
+        else if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
+      } catch (error) {
+        if (this.session) {
+          const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
+          const message = cause instanceof Error ? cause.message : String(cause);
+          throw new Error(`Bao could not clean up the earlier browser session: ${message}`, { cause });
+        }
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      }
+      this.call.refused = undefined;
+    } else if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
+    this.call.endedWait = this.staleWait;
+    this.staleWait = undefined;
+    this.call.shown = this.session && { session: this.session, command };
+    const run = claimed;
+    if (!this.session && command === "wait_for_owner" && run !== undefined) {
+      this.call.refused = { runId: run };
+      this.call.shown = undefined;
+      const ended = this.endedRuns.get(run);
+      const instruction = ended === "chrome" ? CURRENT_CHROME_ENDED : ended === "task-tab" ? TASK_TAB_CLOSED : `${RUN_ENDED} Run ${run} is not Bao's open browser session.`;
+      return [replyResult({ outcome: "closed", ended: ended ?? "run", instruction })];
+    }
+    const named = typeof profile === "string" ? profile.trim() : undefined;
+    if (this.session && named !== undefined && this.session.pick.route !== "extension" && named !== this.session.pick.profile?.directory) {
+      throw new Error("close the current session before choosing a different Chrome profile");
+    }
+    if (browser !== undefined && (this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
+    if (this.session?.kind === "current" && this.session.chrome.isClosed()) await this.remove(this.session);
+    if (browser !== undefined && this.starting) throw new Error("choose the browser only on the first open of a session");
+    if (this.session && browser !== undefined && browser !== this.session.browser) {
+      throw new Error("close the current session before choosing a different browser");
+    }
+    const leftOpen = command === "close" && this.isCurrentEnded() && !this.taskTabEnded;
+    const endedClose: AgentBrowserCommandResult[] = [{ stdout: leftOpen ? `${CURRENT_CHROME_LEFT_OPEN}\n` : "", stderr: "", exitCode: 0 }];
+    this.closedCurrent = command === "close" && (this.isCurrentEnded() || this.taskTabEnded);
+    if (command === "close") {
+      this.clearCurrentEnded();
+      this.taskTabEnded = false;
+      if (this.session) this.requestClose(this.session);
+      if (this.gone()) {
+        await this.end(true);
+        return endedClose;
+      }
+    }
+    if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
+    if (this.gone()) throw new Error(AGENT_DISCONNECTED);
+    if (!this.session && command === "close") return endedClose;
+    if (!this.session && this.taskTabEnded && (command !== "open" || browser === undefined)) throw new Error(TASK_TAB_CLOSED);
+    if (!this.session && this.isCurrentEnded() && (command !== "open" || browser === undefined)) throw new Error(CURRENT_CHROME_ENDED);
+    if (!this.session && command !== "open") throw new Error("start agent-browser with open before sending commands");
+    if (this.session?.abort.signal.aborted) {
+      const session = this.session;
+      if (command === "close") await this.remove(session);
+      return this.ownerResult("closed", session);
+    }
+    if (isFileCommand(command) && this.session?.kind === "current" && this.session.relay) {
+      throw new Error("upload and download need Running Chrome over remote debugging, the Bao profile, or a copy, not the Bao extension.");
+    }
+    const continuing = !!this.session;
+    // The route and profile are settled before any run record, so a question about the profile opens and records nothing.
+    const plan = continuing ? undefined : await this.plan(browser as AgentBrowser | undefined, named, webSite(args[0]));
+    const recording = this.session?.recording ?? new AgentBrowserRun(this.options.home);
+    if (!continuing && named) recording.noteProfileChoice(named, statedReason);
+    if (typeof task === "string") recording.noteTask(task);
+    if (prompts?.length) recording.notePrompts(prompts);
+    const step = continuing ? undefined : recording.begin(command, args, why);
+    if (step) this.call.evidence = { runId: recording.id, step, steps: recording.steps };
+    if (!this.session) {
+      try {
+        const session = await this.start(recording, plan!, webSite(args[0]));
+        this.adopt(session);
+        this.clearCurrentEnded();
+        this.taskTabEnded = false;
+        if ("signIn" in session.chrome && session.chrome.signIn) this.imported(session, session.chrome.signIn);
+        this.watch(session);
+      } catch (error) {
+        this.call.notOpened = error instanceof RoutesFailed ? error.line
+          : failedPickLine(plan!.route, plan!.why, chromeApp(), plan!.route === "extension" ? undefined : plan!.profile);
+        step!.failedToStart = true;
+        await recording.complete(step!, [], this.options.home, async () => { throw error; }, error);
+        await recording.finish();
+        throw error;
+      } finally {
+        this.clearStart();
+      }
+    }
+    const session = this.session;
+    if (!session) throw new Error("start agent-browser with open before sending commands");
+    this.call.shown = { session, command };
+    return { session, step, continuing };
+  }
+
+  /** Runs one admitted command in the browser. A transfer or scroll also notes its move on `context`. */
+  private async dispatch(session: Session, command: string, nativeArgs: string[], files: FileArgs | undefined, context: StepContext): Promise<AgentBrowserCommandResult> {
+    if (command === "close" && (session.kind === "current" || session.chrome.isClosed())) {
+      const stdout = session.kind === "current" ? "Disconnected from the owner's own Chrome. Only Bao's task tabs close; the owner's tabs and windows stay open." : "";
+      return { stdout, stderr: "", exitCode: 0 };
+    }
+    if (files) {
+      const done = await this.transfer(session, command as FileCommand, files);
+      context.transfer = done.transfer;
+      return done.result;
+    }
+    if (command === "scroll") {
+      const done = await this.measuredScroll(session, nativeArgs, () => this.runNative(session, "scroll", nativeArgs));
+      if (done.scrolled) context.scrolled = done.scrolled;
+      return done.result;
+    }
+    return this.runNative(session, command, nativeArgs);
   }
 
   hasSession(): boolean {
