@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { RUN_SCHEMA_ID } from "./schema";
 import { libraryRunFiles, readLibraryFile, type BoundedRead } from "./library-read";
+import type { ProfileWhy, RouteWhy } from "../engines/browser-pick";
 
 export interface Settings {
   /** Chrome profile directory explicitly picked on this Mac. An agent that names no profile uses it. */
@@ -181,6 +182,8 @@ type Check = (value: unknown) => boolean;
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isString: Check = (value) => typeof value === "string";
 const isNumber: Check = (value) => typeof value === "number";
+const isBoolean: Check = (value) => typeof value === "boolean";
+const isTrue: Check = (value) => value === true;
 const oneOf = (...allowed: unknown[]): Check => (value) => allowed.includes(value);
 const listOf = (item: Check): Check => (value) => Array.isArray(value) && value.every(item);
 /** An object whose required keys pass their checks, and whose optional keys pass theirs when present. */
@@ -188,10 +191,26 @@ const shape = (required: Record<string, Check>, optional: Record<string, Check> 
   && Object.entries(required).every(([key, check]) => check(value[key]))
   && Object.entries(optional).every(([key, check]) => value[key] === undefined || check(value[key]));
 
-/** A route's profile is checked only as an object: no reader looks inside it. */
-const browserPick: Check = (value) => isObject(value) && (value.route === "extension"
-  ? isString(value.why)
-  : shape({ route: oneOf("bao", "copy", "current"), why: isString, chrome: isString, userDataDir: isString }, { profile: isObject })(value));
+// Keyed by the union, so the compiler flags a reason added to or dropped from browser-pick.ts.
+const ROUTE_WHYS: Record<RouteWhy, true> = {
+  "the default": true,
+  "named by the agent": true,
+  "fallback after a sign-in wall": true,
+  "this site ties its sign-in to your Chrome": true,
+  "fallback when running Chrome could not be used": true,
+  "the workflow moves files, which running Chrome cannot do yet": true,
+  "picked in the Bao app": true,
+};
+const PROFILE_WHYS: Record<ProfileWhy, true> = { "named by the agent": true, "the only profile": true, "picked in Bao Settings": true };
+const routeWhy = oneOf(...Object.keys(ROUTE_WHYS));
+const chosenProfile = shape({ directory: isString, name: isString, email: isString, root: isString, why: oneOf(...Object.keys(PROFILE_WHYS)) });
+const chromeRoute = { why: routeWhy, chrome: isString, userDataDir: isString };
+const browserPick: Check = (value) => {
+  if (!isObject(value)) return false;
+  if (value.route === "bao") return shape(chromeRoute, { profile: chosenProfile, unread: isString })(value);
+  if (value.route === "copy" || value.route === "current") return shape({ ...chromeRoute, profile: chosenProfile }, { background: isBoolean })(value);
+  return value.route === "extension" && routeWhy(value.why);
+};
 
 type OptionalField = { [K in keyof StoredRun]-?: undefined extends StoredRun[K] ? K : never }[keyof StoredRun];
 
@@ -207,7 +226,7 @@ const OPTIONAL_FIELDS: Record<OptionalField, Check> = {
   // Typed unknown: each reader narrows it.
   failure: () => true,
   modelCalls: isNumber,
-  signInImports: listOf(shape({ origin: isString, found: isNumber, cookies: isNumber, storage: isNumber })),
+  signInImports: listOf(shape({ origin: isString, found: isNumber, cookies: isNumber, storage: isNumber }, { error: isString, retry: isTrue, bound: isTrue })),
   cleanupError: isString,
   browser: browserPick,
   routes: listOf(shape({ fromStep: isNumber, browser: browserPick })),
@@ -219,7 +238,7 @@ const OPTIONAL_FIELDS: Record<OptionalField, Check> = {
   videoStartedAt: isNumber,
   receipts: Array.isArray,
   trail: Array.isArray,
-  pageLeftOpen: (value) => typeof value === "boolean",
+  pageLeftOpen: isBoolean,
   pageClasses: listOf(shape(
     { stepId: isString, class: isString, reason: isString },
     { at: isNumber, vendor: isString, line: isString, evidence: listOf(shape({ source: isString, detail: isString })) },

@@ -8,6 +8,8 @@ import { Library } from "../../src/v1/store";
 
 const legacy = { schema: "bao.run/v4", workflowId: "agent-browser", status: "passed", at: 1, heals: [], steps: [] };
 
+const profile = { directory: "Default", name: "Work", email: "a@b.test", root: "/u", why: "the only profile" };
+
 const wellShaped = {
   kind: "capture",
   pageEngine: "agent-browser",
@@ -18,10 +20,13 @@ const wellShaped = {
   files: [{ path: "/tmp/a.pdf", bytes: 3, sha256: "abc" }, { path: "/tmp/b.pdf", unread: "gone" }],
   failure: "anything",
   modelCalls: 0,
-  signInImports: [{ origin: "https://example.com", found: 1, cookies: 1, storage: 0 }],
+  signInImports: [{ origin: "https://example.com", found: 1, cookies: 1, storage: 0 }, { origin: "https://bank.test", found: 0, cookies: 0, storage: 0, error: "no cookies", retry: true, bound: true }],
   cleanupError: "close failed",
-  browser: { route: "bao", why: "the default", chrome: "/c", userDataDir: "/u" },
-  routes: [{ fromStep: 1, browser: { route: "extension", why: "the default" } }],
+  browser: { route: "bao", why: "the default", chrome: "/c", userDataDir: "/u", unread: "no profiles" },
+  routes: [
+    { fromStep: 1, browser: { route: "extension", why: "the default" } },
+    { fromStep: 2, browser: { route: "copy", why: "named by the agent", chrome: "/c", userDataDir: "/u", background: true, profile } },
+  ],
   profileChoice: { directory: "Default", reason: "work account" },
   inputs: { name: "Ada" },
   savedValues: "name",
@@ -35,24 +40,30 @@ const wellShaped = {
   envelope: { status: "needs_human", ask: "Sign in", deadline: null },
 };
 
-/** Each optional field with a value of the wrong shape, as a damaged or hand-edited record could hold. */
-const wrongShapes: Record<string, unknown> = {
-  kind: "workflow",
-  task: 3,
-  prompts: "add milk",
-  done: [1],
-  plan: { pastRunId: "run-past", changes: "skip" },
-  files: [{ bytes: 3 }],
-  modelCalls: "7",
-  browser: { route: "bao" },
-  routes: [{ fromStep: 1, browser: "bao" }],
-  profileChoice: "Default",
-  inputs: { name: 1 },
-  secretInputNames: "name",
-  receipts: {},
-  pageClasses: [{ stepId: "s1" }],
-  envelope: { ask: "Sign in" },
-};
+/** Optional fields with a value of the wrong shape, as a damaged or hand-edited record could hold. */
+const wrongShapes: [field: string, value: unknown][] = [
+  ["kind", "workflow"],
+  ["task", 3],
+  ["prompts", "add milk"],
+  ["done", [1]],
+  ["plan", { pastRunId: "run-past", changes: "skip" }],
+  ["files", [{ bytes: 3 }]],
+  ["modelCalls", "7"],
+  ["signInImports", [{ origin: "https://bank.test", found: 0, cookies: 0, storage: 0, error: 17 }]],
+  ["signInImports", [{ origin: "https://bank.test", found: 0, cookies: 0, storage: 0, retry: "yes" }]],
+  ["browser", { route: "bao" }],
+  ["browser", { route: "bao", why: "the default", chrome: "/c", userDataDir: "/u", unread: 17 }],
+  ["browser", { route: "copy", why: "the default", chrome: "/c", userDataDir: "/u" }],
+  ["browser", { route: "copy", why: "the default", chrome: "/c", userDataDir: "/u", profile: { ...profile, directory: 17 } }],
+  ["browser", { route: "extension", why: "because" }],
+  ["routes", [{ fromStep: 1, browser: "bao" }]],
+  ["profileChoice", "Default"],
+  ["inputs", { name: 1 }],
+  ["secretInputNames", "name"],
+  ["receipts", {}],
+  ["pageClasses", [{ stepId: "s1" }]],
+  ["envelope", { ask: "Sign in" }],
+];
 
 async function withLibrary(body: (library: Library, write: (id: string, run: object) => Promise<void>) => Promise<void>): Promise<void> {
   const root = await mkdtemp(path.join(tmpdir(), "bao-runs-"));
@@ -76,9 +87,9 @@ test("a legacy run without optional fields and a run with every field well shape
 test("a run whose optional field has the wrong shape is rejected and left out of the Runs list", async () => {
   await withLibrary(async (library, write) => {
     await write("run-legacy", legacy);
-    for (const [field, value] of Object.entries(wrongShapes)) {
-      await write(`run-${field}`, { ...legacy, [field]: value });
-      assert.throws(() => library.readRun(`run-${field}`), new RegExp(`invalid run.*${field}`), field);
+    for (const [index, [field, value]] of wrongShapes.entries()) {
+      await write(`run-${index}`, { ...legacy, [field]: value });
+      assert.throws(() => library.readRun(`run-${index}`), new RegExp(`invalid run: ${field}$`), `${field}: ${JSON.stringify(value)}`);
     }
     assert.deepEqual(library.listRuns().map((run) => run.id), ["run-legacy"]);
   });
