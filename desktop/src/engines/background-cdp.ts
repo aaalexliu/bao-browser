@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { createConnection, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import type { DevToolsEndpoint } from "../cdp-live/endpoint";
-import { clientFrame, handshakeRequest, serverFrame, ServerFrameDecoder } from "../cdp-live/socket";
+import { clientFrame, handshakeRequest, serverFrame, ServerFrameDecoder, SESSION_GONE } from "../cdp-live/socket";
 
 const MAX_FRAME = 256 * 1024 * 1024;
 /** Bao's own commands use ids far above any the agent's client reaches, so their replies can be dropped. */
@@ -111,6 +111,8 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
 
   const focused = new Set<string>();
   const own = new Set<number>();
+  // The agent's calls on a tab, by id, until Chrome answers. Chrome never answers one whose tab closes first.
+  const onTab = new Map<number, string>();
   const lists = new Set<number>();
   let nextOwn = FIRST_OWN_ID;
   const toChrome = (command: CdpCommand) => chromeSocket.write(clientFrame(1, Buffer.from(JSON.stringify(command))));
@@ -121,6 +123,19 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
       const { id } = JSON.parse(text) as { id?: unknown };
       return typeof id === "number" && own.delete(id);
     } catch { return false; }
+  };
+
+  // Chrome writes `id` first in a reply and `method` first in an event, so the start of a frame says which it is.
+  const settle = (payload: Buffer): string | undefined => {
+    const start = payload.subarray(0, 64).toString("latin1");
+    const reply = /^\{"id":(\d+)[,}]/.exec(start);
+    if (reply) {
+      onTab.delete(Number(reply[1]));
+      return undefined;
+    }
+    if (!start.startsWith("{\"method\":\"Target.detachedFromTarget\"")) return undefined;
+    const sessionId = (JSON.parse(payload.toString("utf8")) as { params?: { sessionId?: unknown } }).params?.sessionId;
+    return typeof sessionId === "string" ? sessionId : undefined;
   };
 
   const takeClient = (chunk: Buffer) => {
@@ -136,7 +151,10 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
           }
           const next = keepBehind(command);
           if ("reply" in next) client.write(serverFrame(1, Buffer.from(JSON.stringify({ id: command.id, result: next.reply, ...command.sessionId ? { sessionId: command.sessionId } : {} }))));
-          else toChrome(next.forward);
+          else {
+            if (next.forward.sessionId) onTab.set(next.forward.id, next.forward.sessionId);
+            toChrome(next.forward);
+          }
         } else if (frame.opcode === 2) chromeSocket.write(clientFrame(2, frame.payload!));
         else if (frame.opcode === 8) end();
         else if (frame.opcode === 9) client.write(serverFrame(10, frame.payload ?? Buffer.alloc(0)));
@@ -148,6 +166,7 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
       for (const frame of fromChrome.push(chunk)) {
         // Replies to Bao's own commands are short. Larger frames go straight through unread.
         if (frame.opcode === 1 && own.size && frame.payload!.length < 512 && ownReply(frame.text!)) continue;
+        const detached = frame.opcode === 1 && onTab.size ? settle(frame.payload!) : undefined;
         if (frame.opcode === 1 && lists.size) {
           const reply = JSON.parse(frame.text!) as { id?: number; result?: { targetInfos?: { targetId: string }[] } };
           const targets = typeof reply.id === "number" && lists.delete(reply.id) ? reply.result?.targetInfos : undefined;
@@ -160,6 +179,13 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
         if (frame.opcode === 1 || frame.opcode === 2) client.write(serverFrame(frame.opcode, frame.payload!));
         else if (frame.opcode === 8) end();
         else if (frame.opcode === 9) chromeSocket.write(clientFrame(10, frame.payload ?? Buffer.alloc(0)));
+        if (detached) {
+          for (const [id, sessionId] of onTab) {
+            if (sessionId !== detached) continue;
+            onTab.delete(id);
+            client.write(serverFrame(1, Buffer.from(JSON.stringify({ id, error: SESSION_GONE }))));
+          }
+        }
       }
     } catch { end(); }
   };
