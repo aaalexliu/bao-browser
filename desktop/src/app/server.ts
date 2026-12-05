@@ -2,27 +2,25 @@
 
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { BrowserContext, Page } from "playwright";
 import { inspectRunView } from "../mcp/run-view";
 import { RETIRED_LIVE_TOOL } from "../mcp/version";
 import { runHarPath } from "../engines/step-har";
 import { chromeProfilesRoot as systemChromeProfilesRoot, listChromeProfiles } from "../engines/chrome-profile-copy";
-import { ownerBoundSites, purgeBoundSites } from "../engines/bound-sign-in";
-import { askedApp, assertChromeReadable, chromeFolderAccess } from "../chrome-access";
-import { launchOwnedChrome, productHeadless } from "../launch";
+import { ownerBoundSites } from "../engines/bound-sign-in";
+import { askedApp, chromeFolderAccess } from "../chrome-access";
 import { publicLiveSession, shotNameOk } from "../cdp-live/live-record";
 import { capabilityReport, type HelperStatus } from "../helper-capabilities";
 import { bundledHelperApp, MacOsHelper } from "../proxy/os-macos";
-import { auditLine, chooseProfile, chromeUserDataDir, assertDomain, importConfirmText, injectCookies, loadChromeSiteCookies, readChromeSafeStoragePassword, readProfileNames, safeImportError, type ChromeProfile, type ImportAudit } from "../login-import/site-login";
 import { isElementCrop } from "../v1/redacted-png";
 import { shotFormat } from "../v1/shots";
 import { Library, type Settings } from "../v1/store";
 import { defaultChromeUserData } from "../login-import/chrome-path";
 import { boundLoginSite, importInOwnedChrome, openOwnedSignIn, previewChromeProfiles, probeOwnedProfile, type ClickInput } from "../login-import/import-login";
 import { readPlatformKeys, type KeySources } from "../login-import/keys";
+import { SignInImport } from "../login-import/sign-in-import";
 import { SiteStore, siteOrigin } from "../login-import/sites";
 import { formatProbeTime } from "../login-import/time";
 import { ConsentRequired, type BotCookiePolicy, type SiteLoginConfig } from "../login-import/types";
@@ -108,21 +106,18 @@ export async function startApp(opts: {
     })
     : undefined;
   const relay = extensionLink ? createCdpRelay(extensionLink) : undefined;
-  let pending: PendingImport | undefined;
-  let importing = false;
+  const signInImport = new SignInImport({ home: opts.home, chromeUserData, baoProfile, settingsDirectory, boundSites: lastingBoundSites });
   /** Imports from Settings > Login sites still in flight. */
   let loginImports = 0;
   // A restart ends this process, and with it a run on Running Chrome through the relay and a sign-in import.
   // An agent run on any other route lives in its own bao-mcp process and outlives the restart.
   const busy = (): string | undefined =>
     relay?.driving() ? "Finish or stop the run first. Updating restarts Bao."
-    : importOpen(pending) || loginImports > 0 ? "Finish or cancel the sign-in import first. Updating restarts Bao."
+    : signInImport.open() || loginImports > 0 ? "Finish or cancel the sign-in import first. Updating restarts Bao."
     : undefined;
   const updater = startUpdater({ app: appBundleOf(__filename), ...opts.update, busy });
   let opened: OpenedView | null = null;
   let receiptRequest = 0;
-  /** The Bao profile window a Chrome sign-in import writes cookies into. */
-  let site: { context: BrowserContext; page: Page } | undefined;
   async function readHelperReport(): Promise<unknown> {
     const app = bundledHelperApp();
     if (process.platform !== "darwin" || !app) return undefined;
@@ -171,7 +166,7 @@ export async function startApp(opts: {
           helper: helperStatus(await readHelperReport()),
           chromeAccess: profileSourceRoot ? { ...chromeFolderAccess(profileSourceRoot), app: askedApp(), certSigned: process.env.BAO_CERT_SIGNED === "1" } : undefined,
           helperApp: bundledHelperApp() || null,
-          pendingImport: pending ? publicPending(pending) : null,
+          pendingImport: signInImport.view(),
           update: updater.view(),
           opened,
           liveSession: readLiveSessionFile(library.root),
@@ -187,39 +182,20 @@ export async function startApp(opts: {
         return json(res, { ok: true, opened });
       }
       if (req.method === "GET" && url.pathname === "/api/import-login") {
+        const pending = signInImport.view();
         if (!pending || pending.id !== url.searchParams.get("id")) return json(res, { error: "no import" }, 404);
-        return json(res, publicPending(pending));
+        return json(res, pending);
       }
       if (req.method === "POST" && url.pathname === "/api/import-login") {
         const body = await readBody(req) as { from?: string; domain?: string; profile?: string };
         if (body.from !== "chrome") return json(res, { error: "only chrome is supported" }, 400);
-        let domain = "";
-        try { domain = assertDomain(body.domain || ""); }
-        catch (err) { return json(res, { error: safeImportError(err) }, 400); }
-        const bound = boundLoginSite(`https://${domain}/`, chromeUserData, body.profile, settingsDirectory());
-        if (bound) return json(res, { error: bound }, 400);
-        if (pending && importOpen(pending)) return json(res, publicPending(pending));
-        pending = {
-          id: `imp-${Date.now()}`,
-          domain,
-          profile: body.profile,
-          phase: "confirm",
-          message: importConfirmText(domain),
-        };
-        return json(res, publicPending(pending));
+        const asked = signInImport.request(body.domain || "", body.profile);
+        return "status" in asked ? json(res, { error: asked.error }, asked.status) : json(res, asked);
       }
       if (req.method === "POST" && url.pathname === "/api/import-login/answer") {
         const body = await readBody(req) as { id?: string; accept?: boolean; profile?: string };
-        if (!pending || body.id !== pending.id) return json(res, { error: "no import" }, 404);
-        if (body.accept === false) {
-          pending.phase = "cancelled";
-          return json(res, publicPending(pending));
-        }
-        if (pending.phase !== "confirm" && pending.phase !== "pick") return json(res, publicPending(pending));
-        if (pending.phase === "pick" && !body.profile) return json(res, { error: "pick a profile" }, 400);
-        if (body.profile) pending.profile = body.profile;
-        void settleImport();
-        return json(res, publicPending(pending));
+        const answered = signInImport.answer(body.id, body.accept, body.profile);
+        return "status" in answered ? json(res, { error: answered.error }, answered.status) : json(res, answered);
       }
       if (req.method === "GET" && url.pathname.startsWith("/api/runs/") && url.pathname.endsWith("/video")) {
         const id = decodeURIComponent(url.pathname.split("/")[3] || "");
@@ -470,79 +446,6 @@ export async function startApp(opts: {
   const port = typeof address === "object" && address ? address.port : 0;
   writeFileSync(path.join(opts.home, "server.json"), JSON.stringify({ port }));
 
-  async function sitePage(): Promise<Page> {
-    if (site && !site.page.isClosed()) return site.page;
-    mkdirSync(baoProfile, { recursive: true });
-    const opened = await launchOwnedChrome({
-      userDataDir: baoProfile,
-      headless: productHeadless(),
-      boundSites: lastingBoundSites(),
-    });
-    const live = opened.pages()[0] || await opened.newPage();
-    site = { context: opened, page: live };
-    return live;
-  }
-
-  async function settleImport(): Promise<void> {
-    if (!pending || importing) return;
-    if (pending.phase === "done" || pending.phase === "cancelled" || pending.phase === "error") return;
-    importing = true;
-    try {
-      const userData = chromeUserDataDir();
-      if (!existsSync(path.join(userData, "Local State"))) throw new Error("Chrome was not found");
-      assertChromeReadable(userData);
-      const profiles = readProfileNames(path.join(userData, "Local State"));
-      const choice = chooseProfile(profiles, pending.profile);
-      if (!choice.ok) {
-        if (choice.reason === "none") throw new Error("Chrome has no profiles");
-        pending.profile = undefined;
-        pending.profiles = profiles;
-        pending.phase = "pick";
-        return;
-      }
-      const refused = boundLoginSite(`https://${pending.domain}/`, userData, choice.profile.directory, settingsDirectory());
-      if (refused) {
-        pending.phase = "error";
-        pending.error = refused;
-        const audit = { domain: pending.domain, count: 0, at: Date.now(), reason: refused, profile: choice.profile.directory };
-        writeImportAudit(opts.home, audit);
-        pending.audit = audit;
-        return;
-      }
-      pending.phase = "running";
-      const password = readChromeSafeStoragePassword();
-      const loaded = await loadChromeSiteCookies({
-        userDataDir: userData,
-        profileDir: choice.profile.directory,
-        domain: pending.domain,
-        password,
-      });
-      let count = loaded.cookies.length;
-      const page = await sitePage();
-      try {
-        count = await injectCookies(page, loaded.cookies, purgeBoundSites(userData, settingsDirectory(), path.join(userData, choice.profile.directory)));
-      } finally {
-        for (const cookie of loaded.cookies) cookie.value = "";
-      }
-      const audit = { ...loaded.audit, count };
-      writeImportAudit(opts.home, audit);
-      pending.audit = audit;
-      pending.phase = "done";
-      pending.profiles = undefined;
-    } catch (err) {
-      if (pending) {
-        const profile = pending.profile;
-        pending.phase = "error";
-        pending.error = safeImportError(err, profile);
-        const audit = { domain: pending.domain, count: 0, at: Date.now(), reason: pending.error, profile };
-        writeImportAudit(opts.home, audit);
-        pending.audit = audit;
-      }
-    } finally {
-      importing = false;
-    }
-  }
-
   return {
     library,
     port,
@@ -551,8 +454,7 @@ export async function startApp(opts: {
       updater.close();
       await signIn?.close();
       signIn = undefined;
-      await site?.context.close().catch(() => undefined);
-      site = undefined;
+      await signInImport.close();
       relay?.close();
       await extensionLink?.close();
       await new Promise<void>((resolve, reject) => {
@@ -560,40 +462,6 @@ export async function startApp(opts: {
         server.closeAllConnections();
       });
     },
-  };
-}
-
-interface PendingImport {
-  id: string;
-  domain: string;
-  profile?: string;
-  phase: "confirm" | "pick" | "running" | "done" | "cancelled" | "error";
-  message: string;
-  profiles?: ChromeProfile[];
-  error?: string;
-  audit?: ImportAudit;
-}
-
-/** A Chrome sign-in import that waits on the owner or runs. */
-function importOpen(pending: PendingImport | undefined): boolean {
-  return pending?.phase === "confirm" || pending?.phase === "pick" || pending?.phase === "running";
-}
-
-function writeImportAudit(home: string, audit: ImportAudit): void {
-  const auditDir = path.join(home, "audit");
-  mkdirSync(auditDir, { recursive: true });
-  appendFileSync(path.join(auditDir, "import-login.jsonl"), `${auditLine(audit)}\n`);
-}
-
-function publicPending(pending: PendingImport) {
-  return {
-    id: pending.id,
-    domain: pending.domain,
-    phase: pending.phase,
-    message: pending.message,
-    profiles: pending.profiles?.map((profile) => ({ directory: profile.directory, name: profile.name, lastUsed: profile.lastUsed === true })),
-    error: pending.error,
-    audit: pending.audit,
   };
 }
 
