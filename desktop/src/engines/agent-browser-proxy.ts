@@ -166,6 +166,12 @@ const TASK_TAB_PICTURE = "The active tab could not be pictured, so Bao kept a pi
 const OWNER_PRIVATE = "owner input is private";
 /** One page read and its MHTML archive; the step record keeps an error past this. */
 const PAGE_STATE_TIMEOUT_MS = 10_000;
+/**
+ * One page picture. Bao's own Chromes keep hidden tabs at normal priority (AGENT_CHROME_ARGS). The owner's running Chrome
+ * lowers a hidden task tab's renderer, so on a busy Mac its picture took up to 6.5 s (ALE-673).
+ */
+const PICTURE_MS = 3000;
+const RUNNING_CHROME_PICTURE_MS = 7000;
 const SCROLL_READ_MS = 2000;
 
 class ActiveTargetMiss extends Error {
@@ -2386,9 +2392,10 @@ export class AgentBrowserProxy {
       try { return await this.takeover.hideForShot(() => this.captureFrame(session, targetId, visual)); }
       finally { this.shotDepth -= 1; }
     }
-    const deadline = Date.now() + 3000;
+    const budget = session.kind === "current" ? RUNNING_CHROME_PICTURE_MS : PICTURE_MS;
+    const deadline = Date.now() + budget;
     const remaining = () => Math.max(1, deadline - Date.now());
-    const signal = AbortSignal.any([session.abort.signal, AbortSignal.timeout(3000)]);
+    const signal = AbortSignal.any([session.abort.signal, AbortSignal.timeout(budget)]);
     let cdp: CdpSocket | undefined;
     let attached: string | undefined;
     const close = () => { if (session.kind === "copy") cdp?.close(); };

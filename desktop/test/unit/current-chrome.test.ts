@@ -575,7 +575,7 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
   const stateDirs = new Set<string>();
   const state = { closed: false, tabs: 0, commands: [] as string[], trackingFails: false, cleanupFails: false, setupFails: false, activations: [] as unknown[],
     windowState: undefined as string | undefined, windowStates: [] as unknown[], windowBounds: [] as Record<string, unknown>[], failBoundsOnce: false, failActivate: false, failMaximize: false, closeTargetFails: false, closes: 0, kept: 0, taskGone: false, noActivePage: false,
-    activeTarget: "task", captures: [] as string[], failCapture: "", missActive: false, infoReads: 0, failInfoAfter: 0,
+    activeTarget: "task", captures: [] as string[], failCapture: "", captureMs: 0, missActive: false, infoReads: 0, failInfoAfter: 0,
     taskUrl: "https://fixture.invalid/", taskTitle: "Task",
     onSnapshot: undefined as ((resume: () => void) => void) | undefined,
     onClose: undefined as (() => Promise<void>) | undefined };
@@ -584,7 +584,7 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
     get isOpen() { return !state.closed; },
     disconnected: new Promise<void>(resolve => { disconnected = resolve; }),
     close() { state.closed = true; disconnected(); },
-    async send(method: string, params: Record<string, unknown> = {}, sessionId?: string) {
+    async send(method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs = 30_000) {
       if (method === "Target.createTarget") {
         assert.deepEqual(params, { url: "about:blank", background: true, newWindow: true });
         state.tabs++;
@@ -631,6 +631,8 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
       if (method === "Page.captureScreenshot") {
         state.captures.push(sessionId || "");
         if (sessionId && sessionId === state.failCapture) throw new Error("side panel did not answer");
+        // A picture that takes captureMs answers within any budget at least that long, as CdpSocket's timeout does.
+        if (state.captureMs > timeoutMs) throw new Error("cdp timeout Page.captureScreenshot");
         return { data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6S8AAAAASUVORK5CYII=" };
       }
       return {};
@@ -704,6 +706,20 @@ test("a capture failure on the active tab keeps the task tab's picture", async (
   assert.ok(step.afterShot);
   assert.equal(step.shotNote, TASK_TAB_PICTURE);
   assert.deepEqual(f.state.captures, ["other", "task"]);
+});
+
+test("running Chrome keeps a hidden task tab's picture that takes 6.5 s, and records one that never answers", async (t) => {
+  // ALE-673: on a busy Mac, the owner's Chrome took up to 6.5 s to picture a hidden task tab.
+  const f = await lifecycleFixture(t);
+  f.state.captureMs = 6500;
+  const slow = await picturedStep(f);
+  assert.equal(slow.afterShotError, undefined);
+  assert.ok(slow.afterShot);
+  f.state.captureMs = 60_000;
+  await f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId });
+  const hung = (f.library.readRun(f.library.listRuns()[0]!.id).steps as RecordedAgentBrowserCommand[]).at(-1)!;
+  assert.equal(hung.afterShot, undefined);
+  assert.equal(pageShotLine(hung), "Page screenshot unavailable: cdp timeout Page.captureScreenshot.");
 });
 
 const LOGIN_TASK = { taskUrl: "https://fixture.invalid/login", taskTitle: "Sign in" };
