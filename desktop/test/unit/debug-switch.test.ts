@@ -7,7 +7,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { holdDir, settleDebugSwitch } from "../../src/cdp-live/chrome-hold";
+import { heldForOff, holdDir, settleDebugSwitch } from "../../src/cdp-live/chrome-hold";
 import { connectOwnerChrome } from "../../src/cdp-live/current-chrome";
 import {
   claimForEnable,
@@ -114,7 +114,7 @@ test("the switch moves by pid through the checkbox, and a dead pid is not a succ
 });
 
 /** A Chrome connection whose chrome://inspect page draws the checkbox disabled first, as Chrome 158 does, then on. */
-function heldChrome(options: { createFails?: boolean } = {}) {
+function heldChrome(options: { createFails?: boolean; attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean } = {}) {
   const sent: { method: string; params: Record<string, unknown> }[] = [];
   let listening = true;
   let reads = 0;
@@ -125,7 +125,10 @@ function heldChrome(options: { createFails?: boolean } = {}) {
         if (options.createFails) throw new Error("cdp closed");
         return { targetId: "inspect" };
       }
-      if (method === "Target.attachToTarget") return { sessionId: "s" };
+      if (method === "Target.attachToTarget") {
+        if (options.attachFails) throw new Error("attach failed");
+        return { sessionId: "s" };
+      }
       if (method === "Runtime.evaluate" && String(params.expression).includes(".click()")) {
         listening = false;
         throw new Error("Session with given id not found.");
@@ -137,7 +140,11 @@ function heldChrome(options: { createFails?: boolean } = {}) {
       return {};
     },
   } as unknown as HeldConnection["cdp"];
-  return { sent, cdp, stopped: async () => !listening };
+  const stopped = async () => {
+    if (options.inspectFails) throw new Error("lsof timed out");
+    return !listening;
+  };
+  return { sent, cdp, stopped };
 }
 
 test("the off with the hold's live connection types nothing into the screen and clears the claim", async () => {
@@ -184,6 +191,54 @@ test("the off falls back to the helper only when the hold's connection cannot do
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("an off that fails before the click, or cannot read the port, is not taken as done", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const cases: { attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean }[] = [
+    { attachFails: true, claimsStopped: true },
+    { inspectFails: true },
+  ];
+  for (const options of cases) {
+    const dir = await scratchDir("bao-switch-held-unproven-");
+    const axLog = path.join(dir, "ax.jsonl");
+    writeClaim(dir, true);
+    const calls: string[] = [];
+    const helper = {
+      async exec(args: string[]) {
+        calls.push(args[0] ?? "");
+        now += 3_000;
+        return { ok: true, found: false, nodes: [] };
+      },
+    };
+    const held = heldChrome(options);
+    const stopped = options.claimsStopped ? async () => true : held.stopped;
+    try {
+      await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped }, () => true));
+      assert.equal(calls.filter((call) => call === "inspect-open-ax").length, 1, JSON.stringify(options));
+      assert.equal(claimOwned(dir), true, JSON.stringify(options));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("the hold's off reads Chrome's port first and counts it closed only on an lsof answer", async () => {
+  const chrome = { pid: 7, cdp: {} as HeldConnection["cdp"], isClosed: () => false };
+  let ports: number[] | Error = [9, 40];
+  const listen = async () => { if (ports instanceof Error) throw ports; return ports; };
+  const held = await heldForOff(chrome, 7, async () => ({ port: 9 }), listen);
+  assert.ok(held);
+  assert.equal(await held.stopped(), false);
+  ports = [40];
+  assert.equal(await held.stopped(), true);
+  ports = new Error("lsof timed out");
+  await assert.rejects(held.stopped(), /lsof timed out/);
+  assert.equal(await heldForOff(chrome, 7, async () => undefined, listen), undefined);
+  assert.equal(await heldForOff(chrome, 7, async () => { throw new Error("lsof timed out"); }, listen), undefined);
+  assert.equal(await heldForOff({ ...chrome, isClosed: () => true }, 7, async () => ({ port: 9 }), listen), undefined);
+  assert.equal(await heldForOff(chrome, 8, async () => ({ port: 9 }), listen), undefined);
 });
 
 test("a test process refuses to change the switch before any platform return", async () => {

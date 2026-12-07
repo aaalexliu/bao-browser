@@ -192,8 +192,8 @@ const READ_BOX = "(() => { const box = document.getElementById('remote-debugging
 /**
  * Clears the checkbox from inside Chrome, on the debugging connection the hold already has, in a hidden chrome://inspect
  * tab: nothing typed, no window, no focus. The page draws the checkbox disabled until it has Chrome's real state.
- * Turning debugging off can drop this connection, so a send that fails after the click is expected.
- * Done only when `stopped` sees Chrome stop listening.
+ * Turning debugging off can drop this connection, so the click's own reply may never come.
+ * Done only when `stopped` sees Chrome stop listening. An error before the click, or from `stopped`, is a failure.
  */
 export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () => Promise<boolean>): Promise<"done" | "failed"> {
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -217,7 +217,7 @@ export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () =
         await sleep(50);
       }
     } catch {
-      if (!targetId) return "failed";
+      return "failed";
     }
     const deadline = Date.now() + 5_000;
     while (!(await stopped())) {
@@ -232,7 +232,7 @@ export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () =
   }
 }
 
-/** The hold's own Chrome connection, and a check that Chrome has stopped listening. */
+/** The hold's own Chrome connection, and a check that resolves true only on a definite read that Chrome stopped listening. */
 export interface HeldConnection {
   cdp: Pick<CdpSocket, "send">;
   stopped: () => Promise<boolean>;

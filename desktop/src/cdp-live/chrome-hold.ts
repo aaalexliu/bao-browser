@@ -18,8 +18,8 @@ import { appBundleOf } from "../app/host/bundle";
 import { chromeDataPath } from "../chrome-access";
 import type { CurrentChrome } from "./current-chrome";
 import { REMOTE_CHECKBOX } from "./consent";
-import { claimOwned, finishOwnedSwitch, testProcess, turnSwitchOff, writeClaim } from "./debug-switch";
-import { endpointOnPid } from "./endpoint";
+import { claimOwned, finishOwnedSwitch, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
+import { endpointOnPid, listenPorts } from "./endpoint";
 import { shareConnection } from "./shared-connection";
 import { connectCdp } from "./socket";
 import { serveTakeoverHold, type TakeoverHold } from "./takeover-hold";
@@ -719,15 +719,28 @@ async function oneChromePid(root: string): Promise<number | undefined> {
   }
 }
 
+/**
+ * The hold's connection for the off, when it still reaches this Chrome and Chrome's debugging port can be read first.
+ * `stopped` is true only when lsof answers and that port is gone. An lsof failure rejects, so it never clears the claim.
+ */
+export async function heldForOff(
+  chrome: { pid: number; cdp: HeldConnection["cdp"]; isClosed(): boolean } | undefined,
+  pid: number,
+  find: (pid: number) => Promise<{ port: number } | undefined> = endpointOnPid,
+  ports: (pid: number) => Promise<number[]> = listenPorts,
+): Promise<HeldConnection | undefined> {
+  if (!chrome || chrome.pid !== pid || chrome.isClosed()) return undefined;
+  const port = (await find(pid).catch(() => undefined))?.port;
+  if (port === undefined) return undefined;
+  return { cdp: chrome.cdp, stopped: async () => !(await ports(pid)).includes(port) };
+}
+
 /** Turns the switch off only when this hold owns it and Chrome is still the one process we can see. A miss keeps the claim. */
 async function ownedOff(dir: string, root: string, axLog: string, chrome?: CurrentChrome): Promise<void> {
   if (!claimOwned(dir) || testProcess()) return;
   const pid = await oneChromePid(root);
   if (!pid) return;
-  const held = chrome?.pid === pid && !chrome.isClosed()
-    ? { cdp: chrome.cdp, stopped: async () => (await endpointOnPid(pid)) === undefined }
-    : undefined;
-  await finishOwnedSwitch(dir, () => turnSwitchOff(pid, axLog, held));
+  await finishOwnedSwitch(dir, async () => turnSwitchOff(pid, axLog, await heldForOff(chrome, pid)));
 }
 
 async function unpublish(dir: string): Promise<void> {
