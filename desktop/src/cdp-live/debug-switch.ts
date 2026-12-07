@@ -135,13 +135,10 @@ export async function setSwitchByAx(
     } catch {
       return alive(pid) ? "failed" : "unavailable";
     }
+    // An unreadable value is a page still loading: read again until the deadline, never press on it.
     if (box.found) {
       value = String(box.value ?? "");
-      if (checkboxKnown(value) === null) {
-        await closeInspect(helper, pid);
-        return "failed";
-      }
-      break;
+      if (checkboxKnown(value) !== null) break;
     }
     if (Date.now() >= deadline) {
       await closeInspect(helper, pid);
