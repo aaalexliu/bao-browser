@@ -16,14 +16,14 @@ test("the footer shows Update only for a checked release, a refusal shows as a n
   try {
     const url = `http://127.0.0.1:${app.port}`;
     const state = await (await fetch(`${url}/api/state`)).json() as Record<string, unknown>;
-    assert.equal(state.update, null, "a test server runs outside a Bao.app, so it offers no update");
+    assert.deepEqual(state.update, { version: null, off: "no-app" }, "a test server runs outside a Bao.app, so it offers no update");
     const refused = await fetch(`${url}/api/update`, { method: "POST" });
     assert.equal(refused.status, 409);
     assert.deepEqual(await refused.json(), { error: "No update is ready." });
 
     const page = await browser.newPage();
     page.setDefaultTimeout(8_000);
-    let update: unknown = null;
+    let ready: unknown = null;
     let answer: { status: number; json: unknown } | "unreachable" = { status: 200, json: { ok: true } };
     const posts: string[] = [];
     const dialogs: string[] = [];
@@ -31,19 +31,19 @@ test("the footer shows Update only for a checked release, a refusal shows as a n
       dialogs.push(dialog.message());
       void dialog.dismiss();
     });
-    await page.route("**/api/state", (route) => route.fulfill({ json: { ...state, update } }));
+    await page.route("**/api/state", (route) => route.fulfill({ json: { ...state, update: { version: "0.3.7", off: null, checking: null, last: null, ready } } }));
     await page.route("**/api/update", (route) => {
       posts.push(route.request().method());
       if (answer === "unreachable") return route.abort();
       // The server starts the swap and reports it in its state, as Updater.install does.
-      if (answer.status === 200) update = { version: "0.3.8", phase: "installing" };
+      if (answer.status === 200) ready = { version: "0.3.8", phase: "installing" };
       return route.fulfill(answer);
     });
     await page.goto(url);
     await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Nothing running");
     assert.equal(await page.locator("#update-app").count(), 0, "no update, no pill");
 
-    update = { version: "0.3.8", phase: "ready" };
+    ready = { version: "0.3.8", phase: "ready" };
     const pill = page.locator("#rail #update-app");
     await pill.waitFor();
     assert.equal(await pill.innerText(), "Update");

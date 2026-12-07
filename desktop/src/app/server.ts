@@ -175,7 +175,7 @@ export async function startApp(opts: {
           chromeAccess: profileSourceRoot ? { ...chromeFolderAccess(profileSourceRoot), app: askedApp(), certSigned: process.env.BAO_CERT_SIGNED === "1" } : undefined,
           helperApp: bundledHelperApp() || null,
           pendingImport: signInImport.view(),
-          update: updater.view(),
+          update: await updater.status(),
           opened,
           liveSession: readLiveSessionFile(library.root),
         });
@@ -263,6 +263,12 @@ export async function startApp(opts: {
       }
       if (req.method === "POST" && url.pathname === "/api/update/check") {
         if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
+        const body = await readBody(req) as { manual?: unknown } | null;
+        // Check for updates in Settings: starts a check, or joins the one running, and retries a release an earlier check rejected.
+        if (body?.manual === true) {
+          void updater.check({ manual: true });
+          return json(res, { started: true });
+        }
         return json(res, { started: updater.windowShown() });
       }
       if (req.method === "POST" && url.pathname === "/api/mac-permissions") {
