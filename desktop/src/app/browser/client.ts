@@ -202,6 +202,8 @@ function render(focusDetail = true): void {
   const focusedRunGroup = focused?.closest("section")?.getAttribute("aria-label");
   const focusSelector = !focusedNav ? "" : focused?.id ? `#${focused.id}` : focused?.dataset.screen ? `#${focusedNav.id} button[data-screen="${focused.dataset.screen}"]` : "";
   const runsScroll = document.getElementById("runs")?.scrollTop || 0;
+  // WebKit, Bao's window, scrolls the pane to the top when a rebuild replaces it while #main holds focus.
+  const settingsScroll = screen === "settings" && document.getElementById("settings") ? document.getElementById("content")!.scrollTop : 0;
   const runsPlace = shellScreens[shellScreen(screen)].place === "runs";
   const touring = screen === "runs" && Boolean(tourPage) && !initialConnectionError;
   const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.id ? `#${focused.id}` : focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : focused.dataset.tourCopy ? `[data-tour-copy="${focused.dataset.tourCopy}"]` : "" : "";
@@ -242,6 +244,7 @@ function render(focusDetail = true): void {
       : loginsScreen(login);
     rememberReceiptSearch();
     mainEl().innerHTML = body;
+    if (settingsScroll) document.getElementById("content")!.scrollTop = settingsScroll;
   }
   for (const id of settingsDetails) document.getElementById(id)?.setAttribute("open", "");
   for (const [id, value, edited] of settingsDrafts) {
