@@ -143,3 +143,42 @@ test("Settings shows whether Bao can read Google Chrome's folder and offers Set 
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("an open window does not start the Mac helper on each state poll, and Settings still shows a grant change", { timeout: scaledMs(60_000), skip: process.platform !== "darwin" && "the Mac helper runs only on macOS" }, async (t) => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-helper-poll-"));
+  const previous = { HOME: process.env.HOME, BAO_OS_HELPER: process.env.BAO_OS_HELPER };
+  Object.assign(process.env, { HOME: home, BAO_OS_HELPER: __filename });
+  // Each exec is one BaoOSHelper process and one TCC check. The test flips the grant the way System Settings would.
+  let accessibility = false;
+  let launches = 0;
+  t.mock.method(MacOsHelper.prototype, "exec", async () => {
+    launches += 1;
+    return { ok: true, accessibility };
+  });
+  const app = await startApp({ home: path.join(home, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let polls = 0;
+    page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/state") polls += 1; });
+    await page.goto(`http://127.0.0.1:${app.port}`);
+    await page.locator('#rail [data-place="runs"]').click();
+    const start = polls;
+    while (polls < start + 6) await page.waitForRequest("**/api/state");
+    assert.ok(launches <= 2, `${launches} helper launches over ${polls} state polls on Runs`);
+
+    await page.locator('#rail [data-place="settings"]').click();
+    const grant = page.locator(".settings-row", { hasText: "Device Control and Data Access" }).locator(".settings-permission");
+    await grant.filter({ hasText: /^Not allowed$/ }).waitFor();
+    accessibility = true;
+    await grant.filter({ hasText: /^✓ Allowed$/ }).waitFor({ timeout: scaledMs(8_000) });
+  } finally {
+    await browser.close();
+    await app.close();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(home, { recursive: true, force: true });
+  }
+});
