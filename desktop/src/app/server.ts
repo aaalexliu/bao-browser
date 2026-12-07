@@ -118,18 +118,20 @@ export async function startApp(opts: {
   const updater = startUpdater({ app: appBundleOf(__filename), ...opts.update, busy });
   let opened: OpenedView | null = null;
   let receiptRequest = 0;
-  /** The last grant read, kept while it is in flight too, so polls from every window share one helper process. */
-  let helperRead: { at: number; report: Promise<unknown> } | undefined;
-  /** Each read starts a BaoOSHelper process and a TCC check, so a read younger than maxAgeMs answers instead. */
+  /** The last grant read. Polls from every window share it while it runs, and `doneAt` is unset until it ends. */
+  let helperRead: { report: Promise<unknown>; doneAt?: number } | undefined;
+  /** Each read starts a BaoOSHelper process and a TCC check, so a running read, or one that ended under maxAgeMs ago, answers instead. */
   function readHelperReport(maxAgeMs: number): Promise<unknown> {
-    if (helperRead && Date.now() - helperRead.at < maxAgeMs) return helperRead.report;
+    if (helperRead && (helperRead.doneAt === undefined || Date.now() - helperRead.doneAt < maxAgeMs)) return helperRead.report;
     const app = bundledHelperApp();
     if (process.platform !== "darwin" || !app) return Promise.resolve(undefined);
     const report = new MacOsHelper(app).exec(["permissions-ax"]).catch((err) => ({
       ok: false,
       error: err instanceof Error ? err.message : String(err),
     }));
-    helperRead = { at: Date.now(), report };
+    const read: { report: Promise<unknown>; doneAt?: number } = { report };
+    void report.then(() => { read.doneAt = Date.now(); });
+    helperRead = read;
     return report;
   }
 

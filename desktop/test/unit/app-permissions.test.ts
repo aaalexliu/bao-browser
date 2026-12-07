@@ -3,8 +3,10 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { startApp } from "../../src/app/server";
 import type { HelperStatus } from "../../src/helper-capabilities";
+import { GRANTS_SHOWN_HEADER } from "../../src/app/browser/state-poll";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
@@ -162,10 +164,25 @@ test("an open window does not start the Mac helper on each state poll, and Setti
     let polls = 0;
     page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/state") polls += 1; });
     await page.goto(`http://127.0.0.1:${app.port}`);
-    await page.locator('#rail [data-place="runs"]').click();
-    const start = polls;
-    while (polls < start + 6) await page.waitForRequest("**/api/state");
-    assert.ok(launches <= 2, `${launches} helper launches over ${polls} state polls on Runs`);
+    const idle = async () => {
+      const start = polls;
+      while (polls < start + 6) await page.waitForRequest("**/api/state");
+    };
+    // A new Library opens on the welcome tour, in place of Runs.
+    await page.locator("#welcome-tour").waitFor();
+    await idle();
+    assert.equal(launches, 1, `${launches} helper launches over ${polls} state polls on the tour's first page`);
+
+    await page.locator('#welcome-tour [data-tour="next"]').click();
+    await page.locator('#welcome-tour [data-tour="next"]').click();
+    await page.locator('#welcome-tour [data-grant="accessibility"]').waitFor();
+    // Logins opens from Settings. The tour keeps its page, but shows only on Runs.
+    await page.locator('#rail [data-place="settings"]').click();
+    await page.locator("#import-login").click();
+    await page.locator("#welcome-tour").waitFor({ state: "detached" });
+    const left = launches;
+    await idle();
+    assert.equal(launches, left, `${launches - left} helper launches over 6 state polls on Logins, after the tour's Permissions page`);
 
     await page.locator('#rail [data-place="settings"]').click();
     const grant = page.locator(".settings-row", { hasText: "Device Control and Data Access" }).locator(".settings-permission");
@@ -174,6 +191,44 @@ test("an open window does not start the Mac helper on each state poll, and Setti
     await grant.filter({ hasText: /^✓ Allowed$/ }).waitFor({ timeout: scaledMs(8_000) });
   } finally {
     await browser.close();
+    await app.close();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("state polls share one helper read while it runs, however long it takes", { timeout: scaledMs(60_000), skip: process.platform !== "darwin" && "the Mac helper runs only on macOS" }, async (t) => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-helper-read-"));
+  const previous = { HOME: process.env.HOME, BAO_OS_HELPER: process.env.BAO_OS_HELPER };
+  Object.assign(process.env, { HOME: home, BAO_OS_HELPER: __filename });
+  let launches = 0;
+  let finish!: () => void;
+  const running = new Promise<void>((resolve) => { finish = resolve; });
+  t.mock.method(MacOsHelper.prototype, "exec", async () => {
+    launches += 1;
+    await running;
+    return { ok: true, accessibility: true };
+  });
+  const app = await startApp({ home: path.join(home, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  try {
+    const settingsPoll = () => fetch(`http://127.0.0.1:${app.port}/api/state`, { headers: { [GRANTS_SHOWN_HEADER]: "1" } })
+      .then((res) => res.json() as Promise<{ helper: HelperStatus }>);
+    const first = settingsPoll();
+    // Longer than the age a Settings poll accepts, while the first read still runs.
+    await sleep(5_500);
+    const second = settingsPoll();
+    // Give the second poll time to reach the server before the first read ends.
+    await sleep(500);
+    finish();
+    const answers = await Promise.all([first, second]);
+    assert.deepEqual(answers.map((state) => state.helper.accessibility), [true, true]);
+    assert.equal(launches, 1);
+    assert.equal((await settingsPoll()).helper.accessibility, true);
+    assert.equal(launches, 1, "a read that just ended answers the next Settings poll");
+  } finally {
     await app.close();
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];

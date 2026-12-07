@@ -124,7 +124,7 @@ async function loadState(): Promise<void> {
   } catch { /* private mode */ }
   stateError = "";
   // Settings and the tour's Permissions page draw the Mac grants. Elsewhere the server answers with the grants it last read.
-  const grantsShown = screen === "settings" || tourPage === "permissions";
+  const grantsShown = screen === "settings" || (screen === "runs" && tourPage === "permissions");
   const response = await fetch("/api/state", grantsShown ? { headers: { [GRANTS_SHOWN_HEADER]: "1" } } : undefined);
   if (!response.ok) {
     const answer = await response.json().catch(() => ({})) as { error?: unknown };
