@@ -29,8 +29,28 @@ const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
 /** The least time between the start of one check and a check the window coming to the front asks for. */
 const FRONT_CHECK_GAP_MS = 5 * 60 * 1000;
 
-/** What /api/state reports. Null means no update to offer. */
-export type UpdateView = { version: string; phase: "ready" | "installing" } | null;
+/**
+ * Why this Bao never updates itself: it runs outside a Bao.app, it lacks the release signature (a `bao dev signing` or
+ * ad-hoc build), Bao cannot write the app or its folder, or no Bao window started this server.
+ */
+export type UpdateOff = "no-app" | "unsigned" | "read-only" | "no-window";
+
+/** A newer release, downloaded and checked, that Update installs. */
+export interface ReadyUpdate { version: string; phase: "ready" | "installing" }
+
+/** What /api/state reports, for the Update pill and Settings. */
+export type UpdateStatus =
+  | { version: string | null; off: UpdateOff }
+  | {
+    /** The running app's version, or null when its Info.plist names none. */
+    version: string | null;
+    off: null;
+    /** The check running now, with the newer release it downloads and checks once it found one. */
+    checking: { downloading: string | null } | null;
+    /** When the last check ended, and the error that stopped it, or null when it found no newer release to fetch. */
+    last: { at: number; error: string | null } | null;
+    ready: ReadyUpdate | null;
+  };
 
 /** The checks that need macOS signing tools. Tests replace them. */
 export interface Trust {
@@ -75,9 +95,12 @@ export interface UpdaterOptions {
 }
 
 export interface Updater {
-  view(): UpdateView;
-  /** Looks for a newer release, then downloads and checks it. Resolves once that attempt ends. */
-  check(): Promise<void>;
+  status(): Promise<UpdateStatus>;
+  /**
+   * Looks for a newer release, then downloads and checks it. Resolves once that attempt ends. A manual check, which the
+   * owner asked for in Settings, also retries a release an earlier check rejected.
+   */
+  check(how?: { manual: boolean }): Promise<void>;
   /**
    * The window came to the front. Starts a check unless one started in the last five minutes; true when it started one.
    * Node's timers do not count time the Mac sleeps, so this is what finds a release after a wake.
@@ -87,6 +110,9 @@ export interface Updater {
   install(): { ok: true } | { ok: false; error: string };
   close(): void;
 }
+
+/** Whether this server can update its app: the window pid the swap waits for, or why not. */
+type Eligibility = { pid: number; off: null } | { pid?: undefined; off: UpdateOff };
 
 interface Asset {
   url: string;
@@ -108,11 +134,18 @@ function asUrl(source: string): URL {
   return /^(https?|file):\/\//.test(source) ? new URL(source) : pathToFileURL(path.resolve(source));
 }
 
+/** fetch, with a network failure named: fetch itself says only "fetch failed". */
+async function get(url: URL): Promise<Response> {
+  return fetch(url).catch((err: Error & { cause?: { code?: string; message?: string } }) => {
+    throw new Error(`Bao could not reach ${url.host}: ${err.cause?.code || err.cause?.message || err.message}`);
+  });
+}
+
 async function readRelease(source: string): Promise<{ version: string; asset: Asset; base: URL }> {
   const base = asUrl(source);
   const text = base.protocol === "file:"
     ? await readFile(fileURLToPath(base), "utf8")
-    : await fetch(base).then((res) => {
+    : await get(base).then((res) => {
       if (!res.ok) throw new Error(`${base}: HTTP ${res.status}`);
       return res.text();
     });
@@ -141,7 +174,7 @@ async function download(asset: Asset, version: string, base: URL, downloads: str
     if (url.protocol === "file:") {
       await pipeline(createReadStream(fileURLToPath(url)), createWriteStream(part));
     } else {
-      const res = await fetch(url);
+      const res = await get(url);
       if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
       await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), createWriteStream(part));
     }
@@ -217,9 +250,13 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   let checking: Promise<void> | undefined;
   const now = opts.now || Date.now;
   let lastCheck = -Infinity;
-  let eligible: Promise<number | undefined> | undefined;
-  /** A version whose download failed its checks. It is not fetched again by this process. */
-  let rejected: string | undefined;
+  /** How the last check ended. */
+  let last: { at: number; error: string | null } | undefined;
+  /** The newer release the running check downloads and checks. */
+  let downloading: string | undefined;
+  let eligible: Promise<Eligibility> | undefined;
+  /** A version whose download failed its checks, and why. Only a manual check fetches it again. */
+  let rejected: { version: string; error: string } | undefined;
   let timer: NodeJS.Timeout | undefined;
 
   // Only a folder Bao can write holds a stage. macOS runs a downloaded copy from a read-only AppTranslocation folder
@@ -234,21 +271,26 @@ export function startUpdater(opts: UpdaterOptions): Updater {
    * The window pid to wait for, when this server can update app: a Developer ID release, in a folder this user can write,
    * running under its own window. A dev build never updates itself.
    */
-  function updatable(running: string): Promise<number | undefined> {
+  function updatable(running: string): Promise<Eligibility> {
     eligible ??= trust.releaseSigned(running, false).then(async (signed) => {
-      if (!signed || !writable(running)) return undefined;
-      return opts.appPid ?? await windowPid(running);
+      if (!signed) return { off: "unsigned" };
+      if (!writable(running)) return { off: "read-only" };
+      const pid = opts.appPid ?? await windowPid(running);
+      return pid ? { pid, off: null } : { off: "no-window" };
     });
     return eligible;
   }
 
   async function attempt(): Promise<void> {
     if (!app || installing()) return;
-    const pid = await updatable(app);
+    const { pid } = await updatable(app);
     if (!pid) return;
     const current = appVersion(app);
+    if (!current) throw new Error(`${app} names no version in its Info.plist`);
     const { version, asset, base } = await readRelease(feed);
-    if (!current || !newer(version, current) || version === rejected || update?.version === version) return;
+    if (!newer(version, current) || update?.version === version) return;
+    if (rejected?.version === version) throw new Error(rejected.error);
+    downloading = version;
     const zip = await download(asset, version, base, downloads);
     const stage = await mkdtemp(path.join(path.dirname(app), STAGE_PREFIX));
     try {
@@ -261,8 +303,8 @@ export function startUpdater(opts: UpdaterOptions): Updater {
         : !await trust.notarized(staged) ? "is not notarized"
         : "";
       if (problem) {
-        rejected = version;
-        throw new Error(`the download of Bao ${version} ${problem}`);
+        rejected = { version, error: `the download of Bao ${version} ${problem}` };
+        throw new Error(rejected.error);
       }
     } catch (err) {
       await rm(stage, { recursive: true, force: true });
@@ -278,10 +320,22 @@ export function startUpdater(opts: UpdaterOptions): Updater {
     if (replaced) await rm(replaced, { recursive: true, force: true });
   }
 
-  function check(): Promise<void> {
+  function check(how?: { manual: boolean }): Promise<void> {
+    // A running check that has not read release.json yet retries too.
+    if (how?.manual) rejected = undefined;
     if (!checking) {
       lastCheck = now();
-      checking = attempt().catch((err) => log(err instanceof Error ? err.message : String(err))).finally(() => { checking = undefined; });
+      checking = attempt().then(
+        () => { last = { at: now(), error: null }; },
+        (err) => {
+          const error = err instanceof Error ? err.message : String(err);
+          last = { at: now(), error };
+          log(error);
+        },
+      ).finally(() => {
+        checking = undefined;
+        downloading = undefined;
+      });
     }
     return checking;
   }
@@ -295,7 +349,19 @@ export function startUpdater(opts: UpdaterOptions): Updater {
   }
 
   return {
-    view: () => (update ? { version: update.version, phase: update.phase } : null),
+    async status() {
+      const version = app ? appVersion(app) ?? null : null;
+      if (!app) return { version, off: "no-app" };
+      const { off } = await updatable(app);
+      if (off) return { version, off };
+      return {
+        version,
+        off: null,
+        checking: checking ? { downloading: downloading ?? null } : null,
+        last: last ?? null,
+        ready: update ? { version: update.version, phase: update.phase } : null,
+      };
+    },
     check,
     windowShown() {
       if (!app || checking || now() - lastCheck < FRONT_CHECK_GAP_MS) return false;

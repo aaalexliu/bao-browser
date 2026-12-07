@@ -9,7 +9,7 @@ type ReceiptView = Omit<ReturnType<typeof inspectRunView>, "live" | "latest" | "
 import type { BrowserPick, RunRoute } from "../../profiles/browser-pick";
 import type { FileTransfer } from "../../engines/agent-browser-files";
 import type { RunRecordIndex } from "../host/step-record-view";
-import type { UpdateView } from "../host/update";
+import type { ReadyUpdate, UpdateStatus } from "../host/update";
 import { ROUTE_LABELS } from "../../profiles/route-labels";
 import { shellPlaces, shellScreen, shellScreens, type Screen } from "./shell-navigation";
 import type { ImportLoginError } from "../../login-import/site-login-error";
@@ -83,8 +83,8 @@ export interface ShellState {
   chromeAccess?: import("../../chrome-access").ChromeAccess & { app?: string; certSigned?: boolean };
   runs?: RunSummary[];
   pendingImport?: ImportPending | null;
-  /** A newer release, downloaded and checked, that Update installs. */
-  update?: UpdateView;
+  /** In-app updates: the Update pill shows its ready release, and Settings the rest. */
+  update?: UpdateStatus;
 }
 
 export interface CommandItem {
@@ -201,7 +201,7 @@ export function rail(state: ShellState, screen: Screen = "runs"): string {
   const current = shellScreens[shellScreen(screen)].place;
   return `<button id="sidebar-close" type="button" aria-label="Close sidebar">Close</button>
     <nav aria-label="Places">${shellPlaces.map((place) => `<button type="button" data-place="${place.id}" data-screen="${place.screen}"${current === place.id ? ` class="on" aria-current="page"` : ""}>${icon(place.icon)} <span>${place.label}</span>${place.id === "runs" ? `<span class="place-count" id="attention" data-count="${count}" aria-label="${needsYouText(count, Boolean(state.runs?.length))}">${count || ""}</span>` : ""}</button>`).join("")}</nav>
-    ${updatePill(state.update)}<div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button></div>`;
+    ${updatePill(state.update?.off === null ? state.update.ready : null)}<div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button></div>`;
 }
 
 /**
@@ -209,7 +209,7 @@ export function rail(state: ShellState, screen: Screen = "runs"): string {
  * checked, with the note a refused click writes under it. While installing it stays focusable, so a keyboard owner
  * keeps their place; the client ignores its clicks.
  */
-function updatePill(update: UpdateView | undefined): string {
+function updatePill(update: ReadyUpdate | null): string {
   if (!update) return "";
   const installing = update.phase === "installing";
   return `<div class="update-slot"><button type="button" id="update-app" class="update-pill" title="Bao ${esc(update.version)} is ready. Bao restarts to install it."${installing ? ' aria-disabled="true"' : ""}>${icon("update")}${installing ? "Updating…" : "Update"}</button><p id="update-note" class="update-note" role="status"></p></div>`;

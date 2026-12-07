@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +10,7 @@ import type { TestContext } from "node:test";
 import { appVersion } from "../../src/app/host/bundle";
 import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
-import { macTrust, startUpdater, SWAP_SCRIPT, type Trust, type UpdaterOptions } from "../../src/app/host/update";
+import { macTrust, startUpdater, SWAP_SCRIPT, type Trust, type Updater, type UpdaterOptions, type UpdateStatus } from "../../src/app/host/update";
 import { openRunningChrome } from "../../src/extension/running-chrome";
 import { pinTestBrowser } from "../../src/launch";
 import { ownerChrome, stripWhen } from "../support/owner-chrome";
@@ -81,6 +82,12 @@ function trust(app: string, running: boolean, download = { signed: true, notariz
   };
 }
 
+/** The release the Update pill offers, or null. */
+async function ready(u: Updater) {
+  const status = await u.status();
+  return status.off === null ? status.ready : null;
+}
+
 function updater(s: Setup, extra: Partial<UpdaterOptions>) {
   const lines: string[] = [];
   const u = startUpdater({ app: s.app, feed: s.feed, downloads: s.downloads, appPid: process.pid, log: (line) => lines.push(line), ...extra });
@@ -93,7 +100,7 @@ test("a dev-signed Bao offers no update, even when a newer release exists", asyn
   const { u } = updater(s, { trust: trust(s.app, false) });
   t.after(() => u.close());
   await u.check();
-  assert.equal(u.view(), null);
+  assert.deepEqual(await u.status(), { version: "0.3.6", off: "unsigned" }, "Settings says this build gets no in-app updates");
   assert.equal(existsSync(s.downloads), false, "nothing is downloaded");
 });
 
@@ -101,10 +108,11 @@ test("a release Bao offers no update when the newest release is the same version
   for (const release of ["0.3.6", "0.3.5", "0.2.9"]) {
     const s = setup("0.3.6", release);
     t.after(() => rmSync(s.root, { recursive: true, force: true }));
-    const { u } = updater(s, { trust: trust(s.app, true) });
+    const { u } = updater(s, { trust: trust(s.app, true), now: () => 1_000 });
     t.after(() => u.close());
+    assert.deepEqual(await u.status(), { version: "0.3.6", off: null, checking: null, last: null, ready: null }, "not checked yet");
     await u.check();
-    assert.equal(u.view(), null, `release ${release}`);
+    assert.deepEqual(await u.status(), { version: "0.3.6", off: null, checking: null, last: { at: 1_000, error: null }, ready: null }, `release ${release}: up to date`);
     assert.equal(existsSync(s.downloads), false, `release ${release} is not downloaded`);
   }
 });
@@ -131,7 +139,7 @@ test("a release Bao starts from a folder it cannot list or write, and offers no 
   const { u } = updater(s, { trust: trust(s.app, true) });
   t.after(() => u.close());
   await u.check();
-  assert.equal(u.view(), null);
+  assert.equal(await ready(u), null);
   assert.equal(existsSync(s.downloads), false, "nothing is downloaded");
 });
 
@@ -141,7 +149,7 @@ test("a release Bao offers a newer release once its download passes every check"
   const { u } = updater(s, { trust: trust(s.app, true) });
   t.after(() => u.close());
   await u.check();
-  assert.deepEqual(u.view(), { version: "0.3.10", phase: "ready" });
+  assert.deepEqual(await ready(u), { version: "0.3.10", phase: "ready" });
   assert.deepEqual(readdirSync(s.downloads), ["Bao-0.3.10-darwin-arm64.zip"]);
 });
 
@@ -211,12 +219,78 @@ test("a download that fails a check is never offered", { skip: needsDitto }, asy
     const { u, lines } = updater(s, { trust: trust(s.app, true, download) });
     t.after(() => u.close());
     await u.check();
-    assert.equal(u.view(), null, name);
+    assert.equal(await ready(u), null, name);
     assert.equal(lines.length, 1, `${name}: one line says why`);
+    assert.equal((await u.status() as UpdateStatus & { off: null }).last?.error, lines[0], `${name}: Settings shows the same reason`);
     assert.deepEqual(readdirSync(path.dirname(s.app)), ["Bao.app"], `${name}: no unpacked copy is left beside the app`);
     assert.equal(u.install().ok, false, name);
     assert.equal(appVersion(s.app), "0.3.6", name);
   }
+});
+
+// A check skips a release it rejected, so without this the owner could not get past a bad download short of restarting Bao.
+test("a manual check retries a release that an earlier check rejected", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+  const s = setup("0.3.6", "0.3.7");
+  const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
+  process.env.HOME = s.root;
+  process.env.BAO_UPDATE_RELEASE = s.feed;
+  let clock = Date.now();
+  const download = { signed: true, notarized: false };
+  const lines: string[] = [];
+  const app = await startApp({
+    home: path.join(s.root, "bao"),
+    extensionHost: false,
+    chromeProfilesRoot: path.join(s.root, "profiles"),
+    update: { app: s.app, downloads: s.downloads, trust: trust(s.app, true, download), appPid: process.pid, log: (line) => lines.push(line), now: () => clock },
+  });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    for (const [name, value] of [["HOME", previous.home], ["BAO_UPDATE_RELEASE", previous.feed]] as const) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    rmSync(s.root, { recursive: true, force: true });
+  });
+  const url = `http://127.0.0.1:${app.port}`;
+  const page = await browser.newPage();
+  page.setDefaultTimeout(scaledMs(8_000));
+  await page.goto(url);
+  await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Nothing running");
+  // The window's first check of this run finds 0.3.7 and rejects it: Gatekeeper refuses the download.
+  assert.deepEqual(await (await fetch(`${url}/api/update/check`, { method: "POST" })).json(), { started: true });
+  const deadline = Date.now() + scaledMs(20_000);
+  while (!lines.includes("the download of Bao 0.3.7 is not notarized")) {
+    assert.ok(Date.now() < deadline, "the first check rejects 0.3.7");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(await page.locator("#update-app").count(), 0, "a rejected release shows no pill");
+
+  // Whatever made the download fail is fixed, and the five minutes between window checks have passed.
+  download.notarized = true;
+  clock += 5 * 60 * 1000;
+  const asked = await fetch(`${url}/api/update/check`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ manual: true }) });
+  assert.equal(asked.status, 200);
+  await page.waitForFunction(
+    (title) => document.querySelector("#update-app")?.getAttribute("title") === title,
+    "Bao 0.3.7 is ready. Bao restarts to install it.",
+  );
+});
+
+test("a check that cannot reach the release feed says which host it could not reach", async (t) => {
+  const s = setup("0.3.6", "0.3.6");
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
+  // A port that was just free and now has no listener.
+  const closed = createServer();
+  await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const { port } = closed.address() as AddressInfo;
+  await new Promise((resolve) => closed.close(resolve));
+  const { u } = updater(s, { trust: trust(s.app, true), feed: `http://127.0.0.1:${port}/release.json` });
+  t.after(() => u.close());
+  await u.check();
+  const status = await u.status() as UpdateStatus & { off: null };
+  assert.equal(status.last?.error, `Bao could not reach 127.0.0.1:${port}: ECONNREFUSED`);
+  assert.equal(status.ready, null);
 });
 
 test("Update waits for Bao to quit, swaps the app, and opens the new one", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
@@ -231,7 +305,7 @@ test("Update waits for Bao to quit, swaps the app, and opens the new one", { ski
   t.after(() => u.close());
   await u.check();
   assert.deepEqual(u.install(), { ok: true });
-  assert.deepEqual(u.view(), { version: "0.3.7", phase: "installing" });
+  assert.deepEqual(await ready(u), { version: "0.3.7", phase: "installing" });
   const deadline = Date.now() + scaledMs(20_000);
   while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
     assert.ok(Date.now() < deadline, "the swap finishes");
@@ -294,15 +368,16 @@ test("a check still running when Update is clicked leaves the chosen update alon
   });
   t.after(() => u.close());
   await u.check();
-  assert.deepEqual(u.view(), { version: "0.3.7", phase: "ready" });
+  assert.deepEqual(await ready(u), { version: "0.3.7", phase: "ready" });
   publish(s, "0.3.8");
   hold = true;
   const second = u.check();
   await checking;
+  assert.deepEqual((await u.status() as UpdateStatus & { off: null }).checking, { downloading: "0.3.8" }, "Settings shows the download");
   assert.deepEqual(u.install(), { ok: true });
   release();
   await second;
-  assert.deepEqual(u.view(), { version: "0.3.7", phase: "installing" });
+  assert.deepEqual(await ready(u), { version: "0.3.7", phase: "installing" });
   const deadline = Date.now() + scaledMs(20_000);
   while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
     assert.ok(Date.now() < deadline, "the swap finishes");
@@ -319,7 +394,7 @@ test("Update refuses while work would be cut off, says why, and leaves the app a
   t.after(() => u.close());
   await u.check();
   assert.deepEqual(u.install(), { ok: false, error: "Finish the work first." });
-  assert.deepEqual(u.view(), { version: "0.3.7", phase: "ready" });
+  assert.deepEqual(await ready(u), { version: "0.3.7", phase: "ready" });
   assert.equal(quit, 0);
   assert.equal(appVersion(s.app), "0.3.6");
 });
@@ -355,11 +430,12 @@ async function call(port: number, method: string, route: string, body?: unknown)
 /** Waits for the server's first update check, ten seconds after it starts, to offer version. */
 async function offered(port: number, version: string): Promise<void> {
   const deadline = Date.now() + scaledMs(30_000);
-  while ((await call(port, "GET", "/api/state")).body.update === null) {
+  const pill = async () => ((await call(port, "GET", "/api/state")).body.update as UpdateStatus & { off: null }).ready;
+  while (await pill() === null) {
     assert.ok(Date.now() < deadline, "the app offers the update");
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  assert.deepEqual((await call(port, "GET", "/api/state")).body.update, { version, phase: "ready" });
+  assert.deepEqual(await pill(), { version, phase: "ready" });
 }
 
 const SIGN_IN_REFUSAL = { status: 409, body: { error: "Finish or cancel the sign-in import first. Updating restarts Bao." } };
