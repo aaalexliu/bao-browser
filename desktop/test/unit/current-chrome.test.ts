@@ -302,6 +302,25 @@ test("current Chrome reports a missing checkbox and audits only actual presses",
   }
 });
 
+test("a checkbox that first reads neither on nor off is read again on the page Bao opened, not opened a second time", async () => {
+  const f = await fixture();
+  const exec = f.deps.helper!.exec;
+  let reads = 0;
+  f.deps.helper!.exec = async (args, timeout) => {
+    if (args[0] !== "checkbox-read") return exec(args, timeout);
+    reads += 1;
+    return reads <= 2 ? { ok: true, found: true, value: "" } : exec(args, timeout);
+  };
+  try {
+    const chrome = await currentChrome.openCurrentChrome(f.options, f.deps);
+    assert.equal(f.state.on, true);
+    assert.equal(f.state.connected, true);
+    assert.equal(f.state.helperCalls.filter(call => call[0] === "inspect-open-ax").length, 1);
+    assert.equal(f.state.helperCalls.filter(call => call[0] === "checkbox-set").length, 1);
+    chrome.detach();
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
 test("startup reports a missing checkbox without launching a read after the deadline", async (t) => {
   const f = await fixture();
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });

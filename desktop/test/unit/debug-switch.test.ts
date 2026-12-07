@@ -278,6 +278,30 @@ test("an empty checkbox value does not finish the off or clear the claim", async
   }
 });
 
+test("an off waits past an empty checkbox value on the page it opened and finishes", async () => {
+  const dir = await scratchDir("bao-switch-empty-then-on-");
+  const axLog = path.join(dir, "ax.jsonl");
+  writeClaim(dir, true);
+  const values = ["", "", "1", "0"];
+  const calls: string[] = [];
+  const helper = {
+    async exec(args: string[]) {
+      calls.push(args[0] ?? "");
+      if (args[0] === "checkbox-read") return { ok: true, found: true, value: values.shift() ?? "0" };
+      if (args[0] === "checkbox-set") return { ok: true, found: true, pressed: true };
+      return { ok: true, found: false, nodes: [] };
+    },
+  };
+  try {
+    await finishOwnedSwitch(dir, () => setSwitchByAx(helper, 7, false, axLog, () => true));
+    assert.equal(calls.filter((call) => call === "inspect-open-ax").length, 1);
+    assert.equal(calls.filter((call) => call === "checkbox-set").length, 1);
+    assert.equal(readClaim(dir), undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("an empty checkbox value does not claim the switch or press it on", async () => {
   const root = await scratchDir("bao-switch-empty-on-");
   const dir = holdDir(root);
