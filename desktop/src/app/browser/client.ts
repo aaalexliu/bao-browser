@@ -469,13 +469,24 @@ function bind(): void {
     if (update.getAttribute("aria-disabled") === "true") return;
     updateNote = "";
     if (note) note.textContent = "";
-    const response = await fetch("/api/update", { method: "POST" }).catch(() => null);
-    if (!response?.ok) {
-      const body = await response?.json().catch(() => null) as { error?: string } | null;
-      updateNote = body?.error || "Bao could not start the update. Try again.";
-      if (note) note.textContent = updateNote;
-    }
+    updateNote = await startUpdate();
+    if (note) note.textContent = updateNote;
     // The server's state says Updating… once it starts, and drops a pill whose update is gone.
+    renderKey = "";
+    await refresh().catch(() => undefined);
+  };
+  const settingsUpdate = document.getElementById("settings-update");
+  if (settingsUpdate) settingsUpdate.onclick = async () => {
+    settingsFeedback = await startUpdate();
+    renderKey = "";
+    await refresh().catch(() => undefined);
+  };
+  const checkUpdates = document.getElementById("check-updates");
+  if (checkUpdates) checkUpdates.onclick = async () => {
+    if (checkUpdates.getAttribute("aria-disabled") === "true") return;
+    const asked = await fetch("/api/update/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ manual: true }) }).catch(() => null);
+    settingsFeedback = asked?.ok ? "" : "Bao could not check for updates. Try again.";
+    // The state poll then shows the check running and what it found.
     renderKey = "";
     await refresh().catch(() => undefined);
   };
@@ -1143,6 +1154,13 @@ const statePoller = createStatePoller({
   visible: () => document.visibilityState === "visible",
 });
 document.addEventListener("visibilitychange", statePoller.visibilityChanged);
+/** Asks the server to install the ready update: "" once it started, or why it did not. */
+async function startUpdate(): Promise<string> {
+  const response = await fetch("/api/update", { method: "POST" }).catch(() => null);
+  if (response?.ok) return "";
+  const body = await response?.json().catch(() => null) as { error?: string } | null;
+  return body?.error || "Bao could not start the update. Try again.";
+}
 /** The window came to the front: the server looks for a newer release, at most once every five minutes. */
 function windowShown(): void {
   if (document.visibilityState === "visible") void fetch("/api/update/check", { method: "POST" }).catch(() => undefined);
