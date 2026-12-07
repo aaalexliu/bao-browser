@@ -219,6 +219,55 @@ test("a download that fails a check is never offered", { skip: needsDitto }, asy
   }
 });
 
+// A check skips a release it rejected, so without this the owner could not get past a bad download short of restarting Bao.
+test("a manual check retries a release that an earlier check rejected", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+  const s = setup("0.3.6", "0.3.7");
+  const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
+  process.env.HOME = s.root;
+  process.env.BAO_UPDATE_RELEASE = s.feed;
+  let clock = Date.now();
+  const download = { signed: true, notarized: false };
+  const lines: string[] = [];
+  const app = await startApp({
+    home: path.join(s.root, "bao"),
+    extensionHost: false,
+    chromeProfilesRoot: path.join(s.root, "profiles"),
+    update: { app: s.app, downloads: s.downloads, trust: trust(s.app, true, download), appPid: process.pid, log: (line) => lines.push(line), now: () => clock },
+  });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    for (const [name, value] of [["HOME", previous.home], ["BAO_UPDATE_RELEASE", previous.feed]] as const) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    rmSync(s.root, { recursive: true, force: true });
+  });
+  const url = `http://127.0.0.1:${app.port}`;
+  const page = await browser.newPage();
+  page.setDefaultTimeout(scaledMs(8_000));
+  await page.goto(url);
+  await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Nothing running");
+  // The window's first check of this run finds 0.3.7 and rejects it: Gatekeeper refuses the download.
+  assert.deepEqual(await (await fetch(`${url}/api/update/check`, { method: "POST" })).json(), { started: true });
+  const deadline = Date.now() + scaledMs(20_000);
+  while (!lines.includes("the download of Bao 0.3.7 is not notarized")) {
+    assert.ok(Date.now() < deadline, "the first check rejects 0.3.7");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(await page.locator("#update-app").count(), 0, "a rejected release shows no pill");
+
+  // Whatever made the download fail is fixed, and the five minutes between window checks have passed.
+  download.notarized = true;
+  clock += 5 * 60 * 1000;
+  const asked = await fetch(`${url}/api/update/check`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ manual: true }) });
+  assert.equal(asked.status, 200);
+  await page.waitForFunction(
+    (title) => document.querySelector("#update-app")?.getAttribute("title") === title,
+    "Bao 0.3.7 is ready. Bao restarts to install it.",
+  );
+});
+
 test("Update waits for Bao to quit, swaps the app, and opens the new one", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
