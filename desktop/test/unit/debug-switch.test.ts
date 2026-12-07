@@ -16,10 +16,13 @@ import {
   finishOwnedSwitch,
   readClaim,
   setSwitchByAx,
+  switchOff,
   turnSwitchOff,
   writeClaim,
+  type HeldConnection,
 } from "../../src/cdp-live/debug-switch";
 import { REMOTE_CHECKBOX } from "../../src/cdp-live/consent";
+import { INSPECT_URL } from "../../src/cdp-live/ax";
 
 async function scratchDir(prefix: string): Promise<string> {
   return realpath(await mkdtemp(path.join(tmpdir(), prefix)));
@@ -105,6 +108,77 @@ test("the switch moves by pid through the checkbox, and a dead pid is not a succ
     calls.length = 0;
     assert.equal(await setSwitchByAx(helper, 7, false, axLog, () => true), "done");
     assert.equal(calls.some((call) => call[0] === "checkbox-set"), false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** A Chrome connection whose chrome://inspect page draws the checkbox disabled first, as Chrome 158 does, then on. */
+function heldChrome(options: { createFails?: boolean } = {}) {
+  const sent: { method: string; params: Record<string, unknown> }[] = [];
+  let listening = true;
+  let reads = 0;
+  const cdp = {
+    async send(method: string, params: Record<string, unknown> = {}) {
+      sent.push({ method, params });
+      if (method === "Target.createTarget") {
+        if (options.createFails) throw new Error("cdp closed");
+        return { targetId: "inspect" };
+      }
+      if (method === "Target.attachToTarget") return { sessionId: "s" };
+      if (method === "Runtime.evaluate" && String(params.expression).includes(".click()")) {
+        listening = false;
+        throw new Error("Session with given id not found.");
+      }
+      if (method === "Runtime.evaluate") {
+        reads += 1;
+        return { result: { value: reads === 1 ? { checked: false, disabled: true } : { checked: listening, disabled: false } } };
+      }
+      return {};
+    },
+  } as unknown as HeldConnection["cdp"];
+  return { sent, cdp, stopped: async () => !listening };
+}
+
+test("the off with the hold's live connection types nothing into the screen and clears the claim", async () => {
+  const dir = await scratchDir("bao-switch-held-off-");
+  const axLog = path.join(dir, "ax.jsonl");
+  writeClaim(dir, true);
+  const calls: string[] = [];
+  const helper = { async exec(args: string[]) { calls.push(args[0] ?? ""); return { ok: true, found: false, nodes: [] }; } };
+  const held = heldChrome();
+  try {
+    await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
+    assert.deepEqual(calls, []);
+    assert.deepEqual(held.sent.find((call) => call.method === "Target.createTarget")?.params, { url: INSPECT_URL, hidden: true });
+    assert.equal(held.sent.filter((call) => String(call.params.expression ?? "").includes(".click()")).length, 1);
+    assert.equal(await held.stopped(), true);
+    assert.equal(readClaim(dir), undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the off falls back to the helper only when the hold's connection cannot do it", async () => {
+  const dir = await scratchDir("bao-switch-held-fallback-");
+  const axLog = path.join(dir, "ax.jsonl");
+  writeClaim(dir, true);
+  const calls: string[] = [];
+  let on = true;
+  const helper = {
+    async exec(args: string[]) {
+      calls.push(args[0] ?? "");
+      if (args[0] === "checkbox-read") return { ok: true, found: true, value: on ? "1" : "0" };
+      if (args[0] === "checkbox-set") { on = false; return { ok: true, found: true, pressed: true }; }
+      return { ok: true, found: false, nodes: [] };
+    },
+  };
+  const held = heldChrome({ createFails: true });
+  try {
+    await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
+    assert.equal(calls.filter((call) => call === "inspect-open-ax").length, 1);
+    assert.equal(on, false);
+    assert.equal(readClaim(dir), undefined);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
