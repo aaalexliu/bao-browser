@@ -304,6 +304,7 @@ export async function connectOwnerChrome(options: {
       options.signal?.throwIfAborted();
       await helper.exec(["inspect-open-ax", "--pid", String(pid)], 30_000);
       openedInspect = true;
+      await logAx(options.axLog, { what: "inspect-open-ax", name: INSPECT_URL, window: "Inspect with Chrome Developer Tools", why: "turn on", at: new Date().toISOString(), via: "BaoOSHelper" });
       // The page this call opened is read until the checkbox says on or off. An unreadable value is a page still loading,
       // not a reason to give up on it: a caller that gives up opens the page again later.
       const deadline = Date.now() + 60_000;

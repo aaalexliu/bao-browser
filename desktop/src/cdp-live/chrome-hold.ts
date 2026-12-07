@@ -19,6 +19,7 @@ import { chromeDataPath } from "../chrome-access";
 import type { CurrentChrome } from "./current-chrome";
 import { REMOTE_CHECKBOX } from "./consent";
 import { claimOwned, finishOwnedSwitch, testProcess, turnSwitchOff, writeClaim } from "./debug-switch";
+import { endpointOnPid } from "./endpoint";
 import { shareConnection } from "./shared-connection";
 import { connectCdp } from "./socket";
 import { serveTakeoverHold, type TakeoverHold } from "./takeover-hold";
@@ -719,11 +720,14 @@ async function oneChromePid(root: string): Promise<number | undefined> {
 }
 
 /** Turns the switch off only when this hold owns it and Chrome is still the one process we can see. A miss keeps the claim. */
-async function ownedOff(dir: string, root: string, axLog: string): Promise<void> {
+async function ownedOff(dir: string, root: string, axLog: string, chrome?: CurrentChrome): Promise<void> {
   if (!claimOwned(dir) || testProcess()) return;
   const pid = await oneChromePid(root);
   if (!pid) return;
-  await finishOwnedSwitch(dir, () => turnSwitchOff(pid, axLog));
+  const held = chrome?.pid === pid && !chrome.isClosed()
+    ? { cdp: chrome.cdp, stopped: async () => (await endpointOnPid(pid)) === undefined }
+    : undefined;
+  await finishOwnedSwitch(dir, () => turnSwitchOff(pid, axLog, held));
 }
 
 async function unpublish(dir: string): Promise<void> {
@@ -927,7 +931,7 @@ export async function holdMain(
             ]);
             markStopping(dir, sessions.port);
             await unpublish(dir);
-            if (reason === "turn-off" || claimOwned(dir)) await ownedOff(dir, root, axLog);
+            if (reason === "turn-off" || claimOwned(dir)) await ownedOff(dir, root, axLog, chrome);
             await overlays.close();
             stopping.abort();
             await serving.catch(() => undefined);

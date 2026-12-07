@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -179,6 +179,8 @@ test("the off falls back to the helper only when the hold's connection cannot do
     assert.equal(calls.filter((call) => call === "inspect-open-ax").length, 1);
     assert.equal(on, false);
     assert.equal(readClaim(dir), undefined);
+    const audit = (await readFile(axLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { what?: string; why?: string });
+    assert.deepEqual(audit.map((hit) => [hit.what, hit.why ?? hit.what]), [["inspect-open-ax", "turn off"], ["AXPress", "AXPress"]]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

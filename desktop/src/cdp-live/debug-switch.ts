@@ -3,9 +3,10 @@
 
 import { closeSync, constants, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import path from "node:path";
-import { inspectTabCloseArgs, logAx, type ChromeAx } from "./ax";
+import { INSPECT_URL, inspectTabCloseArgs, logAx, type ChromeAx } from "./ax";
 import { REMOTE_CHECKBOX } from "./consent";
 import { checkboxKnown } from "./remote-debugging";
+import type { CdpSocket } from "./socket";
 
 const CLAIM = "switch.json";
 
@@ -125,6 +126,7 @@ export async function setSwitchByAx(
   } catch {
     return alive(pid) ? "failed" : "unavailable";
   }
+  await logAx(axLog, { what: "inspect-open-ax", name: INSPECT_URL, window: "Inspect with Chrome Developer Tools", why: on ? "turn on" : "turn off", at: new Date().toISOString(), via: "BaoOSHelper" });
   const deadline = Date.now() + 8_000;
   let value = "";
   for (;;) {
@@ -185,15 +187,81 @@ export async function setSwitchByAx(
   }
 }
 
+const READ_BOX = "(() => { const box = document.getElementById('remote-debugging-enabled'); return box ? { checked: box.checked, disabled: box.disabled } : null; })()";
+
+/**
+ * Clears the checkbox from inside Chrome, on the debugging connection the hold already has, in a hidden chrome://inspect
+ * tab: nothing typed, no window, no focus. The page draws the checkbox disabled until it has Chrome's real state.
+ * Turning debugging off can drop this connection, so a send that fails after the click is expected.
+ * Done only when `stopped` sees Chrome stop listening.
+ */
+export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () => Promise<boolean>): Promise<"done" | "failed"> {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let targetId: string | undefined;
+  try {
+    try {
+      ({ targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: INSPECT_URL, hidden: true }, undefined, 5_000));
+      const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 5_000);
+      const deadline = Date.now() + 5_000;
+      for (;;) {
+        const { result } = await cdp.send<{ result: { value?: { checked?: unknown; disabled?: unknown } | null } }>(
+          "Runtime.evaluate", { expression: READ_BOX, returnByValue: true }, sessionId, 2_000);
+        if (result.value && result.value.disabled === false) {
+          if (result.value.checked === true) {
+            await cdp.send("Runtime.evaluate", { expression: "document.getElementById('remote-debugging-enabled').click()" }, sessionId, 2_000)
+              .catch(() => undefined);
+          }
+          break;
+        }
+        if (Date.now() >= deadline) return "failed";
+        await sleep(50);
+      }
+    } catch {
+      if (!targetId) return "failed";
+    }
+    const deadline = Date.now() + 5_000;
+    while (!(await stopped())) {
+      if (Date.now() >= deadline) return "failed";
+      await sleep(100);
+    }
+    return "done";
+  } catch {
+    return "failed";
+  } finally {
+    if (targetId) await cdp.send("Target.closeTarget", { targetId }, undefined, 2_000).catch(() => undefined);
+  }
+}
+
+/** The hold's own Chrome connection, and a check that Chrome has stopped listening. */
+export interface HeldConnection {
+  cdp: Pick<CdpSocket, "send">;
+  stopped: () => Promise<boolean>;
+}
+
+/**
+ * The off. A hold that still has its Chrome connection clears the checkbox through it, so nothing is typed into the owner's
+ * screen. The helper's typed path runs only when there is no connection or its off did not finish.
+ */
+export async function switchOff(
+  helper: Pick<ChromeAx, "exec">,
+  pid: number,
+  axLog: string,
+  held?: HeldConnection,
+  alive: (pid: number) => boolean = pidAlive,
+): Promise<"done" | "unavailable" | "failed"> {
+  if (held && alive(pid) && await switchOffByCdp(held.cdp, held.stopped) === "done") return "done";
+  return setSwitchByAx(helper, pid, false, axLog, alive);
+}
+
 /** The hold calls this. A test process throws before any platform check, on every platform. */
 export async function turnSwitchOff(
   pid: number,
   axLog: string,
-  helper?: Pick<ChromeAx, "exec">,
+  held?: HeldConnection,
 ): Promise<"done" | "unavailable" | "failed"> {
   if (testProcess()) throw new Error("tests never change Chrome's debugging switch");
   if (process.platform !== "darwin") return "unavailable";
   const { chromeHelper } = await import("./ax");
-  return setSwitchByAx(helper ?? chromeHelper(), pid, false, axLog);
+  return switchOff(chromeHelper(), pid, axLog, held);
 }
 
