@@ -1,6 +1,6 @@
 // Desktop window. Talks only to this machine's bao server.
 
-import { activePolling, createStatePoller } from "./state-poll";
+import { activePolling, createStatePoller, GRANTS_SHOWN_HEADER } from "./state-poll";
 import { shellScreen, shellScreens, type Screen } from "./shell-navigation";
 import type { OpenedView } from "../host/deeplink";
 import { bindDesktopMcp, desktopMcpSettings } from "./desktop-mcp-view";
@@ -123,7 +123,9 @@ async function loadState(): Promise<void> {
     if (stored === "dark" || stored === "light") theme = stored;
   } catch { /* private mode */ }
   stateError = "";
-  const response = await fetch("/api/state");
+  // Settings and the tour's Permissions page draw the Mac grants. Elsewhere the server answers with the grants it last read.
+  const grantsShown = screen === "settings" || (screen === "runs" && tourPage === "permissions");
+  const response = await fetch("/api/state", grantsShown ? { headers: { [GRANTS_SHOWN_HEADER]: "1" } } : undefined);
   if (!response.ok) {
     const answer = await response.json().catch(() => ({})) as { error?: unknown };
     stateError = typeof answer.error === "string" ? answer.error : "";
