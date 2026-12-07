@@ -90,9 +90,13 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   const alert = document.querySelector<HTMLElement>("#error [role=alert]")!;
   const recovery = document.querySelector<HTMLElement>("#error .muted")!;
   class HostDataError extends Error {}
+  /** The host's own connection to Bao is closed. Claude Desktop never reopens it after Bao's update stop, in this chat or a new one, until its window reloads. */
+  class HostLinkError extends Error {}
   function error(cause: unknown): void {
     alert.textContent = cause instanceof Error ? cause.message : String(cause);
-    recovery.textContent = cause instanceof HostDataError ? "" : browserCall ? "Try View run again, or open Bao."
+    recovery.textContent = cause instanceof HostDataError ? ""
+      : cause instanceof HostLinkError ? "This happens after Bao updates. Reload the chat app (in Claude, View > Reload), then try again. A new chat does not help."
+      : browserCall ? "Try View run again, or open Bao."
       : current && "run" in current && current.live ? "Bao tries again in a few seconds."
       : current && "run" in current ? "Try again, or open Bao."
       : current ? "Try Refresh, or open Bao." : "Reopen this card from the chat, or open Bao.";
@@ -801,7 +805,9 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (message.jsonrpc !== "2.0") return;
     if (typeof message.id === "number" && pending.has(message.id)) {
       const callback = pending.get(message.id)!; pending.delete(message.id); clearTimeout(callback.timer);
-      if (message.error) callback.reject(new Error(message.error.message || "Host request failed")); else callback.resolve(message.result);
+      // "Not connected" is the MCP SDK's error for a request on a client whose connection closed.
+      if (message.error?.message === "Not connected") callback.reject(new HostLinkError("This chat app lost its connection to Bao."));
+      else if (message.error) callback.reject(new Error(message.error.message || "Host request failed")); else callback.resolve(message.result);
     } else if (message.method === "ui/notifications/tool-input") {
       const params = message.params as { arguments?: unknown } | undefined;
       toolArgs = params?.arguments && typeof params.arguments === "object" ? params.arguments as Record<string, unknown> : {};
