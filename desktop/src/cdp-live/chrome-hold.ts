@@ -797,13 +797,19 @@ async function waitForFirstSession(sessions: HoldSessions, signal: AbortSignal):
   return sessions.count() > 0 && !signal.aborted;
 }
 
-async function waitForOtherOwner(dir: string, root: string): Promise<void> {
+/**
+ * A holder that lost the lock leaves once another holder shows. The lock may belong to a holder that has removed its
+ * records and is exiting, which shows nothing, so it takes the lock when that holder lets go. True once it has the lock.
+ */
+async function takeLockOrYield(dir: string, root: string): Promise<boolean> {
   const deadline = Date.now() + HOLD_WAIT_MS;
   while (Date.now() < deadline) {
     const starting = readStarting(dir);
-    if ((starting && pidAlive(starting.holderPid)) || readLive(dir, root)) return;
+    if ((starting && pidAlive(starting.holderPid)) || readLive(dir, root)) return false;
     await sleep(50);
+    if (takeOwnerLock(dir)) return true;
   }
+  return false;
 }
 
 async function watchSessions(
@@ -868,10 +874,7 @@ export async function holdMain(
   const root = chromeDataPath(rootArg);
   const dir = holdDir(root);
   await prepareHoldDir(dir);
-  if (!takeOwnerLock(dir)) {
-    if (!args.includes("--settle")) await waitForOtherOwner(dir, root);
-    process.exit(0);
-  }
+  if (!takeOwnerLock(dir) && (args.includes("--settle") || !await takeLockOrYield(dir, root))) process.exit(0);
   let exitCode = 0;
   try {
     try { await retireOlderHolders(dir, root); }
