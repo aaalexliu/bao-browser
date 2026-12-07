@@ -3,11 +3,11 @@
 
 import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { holdDir, settleDebugSwitch } from "../../src/cdp-live/chrome-hold";
+import { heldForOff, holdDir, settleDebugSwitch } from "../../src/cdp-live/chrome-hold";
 import { connectOwnerChrome } from "../../src/cdp-live/current-chrome";
 import {
   claimForEnable,
@@ -16,10 +16,13 @@ import {
   finishOwnedSwitch,
   readClaim,
   setSwitchByAx,
+  switchOff,
   turnSwitchOff,
   writeClaim,
+  type HeldConnection,
 } from "../../src/cdp-live/debug-switch";
 import { REMOTE_CHECKBOX } from "../../src/cdp-live/consent";
+import { INSPECT_URL } from "../../src/cdp-live/ax";
 
 async function scratchDir(prefix: string): Promise<string> {
   return realpath(await mkdtemp(path.join(tmpdir(), prefix)));
@@ -108,6 +111,134 @@ test("the switch moves by pid through the checkbox, and a dead pid is not a succ
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+/** A Chrome connection whose chrome://inspect page draws the checkbox disabled first, as Chrome 158 does, then on. */
+function heldChrome(options: { createFails?: boolean; attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean } = {}) {
+  const sent: { method: string; params: Record<string, unknown> }[] = [];
+  let listening = true;
+  let reads = 0;
+  const cdp = {
+    async send(method: string, params: Record<string, unknown> = {}) {
+      sent.push({ method, params });
+      if (method === "Target.createTarget") {
+        if (options.createFails) throw new Error("cdp closed");
+        return { targetId: "inspect" };
+      }
+      if (method === "Target.attachToTarget") {
+        if (options.attachFails) throw new Error("attach failed");
+        return { sessionId: "s" };
+      }
+      if (method === "Runtime.evaluate" && String(params.expression).includes(".click()")) {
+        listening = false;
+        throw new Error("Session with given id not found.");
+      }
+      if (method === "Runtime.evaluate") {
+        reads += 1;
+        return { result: { value: reads === 1 ? { checked: false, disabled: true } : { checked: listening, disabled: false } } };
+      }
+      return {};
+    },
+  } as unknown as HeldConnection["cdp"];
+  const stopped = async () => {
+    if (options.inspectFails) throw new Error("lsof timed out");
+    return !listening;
+  };
+  return { sent, cdp, stopped };
+}
+
+test("the off with the hold's live connection types nothing into the screen and clears the claim", async () => {
+  const dir = await scratchDir("bao-switch-held-off-");
+  const axLog = path.join(dir, "ax.jsonl");
+  writeClaim(dir, true);
+  const calls: string[] = [];
+  const helper = { async exec(args: string[]) { calls.push(args[0] ?? ""); return { ok: true, found: false, nodes: [] }; } };
+  const held = heldChrome();
+  try {
+    await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
+    assert.deepEqual(calls, []);
+    assert.deepEqual(held.sent.find((call) => call.method === "Target.createTarget")?.params, { url: INSPECT_URL, hidden: true });
+    assert.equal(held.sent.filter((call) => String(call.params.expression ?? "").includes(".click()")).length, 1);
+    assert.equal(await held.stopped(), true);
+    assert.equal(readClaim(dir), undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the off falls back to the helper only when the hold's connection cannot do it", async () => {
+  const dir = await scratchDir("bao-switch-held-fallback-");
+  const axLog = path.join(dir, "ax.jsonl");
+  writeClaim(dir, true);
+  const calls: string[] = [];
+  let on = true;
+  const helper = {
+    async exec(args: string[]) {
+      calls.push(args[0] ?? "");
+      if (args[0] === "checkbox-read") return { ok: true, found: true, value: on ? "1" : "0" };
+      if (args[0] === "checkbox-set") { on = false; return { ok: true, found: true, pressed: true }; }
+      return { ok: true, found: false, nodes: [] };
+    },
+  };
+  const held = heldChrome({ createFails: true });
+  try {
+    await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
+    assert.equal(calls.filter((call) => call === "inspect-open-ax").length, 1);
+    assert.equal(on, false);
+    assert.equal(readClaim(dir), undefined);
+    const audit = (await readFile(axLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { what?: string; why?: string });
+    assert.deepEqual(audit.map((hit) => [hit.what, hit.why ?? hit.what]), [["inspect-open-ax", "turn off"], ["AXPress", "AXPress"]]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an off that fails before the click, or cannot read the port, is not taken as done", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const cases: { attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean }[] = [
+    { attachFails: true, claimsStopped: true },
+    { inspectFails: true },
+  ];
+  for (const options of cases) {
+    const dir = await scratchDir("bao-switch-held-unproven-");
+    const axLog = path.join(dir, "ax.jsonl");
+    writeClaim(dir, true);
+    const calls: string[] = [];
+    const helper = {
+      async exec(args: string[]) {
+        calls.push(args[0] ?? "");
+        now += 3_000;
+        return { ok: true, found: false, nodes: [] };
+      },
+    };
+    const held = heldChrome(options);
+    const stopped = options.claimsStopped ? async () => true : held.stopped;
+    try {
+      await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped }, () => true));
+      assert.equal(calls.filter((call) => call === "inspect-open-ax").length, 1, JSON.stringify(options));
+      assert.equal(claimOwned(dir), true, JSON.stringify(options));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("the hold's off reads Chrome's port first and counts it closed only on an lsof answer", async () => {
+  const chrome = { pid: 7, cdp: {} as HeldConnection["cdp"], isClosed: () => false };
+  let ports: number[] | Error = [9, 40];
+  const listen = async () => { if (ports instanceof Error) throw ports; return ports; };
+  const held = await heldForOff(chrome, 7, async () => ({ port: 9 }), listen);
+  assert.ok(held);
+  assert.equal(await held.stopped(), false);
+  ports = [40];
+  assert.equal(await held.stopped(), true);
+  ports = new Error("lsof timed out");
+  await assert.rejects(held.stopped(), /lsof timed out/);
+  assert.equal(await heldForOff(chrome, 7, async () => undefined, listen), undefined);
+  assert.equal(await heldForOff(chrome, 7, async () => { throw new Error("lsof timed out"); }, listen), undefined);
+  assert.equal(await heldForOff({ ...chrome, isClosed: () => true }, 7, async () => ({ port: 9 }), listen), undefined);
+  assert.equal(await heldForOff(chrome, 8, async () => ({ port: 9 }), listen), undefined);
 });
 
 test("a test process refuses to change the switch before any platform return", async () => {

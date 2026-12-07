@@ -21,6 +21,8 @@ export interface AxClick {
   role?: string;
   name?: string;
   window?: string;
+  /** Why a typed open of the inspect page ran: "turn on" or "turn off". */
+  why?: string;
   via: "BaoOSHelper";
 }
 

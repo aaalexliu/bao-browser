@@ -282,7 +282,7 @@ test("a port wait failure closes the inspect tab Bao opened", async () => {
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
-test("current Chrome reports a missing checkbox and audits only actual presses", async () => {
+test("current Chrome reports a missing checkbox and audits only actual presses and the typed open", async () => {
   for (const mode of ["missing", "unchanged", "pressed"] as const) {
     const f = await fixture();
     try {
@@ -291,7 +291,8 @@ test("current Chrome reports a missing checkbox and audits only actual presses",
       if (mode === "missing") {
         await assert.rejects(currentChrome.openCurrentChrome(f.options, f.deps), /checkbox was not found/);
         assert.equal(f.state.connected, false);
-        await assert.rejects(access(f.options.axLog), /ENOENT/);
+        const audit = (await readFile(f.options.axLog, "utf8")).trim().split("\n").map(line => JSON.parse(line) as { what?: string; why?: string });
+        assert.deepEqual(audit.map(hit => [hit.what, hit.why]), [["inspect-open-ax", "turn on"]]);
       } else {
         const chrome = await currentChrome.openCurrentChrome(f.options, f.deps);
         const audit = (await readFile(f.options.axLog, "utf8")).trim().split("\n").map(line => JSON.parse(line) as { role?: string });
@@ -335,17 +336,19 @@ test("startup reports a missing checkbox without launching a read after the dead
     return { ok: true, found: false };
   };
   try {
+    let settled = false;
     const checking = assert.rejects(currentChrome.openCurrentChrome(f.options, f.deps), {
       message: "Chrome's remote-debugging checkbox did not appear",
-    });
-    await new Promise<void>(resolve => setImmediate(resolve));
-    t.mock.timers.tick(250);
-    await new Promise<void>(resolve => setImmediate(resolve));
-    t.mock.timers.tick(250);
+    }).finally(() => { settled = true; });
+    while (!settled) {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      t.mock.timers.tick(250);
+    }
     await checking;
     assert.deepEqual(budgets, [30_000, 30_000]);
     assert.equal(f.state.connected, false);
-    await assert.rejects(access(f.options.axLog), /ENOENT/);
+    const audit = (await readFile(f.options.axLog, "utf8")).trim().split("\n").map(line => JSON.parse(line) as { what?: string });
+    assert.deepEqual(audit.map(hit => hit.what), ["inspect-open-ax"]);
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
