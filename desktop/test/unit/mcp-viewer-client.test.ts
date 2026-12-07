@@ -428,6 +428,34 @@ test("start_task's result in a host that drops _meta draws the live run card for
   await page.close();
 });
 
+test("a host whose connection to Bao closed gets a card that says to reload the app, not the SDK's Not connected", async (t) => {
+  pinTestBrowser();
+  const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
+  t.after(() => browser.close());
+  const lost = "This chat app lost its connection to Bao.";
+  const reload = "This happens after Bao updates. Reload the chat app (in Claude, View > Reload), then try again. A new chat does not help.";
+  // Claude Desktop answers a card's call with the MCP SDK's "Not connected" after Bao's update stop ends the server it reads through.
+  const notConnected = { message: "Not connected" };
+
+  const opening = await mount(browser, {});
+  await deliver(opening, { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: JSON.stringify({ run_id: "run-fixture", card: "run" }) }] } });
+  await deliver(opening, { jsonrpc: "2.0", id: (await calls(opening, 1))[0]!.id, error: notConnected });
+  await opening.getByRole("alert").filter({ hasText: lost }).waitFor();
+  assert.equal(await opening.getByRole("alert").textContent(), lost);
+  assert.equal(await opening.locator("#error .muted").textContent(), reload);
+  assert.equal(await opening.locator("#root").textContent(), "Could not load this card.");
+  await opening.close();
+
+  const history = await mount(browser, {});
+  await deliver(history, result(listed("Earlier run")));
+  await history.getByRole("button", { name: "Refresh", exact: true }).click();
+  await deliver(history, { jsonrpc: "2.0", id: (await calls(history, 1))[0]!.id, error: notConnected });
+  await history.getByRole("alert").filter({ hasText: lost }).waitFor();
+  assert.equal(await history.locator("#error .muted").textContent(), reload);
+  assert.equal(await history.locator("h1").textContent(), "Run history", "the card keeps what it showed");
+  await history.close();
+});
+
 test("more new steps than one page keep the person's selected step and leave no step out", async (t) => {
   pinTestBrowser();
   const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
