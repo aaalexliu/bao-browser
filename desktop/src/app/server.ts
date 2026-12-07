@@ -35,6 +35,7 @@ import { AgentConnector, windowProbe } from "./config/agents";
 import type { Probe } from "./config/setup";
 import { parseBaoLink, receiptLink, type OpenedView } from "./host/deeplink";
 import { recordedFiles, type OutlineRun } from "./browser/receipt-outline";
+import { GRANTS_SHOWN_HEADER } from "./browser/state-poll";
 import { runRecordIndex, stepRecordDownload, stepRecordView } from "./host/step-record-view";
 
 export interface App {
@@ -117,14 +118,19 @@ export async function startApp(opts: {
   const updater = startUpdater({ app: appBundleOf(__filename), ...opts.update, busy });
   let opened: OpenedView | null = null;
   let receiptRequest = 0;
-  async function readHelperReport(): Promise<unknown> {
+  /** The last grant read, kept while it is in flight too, so polls from every window share one helper process. */
+  let helperRead: { at: number; report: Promise<unknown> } | undefined;
+  /** Each read starts a BaoOSHelper process and a TCC check, so a read younger than maxAgeMs answers instead. */
+  function readHelperReport(maxAgeMs: number): Promise<unknown> {
+    if (helperRead && Date.now() - helperRead.at < maxAgeMs) return helperRead.report;
     const app = bundledHelperApp();
-    if (process.platform !== "darwin" || !app) return undefined;
-    const helper = new MacOsHelper(app);
-    return helper.exec(["permissions-ax"]).catch((err) => ({
+    if (process.platform !== "darwin" || !app) return Promise.resolve(undefined);
+    const report = new MacOsHelper(app).exec(["permissions-ax"]).catch((err) => ({
       ok: false,
       error: err instanceof Error ? err.message : String(err),
     }));
+    helperRead = { at: Date.now(), report };
+    return report;
   }
 
   /** A request a page on another origin sent. A local client sends no Origin, or this app's own. */
@@ -162,7 +168,8 @@ export async function startApp(opts: {
           librarySplits,
           settings: library.settings(),
           runs: library.listRuns().map(slimRun),
-          helper: helperStatus(await readHelperReport()),
+          // A window that shows the grants sends this header, so a change in System Settings shows within seconds.
+          helper: helperStatus(await readHelperReport(req.headers[GRANTS_SHOWN_HEADER] === "1" ? 5_000 : 60_000)),
           chromeAccess: profileSourceRoot ? { ...chromeFolderAccess(profileSourceRoot), app: askedApp(), certSigned: process.env.BAO_CERT_SIGNED === "1" } : undefined,
           helperApp: bundledHelperApp() || null,
           pendingImport: signInImport.view(),
