@@ -2,7 +2,7 @@
 // opens one more. The counting endpoint stands in for Chrome's Allow sheet: each browser-level upgrade is one ask.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createConnection, createServer, type AddressInfo, type Socket } from "node:net";
@@ -464,6 +464,59 @@ test("teardown leaves a successor hold, and a waiting session joins the publishe
   const still = JSON.parse(await readFile(path.join(dir, "hold.json"), "utf8")) as { holderPid: number };
   assert.equal(still.holderPid, successorPid);
   again.detach();
+});
+
+test("a session that starts while the last holder is still exiting gets a hold once that holder exits", { timeout: scaledMs(30_000) }, async (t) => {
+  const browserPath = "/devtools/browser/exiting";
+  const endpoint = await versionEndpoint(t, browserPath);
+  const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-exiting-"));
+  const root = await realpath(scratch);
+  const dir = await privateHoldDir(root);
+  const previousFixture = process.env.BAO_CHROME_HOLD_FIXTURE;
+  process.env.BAO_CHROME_HOLD_FIXTURE = JSON.stringify({ port: endpoint.port, browserPath, chromePid: process.pid, executable: "/bin/test-chrome" });
+  t.after(async () => {
+    if (previousFixture === undefined) delete process.env.BAO_CHROME_HOLD_FIXTURE;
+    else process.env.BAO_CHROME_HOLD_FIXTURE = previousFixture;
+    const pid = await holderPid(root);
+    if (pid && pidAlive(pid)) process.kill(pid, "SIGTERM");
+    // The holder writes its records as it exits, so remove them only after it has gone.
+    const gone = Date.now() + scaledMs(5_000);
+    while (pid && pidAlive(pid) && Date.now() < gone) await new Promise((resolve) => setTimeout(resolve, 20));
+    await rm(dir, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true });
+  });
+  // The last holder has removed its records but still holds the owner lock until its process exits.
+  const script = `
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(${JSON.stringify(path.join(dir, "owner.lock"))});
+    db.exec("BEGIN EXCLUSIVE");
+    process.stdout.write("locked\\n");
+    process.stdin.resume();
+    process.stdin.once("end", () => process.exit(0));
+  `;
+  const exiting = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "inherit"] });
+  t.after(() => { if (exiting.pid && pidAlive(exiting.pid)) exiting.kill("SIGKILL"); });
+  await new Promise<void>((resolve, reject) => {
+    exiting.stdout?.once("data", () => resolve());
+    exiting.once("exit", (code) => reject(new Error(`the exiting holder stopped early: ${code}`)));
+  });
+  const joining = joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") });
+  // Let the new holder start and find the lock taken, then let the last holder exit.
+  const holderUp = Date.now() + scaledMs(10_000);
+  while (spawnSync("pgrep", ["-f", `chrome-hold --root ${root} `]).status !== 0) {
+    if (Date.now() >= holderUp) throw new Error("the session did not start a holder");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  await new Promise((resolve) => setTimeout(resolve, scaledMs(1_500)));
+  exiting.stdin?.end();
+  let timer: NodeJS.Timeout | undefined;
+  const joined = await Promise.race([
+    joining,
+    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("the session still waits on a holder that lost the lock")), scaledMs(15_000)); }),
+  ]).finally(() => clearTimeout(timer));
+  t.after(() => joined.detach());
+  await joined.cdp.send("Browser.getVersion");
+  assert.equal(endpoint.upgrades(), 1, "the new holder opened one Chrome connection");
 });
 
 test("a failed hold records its error and leaves a successor starting record", { timeout: scaledMs(20_000) }, async (t) => {
