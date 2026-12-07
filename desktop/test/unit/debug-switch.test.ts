@@ -114,7 +114,7 @@ test("the switch moves by pid through the checkbox, and a dead pid is not a succ
 });
 
 /** A Chrome connection whose chrome://inspect page draws the checkbox disabled first, as Chrome 158 does, then on. */
-function heldChrome(options: { createFails?: boolean; attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean; crashesOnClick?: boolean } = {}) {
+function heldChrome(options: { createFails?: boolean; attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean; crashesOnClick?: boolean; firstReadTimesOut?: boolean } = {}) {
   const sent: { method: string; params: Record<string, unknown> }[] = [];
   let listening = true;
   let running = true;
@@ -137,6 +137,7 @@ function heldChrome(options: { createFails?: boolean; attachFails?: boolean; ins
       }
       if (method === "Runtime.evaluate") {
         reads += 1;
+        if (options.firstReadTimesOut && reads === 1) throw new Error("cdp timeout Runtime.evaluate");
         return { result: { value: reads === 1 ? { checked: false, disabled: true } : { checked: listening, disabled: false } } };
       }
       return {};
@@ -149,8 +150,10 @@ function heldChrome(options: { createFails?: boolean; attachFails?: boolean; ins
   return { sent, cdp, stopped, running: () => running, ports: async () => (running && listening ? [9] : []) };
 }
 
-async function auditLines(axLog: string): Promise<{ what?: string; why?: string; result?: string; via?: string }[]> {
-  return (await readFile(axLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { what?: string; why?: string; result?: string; via?: string });
+type AuditLine = { what?: string; why?: string; result?: string; via?: string; connectionFailed?: string };
+
+async function auditLines(axLog: string): Promise<AuditLine[]> {
+  return (await readFile(axLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as AuditLine);
 }
 
 test("the off with the hold's live connection types nothing into the screen and clears the claim", async () => {
@@ -180,6 +183,24 @@ test("the off with the hold's live connection types nothing into the screen and 
   }
 });
 
+test("a checkbox read that gets no answer while the inspect tab loads is read again, not handed to the helper", async () => {
+  const dir = await scratchDir("bao-switch-held-slow-read-");
+  const axLog = path.join(dir, "ax.jsonl");
+  writeClaim(dir, true);
+  const calls: string[] = [];
+  const helper = { async exec(args: string[]) { calls.push(args[0] ?? ""); return { ok: true, found: false, nodes: [] }; } };
+  const held = heldChrome({ firstReadTimesOut: true });
+  try {
+    await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
+    assert.deepEqual(calls, []);
+    assert.equal(readClaim(dir), undefined);
+    const last = (await auditLines(axLog)).at(-1);
+    assert.deepEqual([last?.what, last?.result, last?.via, last?.connectionFailed], ["switch-off", "done", "Chrome connection", undefined]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("the off falls back to the helper only when the hold's connection cannot do it", async () => {
   const dir = await scratchDir("bao-switch-held-fallback-");
   const axLog = path.join(dir, "ax.jsonl");
@@ -203,6 +224,7 @@ test("the off falls back to the helper only when the hold's connection cannot do
     assert.deepEqual((await auditLines(axLog)).map((hit) => [hit.what, hit.why ?? hit.result ?? hit.what]), [
       ["inspect-open-cdp", "turn off"], ["inspect-open-ax", "turn off"], ["AXPress", "AXPress"], ["switch-off", "done"],
     ]);
+    assert.equal((await auditLines(axLog)).at(-1)?.connectionFailed, "open the inspect tab: cdp closed");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -256,6 +278,7 @@ test("a Chrome that exits during the off is not counted as off: the claim stays 
     const audit = await auditLines(axLog);
     assert.deepEqual(audit.map((hit) => hit.what), ["inspect-open-cdp", "switch-off"]);
     assert.equal(audit.at(-1)?.result, "unavailable");
+    assert.match(audit.at(-1)?.connectionFailed ?? "", /^wait for Chrome to stop listening/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

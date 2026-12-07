@@ -195,41 +195,49 @@ const READ_BOX = "(() => { const box = document.getElementById('remote-debugging
  * The click closes this connection, so its reply may never come, and the tab closes itself.
  * Never a hidden target: Chrome frees one with the connection that made it, so the click would free the page running it,
  * and Chrome 158 crashes (ALE-831).
- * Done only when `stopped` sees Chrome stop listening. An error before the click, or from `stopped`, is a failure.
+ * Done only when `stopped` sees Chrome stop listening. An error before the click, or from `stopped`, is a failure,
+ * and `failed` says which step it was, for the audit.
  */
-export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () => Promise<boolean>): Promise<"done" | "failed"> {
+export async function switchOffByCdp(
+  cdp: Pick<CdpSocket, "send">,
+  stopped: () => Promise<boolean>,
+): Promise<{ done: true } | { done: false; failed: string }> {
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  let step = "open the inspect tab";
   let targetId: string | undefined;
   try {
-    try {
-      ({ targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: INSPECT_URL, background: true }, undefined, 5_000));
-      const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 5_000);
-      const deadline = Date.now() + 5_000;
-      for (;;) {
-        const { result } = await cdp.send<{ result: { value?: { checked?: unknown; disabled?: unknown } | null } }>(
-          "Runtime.evaluate", { expression: READ_BOX, returnByValue: true }, sessionId, 2_000);
-        if (result.value && result.value.disabled === false) {
-          if (result.value.checked === true) {
-            const expression = "document.getElementById('remote-debugging-enabled').click(); setTimeout(() => window.close(), 0)";
-            await cdp.send("Runtime.evaluate", { expression }, sessionId, 2_000)
-              .catch(() => undefined);
-          }
-          break;
+    ({ targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: INSPECT_URL, background: true }, undefined, 5_000));
+    step = "attach to the inspect tab";
+    const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 5_000);
+    step = "read the checkbox";
+    const deadline = Date.now() + 10_000;
+    let last: unknown;
+    for (;;) {
+      // A read can get no answer while the new tab swaps from about:blank to the inspect page's process: read again.
+      const value = await cdp.send<{ result: { value?: { checked?: unknown; disabled?: unknown } | null } }>(
+        "Runtime.evaluate", { expression: READ_BOX, returnByValue: true }, sessionId, 2_000)
+        .then(({ result }) => result.value ?? null, (error: unknown) => new Error(message(error)));
+      last = value instanceof Error ? value.message : value;
+      if (value && !(value instanceof Error) && value.disabled === false) {
+        if (value.checked === true) {
+          const expression = "document.getElementById('remote-debugging-enabled').click(); setTimeout(() => window.close(), 0)";
+          await cdp.send("Runtime.evaluate", { expression }, sessionId, 2_000).catch(() => undefined);
         }
-        if (Date.now() >= deadline) return "failed";
-        await sleep(50);
+        break;
       }
-    } catch {
-      return "failed";
+      if (Date.now() >= deadline) return { done: false, failed: `${step}: still ${JSON.stringify(last)} after 10 s` };
+      await sleep(50);
     }
-    const deadline = Date.now() + 5_000;
+    step = "wait for Chrome to stop listening";
+    const stopBy = Date.now() + 5_000;
     while (!(await stopped())) {
-      if (Date.now() >= deadline) return "failed";
+      if (Date.now() >= stopBy) return { done: false, failed: `${step}: still listening, or Chrome is gone, after 5 s` };
       await sleep(100);
     }
-    return "done";
-  } catch {
-    return "failed";
+    return { done: true };
+  } catch (error) {
+    return { done: false, failed: `${step}: ${message(error)}` };
   } finally {
     if (targetId) await cdp.send("Target.closeTarget", { targetId }, undefined, 2_000).catch(() => undefined);
   }
@@ -254,15 +262,18 @@ export async function switchOff(
 ): Promise<"done" | "unavailable" | "failed"> {
   let result: "done" | "unavailable" | "failed" | undefined;
   let via: "Chrome connection" | "BaoOSHelper" = "Chrome connection";
+  let connectionFailed: string | undefined;
   if (held && alive(pid)) {
     await logAx(axLog, { what: "inspect-open-cdp", name: INSPECT_URL, why: "turn off", at: new Date().toISOString(), via });
-    if (await switchOffByCdp(held.cdp, held.stopped) === "done") result = "done";
+    const off = await switchOffByCdp(held.cdp, held.stopped);
+    if (off.done) result = "done";
+    else connectionFailed = off.failed;
   }
   if (!result) {
     via = "BaoOSHelper";
     result = await setSwitchByAx(helper, pid, false, axLog, alive);
   }
-  await logAx(axLog, { what: "switch-off", result, at: new Date().toISOString(), via });
+  await logAx(axLog, { what: "switch-off", result, at: new Date().toISOString(), via, ...(connectionFailed ? { connectionFailed } : {}) });
   return result;
 }
 

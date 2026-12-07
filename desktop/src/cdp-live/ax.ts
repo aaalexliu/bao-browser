@@ -25,6 +25,8 @@ export interface AxClick {
   why?: string;
   /** How an off ended: "done", "failed", or "unavailable" (Chrome is gone). */
   result?: string;
+  /** Which step of the off through the hold's connection failed, and why, before the helper's typed off ran. */
+  connectionFailed?: string;
   /** Who acted: BaoOSHelper's typing and presses, or the hold's own Chrome connection. */
   via: "BaoOSHelper" | "Chrome connection";
 }
