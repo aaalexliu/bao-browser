@@ -721,18 +721,20 @@ async function oneChromePid(root: string): Promise<number | undefined> {
 
 /**
  * The hold's connection for the off, when it still reaches this Chrome and Chrome's debugging port can be read first.
- * `stopped` is true only when lsof answers and that port is gone. An lsof failure rejects, so it never clears the claim.
+ * `stopped` is true only when lsof answers, that port is gone, and Chrome still runs: a Chrome that exited (or crashed)
+ * kept its saved switch on, so its claim must stay. An lsof failure rejects, so it never clears the claim.
  */
 export async function heldForOff(
   chrome: { pid: number; cdp: HeldConnection["cdp"]; isClosed(): boolean } | undefined,
   pid: number,
   find: (pid: number) => Promise<{ port: number } | undefined> = endpointOnPid,
   ports: (pid: number) => Promise<number[]> = listenPorts,
+  alive: (pid: number) => boolean = pidAlive,
 ): Promise<HeldConnection | undefined> {
   if (!chrome || chrome.pid !== pid || chrome.isClosed()) return undefined;
   const port = (await find(pid).catch(() => undefined))?.port;
   if (port === undefined) return undefined;
-  return { cdp: chrome.cdp, stopped: async () => !(await ports(pid)).includes(port) };
+  return { cdp: chrome.cdp, stopped: async () => !(await ports(pid)).includes(port) && alive(pid) };
 }
 
 /** Turns the switch off only when this hold owns it and Chrome is still the one process we can see. A miss keeps the claim. */
