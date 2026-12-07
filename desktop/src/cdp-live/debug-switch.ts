@@ -190,9 +190,11 @@ export async function setSwitchByAx(
 const READ_BOX = "(() => { const box = document.getElementById('remote-debugging-enabled'); return box ? { checked: box.checked, disabled: box.disabled } : null; })()";
 
 /**
- * Clears the checkbox from inside Chrome, on the debugging connection the hold already has, in a hidden chrome://inspect
- * tab: nothing typed, no window, no focus. The page draws the checkbox disabled until it has Chrome's real state.
- * Turning debugging off can drop this connection, so the click's own reply may never come.
+ * Clears the checkbox from inside Chrome, on the debugging connection the hold already has, in a background
+ * chrome://inspect tab: nothing typed, no window, no focus. The page draws the checkbox disabled until it has Chrome's real state.
+ * The click closes this connection, so its reply may never come, and the tab closes itself.
+ * Never a hidden target: Chrome frees one with the connection that made it, so the click would free the page running it,
+ * and Chrome 158 crashes (ALE-831).
  * Done only when `stopped` sees Chrome stop listening. An error before the click, or from `stopped`, is a failure.
  */
 export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () => Promise<boolean>): Promise<"done" | "failed"> {
@@ -200,7 +202,7 @@ export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () =
   let targetId: string | undefined;
   try {
     try {
-      ({ targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: INSPECT_URL, hidden: true }, undefined, 5_000));
+      ({ targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: INSPECT_URL, background: true }, undefined, 5_000));
       const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 5_000);
       const deadline = Date.now() + 5_000;
       for (;;) {
@@ -208,7 +210,8 @@ export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () =
           "Runtime.evaluate", { expression: READ_BOX, returnByValue: true }, sessionId, 2_000);
         if (result.value && result.value.disabled === false) {
           if (result.value.checked === true) {
-            await cdp.send("Runtime.evaluate", { expression: "document.getElementById('remote-debugging-enabled').click()" }, sessionId, 2_000)
+            const expression = "document.getElementById('remote-debugging-enabled').click(); setTimeout(() => window.close(), 0)";
+            await cdp.send("Runtime.evaluate", { expression }, sessionId, 2_000)
               .catch(() => undefined);
           }
           break;
@@ -232,7 +235,7 @@ export async function switchOffByCdp(cdp: Pick<CdpSocket, "send">, stopped: () =
   }
 }
 
-/** The hold's own Chrome connection, and a check that resolves true only on a definite read that Chrome stopped listening. */
+/** The hold's own Chrome connection, and a check that resolves true only on a definite read that a running Chrome stopped listening. */
 export interface HeldConnection {
   cdp: Pick<CdpSocket, "send">;
   stopped: () => Promise<boolean>;
@@ -249,8 +252,18 @@ export async function switchOff(
   held?: HeldConnection,
   alive: (pid: number) => boolean = pidAlive,
 ): Promise<"done" | "unavailable" | "failed"> {
-  if (held && alive(pid) && await switchOffByCdp(held.cdp, held.stopped) === "done") return "done";
-  return setSwitchByAx(helper, pid, false, axLog, alive);
+  let result: "done" | "unavailable" | "failed" | undefined;
+  let via: "Chrome connection" | "BaoOSHelper" = "Chrome connection";
+  if (held && alive(pid)) {
+    await logAx(axLog, { what: "inspect-open-cdp", name: INSPECT_URL, why: "turn off", at: new Date().toISOString(), via });
+    if (await switchOffByCdp(held.cdp, held.stopped) === "done") result = "done";
+  }
+  if (!result) {
+    via = "BaoOSHelper";
+    result = await setSwitchByAx(helper, pid, false, axLog, alive);
+  }
+  await logAx(axLog, { what: "switch-off", result, at: new Date().toISOString(), via });
+  return result;
 }
 
 /** The hold calls this. A test process throws before any platform check, on every platform. */

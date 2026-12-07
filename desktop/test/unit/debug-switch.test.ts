@@ -265,7 +265,7 @@ test("the hold's off reads Chrome's port first and counts it closed only on an l
   const chrome = { pid: 7, cdp: {} as HeldConnection["cdp"], isClosed: () => false };
   let ports: number[] | Error = [9, 40];
   const listen = async () => { if (ports instanceof Error) throw ports; return ports; };
-  const held = await heldForOff(chrome, 7, async () => ({ port: 9 }), listen);
+  const held = await heldForOff(chrome, 7, async () => ({ port: 9 }), listen, () => true);
   assert.ok(held);
   assert.equal(await held.stopped(), false);
   ports = [40];

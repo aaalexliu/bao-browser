@@ -21,9 +21,12 @@ export interface AxClick {
   role?: string;
   name?: string;
   window?: string;
-  /** Why a typed open of the inspect page ran: "turn on" or "turn off". */
+  /** Why an open of the inspect page ran: "turn on" or "turn off". */
   why?: string;
-  via: "BaoOSHelper";
+  /** How an off ended: "done", "failed", or "unavailable" (Chrome is gone). */
+  result?: string;
+  /** Who acted: BaoOSHelper's typing and presses, or the hold's own Chrome connection. */
+  via: "BaoOSHelper" | "Chrome connection";
 }
 
 /** Helper interface for Chrome consent and remote-debugging controls. Tests pass a fake. */
