@@ -304,17 +304,26 @@ export async function connectOwnerChrome(options: {
       options.signal?.throwIfAborted();
       await helper.exec(["inspect-open-ax", "--pid", String(pid)], 30_000);
       openedInspect = true;
+      // The page this call opened is read until the checkbox says on or off. An unreadable value is a page still loading,
+      // not a reason to give up on it: a caller that gives up opens the page again later.
       const deadline = Date.now() + 60_000;
       let readOn = false;
+      let unread: string | undefined;
       for (;;) {
         options.signal?.throwIfAborted();
-        if (Date.now() >= deadline) throw new Error("Chrome's remote-debugging checkbox did not appear");
+        if (Date.now() >= deadline) {
+          throw new Error(unread === undefined ? "Chrome's remote-debugging checkbox did not appear"
+            : `Chrome's remote-debugging checkbox value was not read (last value ${JSON.stringify(unread)})`);
+        }
         const box = await helper.exec(["checkbox-read", "--pid", String(pid), "--name", REMOTE_CHECKBOX], 30_000);
         if (box.found) {
-          const known = checkboxKnown(String(box.value ?? ""));
-          if (known === null) throw new Error("Chrome's remote-debugging checkbox value was not read");
-          readOn = known;
-          break;
+          const value = String(box.value ?? "");
+          const known = checkboxKnown(value);
+          if (known !== null) {
+            readOn = known;
+            break;
+          }
+          unread = value;
         }
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
