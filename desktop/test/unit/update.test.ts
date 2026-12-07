@@ -363,10 +363,17 @@ test("Check for updates in Settings shows why a download failed, and a second cl
   assert.equal(await button.getAttribute("aria-disabled"), "true");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "check-updates", "focus stays on the button while it checks");
   release();
-  await result("Bao 0.3.7 is ready. Bao restarts to install it.");
+  const readyAt = /^Bao 0\.3\.7 is ready\. Bao restarts to install it\. Checked at \d{1,2}:\d{2}\s?[AP]M\.$/;
+  await page.waitForFunction((pattern) => new RegExp(pattern).test(document.querySelector("#update-result")?.textContent || ""), readyAt.source);
   assert.equal(await page.locator("#settings-update").innerText(), "Update");
   assert.equal(await button.getAttribute("aria-disabled"), null);
   assert.equal(await page.locator("#rail #update-app").count(), 1, "the sidebar pill offers the same release");
+
+  // A later check that fails keeps the ready release and its Update, and says why that check failed.
+  writeFileSync(s.feed, "not json");
+  await button.click();
+  await page.waitForFunction(() => /^Bao 0\.3\.7 is ready\. Bao restarts to install it\. The last check failed at \d{1,2}:\d{2}\s?[AP]M: .*JSON.*\.$/.test(document.querySelector("#update-result")?.textContent || ""));
+  assert.equal(await page.locator("#settings-update").innerText(), "Update");
 
   // Update asks the server to install, as the pill does. A real install would quit this test, so the server refuses here.
   await page.route("**/api/update", (route) => route.fulfill({ status: 409, json: { error: "Finish or stop the run first. Updating restarts Bao." } }));

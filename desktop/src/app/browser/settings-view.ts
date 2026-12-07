@@ -91,11 +91,13 @@ function updateRow(update: UpdateStatus | undefined): string {
   const title = `<b id="update-version">${update.version ? `Bao ${esc(update.version)}` : "Bao"}</b>`;
   if (update.off !== null) return row(`${title}<p id="update-result">${updateOff[update.off]}</p>`, "", "update");
   const { checking, last, ready } = update;
+  // A ready release stays after a later check, so its line carries that check's time and any failure too.
+  const lastLine = !last ? "" : last.error ? `The last check failed at ${checkedAt(last.at)}: ${esc(last.error)}.` : `Checked at ${checkedAt(last.at)}.`;
   const result = ready?.phase === "installing" ? `Installing Bao ${esc(ready.version)}…`
     : checking ? checking.downloading ? `Downloading Bao ${esc(checking.downloading)}…` : "Checking for updates…"
-    : ready ? `Bao ${esc(ready.version)} is ready. Bao restarts to install it.`
-    : last?.error ? `The last check failed at ${checkedAt(last.at)}: ${esc(last.error)}.`
-    : last ? `Bao is up to date. Checked at ${checkedAt(last.at)}.`
+    : ready ? `Bao ${esc(ready.version)} is ready. Bao restarts to install it. ${lastLine}`.trimEnd()
+    : last?.error ? lastLine
+    : last ? `Bao is up to date. ${lastLine}`
     : "Bao has not checked for updates yet.";
   // aria-disabled, not disabled, so a click keeps keyboard focus on the button while the check runs.
   const busy = Boolean(checking) || ready?.phase === "installing";
