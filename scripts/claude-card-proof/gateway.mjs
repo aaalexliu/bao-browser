@@ -10,7 +10,9 @@
 // <state dir>/release-k before it answers, so the caller can screenshot what that turn drew while it is the
 // last thing in the chat. It logs each reply to <state dir>/gateway.log: `call k <tool> <input>` for each tool
 // call of turn k, and `text "..."` for the rest. Before the reply to a person's message it logs `person ["..."]`, that
-// message's text blocks. Every call after the first names the run the last result named.
+// message's text blocks, and appends to <state dir>/tools.jsonl what the model reads from Bao: Claude's copy of Bao's
+// tools and of Bao's MCP instructions, each as Claude sent it, cut or whole. Every call after the first names the run
+// the last result named.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -68,7 +70,12 @@ function events(body, next) {
 async function respond(res, body) {
   // What the person sent, so a proof can check Claude got the message it typed.
   const said = blocks(body.messages?.at(-1) ?? {}).filter((block) => block.type === "text").map((block) => block.text);
-  if (body.tools?.length && said.length) log(`person ${JSON.stringify(said)}`);
+  if (body.tools?.length && said.length) {
+    log(`person ${JSON.stringify(said)}`);
+    const tools = body.tools.filter((tool) => tool.name.startsWith("mcp__bao__"));
+    const instructions = said.find((text) => text.includes("# MCP Server Instructions"))?.split("\n## bao\n")[1]?.split("\n## ")[0].replace(/\s*<\/system-reminder>\s*$/, "");
+    appendFileSync(path.join(stateDir, "tools.jsonl"), `${JSON.stringify({ tools, instructions })}\n`);
+  }
   const next = reply(body);
   const send = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
   if (body.stream) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });

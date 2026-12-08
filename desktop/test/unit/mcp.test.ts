@@ -103,7 +103,7 @@ interface Reply {
     contents?: { uri: string; mimeType: string; text: string; _meta?: unknown }[];
     structuredContent?: unknown;
     _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; name?: string }; live?: boolean; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
-    tools?: { name: string; description?: string; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
+    tools?: { name: string; description?: string; inputSchema?: unknown; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
     instructions?: string;
     serverInfo?: { name?: string };
     content?: { text?: string }[];
@@ -183,6 +183,12 @@ function receiptPayload(home: string, reply: Reply): Record<string, unknown> {
 // (CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH) and sends inputSchema whole.
 const HOST_TEXT_CAP = 4096;
 
+function fieldDescriptions(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(fieldDescriptions);
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, inner]) => key === "description" && typeof inner === "string" ? [inner] : fieldDescriptions(inner));
+}
+
 test("the instructions and every tool description fit Claude's 4096-character cap, with and without MCP Apps", async () => {
   for (const capabilities of [{}, { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }]) {
     const mcp = startMcp("bao-mcp-cap-");
@@ -211,20 +217,27 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
     const advertised = (await legacy.request("tools/list")).result?.tools;
     assert.deepEqual(advertised, TOOLS);
     assert.deepEqual((await unsupported.request("tools/list")).result?.tools, TOOLS);
-    for (const guidance of [first.result?.instructions, advertised?.find(tool => tool.name === "agent_browser")?.description]) {
-      assert.match(guidance!, /For browser=copy, open loads in Bao's own tab[^.]*; switch to a signed-in restored tab with tab <id> only when the task needs that tab/);
-      assert.match(guidance!, /When the owner wants work done on a page he has open, open that page's URL in your task tab \(it shares his sign-ins\)/);
-      assert.match(guidance!, /native daemon restart returns to the task tab but loses refs; take a fresh snapshot/);
-      assert.match(guidance!, /If Bao's task tab was closed, start a new session with open and an explicit browser/);
-      assert.match(guidance!, /browser=current (only on the first open to drive|drives) the owner's own running Chrome over remote debugging/);
-      assert.match(guidance!, /Bao's Device Control and Data Access grant/);
-      assert.match(guidance!, /with profile on the first open/);
-      assert.match(guidance!, /exact calls to fall back to browser=current on the same Chrome profile/);
-      assert.match(guidance!, /browser=bao session stops at a sign-in or check[^.]+Bao first moves the session by itself to the owner's running Chrome over remote debugging on the same Chrome profile/);
-      assert.match(guidance!, /Do not ask the owner to [^.]+before Bao has tried Running Chrome\./);
-      assert.match(guidance!, /No browser choice needs a running Bao app/);
-      assert.doesNotMatch(guidance!, /extension|Default when unset/);
-    }
+    // Each piece of guidance reaches the model whole: in the instructions, a tool description, or an inputSchema
+    // field description, which Claude sends uncut.
+    const reached = [first.result?.instructions ?? "", ...(advertised ?? []).flatMap((tool) => [tool.description ?? "", ...fieldDescriptions(tool.inputSchema)])]
+      .filter((text) => text.length <= HOST_TEXT_CAP).join("\n");
+    assert.match(reached, /For browser=copy, open loads in Bao's own tab[^.]*; switch to a signed-in restored tab with tab <id> only when the task needs that tab/);
+    assert.match(reached, /When the owner wants work done on a page he has open, open that page's URL in your task tab \(it shares his sign-ins\)/);
+    assert.match(reached, /native daemon restart returns to the task tab but loses refs; take a fresh snapshot/);
+    assert.match(reached, /If Bao's task tab was closed[^.]*, start a new session with open and an explicit browser/);
+    assert.match(reached, /browser=current (only on the first open to drive|drives) the owner's own running Chrome over remote debugging/);
+    assert.match(reached, /Bao's Device Control and Data Access grant/);
+    assert.match(reached, /with profile on the first open/);
+    assert.match(reached, /exact calls to fall back to browser=current on the same Chrome profile/);
+    assert.match(reached, /browser=bao session stops at a sign-in or check[^.]+Bao first moves the session by itself to the owner's running Chrome over remote debugging on the same Chrome profile/);
+    assert.match(reached, /Do not ask the owner to [^.]+before Bao has tried Running Chrome\./);
+    assert.match(reached, /No browser choice needs a running Bao app/);
+    assert.match(reached, /command=wait_for_owner args=\[\\?"60000\\?"\]/);
+    assert.match(reached, /call finish_task with outcome=passed or failed/);
+    assert.match(reached, /command=batch args=\[/);
+    assert.match(reached, /command=upload args=\[/);
+    assert.match(reached, /command=download args=\[/);
+    assert.doesNotMatch(reached, /extension|Default when unset/);
     assert.match(first.result?.instructions || "", /Use Bao's tools to find and read runs, not filesystem browsing/);
     assert.match(first.result?.instructions || "", /Bao does not use or search those roots/);
     for (const client of [legacy, unsupported]) {
