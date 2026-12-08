@@ -421,7 +421,7 @@ for (const keepOpen of [false, true]) {
     f.library.updateSettings({ keepAgentBrowserOpen: keepOpen });
     const c = f.start();
     const initialized = await c.request("initialize") as Result & { instructions: string };
-    assert.match(initialized.instructions, /finish_task.*before your final answer/);
+    assert.match(initialized.instructions, /Before your final reply, call finish_task/);
     const opened = await c.call("open");
     assert.equal(opened.isError, false);
     const copy = await f.copy();
