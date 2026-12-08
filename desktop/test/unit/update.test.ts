@@ -293,6 +293,94 @@ test("a check that cannot reach the release feed says which host it could not re
   assert.equal(status.ready, null);
 });
 
+/** A Bao server for s's app with checks, and a page on its Settings. Undoes it all when t ends. */
+async function settingsPage(t: TestContext, s: Setup, checks: Trust) {
+  const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
+  process.env.HOME = s.root;
+  process.env.BAO_UPDATE_RELEASE = s.feed;
+  const app = await startApp({
+    home: path.join(s.root, "bao"),
+    extensionHost: false,
+    chromeProfilesRoot: path.join(s.root, "profiles"),
+    update: { app: s.app, downloads: s.downloads, trust: checks, appPid: process.pid, log: () => undefined },
+  });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    for (const [name, value] of [["HOME", previous.home], ["BAO_UPDATE_RELEASE", previous.feed]] as const) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    rmSync(s.root, { recursive: true, force: true });
+  });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(scaledMs(8_000));
+  await page.goto(`http://127.0.0.1:${app.port}`);
+  await page.locator('#rail [data-place="settings"]').click();
+  await page.locator("#set-updates").waitFor();
+  const result = (text: string) => page.waitForFunction((want) => document.querySelector("#update-result")?.textContent === want, text);
+  return { page, result };
+}
+
+test("Settings says a build without the release signature gets no in-app updates, with no button", async (t) => {
+  const s = setup("0.3.6", "0.3.9");
+  const { page, result } = await settingsPage(t, s, trust(s.app, false));
+  await result("This build is not a signed Bao release, so it gets no in-app updates.");
+  assert.equal(await page.locator("#update-version").innerText(), "Bao 0.3.6");
+  assert.equal(await page.locator("#set-updates + .settings-group button").count(), 0);
+  assert.equal(await page.locator('[data-settings-jump="updates"] .settings-subtitle').innerText(), "Bao 0.3.6, no in-app updates");
+});
+
+test("Check for updates in Settings says Bao is up to date and when it checked", async (t) => {
+  const s = setup("0.3.6", "0.3.6");
+  const { page, result } = await settingsPage(t, s, trust(s.app, true));
+  await result("Bao has not checked for updates yet.");
+  await page.locator("#check-updates").click();
+  await page.waitForFunction(() => /^Bao is up to date\. Checked at \d{1,2}:\d{2}\s?[AP]M\.$/.test(document.querySelector("#update-result")?.textContent || ""));
+  assert.equal(await page.locator('[data-settings-jump="updates"] .settings-subtitle').innerText(), "Bao 0.3.6, up to date");
+});
+
+test("Check for updates in Settings shows why a download failed, and a second click retries it until Update shows", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+  const s = setup("0.3.6", "0.3.7");
+  const download = { signed: true, notarized: false };
+  let hold: Promise<void> | undefined;
+  const checks = trust(s.app, true, download);
+  const { page, result } = await settingsPage(t, s, { ...checks, async notarized(bundle) {
+    await hold;
+    return checks.notarized(bundle);
+  } });
+  const button = page.locator("#check-updates");
+  await button.click();
+  await page.waitForFunction(() => /^The last check failed at .+: the download of Bao 0\.3\.7 is not notarized\.$/.test(document.querySelector("#update-result")?.textContent || ""));
+  assert.equal(await page.locator("#settings-update").count(), 0, "no Update for a rejected download");
+
+  // Whatever failed the download is fixed. The second check holds at Gatekeeper, so the page shows the download.
+  download.notarized = true;
+  let release!: () => void;
+  hold = new Promise((resolve) => { release = resolve; });
+  await button.click();
+  await result("Downloading Bao 0.3.7…");
+  assert.equal(await button.getAttribute("aria-disabled"), "true");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "check-updates", "focus stays on the button while it checks");
+  release();
+  const readyAt = /^Bao 0\.3\.7 is ready\. Bao restarts to install it\. Checked at \d{1,2}:\d{2}\s?[AP]M\.$/;
+  await page.waitForFunction((pattern) => new RegExp(pattern).test(document.querySelector("#update-result")?.textContent || ""), readyAt.source);
+  assert.equal(await page.locator("#settings-update").innerText(), "Update");
+  assert.equal(await button.getAttribute("aria-disabled"), null);
+  assert.equal(await page.locator("#rail #update-app").count(), 1, "the sidebar pill offers the same release");
+
+  // A later check that fails keeps the ready release and its Update, and says why that check failed.
+  writeFileSync(s.feed, "not json");
+  await button.click();
+  await page.waitForFunction(() => /^Bao 0\.3\.7 is ready\. Bao restarts to install it\. The last check failed at \d{1,2}:\d{2}\s?[AP]M: .*JSON.*\.$/.test(document.querySelector("#update-result")?.textContent || ""));
+  assert.equal(await page.locator("#settings-update").innerText(), "Update");
+
+  // Update asks the server to install, as the pill does. A real install would quit this test, so the server refuses here.
+  await page.route("**/api/update", (route) => route.fulfill({ status: 409, json: { error: "Finish or stop the run first. Updating restarts Bao." } }));
+  await page.locator("#settings-update").click();
+  await page.waitForFunction(() => document.querySelector("#settings-feedback")?.textContent === "Finish or stop the run first. Updating restarts Bao.");
+});
+
 test("Update waits for Bao to quit, swaps the app, and opens the new one", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));

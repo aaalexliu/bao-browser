@@ -95,6 +95,8 @@ It goes on only when all of these hold:
 
 It then downloads the zip into `~/Library/Caches/bao/downloads`, the installer's cache, checks its size and SHA-256, and unpacks it with `ditto` into a `.bao-update-*` folder beside the app. The unpacked app must have bundle id `dev.bao.desktop` and the release's version, pass `codesign --verify --strict --deep` against the same team requirement, and pass `spctl --assess` as `Notarized Developer ID`. A download that fails any check is deleted and logged. Later timed and window checks skip that version and report the same error; a manual check (`POST /api/update/check` with `{ "manual": true }`) forgets the rejection and fetches it again. Only a release that passes every check becomes `ready` in `/api/state`. The sidebar footer then shows an Update pill, which posts to `/api/update` and reads Updating… until Bao quits. A refusal shows as a note under the pill.
 
+Settings → Updates reads the same status: the installed version, when the last check ended and what it found (up to date, a newer release downloading, ready with an Update button that does what the pill does, or failed with the error), and Check for updates, which makes the manual check. A build that never updates itself shows its version and why, with no button.
+
 `/api/state` reports `update` as one status:
 
 - `{ version, off }` when this Bao never updates itself, with `off` naming why: `no-app` (not run from a `Bao.app`), `unsigned` (no release signature), `read-only` (Bao cannot write the app or its folder), or `no-window` (a server no Bao window started).
