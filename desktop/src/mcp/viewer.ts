@@ -90,7 +90,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   const alert = document.querySelector<HTMLElement>("#error [role=alert]")!;
   const recovery = document.querySelector<HTMLElement>("#error .muted")!;
   class HostDataError extends Error {}
-  /** The host's own connection to Bao is closed. Claude Desktop never reopens it after Bao's update stop, in this chat or a new one, until its window reloads. */
+  /** The host's own connection to Bao is closed: the server crashed, or Bao 0.3.14 or older stopped it for an update (newer builds keep it open, desktop/src/mcp/relay.ts). Claude Desktop never reopens it, in this chat or a new one, until its window reloads. */
   class HostLinkError extends Error {}
   function error(cause: unknown): void {
     alert.textContent = cause instanceof Error ? cause.message : String(cause);

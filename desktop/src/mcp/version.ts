@@ -8,6 +8,9 @@ export class McpVersionError extends Error {}
 
 export const MCP_UPDATE_POLL_MS = 2000;
 
+/** The tool server exits with this code to be started again on the new build (desktop/src/mcp/relay.ts). Every build keeps it. */
+export const MCP_UPDATED_EXIT = 75;
+
 export function createMcpVersionCheck(entry: string): () => Promise<void> {
   const identity = (): string => {
     const { dev, ino, size, mtimeMs } = statSync(entry);
@@ -30,7 +33,7 @@ export function createMcpVersionCheck(entry: string): () => Promise<void> {
       return;
     }
     if (performance.now() - seenAt >= MCP_UPDATE_POLL_MS) {
-      throw new McpVersionError("Bao was updated. This Bao tool server is stopping so your agent app can start the updated one. If Bao tools do not come back, restart the Bao connection in your agent app.");
+      throw new McpVersionError("Bao was updated. The Bao tool server is restarting on the new build.");
     }
   };
 }
