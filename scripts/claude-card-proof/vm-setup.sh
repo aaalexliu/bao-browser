@@ -27,14 +27,15 @@ echo admin | sudo -S -p '' mkdir -p "/Library/Managed Preferences"
 echo admin | sudo -S -p '' cp "$plist" "/Library/Managed Preferences/com.anthropic.claudefordesktop.plist"
 
 # Bao must be a user local server: Claude connects a managedMcpServers entry without the MCP Apps
-# capability, so Bao would send no cards. The wrapper keeps the MCP traffic for the proof.
+# capability, so Bao would send no cards. mcp-tap.mjs keeps the MCP traffic for the proof. The wrapper starts Bao
+# inside its folder, as Bao.app's bao-mcp does, so an update that replaces the folder hits the same case.
 mkdir -p "$proof/bao-home" "$proof/profiles/Default" "$HOME/Library/Application Support/Claude-3p"
 printf '{"profile":{"info_cache":{"Default":{"name":"Proof"}}}}' > "$proof/profiles/Local State"
 printf '{}' > "$proof/profiles/Default/Preferences"
 cat > "$proof/bao-mcp.sh" <<EOF
 #!/bin/sh
 export BAO_HOME="$proof/bao-home" BAO_AGENT_BROWSER_PROFILE_ROOT="$proof/profiles" BAO_AGENT_BROWSER="$HOME/bao-dev/agent-browser/agent-browser" BAO_HEADED=1
-tee -a "$proof/state/mcp-in.jsonl" | $node "$HOME/bao-dev/bao/src/app/cli.js" mcp | tee -a "$proof/state/mcp-out.jsonl"
+cd "$HOME/bao-dev/bao" && exec $node "$proof/mcp-tap.mjs" "$proof/state" $node "$HOME/bao-dev/bao/src/app/cli.js" mcp
 EOF
 chmod +x "$proof/bao-mcp.sh"
 printf '{"mcpServers":{"bao":{"command":"%s"}}}' "$proof/bao-mcp.sh" > "$HOME/Library/Application Support/Claude-3p/claude_desktop_config.json"

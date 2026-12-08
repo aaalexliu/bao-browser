@@ -12,7 +12,7 @@
 // call of turn k, and `text "..."` for the rest. Before the reply to a person's message it logs `person ["..."]`, that
 // message's text blocks, and appends to <state dir>/tools.jsonl what the model reads from Bao: Claude's copy of Bao's
 // tools and of Bao's MCP instructions, each as Claude sent it, cut or whole. Every call after the first names the run
-// the last result named.
+// the last result named. A new chat picks up the plan where the chats before it stopped.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -27,6 +27,9 @@ const MODEL = "claude-sonnet-4-5";
 const log = (line) => appendFileSync(path.join(stateDir, "gateway.log"), `${new Date().toISOString()} ${line}\n`);
 const blocks = (message) => typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content ?? [];
 const textOf = (block) => typeof block.content === "string" ? block.content : (block.content ?? []).map((part) => part.text ?? "").join("\n");
+// Where each chat, known by its first message, starts in calls, and how many calls all chats have made.
+const starts = new Map();
+let played = 0;
 
 // The next scripted reply. The plan runs one tool call per turn: a message from the person gets the next call,
 // and a tool result gets a short text that ends the turn, so each card draws under its own message.
@@ -36,7 +39,9 @@ function reply(body) {
   const toolName = (name) => tools.find((tool) => tool === name || tool.endsWith(`__${name}`));
   if (!toolName("agent_browser")) return { step: -1, text: "Bao card proof" };
   const messages = body.messages ?? [];
-  const made = messages.filter((m) => m.role === "assistant").flatMap(blocks).filter((b) => b.type === "tool_use").length;
+  const chat = JSON.stringify(blocks(messages[0] ?? { content: [] }).filter((b) => b.type === "text").map((b) => b.text));
+  if (!starts.has(chat)) starts.set(chat, played);
+  const made = starts.get(chat) + messages.filter((m) => m.role === "assistant").flatMap(blocks).filter((b) => b.type === "tool_use").length;
   const last = blocks(messages.at(-1) ?? { content: [] });
   const done = calls[made - 1];
   if (last.some((b) => b.type === "tool_result") && (!done || done.last)) return { step: done?.turn ?? made, held: true, text: `Card ${done?.turn ?? made} is drawn.` };
@@ -46,6 +51,7 @@ function reply(body) {
   if (!next?.tool) return { step: made, text: next?.text ?? "The plan is done." };
   const input = { ...next.input };
   if (runId && next.tool !== "start_task") input.run_id ??= runId;
+  played = Math.max(played, made + 1);
   return { step: next.turn - 1, tool: toolName(next.tool), input };
 }
 

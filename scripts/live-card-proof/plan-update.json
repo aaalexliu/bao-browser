@@ -1,0 +1,12 @@
+[
+  {"turn": [
+    {"tool": "start_task", "input": {"url": "http://127.0.0.1:8788/", "browser": "bao", "task": "Add blueberries to the cart"}},
+    {"tool": "agent_browser", "input": {"command": "click", "args": ["#add"]}},
+    {"tool": "finish_task", "input": {"outcome": "passed", "reason": "Blueberries are in the cart."}}
+  ]},
+  {"tool": "get_run", "input": {}},
+  {"turn": [
+    {"tool": "start_task", "input": {"url": "http://127.0.0.1:8788/", "browser": "bao", "task": "Open the cart in a new chat"}},
+    {"tool": "finish_task", "input": {"outcome": "passed", "reason": "The cart page opened."}}
+  ]}
+]

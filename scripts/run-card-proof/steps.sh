@@ -44,7 +44,7 @@ vx xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
 vx sh -c 'rm -rf ~/bao-dev && cp -R /Applications/Bao.app/Contents/Resources ~/bao-dev'
 tar -C "$repo/desktop/dist/desktop/src" -cf - . | vxi sh -c 'tar -C ~/bao-dev/bao/src -xf -'
 tar -C "$repo/desktop/dist/shared" -cf - . | vxi sh -c 'tar -C ~/bao-dev/shared -xf -'
-tar -C "$base" -cf - gateway.mjs fixture.html | vxi sh -c 'mkdir -p ~/proof/state && tar -C ~/proof -xf -'
+tar -C "$base" -cf - gateway.mjs mcp-tap.mjs fixture.html | vxi sh -c 'mkdir -p ~/proof/state && tar -C ~/proof -xf -'
 vxi sh -c 'cat > ~/proof/plan.json' < "$here/steps-plan.json"
 vxi sh < "$base/vm-setup.sh"
 
