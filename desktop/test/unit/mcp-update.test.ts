@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symli
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { MCP_UPDATED_EXIT } from "../../src/mcp/version";
 import { UI_EXTENSION, VIEWER_MIME, VIEWER_URI } from "../../src/mcp/viewer";
 import { scaledMs } from "../runtime";
 
@@ -43,7 +44,11 @@ const until = async (what: string, ok: () => boolean, ms = 20_000): Promise<void
 
 /** An agent app's connection: bao-mcp starts the server from inside the bundle, as desktop/packaging/macos/bao-mcp.c does. */
 function connect(resources: string, env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, [path.join(resources, "bao", "src", "app", "cli.js"), "mcp"], { cwd: path.join(resources, "bao"), env, stdio: ["pipe", "pipe", "pipe"] });
+  return client([path.join(resources, "bao", "src", "app", "cli.js"), "mcp"], path.join(resources, "bao"), env);
+}
+
+function client(args: string[], cwd: string, env: NodeJS.ProcessEnv) {
+  const child = spawn(process.execPath, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
   const messages: Message[] = [];
   const io = { stderr: "" };
   let buf = "";
@@ -157,5 +162,69 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
   } finally {
     await Promise.all([host.close(), deaf.close()]);
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A tool server that answers tools/list from tools.json, holds "slow" until a release file exists, and exits for an
+// update when an update file exists and nothing is pending.
+const FAKE_SERVER = `
+const fs = require("node:fs");
+const dir = process.argv[2];
+let buf = "";
+let pending = 0;
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
+process.stdin.on("data", (chunk) => {
+  buf += chunk;
+  for (let nl = buf.indexOf("\\n"); nl >= 0; nl = buf.indexOf("\\n")) {
+    const line = buf.slice(0, nl);
+    buf = buf.slice(nl + 1);
+    if (line.trim()) handle(JSON.parse(line));
+  }
+});
+process.stdin.on("end", () => process.exit(0));
+function handle(msg) {
+  if (msg.id === undefined) return;
+  if (msg.method === "tools/list") return send({ jsonrpc: "2.0", id: msg.id, result: { tools: JSON.parse(fs.readFileSync(dir + "/tools.json", "utf8")) } });
+  if (msg.method !== "slow") return send({ jsonrpc: "2.0", id: msg.id, result: { method: msg.method } });
+  pending++;
+  const wait = setInterval(() => {
+    if (!fs.existsSync(dir + "/release")) return;
+    clearInterval(wait);
+    pending--;
+    send({ jsonrpc: "2.0", id: msg.id, result: { method: msg.method } });
+  }, 50);
+}
+setInterval(() => {
+  if (pending === 0 && fs.existsSync(dir + "/update")) {
+    fs.rmSync(dir + "/update");
+    process.exit(${MCP_UPDATED_EXIT});
+  }
+}, 50);
+`;
+
+test("a host that reads the new tools while a request is still open keeps its connection", { timeout: scaledMs(60_000) }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "bao-mcp-relist-"));
+  writeFileSync(path.join(dir, "server.js"), FAKE_SERVER);
+  writeFileSync(path.join(dir, "tools.json"), JSON.stringify([{ name: "one" }]));
+  const relay = path.resolve(__dirname, "../../src/mcp/relay.js");
+  const host = client(["-e", `require(${JSON.stringify(relay)}).mcpRelay([process.execPath, ${JSON.stringify(path.join(dir, "server.js"))}, ${JSON.stringify(dir)}])`], dir, process.env);
+  try {
+    await host.request("initialize", {});
+    await host.request("tools/list");
+    writeFileSync(path.join(dir, "tools.json"), JSON.stringify([{ name: "two" }]));
+    writeFileSync(path.join(dir, "update"), "");
+    await until("list_changed", () => host.listChanged() > 0);
+    // A request stays open past the relist deadline; the host reads the new tools before it ends.
+    const slow = host.send("slow");
+    await new Promise((resolve) => setTimeout(resolve, scaledMs(11_000)));
+    assert.deepEqual((await host.request("tools/list")).result?.tools, [{ name: "two" }]);
+    writeFileSync(path.join(dir, "release"), "");
+    await until("the open request to end", () => host.replies(slow).length > 0);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(host.child.exitCode, null, host.io.stderr);
+    assert.deepEqual((await host.request("tools/call", { name: "one" })).result, { method: "tools/call" });
+  } finally {
+    await host.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

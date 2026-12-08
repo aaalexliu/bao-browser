@@ -175,7 +175,10 @@ export async function mcpRelay(worker: readonly string[]): Promise<void> {
     catch {}
     if (msg.method === "initialize") initialize = msg;
     if (msg.method === "notifications/initialized") initialized = true;
-    if (msg.method === "tools/list") relisted = true;
+    if (msg.method === "tools/list") {
+      relisted = true;
+      stale = false;
+    }
     if (isRequest(msg)) {
       open.set(key(msg.id), body);
       if (msg.method === "tools/list") toolLists.add(key(msg.id));
