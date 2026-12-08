@@ -179,6 +179,27 @@ function receiptPayload(home: string, reply: Reply): Record<string, unknown> {
   return outcome;
 }
 
+// Claude Code, which Claude Desktop runs, cuts the server instructions and each tool description at 4096 characters
+// (CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH) and sends inputSchema whole.
+const HOST_TEXT_CAP = 4096;
+
+test("the instructions and every tool description fit Claude's 4096-character cap, with and without MCP Apps", async () => {
+  for (const capabilities of [{}, { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }]) {
+    const mcp = startMcp("bao-mcp-cap-");
+    try {
+      const first = await mcp.request("initialize", { protocolVersion: "2024-11-05", capabilities, clientInfo: { name: "scripted", version: "0" } });
+      const instructions = first.result?.instructions ?? "";
+      assert.ok(instructions.length > 0 && instructions.length <= HOST_TEXT_CAP, `instructions are ${instructions.length} characters`);
+      const tools = (await mcp.request("tools/list")).result?.tools ?? [];
+      assert.ok(tools.length > 0);
+      for (const tool of tools) {
+        const length = tool.description?.length ?? 0;
+        assert.ok(length > 0 && length <= HOST_TEXT_CAP, `${tool.name} description is ${length} characters`);
+      }
+    } finally { mcp.child.kill(); }
+  }
+});
+
 test("non-UI clients retain the catalog and identify their active Library, including unsupported UI MIME types", async () => {
   const legacy = startMcp("bao-mcp-no-ui-");
   const unsupported = startMcp("bao-mcp-unsupported-ui-");
