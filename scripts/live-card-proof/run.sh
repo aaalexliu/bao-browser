@@ -11,7 +11,8 @@
 # gateway.mjs, a local stand-in for the model that plays plan.json. Bao runs a real task on fixture.html: turn 1 is
 # start_task and six agent_browser calls, turn 2 opens signin.html, which stops for the owner. After each turn the
 # script saves a window shot with the start_task card whole. Build first with `npm run build:desktop`. vm-slot
-# deletes the VM when the script ends.
+# deletes the VM when the script ends. Then `node scripts/live-card-proof/check-cut.mjs <out dir>` checks that the
+# model got Bao's instructions and tool text whole.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)

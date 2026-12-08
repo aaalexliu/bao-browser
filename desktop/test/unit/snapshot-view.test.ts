@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { diffView, findView, LARGE_SNAPSHOT, snapshotResult, snapshotView } from "../../src/engines/snapshot-view";
 import { OWNER_IN_CONTROL } from "../../../shared/takeover-overlay";
-import { INSTRUCTIONS, TOOLS } from "../../src/mcp/server";
+import { TOOLS } from "../../src/mcp/server";
 
 const page = `- banner
   - link "Home" [ref=e1]
@@ -139,5 +139,5 @@ test("find and diff are snapshot options, one at a time, and the tool teaches bo
   const tool = TOOLS.find((candidate) => candidate.name === "agent_browser")!;
   assert.ok("find" in tool.inputSchema.properties && "diff" in tool.inputSchema.properties);
   assert.match(tool.description, /find=\{\\?"text\\?":\\?"Sign in\\?",\\?"role\\?":\\?"button\\?"\}/);
-  assert.match(INSTRUCTIONS, /snapshot with find=\{text, role\}.*diff=true/);
+  assert.match(tool.description, /diff=true after an action/);
 });
