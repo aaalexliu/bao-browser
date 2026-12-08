@@ -1,9 +1,7 @@
 import { resolveHome, serverPort } from "../home";
-import { mcpMain } from "../mcp/server";
-import { mcpBaoMain } from "../proxy/mcp-bao";
+import { mcpRelay } from "../mcp/relay";
 import { baoVersion } from "./host/bundle";
 import { parseBaoLink } from "./host/deeplink";
-import { startApp } from "./server";
 
 async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -13,6 +11,12 @@ async function main(): Promise<void> {
   }
   // mcp-live is the old name of the same server.
   if (cmd === "mcp" || cmd === "mcp-live") {
+    await mcpRelay([process.execPath, ...process.execArgv, __filename, "mcp-worker", ...rest]);
+    return;
+  }
+  // The tool server bao mcp runs. Every build keeps this name: an older bao mcp starts it after an update.
+  if (cmd === "mcp-worker") {
+    const { mcpMain } = await import("../mcp/server");
     await mcpMain(rest);
     return;
   }
@@ -32,6 +36,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === "mcp-ax") {
+    const { mcpBaoMain } = await import("../proxy/mcp-bao");
     await mcpBaoMain();
     return;
   }
@@ -65,6 +70,7 @@ async function main(): Promise<void> {
     const home = resolveHome({ args: rest, warn: (line) => notices.push(line) });
     for (const line of notices) console.error(line);
     const port = Number(flag(rest, "--port") || process.env.BAO_PORT || 4787);
+    const { startApp } = await import("./server");
     const app = await startApp({ home, port, libraryNotices: notices, extensionHost: true });
     console.log(`bao ${app.port} home ${home}`);
     await new Promise(() => {});

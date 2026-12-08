@@ -212,7 +212,7 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
   try {
     const first = await initialize(legacy);
     const other = await unsupported.request("initialize", { capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: ["text/plain"] } } } });
-    assert.deepEqual(first.result?.capabilities, { tools: {} });
+    assert.deepEqual(first.result?.capabilities, { tools: { listChanged: true } });
     assert.deepEqual(other.result?.capabilities, first.result?.capabilities);
     const advertised = (await legacy.request("tools/list")).result?.tools;
     assert.deepEqual(advertised, TOOLS);
@@ -317,7 +317,7 @@ test("UI clients negotiate one bundled resource, read history/receipt, and keep 
   try {
     const init = await mcp.request("initialize", { capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } } });
     await initialize(legacy);
-    assert.deepEqual(init.result?.capabilities, { tools: {}, resources: {}, extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } });
+    assert.deepEqual(init.result?.capabilities, { tools: { listChanged: true }, resources: {}, extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } });
     const tools = (await mcp.request("tools/list")).result?.tools || [];
     assert.deepEqual(tools.map((tool) => tool.name), [...TOOL_NAMES, ...VIEWER_TOOLS.map((tool) => tool.name)]);
     for (const name of TOOL_NAMES) assert.deepEqual(tools.find((tool) => tool.name === name)?._meta?.ui?.visibility, name === "list_runs" ? ["model", "app"] : ["model"]);

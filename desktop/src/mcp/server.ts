@@ -15,7 +15,7 @@ import { parseBatch } from "../engines/agent-browser-batch";
 import { handedBack, ownerOutcome } from "../engines/agent-browser-describe";
 import { ChromeFolderDenied } from "../chrome-access";
 import { ChromeProfileQuestion } from "../profiles/browser-pick";
-import { createMcpVersionCheck, McpVersionError, MCP_UPDATE_POLL_MS } from "./version";
+import { createMcpVersionCheck, McpVersionError, MCP_UPDATE_POLL_MS, MCP_UPDATED_EXIT } from "./version";
 import { baoVersion } from "../app/host/bundle";
 
 interface Rpc {
@@ -125,13 +125,15 @@ export const INSTRUCTIONS = [
 interface Context {
   checkVersion(): Promise<void>;
   canStopForUpdate(currentRequest?: boolean): boolean;
-  stop(): void;
+  /** Ends this server so bao mcp (desktop/src/mcp/relay.ts) starts the new build; requests left unanswered go to it. */
+  stopForUpdate(): void;
   library: Library;
   identity: LibraryIdentity;
   proxy: AgentBrowserProxy;
   ui: boolean;
 }
 
+/** The tool server, `bao mcp-worker`. bao mcp runs it and holds the agent app's connection. */
 export async function mcpMain(args: readonly string[] = []): Promise<void> {
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
   await settleDebugSwitch();
@@ -140,6 +142,8 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   const home = identity.active.path;
   process.env.BAO_HOME = home;
   let ending = false;
+  // Once set, this server reads nothing more: bao mcp resends what it has not answered to the new build.
+  let updating = false;
   const library = new Library(home);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: env.BAO_AGENT_BROWSER_PROFILE_ROOT, settingsProfile: () => library.settings().chromeProfile,
     extensionRoute: () => library.settings().runningChromeExtension === true,
@@ -147,10 +151,11 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   let pending = 0;
   const ctx: Context = { library, identity, proxy, ui: false, checkVersion: createMcpVersionCheck(__filename),
     canStopForUpdate: (currentRequest = false) => pending === (currentRequest ? 1 : 0) && !proxy.hasSession(),
-    stop: () => stop() };
+    stopForUpdate: () => stopForUpdate() };
   let buf = Buffer.alloc(0);
   let chain = Promise.resolve();
   process.stdin.on("data", (chunk: Buffer) => {
+    if (updating) return;
     buf = Buffer.concat([buf, chunk]);
     while (true) {
       const next = takeRpcChunk(buf, null);
@@ -184,7 +189,7 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   // End proxy ownership immediately; queued catalog work can outlast cleanup.
   // After stdin closes, catalog work finishes and saves with no cap.
   // SIGTERM, SIGINT, and SIGHUP cap that wait at 15 s, even mid-run.
-  const end = (): void => {
+  const end = (code = 0): void => {
     if (ending) return;
     ending = true;
     clearInterval(versionPoll);
@@ -194,18 +199,23 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
       .finally(async () => {
         try { await ctx.proxy.end(); }
         catch (error) { process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`); }
-        finally { process.exit(0); }
+        finally { process.exit(code); }
       });
   };
   const stop = (): void => {
     setTimeout(() => process.exit(0), 15_000).unref();
     end();
   };
+  const stopForUpdate = (): void => {
+    updating = true;
+    setTimeout(() => process.exit(MCP_UPDATED_EXIT), 15_000).unref();
+    end(MCP_UPDATED_EXIT);
+  };
   const versionPoll = setInterval(() => {
     void ctx.checkVersion().catch((error: unknown) => {
       if (error instanceof McpVersionError && ctx.canStopForUpdate()) {
         process.stderr.write(`${error.message}\n`);
-        stop();
+        stopForUpdate();
       }
     });
   }, MCP_UPDATE_POLL_MS);
@@ -225,7 +235,7 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
       id: msg.id,
       result: {
         protocolVersion: "2024-11-05",
-        capabilities: ctx.ui ? { tools: {}, resources: {}, extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } } : { tools: {} },
+        capabilities: ctx.ui ? { tools: { listChanged: true }, resources: {}, extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } } : { tools: { listChanged: true } },
         serverInfo: { name: "bao", version: baoVersion(__filename) },
         instructions: INSTRUCTIONS,
       },
@@ -237,9 +247,14 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
       !(msg.method === "tools/call" && (msg.params?.name === "finish_task" || msg.params?.name === "agent_browser" && msg.params.arguments?.command === "close"))) {
     try { await ctx.checkVersion(); }
     catch (error) {
-      if (!(error instanceof McpVersionError) || ctx.canStopForUpdate(true)) {
+      if (!(error instanceof McpVersionError)) {
         send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: error instanceof Error ? error.message : String(error) } });
-        if (error instanceof McpVersionError) ctx.stop();
+        return;
+      }
+      if (ctx.canStopForUpdate(true)) {
+        // No reply: bao mcp sends this request to the new build.
+        process.stderr.write(`${error.message}\n`);
+        ctx.stopForUpdate();
         return;
       }
     }
