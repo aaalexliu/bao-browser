@@ -5,10 +5,11 @@
 // initialize, resends each request the old server never answered, and sends notifications/tools/list_changed
 // when the tool list changed. The server decides when to stop (desktop/src/mcp/server.ts).
 //
-// A host may ignore list_changed and keep showing the model the old tools; Claude Desktop does on its chat
-// connection. When a host has not read the tools again RELIST_MS after list_changed, this closes the connection
-// once no request is open, so the host reopens it and reads the new list. Claude Desktop reopens that connection;
-// its card connection reads the list again at once, so it stays open.
+// A host may ignore list_changed and keep the old tools; Claude Desktop does on its chat connection, which every
+// chat shares. When a host has not read the tools again RELIST_MS after list_changed, this closes the connection once
+// no request is open. The host opens it again at its next call and reads the new list; Claude Desktop gives that list
+// to each new chat (a chat keeps the tools it started with). Its card connection reads the list again at once, so it
+// stays open.
 //
 // This file stays loaded for the life of the connection, so every later build must keep the `mcp-worker`
 // command and the MCP_UPDATED_EXIT code. Keep it small: a change here reaches a connection only when it opens.
