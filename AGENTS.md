@@ -46,6 +46,10 @@ Do not rebuild BaoOSHelper unless the task explicitly authorizes it. When it doe
 
 Leave `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, and `CURSOR_API_KEY` unset. `desktop/test/run-v1.mjs` and `desktop/test/run-live.mjs` drop them for the suites they spawn. Bao itself calls no model.
 
+## Leave no step for the owner
+
+Bao does each step itself; when it cannot, that is a product bug. A fix that ends with the owner reloading, restarting or clicking something is not done: file the root-cause ticket at once, link it, and keep the ticket open. Example: [ALE-833](https://linear.app/aaalexliu/issue/ALE-833) shipped a card that told the owner to reload Claude after each Bao update; [ALE-840](https://linear.app/aaalexliu/issue/ALE-840) removed the cause.
+
 ## Show the running app
 
 A UI change needs before and after evidence from the running app: the Runs place, a run's receipt, or Settings, on a throwaway Library.

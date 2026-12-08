@@ -87,6 +87,17 @@ npm run build:desktop
 
 The out folder gets `1-one-card.png` (the card after turn 1), `1b-calls-opened.png` (Claude's folded `agent_browser` calls, opened), `2-owner-wait.png` (the card waiting for the sign-in), `gateway.log`, and Bao's MCP traffic as `mcp-in.jsonl` and `mcp-out.jsonl`. Open each picture. A failed run also saves `last-screen.png`. To prove different calls, edit `plan.json` and `fixture.html`. `scripts/run-card-proof/steps.sh` runs the same way with 22 calls in one turn and shoots `get_run`'s card and its full-screen step list (`1-run-card.png`, `2-steps-newest-first.png`, `3-steps-oldest-first.png`). On a busy Mac Bao's Chrome can start too slowly: `steps.sh` then fails with "browser steps failed", while `live-card-proof` still exits 0 with a card that reads "Failed: Chrome debugging port did not open". `live-card-proof` can also stop at turn 2 with no message when Claude's message box is slow to come back. [ALE-515](https://linear.app/aaalexliu/issue/ALE-515) fixes both. Run it again.
 
+### Prove a Bao update in the middle of a chat
+
+Run this before any release that changes `desktop/src/mcp/` or the updater, and paste its result in the PR:
+
+```sh
+npm run build:desktop
+<prompts>/../vm-slot run KEY --memory 4096 --display 1200x1800 --disk-size 60 -- scripts/claude-card-proof/keep-clipboard.sh scripts/live-card-proof/run.sh --update /tmp/live-card-update
+```
+
+It plays `scripts/live-card-proof/plan-update.json`. Turn 1 draws a card and finishes the task. The script then swaps in a newer build the way an app update does: the folder Bao runs from is replaced and the old one deleted, and the newer build's `get_run` description says "(newer Bao build)". Turn 2 makes a `get_run` call, the script opens turn 1's step list ("See all N steps"), and a new chat draws a new card. The run fails unless each of those cards reads Bao after the swap and the model in the new chat gets the newer build's tools. The out folder gets `u1-card-before-update.png`, `u2-tool-call-after-update.png`, `u3-old-card-refreshed.png` and `u4-new-chat-card.png`, the gateway's `tools.jsonl` (the tools Claude sent the model on each request), and each connection's traffic and stderr as `conn-<pid>-in.jsonl`, `conn-<pid>-out.jsonl` and `conn-<pid>-err.log`. On a build that stops `bao mcp` for an update, as 0.3.14 did, it fails at `u2-tool-call-after-update` and Claude says "bao stopped running". It takes about 14 minutes. `docs/agent-quickstart.md` has the Claude Desktop facts it rests on.
+
 Claude Desktop's own app draws the cards, so the proof keeps the rules the app applies, known or not. Third-party mode differs from a signed-in Claude Desktop in these ways, so the proof cannot show them:
 
 - Third-party chat runs through Claude Code, not claude.ai. It fills each JSON-schema `default` into every tool call; signed-in Claude Desktop did not ([ALE-244](https://linear.app/aaalexliu/issue/ALE-244) run). A default on an open-only field breaks every later command here first.
