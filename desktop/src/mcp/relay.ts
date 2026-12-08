@@ -5,6 +5,11 @@
 // initialize, resends each request the old server never answered, and sends notifications/tools/list_changed
 // when the tool list changed. The server decides when to stop (desktop/src/mcp/server.ts).
 //
+// A host may ignore list_changed and keep showing the model the old tools; Claude Desktop does on its chat
+// connection. When a host has not read the tools again RELIST_MS after list_changed, this closes the connection
+// once no request is open, so the host reopens it and reads the new list. Claude Desktop reopens that connection;
+// its card connection reads the list again at once, so it stays open.
+//
 // This file stays loaded for the life of the connection, so every later build must keep the `mcp-worker`
 // command and the MCP_UPDATED_EXIT code. Keep it small: a change here reaches a connection only when it opens.
 
@@ -26,6 +31,8 @@ interface Server {
   ask(msg: Record<string, unknown>): Promise<Rpc>;
 }
 
+const RELIST_MS = 10_000;
+
 const isRequest = (msg: Rpc): boolean => msg.method !== undefined && msg.id !== undefined && msg.id !== null;
 const key = (id: unknown): string => JSON.stringify(id);
 
@@ -45,6 +52,9 @@ export async function mcpRelay(worker: readonly string[]): Promise<void> {
   let starting = false;
   let closing = false;
   let asked = 0;
+  // Whether the host read the tools since the last list_changed, and whether it waited too long to.
+  let relisted = true;
+  let stale = false;
 
   // Replies are newline JSON whatever framing the host sent, as the server writes them (desktop/src/mcp/frame.ts).
   const toHost = (line: string): void => {
@@ -52,6 +62,12 @@ export async function mcpRelay(worker: readonly string[]): Promise<void> {
   };
   const exit = (code: number): void => {
     process.stdout.write("", () => process.exit(code));
+  };
+  const closeIfStale = (): void => {
+    if (!stale || closing || starting || open.size > 0) return;
+    process.stderr.write("bao mcp: the agent app did not read Bao's new tools, so this connection closes for it to reopen.\n");
+    closing = true;
+    server.proc.stdin.end();
   };
 
   const start = (): Server => {
@@ -76,6 +92,9 @@ export async function mcpRelay(worker: readonly string[]): Promise<void> {
         }
         open.delete(id);
         if (toolLists.delete(id) && msg.result) tools = JSON.stringify(msg.result.tools);
+        toHost(line);
+        closeIfStale();
+        return;
       }
       toHost(line);
     };
@@ -130,7 +149,12 @@ export async function mcpRelay(worker: readonly string[]): Promise<void> {
         const listed = JSON.stringify((await next.ask({ method: "tools/list" })).result?.tools);
         if (listed !== tools) {
           tools = listed;
+          relisted = false;
           toHost(JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }));
+          setTimeout(() => {
+            stale = !relisted;
+            closeIfStale();
+          }, RELIST_MS);
         }
       }
     } catch {
@@ -141,6 +165,7 @@ export async function mcpRelay(worker: readonly string[]): Promise<void> {
     for (const body of open.values()) next.write(body);
     for (const body of later) next.write(body);
     later = [];
+    closeIfStale();
   };
 
   const fromHost = (body: string): void => {
@@ -149,6 +174,7 @@ export async function mcpRelay(worker: readonly string[]): Promise<void> {
     catch {}
     if (msg.method === "initialize") initialize = msg;
     if (msg.method === "notifications/initialized") initialized = true;
+    if (msg.method === "tools/list") relisted = true;
     if (isRequest(msg)) {
       open.set(key(msg.id), body);
       if (msg.method === "tools/list") toolLists.add(key(msg.id));

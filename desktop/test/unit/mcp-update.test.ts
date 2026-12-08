@@ -33,6 +33,65 @@ function install(resources: string, edit?: (server: string) => string): void {
   writeFileSync(server, edited);
 }
 
+const until = async (what: string, ok: () => boolean, ms = 20_000): Promise<void> => {
+  const deadline = Date.now() + scaledMs(ms);
+  while (!ok()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
+/** An agent app's connection: bao-mcp starts the server from inside the bundle, as desktop/packaging/macos/bao-mcp.c does. */
+function connect(resources: string, env: NodeJS.ProcessEnv) {
+  const child = spawn(process.execPath, [path.join(resources, "bao", "src", "app", "cli.js"), "mcp"], { cwd: path.join(resources, "bao"), env, stdio: ["pipe", "pipe", "pipe"] });
+  const messages: Message[] = [];
+  const io = { stderr: "" };
+  let buf = "";
+  child.stderr.on("data", (chunk: Buffer) => { io.stderr += chunk.toString("utf8"); });
+  child.stdout.on("data", (chunk: Buffer) => {
+    buf += chunk.toString("utf8");
+    for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) messages.push(JSON.parse(line) as Message);
+    }
+  });
+  const exited = once(child, "exit");
+  let nextId = 1;
+  const send = (method: string, params?: unknown): number => {
+    const id = nextId++;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    return id;
+  };
+  const replies = (id: number): Message[] => messages.filter((msg) => msg.id === id && !msg.method);
+  const request = async (method: string, params?: unknown): Promise<Message> => {
+    const id = send(method, params);
+    await until(`a reply to ${method}; exit ${child.exitCode}; stderr: ${io.stderr}`, () => replies(id).length > 0);
+    return replies(id)[0]!;
+  };
+  const getRun = async (): Promise<string | undefined> =>
+    (await request("tools/list")).result?.tools?.find((tool) => tool.name === "get_run")?.description;
+  const start = async (): Promise<Message> => {
+    const init = await request("initialize", { protocolVersion: "2024-11-05", capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }, clientInfo: { name: "scripted", version: "0" } });
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    return init;
+  };
+  const answers = async (): Promise<void> => {
+    const card = await request("resources/read", { uri: VIEWER_URI });
+    assert.equal(card.error, undefined);
+    assert.match(card.result?.contents?.[0]?.text ?? "", /<html/i, "resources/read returns the card");
+    const runs = await request("tools/call", { name: "list_runs", arguments: {} });
+    assert.equal(runs.error, undefined);
+    assert.equal(runs.result?.isError, false, runs.result?.content?.[0]?.text);
+  };
+  const listChanged = (): number => messages.filter((msg) => msg.method === "notifications/tools/list_changed").length;
+  const close = async (): Promise<void> => {
+    if (child.exitCode === null && child.signalCode === null) child.stdin.end();
+    await exited;
+  };
+  return { child, io, send, replies, request, getRun, start, answers, listChanged, close };
+}
+
 test("a Bao update keeps the MCP stdio connection open and serves the new build on it", { timeout: scaledMs(90_000) }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-mcp-update-"));
   const resources = path.join(root, "Resources");
@@ -49,95 +108,54 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
     renameSync(path.join(root, "Resources.next"), resources);
     rmSync(path.join(root, "Resources.old"), { recursive: true, force: true });
   };
-
-  // bao-mcp starts the server from inside the bundle, as desktop/packaging/macos/bao-mcp.c does.
-  const child = spawn(process.execPath, [path.join(resources, "bao", "src", "app", "cli.js"), "mcp"], {
-    cwd: path.join(resources, "bao"),
-    env: { ...process.env, HOME: user, BAO_HOME: path.join(root, "library"), BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  const messages: Message[] = [];
-  let stderr = "";
-  let buf = "";
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-  child.stdout.on("data", (chunk: Buffer) => {
-    buf += chunk.toString("utf8");
-    for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (line) messages.push(JSON.parse(line) as Message);
-    }
-  });
-  const until = async (what: string, ok: () => boolean, ms = 20_000): Promise<void> => {
-    const deadline = Date.now() + scaledMs(ms);
-    while (!ok()) {
-      if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}; exit ${child.exitCode}; stderr: ${stderr}`);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-  };
-  let nextId = 1;
-  const send = (method: string, params?: unknown): number => {
-    const id = nextId++;
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    return id;
-  };
-  const replies = (id: number): Message[] => messages.filter((msg) => msg.id === id && !msg.method);
-  const request = async (method: string, params?: unknown): Promise<Message> => {
-    const id = send(method, params);
-    await until(`a reply to ${method}`, () => replies(id).length > 0);
-    return replies(id)[0]!;
-  };
-  const listChanged = (): number => messages.filter((msg) => msg.method === "notifications/tools/list_changed").length;
-  const getRun = async (): Promise<string | undefined> =>
-    (await request("tools/list")).result?.tools?.find((tool) => tool.name === "get_run")?.description;
-  const answers = async (): Promise<void> => {
-    const card = await request("resources/read", { uri: VIEWER_URI });
-    assert.equal(card.error, undefined);
-    assert.match(card.result?.contents?.[0]?.text ?? "", /<html/i, "resources/read returns the card");
-    const runs = await request("tools/call", { name: "list_runs", arguments: {} });
-    assert.equal(runs.error, undefined);
-    assert.equal(runs.result?.isError, false, runs.result?.content?.[0]?.text);
-  };
+  const env = { ...process.env, HOME: user, BAO_HOME: path.join(root, "library"), BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot };
+  // A host that reads the tools again on list_changed, and one that ignores it, as Claude Desktop's chat connection does.
+  const host = connect(resources, env);
+  const deaf = connect(resources, env);
 
   try {
-    const init = await request("initialize", { protocolVersion: "2024-11-05", capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }, clientInfo: { name: "scripted", version: "0" } });
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
-    const before = await getRun();
+    const init = await host.start();
+    await deaf.start();
+    const before = await host.getRun();
     assert.match(before ?? "", /^Read one run by run id, including/);
-    await answers();
+    assert.equal(await deaf.getRun(), before);
+    await host.answers();
 
     // A newer build with the same tools: the connection stays and nothing says the list changed.
     update();
-    await until("the old server to see the update", () => /Bao was updated/.test(stderr));
-    await answers();
-    assert.equal(await getRun(), before);
-    assert.equal(listChanged(), 0);
+    await until("the old server to see the update", () => /Bao was updated/.test(host.io.stderr));
+    await host.answers();
+    assert.equal(await host.getRun(), before);
+    assert.equal(host.listChanged(), 0);
 
     // A newer build whose tools differ. Calls keep coming while the server restarts; each gets one answer.
     update((server) => server.replace("\"Read one run by run id, including", "\"Read one run by run id (newer build), including"));
     const during: number[] = [];
     await until("notifications/tools/list_changed", () => {
-      if (during.length === 0 || replies(during.at(-1)!).length > 0) during.push(send("tools/call", { name: "list_runs", arguments: {} }));
-      return listChanged() > 0;
+      if (during.length === 0 || host.replies(during.at(-1)!).length > 0) during.push(host.send("tools/call", { name: "list_runs", arguments: {} }));
+      return host.listChanged() > 0;
     });
-    await until("an answer to each call made during the restart", () => during.every((id) => replies(id).length > 0));
+    await until("an answer to each call made during the restart", () => during.every((id) => host.replies(id).length > 0));
     for (const id of during) {
-      assert.equal(replies(id).length, 1, `call ${id} got one answer`);
-      assert.equal(replies(id)[0]!.error, undefined, `call ${id}: ${replies(id)[0]!.error?.message}`);
-      assert.equal(replies(id)[0]!.result?.isError, false);
+      assert.equal(host.replies(id).length, 1, `call ${id} got one answer`);
+      assert.equal(host.replies(id)[0]!.error, undefined, `call ${id}: ${host.replies(id)[0]!.error?.message}`);
+      assert.equal(host.replies(id)[0]!.result?.isError, false);
     }
-    assert.equal(listChanged(), 1);
-    assert.match(await getRun() ?? "", /^Read one run by run id \(newer build\), including/);
-    await answers();
-    assert.equal(child.exitCode, null, "the process the host started still runs");
+    assert.equal(host.listChanged(), 1);
+    assert.match(await host.getRun() ?? "", /^Read one run by run id \(newer build\), including/);
+
+    // The host that never read the new tools gets its connection closed, so it reopens it and reads them.
+    await until("list_changed on the connection that ignores it", () => deaf.listChanged() > 0);
+    await deaf.answers();
+    await until("the ignored connection to close", () => deaf.child.exitCode !== null, 30_000);
+    assert.equal(deaf.child.exitCode, 0);
+
+    await host.answers();
+    assert.equal(host.child.exitCode, null, "the process the host started still runs");
     // Hosts refetch tools on list_changed only from a server that says it sends it.
     assert.deepEqual((init.result as { capabilities?: { tools?: unknown } }).capabilities?.tools, { listChanged: true });
   } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, "exit");
-      child.stdin.end();
-      await exited;
-    }
+    await Promise.all([host.close(), deaf.close()]);
     rmSync(root, { recursive: true, force: true });
   }
 });
