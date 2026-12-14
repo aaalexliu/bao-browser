@@ -1,0 +1,55 @@
+== 21:54:36 BUILD branch (eeea146e)
+STEP reset: no Chrome, no holder, no claim, fresh Chrome profile; clock Mon Dec 14 21:54:36 UTC 2026
+CHROME started pid 1418 (open -g -a 'Google Chrome')
+== 21:54:43 1. Run 1: open a session on running Chrome (real chrome-hold), then SIGKILL the holder
+STEP build /Users/admin/bao-branch, Chrome root /Users/admin/Library/Application Support/Google/Chrome, claim dir /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc
+STEP session open in 8043 ms: chrome pid 1418, endpoint 127.0.0.1:49274
+STEP Browser.getVersion through the session: Chrome/158.0.8127.37
+STEP holder pid 1474 (from /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/hold.json)
+CLAIM /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc/switch.json = {"owned":true}
+LISTEN chrome pid 1418 listens on 127.0.0.1:9222
+HOLDER alive: pids 1474
+STEP SIGKILLed holder 1474; alive now: false
+CLAIM /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc/switch.json = {"owned":true}
+LISTEN chrome pid 1418 listens on 127.0.0.1:9222
+HOLDER gone: no chrome-hold process
+== 21:54:54 2. Four idle days: clock +5 days, then /usr/libexec/tmp_cleaner
+CLEANER claim before: present, atime Dec 14 21:54:53 2026, mtime Dec 14 21:54:48 2026, ctime Dec 14 21:54:48 2026
+CLEANER clock moved to Sat Dec 19 21:54:53 UTC 2026
+CLEANER tmp_cleaner: Removing old temporary files:
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/starting.json
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/owner.lock-journal
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/hold.json
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/owner.lock
+CLEANER claim after: /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc/switch.json present = {"owned":true}
+== 21:54:55 3. Run 2: open a session again, detach it (the run ends), wait 10 s
+STEP build /Users/admin/bao-branch, Chrome root /Users/admin/Library/Application Support/Google/Chrome, claim dir /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc
+STEP session open in 1206 ms: chrome pid 1418, endpoint 127.0.0.1:49279
+STEP Browser.getVersion through the session: Chrome/158.0.8127.37
+STEP holder pid 1665 (from /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/hold.json)
+STEP detached: the run ended. Waiting 10 s
+CLAIM /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc/switch.json = MISSING
+LISTEN chrome pid 1418 listens on none
+HOLDER gone: no chrome-hold process
+CHROME quit pid 1418 cleanly (SIGTERM); alive now: no
+HOLDER after Chrome quit: none running
+LOCALSTATE devtools.remote_debugging = {"user-enabled":false}
+== 21:55:11 4. The owner's own switch: no claim anywhere, checkbox on in Local State before Chrome starts
+STEP reset: no Chrome, no holder, no claim, fresh Chrome profile; clock Mon Dec 14 21:55:11 UTC 2026
+CHROME started pid 1872 (open -g -a 'Google Chrome')
+LOCALSTATE devtools.remote_debugging = {"user-enabled":true}
+CHROME started pid 1985 (open -g -a 'Google Chrome')
+LISTEN before the session: chrome pid 1985 listens on 127.0.0.1:9222
+OWNER STEP build /Users/admin/bao-branch, Chrome root /Users/admin/Library/Application Support/Google/Chrome, claim dir /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc
+OWNER STEP session open in 2239 ms: chrome pid 1985, endpoint 127.0.0.1:49294
+OWNER STEP Browser.getVersion through the session: Chrome/158.0.8127.37
+OWNER STEP holder pid 2055 (from /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/hold.json)
+OWNER STEP detached: the run ended. Waiting 10 s
+OWNER CLAIM /Users/admin/Library/Application Support/bao-chrome-switch/3efdf0b8433294abd7d3f79f602ed5cc/switch.json = {"owned":false}
+OWNER LISTEN chrome pid 1985 listens on 127.0.0.1:9222
+OWNER HOLDER alive: pids 2055
+OWNER CHROME quit pid 1985 cleanly (SIGTERM); alive now: no
+OWNER HOLDER after Chrome quit: none running
+OWNER LOCALSTATE devtools.remote_debugging = {"user-enabled":true}
+ALERTS answered later by the watcher: 21:53:54 SETUP answered macOS's Local Network alert for Chrome: Allow
+VERDICT branch PASS: claim {"owned":true} in Application Support survived tmp_cleaner, run 2 turned the switch off (no listener, holder gone, Local State user-enabled:false), and the owner's own switch stayed on with claim {"owned":false}

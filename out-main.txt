@@ -1,0 +1,39 @@
+== 21:53:54 BUILD main (e9e2444f)
+STEP reset: no Chrome, no holder, no claim, fresh Chrome profile; clock Mon Dec 14 21:53:54 UTC 2026
+CHROME started pid 1022 (open -g -a 'Google Chrome')
+== 21:54:00 1. Run 1: open a session on running Chrome (real chrome-hold), then SIGKILL the holder
+STEP build /Users/admin/bao-main, Chrome root /Users/admin/Library/Application Support/Google/Chrome, claim dir /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc
+STEP session open in 8036 ms: chrome pid 1022, endpoint 127.0.0.1:49210
+STEP Browser.getVersion through the session: Chrome/158.0.8127.37
+STEP holder pid 1089 (from /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/hold.json)
+CLAIM /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/switch.json = {"owned":true}
+LISTEN chrome pid 1022 listens on 127.0.0.1:9222
+HOLDER alive: pids 1089
+STEP SIGKILLed holder 1089; alive now: false
+CLAIM /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/switch.json = {"owned":true}
+LISTEN chrome pid 1022 listens on 127.0.0.1:9222
+HOLDER gone: no chrome-hold process
+== 21:54:11 2. Four idle days: clock +5 days, then /usr/libexec/tmp_cleaner
+CLEANER claim before: present, atime Dec 14 21:54:10 2026, mtime Dec 14 21:54:06 2026, ctime Dec 14 21:54:06 2026
+CLEANER clock moved to Sat Dec 19 21:54:10 UTC 2026
+CLEANER tmp_cleaner: Removing old temporary files:
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/switch.json
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/starting.json
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/owner.lock-journal
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/hold.json
+CLEANER tmp_cleaner:   /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/owner.lock
+CLEANER claim after: /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/switch.json MISSING
+== 21:54:12 3. Run 2: open a session again, detach it (the run ends), wait 10 s
+STEP build /Users/admin/bao-main, Chrome root /Users/admin/Library/Application Support/Google/Chrome, claim dir /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc
+STEP session open in 2811 ms: chrome pid 1022, endpoint 127.0.0.1:49215
+STEP Browser.getVersion through the session: Chrome/158.0.8127.37
+STEP holder pid 1302 (from /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/hold.json)
+STEP detached: the run ended. Waiting 10 s
+CLAIM /tmp/bao-chrome-hold-501/3efdf0b8433294abd7d3f79f602ed5cc/switch.json = {"owned":false}
+LISTEN chrome pid 1022 listens on 127.0.0.1:9222
+HOLDER alive: pids 1302
+CHROME quit pid 1022 cleanly (SIGTERM); alive now: no
+HOLDER after Chrome quit: none running
+LOCALSTATE devtools.remote_debugging = {"user-enabled":true}
+ALERTS answered later by the watcher: 21:53:54 SETUP answered macOS's Local Network alert for Chrome: Allow
+VERDICT main PASS (bug reproduced): claim {"owned":true} in /tmp, tmp_cleaner deleted it, run 2 left Chrome listening with the holder alive, Local State user-enabled:true after quit
