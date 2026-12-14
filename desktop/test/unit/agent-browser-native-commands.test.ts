@@ -108,7 +108,11 @@ const HIDDEN_RADIO_PAGE = `<!doctype html><title>Claim fixture</title>
 <div><label class="engage_radio_field" for="gradSend me a check"><input type="radio" name="method" id="gradSend me a check"> Send me a check </label></div>
 <div><label class="engage_radio_field" for="gradDeposit to account"><input type="radio" name="method" id="gradDeposit to account"> Deposit to account </label></div>`;
 
-const PAGES: Record<string, string> = { "/delayed": DELAYED_PAGE, "/amount-mask": AMOUNT_MASK_PAGE, "/claim": HIDDEN_RADIO_PAGE };
+/** A form step whose Next button counts its clicks, and that has no radio. */
+const NEXT_PAGE = `<!doctype html><title>Next fixture</title>
+<button id="next" onclick="document.querySelector('#clicks').textContent++">Next</button><p id="clicks">0</p>`;
+
+const PAGES: Record<string, string> = { "/delayed": DELAYED_PAGE, "/amount-mask": AMOUNT_MASK_PAGE, "/claim": HIDDEN_RADIO_PAGE, "/next": NEXT_PAGE };
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), "bao-native-commands-"));
@@ -281,6 +285,30 @@ test("one batch --bail call records each of its commands as its own step", { ski
     assert.ok(lines.includes(`1. Could not find "Delete place" (button).`), JSON.stringify(lines));
     assert.ok(lines.includes("Not run: get title."), JSON.stringify(lines));
     assert.equal((f.library.listRuns().find((candidate) => candidate.status === "recording")!.steps as unknown[]).length, 7, "the failed find is step 7, and the command --bail skipped records no step");
+  } finally {
+    await client.close();
+    await f.cleanup();
+  }
+});
+
+test("after a failed command, a batch without --bail skips the commands that act and still runs its reads", { skip: !binary, timeout: scaledMs(120_000) }, async () => {
+  const f = await fixture();
+  const client = mcp(f.env);
+  try {
+    await client.request("initialize");
+    assert.equal((await client.call("open", [`${f.url}next`], { browser: "bao" })).isError, false);
+    const result = await client.call("batch", ["find role radio click --name 'Deposit to account'", "click #next", "snapshot"]);
+    assert.equal(result.isError, true, "a text-only client sees a failed batch as an error");
+    const lines = result.content.map((block) => block.text);
+    assert.equal(lines[0], "Ran 2 of 3 commands in one call. A command failed, so Bao ran only the reads after it.");
+    assert.ok(lines.includes(`1. Could not find "Deposit to account" (radio).`), JSON.stringify(lines));
+    assert.ok(lines.some((line) => line.startsWith(`2. Read the page "Next fixture"`)), JSON.stringify(lines));
+    assert.ok(lines.includes("Not run: click #next."), JSON.stringify(lines));
+    const run = f.library.listRuns().find((candidate) => candidate.status === "recording");
+    assert.ok(run);
+    assert.deepEqual((run.steps as RecordedAgentBrowserCommand[]).map((step) => step.native.command), ["open", "find", "snapshot"]);
+    const clicks = await client.call("get", ["text", "#clicks"]);
+    assert.ok(clicks.content.some((block) => block.text.trim() === "0"), `Next was never clicked: ${JSON.stringify(clicks)}`);
   } finally {
     await client.close();
     await f.cleanup();
