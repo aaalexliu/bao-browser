@@ -18,7 +18,7 @@ import { REMOTE_CHECKBOX } from "./consent";
 import { endpointOnPid, listenPid, listenPorts, probeDevToolsVersion, readDevToolsActivePort, type DevToolsEndpoint, type VersionProbe } from "./endpoint";
 import { checkboxKnown, CHROME_APP_EXE, dailyChromePids, pathKeys } from "./remote-debugging";
 import { claimForEnable, readClaim, writeClaim } from "./debug-switch";
-import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold } from "./chrome-hold";
+import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold, switchDir } from "./chrome-hold";
 import { shareConnection } from "./shared-connection";
 import { connectCdp, type CdpSocket } from "./socket";
 import { accessibilityMissing, presentMissingMacPermission } from "../app/host/mac-permissions";
@@ -271,7 +271,7 @@ export async function connectOwnerChrome(options: {
     if (blocked && blocked.startsWith("Device Control")) throw new Error(accessibilityMissing(await presentMissingMacPermission()));
     if (blocked) throw new Error(blocked);
     if (await deps.helper.screenLocked()) throw new Error("The screen is locked. Unlock it, then try again.");
-    const claimDir = options.recordClaim ? holdDir(options.root) : undefined;
+    const claimDir = options.recordClaim ? switchDir(options.root) : undefined;
     const waitForPort = async (): Promise<void> => {
       const portDeadline = Date.now() + 10_000;
       for (;;) {

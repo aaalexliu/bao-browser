@@ -4,7 +4,7 @@
 // reclaim, and no client ever takes it. A session is a connection the holder has counted and confirmed on that
 // socket. The client uses the shared connection only after that confirmation. When Bao turned the switch on, the
 // last confirmed connection to close turns it off. When the owner had already turned it on, the hold stays while
-// Chrome runs. Chrome quitting does not delete a claim Bao still owns. A holder from an older Bao takes no lock, so
+// Chrome runs. Chrome quitting does not delete a claim Bao still owns, and the claim lives outside /tmp (switchDir). A holder from an older Bao takes no lock, so
 // the new owner ends it before connecting.
 
 import { execFileSync, spawn } from "node:child_process";
@@ -12,13 +12,14 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fchmodSync, futimesSync, lstatSync, openSync, readFileSync, read as readFd, unlinkSync, writeSync } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
 import net from "node:net";
+import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { appBundleOf } from "../app/host/bundle";
 import { chromeDataPath } from "../chrome-access";
 import type { CurrentChrome } from "./current-chrome";
 import { REMOTE_CHECKBOX } from "./consent";
-import { claimOwned, finishOwnedSwitch, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
+import { claimOwned, clearClaim, finishOwnedSwitch, readClaim, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
 import { endpointOnPid, listenPorts } from "./endpoint";
 import { shareConnection } from "./shared-connection";
 import { connectCdp } from "./socket";
@@ -81,8 +82,21 @@ interface SpawnedHold {
   initiator?: net.Socket;
 }
 
+function holdKey(root: string): string {
+  return createHash("sha256").update(chromeDataPath(root)).digest("hex").slice(0, 32);
+}
+
 export function holdDir(root: string): string {
-  return path.join(holdRoot(), createHash("sha256").update(chromeDataPath(root)).digest("hex").slice(0, 32));
+  return path.join(holdRoot(), holdKey(root));
+}
+
+/**
+ * Where the hold keeps its switch claim for this Chrome. Not /tmp: macOS's daily tmp_cleaner deletes /tmp files
+ * untouched for 3 days, and Chrome keeps the switch on across restarts, so a claim there could vanish while the switch
+ * Bao turned on stays on. The account's home, not $HOME, so every Bao process of this user reads one claim.
+ */
+export function switchDir(root: string): string {
+  return path.join(userInfo().homedir, "Library", "Application Support", "bao-chrome-switch", holdKey(root));
 }
 
 function pidAlive(pid: number): boolean {
@@ -700,7 +714,7 @@ async function olderBaoTurnedSwitchOn(root: string, axLogs: readonly string[]): 
 }
 
 /** Ends every older holder before this one connects, so Chrome never has two Bao connections. */
-async function retireOlderHolders(dir: string, root: string): Promise<void> {
+async function retireOlderHolders(root: string): Promise<void> {
   const older = await olderHolders(root);
   if (!older.length) return;
   const pids = older.map((holder) => holder.pid);
@@ -713,7 +727,15 @@ async function retireOlderHolders(dir: string, root: string): Promise<void> {
     if (!pids.some(pidAlive)) break;
   }
   if (pids.some(pidAlive)) throw new Error("An older Bao Chrome connection did not stop");
-  if (await olderBaoTurnedSwitchOn(root, older.map((holder) => holder.axLog))) writeClaim(dir, true);
+  if (await olderBaoTurnedSwitchOn(root, older.map((holder) => holder.axLog))) writeClaim(switchDir(root), true);
+}
+
+/** An earlier Bao kept the claim in the /tmp hold folder. The holder moves it under its lock; only a holder writes there. */
+function adoptTmpClaim(dir: string, claim: string): void {
+  const earlier = readClaim(dir);
+  if (!earlier) return;
+  writeClaim(claim, earlier.owned);
+  clearClaim(dir);
 }
 
 async function removeOwnStarting(dir: string): Promise<void> {
@@ -750,11 +772,12 @@ export async function heldForOff(
 }
 
 /** Turns the switch off only when this hold owns it and Chrome is still the one process we can see. A miss keeps the claim. */
-async function ownedOff(dir: string, root: string, axLog: string, chrome?: CurrentChrome): Promise<void> {
-  if (!claimOwned(dir) || testProcess()) return;
+async function ownedOff(root: string, axLog: string, chrome?: CurrentChrome): Promise<void> {
+  const claim = switchDir(root);
+  if (!claimOwned(claim) || testProcess()) return;
   const pid = await oneChromePid(root);
   if (!pid) return;
-  await finishOwnedSwitch(dir, async () => turnSwitchOff(pid, axLog, await heldForOff(chrome, pid)));
+  await finishOwnedSwitch(claim, async () => turnSwitchOff(pid, axLog, await heldForOff(chrome, pid)));
 }
 
 async function unpublish(dir: string): Promise<void> {
@@ -830,7 +853,7 @@ async function watchSessions(
   sessions: HoldSessions,
   chrome: CurrentChrome,
   signal: AbortSignal,
-  dir: string,
+  claim: string,
 ): Promise<"turn-off" | "leave"> {
   let seen = true;
   for (;;) {
@@ -838,7 +861,7 @@ async function watchSessions(
       signaled: signal.aborted,
       chromeClosed: chrome.isClosed(),
       sessions: sessions.count(),
-      owned: claimOwned(dir),
+      owned: claimOwned(claim),
       seenSession: seen,
     });
     if (end === "turn-off") {
@@ -887,11 +910,13 @@ export async function holdMain(
   if (!rootArg || !axLog) throw new Error("usage: bao chrome-hold --root dir --ax-log file");
   const root = chromeDataPath(rootArg);
   const dir = holdDir(root);
+  const claim = switchDir(root);
   await prepareHoldDir(dir);
   if (!takeOwnerLock(dir) && (args.includes("--settle") || !await takeLockOrYield(dir, root))) process.exit(0);
   let exitCode = 0;
   try {
-    try { await retireOlderHolders(dir, root); }
+    adoptTmpClaim(dir, claim);
+    try { await retireOlderHolders(root); }
     catch (error) {
       writeHoldErr(dir, error instanceof Error ? error.message : String(error));
       throw error;
@@ -899,7 +924,7 @@ export async function holdMain(
     if (args.includes("--settle")) {
       await clearForeign(dir);
       markStopping(dir);
-      try { await ownedOff(dir, root, axLog); }
+      try { await ownedOff(root, axLog); }
       finally { await removeOwnStarting(dir); }
     } else {
       await clearForeign(dir);
@@ -917,9 +942,9 @@ export async function holdMain(
         if (Number.isInteger(initiatorFd) && initiatorFd >= 0) watchInitiator(initiatorFd, () => waitingForFirst && sessions.count() === 0, stopping);
         /** Before serving starts, every exit turns off the debugging switch this hold turned on. */
         const turnOwnedOff = async () => {
-          if (!claimOwned(dir)) return;
+          if (!claimOwned(claim)) return;
           markStopping(dir, sessions.port);
-          await ownedOff(dir, root, axLog);
+          await ownedOff(root, axLog);
         };
         process.once("SIGTERM", () => stopping.abort());
         process.once("SIGINT", () => stopping.abort());
@@ -956,12 +981,12 @@ export async function holdMain(
             for (const socket of queued) overlays.attach(socket);
             const serving = serveHold(chrome, stopping.signal, { sessionPort: sessions.port });
             const reason = await Promise.race([
-              watchSessions(sessions, chrome, stopping.signal, dir),
+              watchSessions(sessions, chrome, stopping.signal, claim),
               serving.then(() => "leave" as const),
             ]);
             markStopping(dir, sessions.port);
             await unpublish(dir);
-            if (reason === "turn-off" || claimOwned(dir)) await ownedOff(dir, root, axLog, chrome);
+            if (reason === "turn-off" || claimOwned(claim)) await ownedOff(root, axLog, chrome);
             await overlays.close();
             stopping.abort();
             await serving.catch(() => undefined);
@@ -987,11 +1012,11 @@ export async function settleDebugSwitch(): Promise<void> {
     const { chromeProfilesRoot } = await import("../profiles/chrome-profile-copy");
     const root = chromeDataPath(chromeProfilesRoot());
     const dir = holdDir(root);
-    if (!claimOwned(dir)) return;
+    if (!claimOwned(switchDir(root)) && !claimOwned(dir)) return;
     if (readLive(dir, root)) return;
     const starting = readStarting(dir);
     if (starterReusable(starting, pidAlive) === "wait") return;
-    const axLog = path.join(dir, "ax.jsonl");
+    const axLog = path.join(switchDir(root), "ax.jsonl");
     const { pid } = spawnHolder({ root, axLog, settle: true });
     const deadline = Date.now() + 30_000;
     while (pidAlive(pid) && Date.now() < deadline) {
