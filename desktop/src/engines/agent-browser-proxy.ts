@@ -327,6 +327,15 @@ const opensTab = (command: string, args: readonly string[]) => (command === "tab
 /** A command that can open a tab while the native daemon is running it: open, click, press, eval, an acting find, or tab new. */
 const canOpenTab = (command: string, args: readonly string[]) => command === "open" || command === "click" || command === "press" || command === "eval" || (command === "find" && isActing(command, args)) || (command === "tab" && parseTabArgs(args).action === "new");
 
+/** How long find, click, fill, type, upload, and download wait for an element the page has not added yet. */
+const ELEMENT_WAIT_MS = 10_000;
+/** The native errors that mean the lookup found no element, so the command did nothing yet. */
+const ELEMENT_MISSING = /Element not found|No element found|No element at index|, but none match name|No element matches selector/;
+
+/** A command that looks its element up by a locator or selector. A ref names an element of an earlier snapshot, which will not come back. */
+const waitsForElement = (command: string, args: readonly string[]) => command === "find"
+  || ["click", "fill", "type", "upload", "download"].includes(command) && !/^@?e\d+$/.test(fileOperands(args).selector?.trim() ?? "e0");
+
 type TabRef = { kind: "id"; id: number } | { kind: "label"; name: string } | { kind: "target"; id: string } | { kind: "invalid"; message: string };
 
 function looksLikeTargetId(value: string): boolean {
@@ -1131,20 +1140,37 @@ export class AgentBrowserProxy {
       const stdout = session.kind === "current" ? "Disconnected from the owner's own Chrome. Only Bao's task tabs close; the owner's tabs and windows stay open." : "";
       return { stdout, stderr: "", exitCode: 0 };
     }
-    if (files) {
-      const done = await this.transfer(session, command as FileCommand, files);
-      context.transfer = done.transfer;
-      return done.result;
-    }
     if (command === "scroll") {
       const done = await this.measuredScroll(session, nativeArgs, () => this.runNative(session, "scroll", nativeArgs));
       if (done.scrolled) context.scrolled = done.scrolled;
       return done.result;
     }
-    if (command === "type") return this.typeKeys(session, nativeArgs[0]!, nativeArgs[1]!);
-    const result = await this.runNative(session, command, nativeArgs);
-    if (command !== "find" || handedBack(result)) return result;
-    return findOnSnapshot(nativeArgs, result, (retry, retryArgs) => this.runNative(session, retry, retryArgs));
+    return this.untilElement(session, command, nativeArgs, async () => {
+      if (files) {
+        const done = await this.transfer(session, command as FileCommand, files);
+        context.transfer = done.transfer;
+        return done.result;
+      }
+      if (command === "type") return this.typeKeys(session, nativeArgs[0]!, nativeArgs[1]!);
+      const result = await this.runNative(session, command, nativeArgs);
+      if (command !== "find" || handedBack(result)) return result;
+      return findOnSnapshot(nativeArgs, result, (retry, retryArgs) => this.runNative(session, retry, retryArgs));
+    });
+  }
+
+  /**
+   * agent-browser looks an element up once and fails at once when the page has not added it yet. Bao reruns a command that
+   * names its element by locator or selector until the element is there, for up to ELEMENT_WAIT_MS, so the agent need not sleep first.
+   */
+  private async untilElement(session: Session, command: string, args: readonly string[], attempt: () => Promise<AgentBrowserCommandResult>): Promise<AgentBrowserCommandResult> {
+    if (!waitsForElement(command, args)) return attempt();
+    const deadline = Date.now() + ELEMENT_WAIT_MS;
+    for (;;) {
+      const result = await attempt();
+      if (result.exitCode === 0 || !ELEMENT_MISSING.test(result.stderr) || session.abort.signal.aborted) return result;
+      if (Date.now() >= deadline) return { ...result, stderr: `${result.stderr.trimEnd()} Bao waited ${ELEMENT_WAIT_MS / 1000} s for it to appear.\n` };
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   }
 
   /**
