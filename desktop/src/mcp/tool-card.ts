@@ -231,13 +231,15 @@ export interface BatchRan {
 
 /**
  * A batch result: a lead sentence, then each command's numbered sentence, native output, scroll distance, picture line and
- * error, in the order a lone call gives them, then the commands --bail left unrun, the run line, and the session notices.
+ * error, in the order a lone call gives them, then the commands left unrun, the run line, and the session notices. A batch that
+ * stopped says so; one that ran on after a failure says it ran only the reads after it.
  * The run line follows the output, not "1. ...": a model read "Run <id>" then "1." as one id ending in 1.
  */
-export function batchToolResult(ran: readonly BatchRan[], notRun: readonly string[], runId: string | null, notices: readonly string[], ui = false) {
+export function batchToolResult(ran: readonly BatchRan[], { notRun, stopped }: { notRun: readonly string[]; stopped: boolean }, runId: string | null, notices: readonly string[], ui = false) {
   const failed = ran.some((item) => item.error !== undefined || item.results.some((result) => result.exitCode !== 0));
   const total = ran.length + notRun.length;
-  const lead = notRun.length ? `Ran ${ran.length} of ${total} commands in one call, then stopped.` : `Ran ${total} ${total === 1 ? "command" : "commands"} in one call.`;
+  const lead = !notRun.length ? `Ran ${total} ${total === 1 ? "command" : "commands"} in one call.`
+    : `Ran ${ran.length} of ${total} commands in one call${stopped ? ", then stopped." : ". A command failed, so Bao ran only the reads after it."}`;
   const body = ran.flatMap(batchItemBlocks);
   const content = [textBlock(lead), ...body, ...(notRun.length ? [textBlock(`Not run: ${notRun.join("; ")}.`)] : []),
     ...(runId ? [textBlock(runLine(runId))] : []), ...notices.map(textBlock)];
