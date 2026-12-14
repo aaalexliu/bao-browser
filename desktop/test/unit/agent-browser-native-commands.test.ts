@@ -101,7 +101,14 @@ amt.addEventListener('input',e=>{log.push('input:'+e.inputType+':'+e.data)});
 window.result=()=>amt.value+'  <-  '+log.join(' ');
 </script>`;
 
-const PAGES: Record<string, string> = { "/delayed": DELAYED_PAGE, "/amount-mask": AMOUNT_MASK_PAGE };
+/** ThrivePass's payment-method radios (ALE-1073): each `<input type=radio>` is `display:none` inside its `<label>`. */
+const HIDDEN_RADIO_PAGE = `<!doctype html><title>Claim fixture</title>
+<style>.engage_radio_field{display:flex;cursor:pointer;padding:8px}.engage_radio_field input[type="radio"]{display:none}</style>
+<p>How would you like to receive this payment?</p>
+<div><label class="engage_radio_field" for="gradSend me a check"><input type="radio" name="method" id="gradSend me a check"> Send me a check </label></div>
+<div><label class="engage_radio_field" for="gradDeposit to account"><input type="radio" name="method" id="gradDeposit to account"> Deposit to account </label></div>`;
+
+const PAGES: Record<string, string> = { "/delayed": DELAYED_PAGE, "/amount-mask": AMOUNT_MASK_PAGE, "/claim": HIDDEN_RADIO_PAGE };
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), "bao-native-commands-"));
@@ -199,6 +206,30 @@ test("wait, find, get, and eval run natively, record as steps, and lead with a s
     const steps = run.steps as RecordedAgentBrowserCommand[];
     assert.deepEqual(steps.map((step) => [step.native.command, step.native.args]), [["open", [f.url]], ...calls.map(([command, args]) => [command, args])]);
     assert.ok(steps.every((step) => !step.native.isError), "every step passed");
+  } finally {
+    await client.close();
+    await f.cleanup();
+  }
+});
+
+test("find role reaches a radio the snapshot lists when its input is hidden inside a label", { skip: !binary, timeout: scaledMs(120_000) }, async () => {
+  const f = await fixture();
+  const client = mcp(f.env);
+  const checked = async () => {
+    const read = await client.call("eval", [`[...document.querySelectorAll('input[type=radio]')].filter((input) => input.checked).map((input) => input.id).join()`]);
+    assert.equal(read.isError, false, JSON.stringify(read));
+    return read.content.map((block) => block.text).join("\n");
+  };
+  try {
+    await client.request("initialize");
+    assert.equal((await client.call("open", [`${f.url}claim`], { browser: "bao" })).isError, false);
+    const missing = await client.call("find", ["role", "radio", "click", "--name", "Nothing"]);
+    assert.equal(missing.isError, true, JSON.stringify(missing));
+    assert.doesNotMatch(await checked(), /grad/, "a name no radio has checks nothing");
+    const deposit = await client.call("find", ["role", "radio", "click", "--name", "Deposit to account"]);
+    assert.equal(deposit.isError, false, JSON.stringify(deposit));
+    assert.match(deposit.content[0]!.text, /^Clicked "Deposit to account" \(radio\)\./);
+    assert.match(await checked(), /gradDeposit to account/);
   } finally {
     await client.close();
     await f.cleanup();
