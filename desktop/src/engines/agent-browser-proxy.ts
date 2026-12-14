@@ -45,7 +45,7 @@ import { errorText, readPage, type PageCapture } from "../recording/step-page";
 import { readElement, readFrame, type Frame } from "../recording/step-evidence";
 import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./scroll-measure";
 
-export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
+export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "type", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
 export type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
 /** Bao's own word on a command the owner's turn decided. Bao branches on it; the agent reads only stdout. */
 export type ResultControl = { kind: "handed_back" } | { kind: "owner"; reply: OwnerReply };
@@ -146,6 +146,11 @@ export function validateAgentBrowserCommand(command: unknown, args: unknown): as
   if (command === "get" && args.includes("cdp-url")) throw new Error("get cdp-url is not available: Bao owns the browser connection");
   if (command === "eval" && args.includes("--stdin")) throw new Error("eval --stdin is not available: pass the expression as the argument, or base64 with -b");
   if (command === "wait" && args.includes("--download")) throw new Error("wait --download is not available: use command=download, which saves the file in this run's downloads folder");
+  if (command === "type") {
+    if (args.length !== 2 || !args[1]) throw new Error("type takes a field and the text to type, such as args=[\"#amount\", \"312.46\"]");
+    // Native press sends no text for other characters, such as é or a line break.
+    if (!/^[\x20-\x7e]+$/.test(args[1])) throw new Error("type presses keys for printable ASCII text only; use fill for other text");
+  }
 }
 
 export const AGENT_BROWSERS = BROWSER_CHOICES;
@@ -878,7 +883,7 @@ export class AgentBrowserProxy {
         failure = waited.failure;
         return results;
       }
-      if ((command === "click" || command === "fill") && args[0] && !step) {
+      if ((command === "click" || command === "fill" || command === "type") && args[0] && !step) {
         await this.noteWall(session);
         if (this.waitOf(session) !== "off") {
           const opened = await this.settleWall(session, { retry: true });
@@ -910,10 +915,10 @@ export class AgentBrowserProxy {
           }
         } else if (continuing && site && "importLogin" in session.chrome) this.imported(session, await session.chrome.importLogin(site));
       }
-      const target = command === "click" || command === "fill" || files ? fileOperands(args).selector : undefined;
+      const target = command === "click" || command === "fill" || command === "type" || files ? fileOperands(args).selector : undefined;
       if (target) {
         await this.captureTarget(session, step, target);
-        if ((command === "click" || command === "fill") && !/^@?e\d+$/.test(target.trim())) context.element = await this.selectorElement(session, target);
+        if ((command === "click" || command === "fill" || command === "type") && !/^@?e\d+$/.test(target.trim())) context.element = await this.selectorElement(session, target);
         if (this.waitOf(session) !== "off") {
           const opened = await this.settleWall(session, { retry: true });
           if (opened && this.call.moved?.site) {
@@ -1135,7 +1140,23 @@ export class AgentBrowserProxy {
       if (done.scrolled) context.scrolled = done.scrolled;
       return done.result;
     }
+    if (command === "type") return this.typeKeys(session, nativeArgs[0]!, nativeArgs[1]!);
     return this.runNative(session, command, nativeArgs);
+  }
+
+  /**
+   * Clicks the field, then presses each character as a key. Native fill, type, and keyboard type insert text with no keydown, so a
+   * field that builds its value from keydown, such as a currency mask, misses it (ALE-1072). Typing stops at the first key that fails
+   * or that an owner takeover holds back.
+   */
+  private async typeKeys(session: Session, field: string, text: string): Promise<AgentBrowserCommandResult> {
+    if (this.overlayOn(session)) await this.announceStep(session, "type");
+    let result = await this.runNative(session, "click", [field]);
+    for (const key of text) {
+      if (handedBack(result) || result.exitCode !== 0) return result;
+      result = await this.runNative(session, "press", [key]);
+    }
+    return result;
   }
 
   hasSession(): boolean {

@@ -49,7 +49,7 @@ function stepPicture(step: Record<string, unknown>): { stepId: string; phase: "b
   if (!isViewerId(step.id)) return null;
   const command = record(step.native).command;
   const target = step.target as RecordedAgentBrowserCommand["target"] | undefined;
-  if ((command === "click" || command === "fill") && step.status !== "failed" && step.beforeShot && target) return { stepId: step.id, phase: "before", target };
+  if ((command === "click" || command === "fill" || command === "type") && step.status !== "failed" && step.beforeShot && target) return { stepId: step.id, phase: "before", target };
   if (step.afterShot) return { stepId: step.id, phase: "after" };
   if (step.beforeShot) return { stepId: step.id, phase: "before" };
   return null;
