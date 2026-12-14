@@ -17,6 +17,7 @@ import { PAGE_LOG_BATCH, parsePageLog } from "../recording/step-har";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, handbackResult, handedBack, MOVED_FOR_MODEL, replyResult, RUN_ENDED, sessionEnd, TASK_TAB_CLOSED, type OwnerReply, type OwnerWaitPage } from "./agent-browser-describe";
 import type { ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
+import { findOnSnapshot } from "./find-by-snapshot";
 import { openWhenUsable } from "./agent-browser-open";
 import * as copyFront from "./copy-front";
 import { chromeProfilesRoot, openCopiedChromeForProxy } from "../profiles/chrome-profile-copy";
@@ -1141,7 +1142,9 @@ export class AgentBrowserProxy {
       return done.result;
     }
     if (command === "type") return this.typeKeys(session, nativeArgs[0]!, nativeArgs[1]!);
-    return this.runNative(session, command, nativeArgs);
+    const result = await this.runNative(session, command, nativeArgs);
+    if (command !== "find" || handedBack(result)) return result;
+    return findOnSnapshot(nativeArgs, result, (retry, retryArgs) => this.runNative(session, retry, retryArgs));
   }
 
   /**
