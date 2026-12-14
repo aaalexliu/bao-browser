@@ -4,7 +4,7 @@ import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from ".
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import { scrollArgs, type ScrollMove } from "./scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
-import { findAction, HANDED_BACK } from "../../../shared/takeover-overlay";
+import { FIND_ACTIONS, findAction, HANDED_BACK } from "../../../shared/takeover-overlay";
 
 /** A sentence piece. `cite` is text copied from the page; `value` is text the agent supplied. */
 export type SummaryPart = string | { cite: string } | { value: string };
@@ -363,6 +363,17 @@ function findTarget(args: readonly string[]): SummaryPart[] {
   return value !== undefined ? [{ value }] : ["the element"];
 }
 
+/** A find with its action word where the text goes, such as `find text click "File a Claim"`, put in the order agent-browser reads. */
+function reorderedFind(args: readonly string[]): string[] | undefined {
+  const at = args.flatMap((arg, i) => arg.startsWith("-") || (i > 0 && args[i - 1] === "--name") ? [] : [i]);
+  const start = args[at[0]!] === "nth" ? 3 : 2;
+  const [early, late] = [at[start - 1], at[start]];
+  if (early === undefined || late === undefined || !FIND_ACTIONS.has(args[early]!) || FIND_ACTIONS.has(args[late]!)) return undefined;
+  const fixed = [...args];
+  [fixed[early], fixed[late]] = [args[late]!, args[early]!];
+  return fixed;
+}
+
 function findParts(args: readonly string[]): SummaryPart[] {
   const action = findAction(args);
   if (action === "fill") {
@@ -446,9 +457,11 @@ export function describeStep(facts: StepFacts): StepSummary {
               : command === "find" ? [" ", ...findTarget(args)]
                 : command === "eval" ? [" ", { value: evalExpression(args) }]
                 : command === "get" && getRead(args, facts.snapshot) ? [" ", ...getRead(args, facts.snapshot)!] : [];
-    const parts: SummaryPart[] = [`Could not ${verb[command] ?? command}`, ...target];
+    const reordered = command === "find" ? reorderedFind(args) : undefined;
+    const parts: SummaryPart[] = [`Could not ${verb[command] ?? command}`, ...(reordered ? [" ", ...findTarget(reordered)] : target)];
+    const order = reordered ? `: the action goes after what to find, so write find ${reordered.map((arg) => /^[^\s"']+$/.test(arg) ? arg : JSON.stringify(arg)).join(" ")}` : "";
     // The native error follows in its own block, so the sentence does not repeat it.
-    return { parts: cardParts(parts), text: `${summaryText(parts)}.`, error, ...(page ? { page } : {}) };
+    return { parts: cardParts(parts), text: `${summaryText(parts)}${order}.`, error, ...(page ? { page } : {}) };
   }
 
   switch (command) {

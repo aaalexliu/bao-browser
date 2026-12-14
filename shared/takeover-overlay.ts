@@ -15,7 +15,7 @@ export function isActing(command: string, args: readonly string[] = []): boolean
   return acting.has(command);
 }
 
-const FIND_ACTIONS = new Set(["click", "fill", "check", "hover", "text"]);
+export const FIND_ACTIONS: ReadonlySet<string> = new Set(["click", "fill", "check", "hover", "text"]);
 
 /** The action a `find` takes: the word after its locator, or click when there is none. `nth` takes an index before its selector. */
 export function findAction(args: readonly string[]): string {
