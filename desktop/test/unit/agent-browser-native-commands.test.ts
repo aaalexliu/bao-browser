@@ -199,6 +199,9 @@ test("wait, find, get, and eval run natively, record as steps, and lead with a s
     const steps = run.steps as RecordedAgentBrowserCommand[];
     assert.deepEqual(steps.map((step) => [step.native.command, step.native.args]), [["open", [f.url]], ...calls.map(([command, args]) => [command, args])]);
     assert.ok(steps.every((step) => !step.native.isError), "every step passed");
+    const misordered = await client.call("find", ["text", "click", "Add note"]);
+    assert.equal(misordered.isError, true, JSON.stringify(misordered));
+    assert.equal(misordered.content[0]!.text, 'Could not find "Add note": the action goes after what to find, so write find text "Add note" click.');
   } finally {
     await client.close();
     await f.cleanup();
