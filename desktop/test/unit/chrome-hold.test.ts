@@ -866,6 +866,51 @@ test("a hold that reads its starter's exit after the last session ended stays wh
   assert.equal(stopped, false, `the hold stays while Chrome runs when the switch is the owner's: ${errText}`);
 });
 
+/** macOS's daily /usr/libexec/tmp_cleaner, run `days` from now: it deletes files whose atime, mtime and ctime are all more than 3 days old, then empty folders as old. */
+function tmpCleanerAfter(dir: string, days: number): void {
+  const cutoff = new Date(Date.now() + (days - 3) * 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const at = `${cutoff.getFullYear()}-${pad(cutoff.getMonth() + 1)}-${pad(cutoff.getDate())} ${pad(cutoff.getHours())}:${pad(cutoff.getMinutes())}:${pad(cutoff.getSeconds())}`;
+  for (const rule of [
+    ["-type", "f", "!", "-newerat", at, "!", "-newermt", at, "!", "-newerct", at, "-delete"],
+    ["-type", "d", "-empty", "!", "-newermt", at, "-delete"],
+  ]) {
+    const run = spawnSync("find", [dir, ...rule], { encoding: "utf8" });
+    if (run.status !== 0) throw new Error(`find failed: ${run.stderr}`);
+  }
+}
+
+test("a session days after the hold started joins it, though macOS cleans /tmp files 3 days old", { timeout: scaledMs(30_000) }, async (t) => {
+  const browserPath = "/devtools/browser/long-hold";
+  const endpoint = await versionEndpoint(t, browserPath);
+  const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-long-"));
+  const root = await realpath(scratch);
+  const axLog = path.join(scratch, "ax.jsonl");
+  const dir = holdDir(root);
+  const previous = process.env.BAO_CHROME_HOLD_FIXTURE;
+  process.env.BAO_CHROME_HOLD_FIXTURE = JSON.stringify({ port: endpoint.port, browserPath, chromePid: process.pid, executable: "/bin/test-chrome" });
+  const holders = new Set<number>();
+  t.after(async () => {
+    if (previous === undefined) delete process.env.BAO_CHROME_HOLD_FIXTURE;
+    else process.env.BAO_CHROME_HOLD_FIXTURE = previous;
+    for (const pid of holders) if (pidAlive(pid)) process.kill(pid, "SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true });
+  });
+
+  const first = await joinOrStartHold({ root, axLog });
+  const holder = await holderPid(root);
+  if (holder) holders.add(holder);
+  tmpCleanerAfter(dir, 5);
+  const later = await joinOrStartHold({ root, axLog });
+  const laterHolder = await holderPid(root);
+  if (laterHolder) holders.add(laterHolder);
+  assert.equal(endpoint.upgrades(), 1, "the later session opened a second Chrome connection");
+  assert.equal(laterHolder, holder);
+  first.detach();
+  later.detach();
+});
+
 test("a listen-only profile read returns the opener error when the switch is off", { timeout: scaledMs(15_000) }, async (t) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-silent-"));
   const root = await realpath(scratch);
