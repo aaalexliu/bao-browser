@@ -1059,3 +1059,33 @@ test("an older Bao's hold whose record is already gone is retired, and a switch 
   const { exited } = await holderAfterLastSession(older.root, chrome);
   assert.equal(exited, false, "the hold stays while Chrome runs when the switch is the owner's");
 });
+
+test("a claim an earlier Bao left in the /tmp hold folder stays Bao's after the update, and with no claim the switch stays the owner's", { timeout: scaledMs(30_000) }, async (t) => {
+  const browserPath = "/devtools/browser/tmp-claim";
+  const endpoint = await versionEndpoint(t, browserPath);
+  const previous = process.env.BAO_CHROME_HOLD_FIXTURE;
+  process.env.BAO_CHROME_HOLD_FIXTURE = JSON.stringify({ port: endpoint.port, browserPath, chromePid: process.pid, executable: "/bin/test-chrome" });
+  t.after(() => {
+    if (previous === undefined) delete process.env.BAO_CHROME_HOLD_FIXTURE;
+    else process.env.BAO_CHROME_HOLD_FIXTURE = previous;
+  });
+  const lastSessionEnds = async (earlierClaim: boolean) => {
+    const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-tmp-claim-"));
+    const root = await realpath(scratch);
+    const dir = await privateHoldDir(root);
+    t.after(async () => {
+      const left = await holderPid(root);
+      if (left && pidAlive(left)) process.kill(left, "SIGKILL");
+      await rm(dir, { recursive: true, force: true });
+      await rm(switchDir(root), { recursive: true, force: true });
+      await rm(scratch, { recursive: true, force: true });
+    });
+    if (earlierClaim) writeClaim(dir, true);
+    const chrome = await joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") });
+    const owned = claimOwned(switchDir(root));
+    const { exited } = await holderAfterLastSession(root, chrome);
+    return { owned, exited, leftInTmp: existsSync(path.join(dir, "switch.json")) };
+  };
+  assert.deepEqual(await lastSessionEnds(true), { owned: true, exited: true, leftInTmp: false }, "the last session takes the turn-off path");
+  assert.deepEqual(await lastSessionEnds(false), { owned: false, exited: false, leftInTmp: false }, "the hold stays while Chrome runs");
+});

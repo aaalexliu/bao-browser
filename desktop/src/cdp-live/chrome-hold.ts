@@ -19,7 +19,7 @@ import { appBundleOf } from "../app/host/bundle";
 import { chromeDataPath } from "../chrome-access";
 import type { CurrentChrome } from "./current-chrome";
 import { REMOTE_CHECKBOX } from "./consent";
-import { claimOwned, finishOwnedSwitch, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
+import { claimOwned, clearClaim, finishOwnedSwitch, readClaim, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
 import { endpointOnPid, listenPorts } from "./endpoint";
 import { shareConnection } from "./shared-connection";
 import { connectCdp } from "./socket";
@@ -718,6 +718,14 @@ async function retireOlderHolders(root: string): Promise<void> {
   if (await olderBaoTurnedSwitchOn(root, older.map((holder) => holder.axLog))) writeClaim(switchDir(root), true);
 }
 
+/** An earlier Bao kept the claim in the /tmp hold folder. The holder moves it under its lock; only a holder writes there. */
+function adoptTmpClaim(dir: string, claim: string): void {
+  const earlier = readClaim(dir);
+  if (!earlier) return;
+  writeClaim(claim, earlier.owned);
+  clearClaim(dir);
+}
+
 async function removeOwnStarting(dir: string): Promise<void> {
   const starting = readStarting(dir);
   if (!starting || starting.holderPid === process.pid) await rm(path.join(dir, "starting.json"), { force: true });
@@ -895,6 +903,7 @@ export async function holdMain(
   if (!takeOwnerLock(dir) && (args.includes("--settle") || !await takeLockOrYield(dir, root))) process.exit(0);
   let exitCode = 0;
   try {
+    adoptTmpClaim(dir, claim);
     try { await retireOlderHolders(root); }
     catch (error) {
       writeHoldErr(dir, error instanceof Error ? error.message : String(error));
@@ -991,11 +1000,11 @@ export async function settleDebugSwitch(): Promise<void> {
     const { chromeProfilesRoot } = await import("../profiles/chrome-profile-copy");
     const root = chromeDataPath(chromeProfilesRoot());
     const dir = holdDir(root);
-    if (!claimOwned(switchDir(root))) return;
+    if (!claimOwned(switchDir(root)) && !claimOwned(dir)) return;
     if (readLive(dir, root)) return;
     const starting = readStarting(dir);
     if (starterReusable(starting, pidAlive) === "wait") return;
-    const axLog = path.join(dir, "ax.jsonl");
+    const axLog = path.join(switchDir(root), "ax.jsonl");
     const { pid } = spawnHolder({ root, axLog, settle: true });
     const deadline = Date.now() + 30_000;
     while (pidAlive(pid) && Date.now() < deadline) {
