@@ -308,7 +308,7 @@ test("a test process refuses to change the switch before any platform return", a
 
 test("the hold claims a confirmed-off switch before the press, and does not claim one that is already on", async () => {
   const root = await scratchDir("bao-switch-enable-");
-  const dir = holdDir(root);
+  const dir = switchDir(root);
   const axLog = path.join(root, "ax.jsonl");
   try {
     let portReady = false;
@@ -357,7 +357,7 @@ test("the hold claims a confirmed-off switch before the press, and does not clai
 
 /** What macOS's daily /usr/libexec/tmp_cleaner does to a /tmp file that no one has touched for more than 3 days. */
 async function cleanTmpLikeMacOS(dir: string): Promise<void> {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
+  for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
     if (entry.isFile()) await rm(path.join(dir, entry.name));
   }
 }
@@ -409,7 +409,7 @@ test("a switch Bao turned on is still Bao's to turn off after macOS cleans /tmp 
 
 test("a checkbox that already reads on is not pressed and is not claimed", async () => {
   const root = await scratchDir("bao-switch-already-");
-  const dir = holdDir(root);
+  const dir = switchDir(root);
   const axLog = path.join(root, "ax.jsonl");
   try {
     let portReady = false;
@@ -451,7 +451,7 @@ test("a checkbox that already reads on is not pressed and is not claimed", async
 
 test("a listener that is already up is not claimed when Bao has no prior claim", async () => {
   const root = await scratchDir("bao-switch-listening-");
-  const dir = holdDir(root);
+  const dir = switchDir(root);
   const axLog = path.join(root, "ax.jsonl");
   try {
     const calls: string[] = [];
@@ -549,7 +549,7 @@ test("an off waits past an empty checkbox value on the page it opened and finish
 
 test("an empty checkbox value does not claim the switch or press it on", async (t) => {
   const root = await scratchDir("bao-switch-empty-on-");
-  const dir = holdDir(root);
+  const dir = switchDir(root);
   const axLog = path.join(root, "ax.jsonl");
   writeClaim(dir, true);
   let now = Date.now();

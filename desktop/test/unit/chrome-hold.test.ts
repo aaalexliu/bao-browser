@@ -9,7 +9,7 @@ import { createConnection, createServer, type AddressInfo, type Socket } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { bindHoldSessions, holdDir, holdEnd, holdLaunch, joinOrStartHold, serveHold, starterReusable } from "../../src/cdp-live/chrome-hold";
+import { bindHoldSessions, holdDir, holdEnd, holdLaunch, joinOrStartHold, serveHold, starterReusable, switchDir } from "../../src/cdp-live/chrome-hold";
 import { openCurrentChrome, type CurrentChrome } from "../../src/cdp-live/current-chrome";
 import { claimOwned, writeClaim } from "../../src/cdp-live/debug-switch";
 import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp-live/endpoint";
@@ -317,6 +317,7 @@ test("a settle cannot take the switch while the holder is still opening", { time
   t.after(() => { if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL"); });
   t.after(async () => {
     await rm(dir, { recursive: true, force: true });
+    await rm(switchDir(root), { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
   const started = Date.now() + scaledMs(8_000);
@@ -336,7 +337,7 @@ test("a settle cannot take the switch while the holder is still opening", { time
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   assert.equal(existsSync(path.join(dir, "hold.json")), false);
-  writeClaim(dir, true);
+  writeClaim(switchDir(root), true);
   const settle = `
     const { holdMain } = require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/chrome-hold.js"))});
     holdMain(${JSON.stringify(["--root", root, "--ax-log", axLog, "--settle"])}).catch((error) => {
@@ -354,7 +355,7 @@ test("a settle cannot take the switch while the holder is still opening", { time
   assert.equal(code, 0, settleErr);
   const starting = JSON.parse(await readFile(path.join(dir, "starting.json"), "utf8")) as { holderPid: number };
   assert.equal(starting.holderPid, child.pid);
-  assert.equal(claimOwned(dir), true);
+  assert.equal(claimOwned(switchDir(root)), true);
   assert.equal(pidAlive(child.pid ?? 0), true);
   assert.equal(existsSync(marker), true);
 });
@@ -1016,6 +1017,7 @@ async function olderHoldSetup(t: TestContext, press: "in this Chrome" | "before 
     keeper.close();
     await owned.close();
     await rm(dir, { recursive: true, force: true });
+    await rm(switchDir(root), { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
   return { root, dir, axLog, olderLog, olderPid, olderExit, mostLive: () => mostLive };
@@ -1040,7 +1042,7 @@ test("an older Bao's live hold is retired before the new hold connects, and the 
   let sessionAudit = "";
   try { sessionAudit = await readFile(older.axLog, "utf8"); } catch { sessionAudit = ""; }
   assert.equal(sessionAudit.includes("AXCheckBox"), false, "the upgraded session's audit has no press");
-  assert.equal(claimOwned(older.dir), true, "a press since this Chrome started is Bao's switch");
+  assert.equal(claimOwned(switchDir(older.root)), true, "a press since this Chrome started is Bao's switch");
   await chrome.cdp.send("Browser.getVersion");
   const { holder, exited } = await holderAfterLastSession(older.root, chrome);
   assert.notEqual(holder, older.olderPid);
@@ -1053,7 +1055,7 @@ test("an older Bao's hold whose record is already gone is retired, and a switch 
   await older.olderExit();
   assert.equal(older.mostLive(), 1);
   assert.equal(pidAlive(older.olderPid), false);
-  assert.equal(claimOwned(older.dir), false);
+  assert.equal(claimOwned(switchDir(older.root)), false);
   const { exited } = await holderAfterLastSession(older.root, chrome);
   assert.equal(exited, false, "the hold stays while Chrome runs when the switch is the owner's");
 });

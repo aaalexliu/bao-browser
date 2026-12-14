@@ -4,7 +4,7 @@
 // reclaim, and no client ever takes it. A session is a connection the holder has counted and confirmed on that
 // socket. The client uses the shared connection only after that confirmation. When Bao turned the switch on, the
 // last confirmed connection to close turns it off. When the owner had already turned it on, the hold stays while
-// Chrome runs. Chrome quitting does not delete a claim Bao still owns. A holder from an older Bao takes no lock, so
+// Chrome runs. Chrome quitting does not delete a claim Bao still owns, and the claim lives outside /tmp (switchDir). A holder from an older Bao takes no lock, so
 // the new owner ends it before connecting.
 
 import { execFileSync, spawn } from "node:child_process";
@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fchmodSync, lstatSync, openSync, readFileSync, read as readFd, unlinkSync, writeSync } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
 import net from "node:net";
+import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { appBundleOf } from "../app/host/bundle";
@@ -81,9 +82,13 @@ export function holdDir(root: string): string {
   return path.join(holdRoot(), holdKey(root));
 }
 
-/** Where the hold keeps its switch claim and its own audit log for this Chrome. */
+/**
+ * Where the hold keeps its switch claim for this Chrome. Not /tmp: macOS's daily tmp_cleaner deletes /tmp files
+ * untouched for 3 days, and Chrome keeps the switch on across restarts, so a claim there could vanish while the switch
+ * Bao turned on stays on. The account's home, not $HOME, so every Bao process of this user reads one claim.
+ */
 export function switchDir(root: string): string {
-  return holdDir(root);
+  return path.join(userInfo().homedir, "Library", "Application Support", "bao-chrome-switch", holdKey(root));
 }
 
 function pidAlive(pid: number): boolean {
@@ -990,7 +995,7 @@ export async function settleDebugSwitch(): Promise<void> {
     if (readLive(dir, root)) return;
     const starting = readStarting(dir);
     if (starterReusable(starting, pidAlive) === "wait") return;
-    const axLog = path.join(switchDir(root), "ax.jsonl");
+    const axLog = path.join(dir, "ax.jsonl");
     const { pid } = spawnHolder({ root, axLog, settle: true });
     const deadline = Date.now() + 30_000;
     while (pidAlive(pid) && Date.now() < deadline) {
