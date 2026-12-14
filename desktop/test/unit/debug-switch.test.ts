@@ -3,11 +3,11 @@
 
 import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { heldForOff, holdDir, settleDebugSwitch } from "../../src/cdp-live/chrome-hold";
+import { heldForOff, holdDir, holdEnd, settleDebugSwitch, switchDir } from "../../src/cdp-live/chrome-hold";
 import { connectOwnerChrome } from "../../src/cdp-live/current-chrome";
 import {
   claimForEnable,
@@ -351,6 +351,58 @@ test("the hold claims a confirmed-off switch before the press, and does not clai
     assert.equal(calls.includes("ae-open"), false);
   } finally {
     await rm(dir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+/** What macOS's daily /usr/libexec/tmp_cleaner does to a /tmp file that no one has touched for more than 3 days. */
+async function cleanTmpLikeMacOS(dir: string): Promise<void> {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isFile()) await rm(path.join(dir, entry.name));
+  }
+}
+
+test("a switch Bao turned on is still Bao's to turn off after macOS cleans /tmp and the next run starts", async () => {
+  const root = await scratchDir("bao-switch-tmp-cleaned-");
+  const axLog = path.join(root, "ax.jsonl");
+  const chrome = (listening: () => boolean, helper: { exec(args: string[]): Promise<{ ok: boolean; found: boolean; value?: string; pressed?: boolean }> }) => connectOwnerChrome({ root, axLog, recordClaim: true }, {
+    helper: { async permissions() { return { ok: true, accessibility: true }; }, async screenLocked() { return false; }, exec: helper.exec },
+    findChrome: async () => [7],
+    startChrome: async () => false,
+    executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    readPort: async () => {
+      if (!listening()) throw new Error("missing");
+      return { port: 9, browserPath: "/devtools/browser/fixture" };
+    },
+    listener: async () => listening() ? 7 : undefined,
+    listenPorts: async () => [],
+    probeVersion: async () => undefined,
+    connect: async () => { throw new Error("stop before the session"); },
+  });
+  try {
+    let on = false;
+    await assert.rejects(chrome(() => on, {
+      async exec(args) {
+        if (args[0] === "checkbox-read") return { ok: true, found: true, value: "0" };
+        if (args[0] === "checkbox-set") { on = true; return { ok: true, found: true, pressed: true }; }
+        return { ok: true, found: false };
+      },
+    }), /stop before the session/);
+    // The run's off never finished (Chrome quit or crashed), and Bao did not start for 4 days.
+    await cleanTmpLikeMacOS(holdDir(root));
+    const calls: string[] = [];
+    await assert.rejects(chrome(() => on, {
+      async exec(args) { calls.push(args[0] ?? ""); return { ok: true, found: false }; },
+    }), /stop before the session/);
+    assert.equal(calls.includes("checkbox-set"), false, "the next run finds the switch on and does not press it");
+    assert.equal(
+      holdEnd({ signaled: false, chromeClosed: false, sessions: 0, owned: claimOwned(switchDir(root)), seenSession: true }),
+      "turn-off",
+      "the next run's last session turns off the switch Bao turned on",
+    );
+  } finally {
+    await rm(holdDir(root), { recursive: true, force: true });
+    await rm(switchDir(root), { recursive: true, force: true });
     await rm(root, { recursive: true, force: true });
   }
 });

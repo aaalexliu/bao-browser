@@ -18,7 +18,7 @@ import { REMOTE_CHECKBOX } from "./consent";
 import { endpointOnPid, listenPid, listenPorts, probeDevToolsVersion, readDevToolsActivePort, type DevToolsEndpoint, type VersionProbe } from "./endpoint";
 import { checkboxKnown, CHROME_APP_EXE, dailyChromePids, pathKeys } from "./remote-debugging";
 import { claimForEnable, readClaim, writeClaim } from "./debug-switch";
-import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold } from "./chrome-hold";
+import { holdFixtureEndpoint, joinLiveHold, joinOrStartHold, switchDir } from "./chrome-hold";
 import { shareConnection } from "./shared-connection";
 import { connectCdp, type CdpSocket } from "./socket";
 import { accessibilityMissing, presentMissingMacPermission } from "../app/host/mac-permissions";
@@ -271,7 +271,7 @@ export async function connectOwnerChrome(options: {
     if (blocked && blocked.startsWith("Device Control")) throw new Error(accessibilityMissing(await presentMissingMacPermission()));
     if (blocked) throw new Error(blocked);
     if (await deps.helper.screenLocked()) throw new Error("The screen is locked. Unlock it, then try again.");
-    const claimDir = options.recordClaim ? holdDir(options.root) : undefined;
+    const claimDir = options.recordClaim ? switchDir(options.root) : undefined;
     const waitForPort = async (): Promise<void> => {
       const portDeadline = Date.now() + 10_000;
       for (;;) {
@@ -414,7 +414,7 @@ export async function withListeningConnection<T>(root: string, read: (cdp: CdpSo
     try {
       const chrome = await joinOrStartHold({
         root,
-        axLog: axLog ?? path.join(holdDir(root), "ax.jsonl"),
+        axLog: axLog ?? path.join(switchDir(root), "ax.jsonl"),
         listenOnly: true,
       });
       try { return await read(chrome.cdp); }
@@ -429,7 +429,7 @@ export async function withListeningConnection<T>(root: string, read: (cdp: CdpSo
   if (!listening) return undefined;
   let cdp: CdpSocket | undefined;
   try {
-    cdp = await withConsent(chromeAx.chromeHelper(), listening.pid, axLog ?? path.join(holdDir(root), "ax.jsonl"), (signal) =>
+    cdp = await withConsent(chromeAx.chromeHelper(), listening.pid, axLog ?? path.join(switchDir(root), "ax.jsonl"), (signal) =>
       connectCdp(listening.endpoint.port, listening.endpoint.browserPath, { timeoutMs: 8_000, signal }));
     return await read(cdp);
   } catch {
