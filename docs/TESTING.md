@@ -13,7 +13,9 @@ asked, by the `full-suite` PR label or through manual dispatch. It has no
 schedule and is not a required check. The label starts it at once and keeps it
 running on later pushes while the label remains. It runs `desktop/test/unit`:
 `agent_browser`, Running Chrome, the run record, the receipt, Chrome profiles,
-install, and the app shell.
+install, and the app shell. It stages the pinned agent-browser and sets
+`AGENT_BROWSER_PROXY_BINARY`, so the native pass-through tests run there
+instead of skipping.
 
 Add `full-suite` when a change touches shared runtime, engines, live-browser
 behavior, packaging, or test infrastructure that the essential set does not

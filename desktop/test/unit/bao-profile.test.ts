@@ -579,7 +579,7 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
       return;
     }
     if (native) {
-      const copy = (await replyOf(proxy.execute("open", ["about:blank"], { runId: proxy.activeRunId }))).results;
+      const copy = (await replyOf(proxy.execute("open", ["about:blank"], { browser: "copy", runId: proxy.activeRunId }))).results;
       assert.equal(copy[0]!.exitCode, 0, copy[0]!.stderr);
       await assert.rejects(replyOf(proxy.execute("open", [opened], { browser: "bao", runId: proxy.activeRunId })), /close/i);
       await proxy.close();
