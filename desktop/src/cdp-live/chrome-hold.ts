@@ -9,7 +9,7 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, fchmodSync, lstatSync, openSync, readFileSync, read as readFd, unlinkSync, writeSync } from "node:fs";
+import { closeSync, constants, existsSync, fchmodSync, futimesSync, lstatSync, openSync, readFileSync, read as readFd, unlinkSync, writeSync } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
@@ -26,6 +26,14 @@ import { serveTakeoverHold, type TakeoverHold } from "./takeover-hold";
 
 const HOLD_WAIT_MS = 120_000;
 const ADMITTED = 0x31;
+
+/**
+ * The access and modify time of every file a holder writes. macOS's daily /usr/libexec/tmp_cleaner deletes /tmp files
+ * whose access, change and modify times are all more than 3 days old. A hold can stay up for days, and the Mac can sleep
+ * through them and run the missed cleaner at wake, so a date ahead of the clock keeps a live hold's lock and records.
+ * /tmp empties at boot, so files a hold left do not pile up.
+ */
+const PAST_TMP_CLEANER = new Date("2100-01-01T00:00:00Z");
 
 /** Shared by every Bao home on this Mac, and private to this user. A private TMPDIR must not split the owner's Chrome into two sheets. */
 function holdRoot(): string {
@@ -191,6 +199,7 @@ function writePrivate(file: string, text: string): void {
       try {
         writeSync(fd, text);
         fchmodSync(fd, 0o600);
+        futimesSync(fd, PAST_TMP_CLEANER, PAST_TMP_CLEANER);
       } finally { closeSync(fd); }
       return;
     } catch (error) {
@@ -222,7 +231,10 @@ function takeOwnerLock(dir: string): boolean {
   const file = path.join(dir, "owner.lock");
   unlinkIfSymlink(file);
   const fd = openSync(file, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW, 0o600);
-  try { fchmodSync(fd, 0o600); } finally { closeSync(fd); }
+  try {
+    fchmodSync(fd, 0o600);
+    futimesSync(fd, PAST_TMP_CLEANER, PAST_TMP_CLEANER);
+  } finally { closeSync(fd); }
   const db = new DatabaseSync(file);
   try {
     db.exec("PRAGMA busy_timeout = 0");
