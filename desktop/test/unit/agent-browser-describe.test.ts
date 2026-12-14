@@ -144,6 +144,21 @@ test("each command gets a plain sentence, and failures keep the native error", (
     "Could not read the page.");
 });
 
+test("a find that puts its action before the text fails with a sentence that shows the right order", () => {
+  const failed = (args: string[], stderr: string) => describeStep({ command: "find", args, results: [{ stdout: "", stderr, exitCode: 1 }], page });
+  const misordered = failed(["text", "click", "File a Claim"], "✗ Unknown action 'File a Claim' for find\n");
+  assert.equal(misordered.text, 'Could not find "File a Claim": the action goes after what to find, so write find text "File a Claim" click.');
+  assert.equal(misordered.error, "✗ Unknown action 'File a Claim' for find");
+  assert.equal(failed(["role", "click", "button", "--name", "Save claim"], "✗ Unknown action 'button' for find\n").text,
+    'Could not find "Save claim" (button): the action goes after what to find, so write find role button click --name "Save claim".');
+  assert.equal(failed(["label", "fill", "Amount", "12.50"], "✗ Unknown action 'Amount' for find\n").text,
+    'Could not find "Amount": the action goes after what to find, so write find label Amount fill 12.50.');
+  assert.equal(failed(["nth", "0", "click", ".claim"], "✗ Unknown action '.claim' for find\n").text,
+    'Could not find ".claim" number 1: the action goes after what to find, so write find nth 0 .claim click.');
+  assert.equal(failed(["text", "File a Claim", "click"], "✗ No element matches\n").text, 'Could not find "File a Claim".', "a find in the right order keeps the plain sentence");
+  assert.equal(failed(["text", "click"], "✗ No element matches\n").text, 'Could not find "click".', "with no word after it, click is the text to find");
+});
+
 test("a scroll sentence gives the distance Bao measured, not the amount asked", () => {
   const scroll = (args: string[], scrolled?: { x: number; y: number }) => describeStep({ command: "scroll", args, results: ok("✓ Done\n"), snapshot: list, page, ...(scrolled ? { scrolled } : {}) });
   assert.equal(scroll(["down", "5000"], { x: 0, y: 1240 }).text, 'Scrolled down 1,240 px of the 5,000 asked on "Manage Your Deliveries"; it can go no further.');
