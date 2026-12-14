@@ -434,12 +434,12 @@ export function describeStep(facts: StepFacts): StepSummary {
   }
 
   const error = failed ? failureText(results, facts.error) : undefined;
-  const element = command === "click" || command === "fill" ? elementFor(args[0], facts.snapshot) ?? facts.element : undefined;
+  const element = command === "click" || command === "fill" || command === "type" ? elementFor(args[0], facts.snapshot) ?? facts.element : undefined;
   if (failed) {
-    const verb: Record<string, string> = { open: "open", snapshot: "read the page", click: "click", fill: "type into", press: "press", scroll: "scroll", tab: "change tabs", screenshot: "take a screenshot", upload: "upload", download: "download", wait: "wait", find: "find", get: "read", eval: "run", close: facts.current ? "close Bao's task tab" : "close the window", wait_for_owner: "wait for you" };
+    const verb: Record<string, string> = { open: "open", snapshot: "read the page", click: "click", fill: "type into", type: "type into", press: "press", scroll: "scroll", tab: "change tabs", screenshot: "take a screenshot", upload: "upload", download: "download", wait: "wait", find: "find", get: "read", eval: "run", close: facts.current ? "close Bao's task tab" : "close the window", wait_for_owner: "wait for you" };
     const files = fileNames(command, args);
     const target: SummaryPart[] = command === "open" && args[0] ? [" ", { value: args[0] }]
-      : command === "click" || command === "fill" ? [" ", ...elementParts(element, args[0])]
+      : command === "click" || command === "fill" || command === "type" ? [" ", ...elementParts(element, args[0])]
         : command === "press" && args[0] ? [` ${args[0]}`]
           : files ? [" ", { value: files }]
             : command === "wait" ? [" for ", ...waitTarget(args)]
@@ -471,6 +471,7 @@ export function describeStep(facts: StepFacts): StepSummary {
     }
     case "click": return done(["Clicked ", ...elementParts(element, args[0])], moved(facts), { mark: "Clicked" });
     case "fill": return done(["Typed ", { value: args[1] ?? "" }, " into ", ...elementParts(element, args[0])], moved(facts), { mark: "Typed here" });
+    case "type": return done(["Typed ", { value: args[1] ?? "" }, " key by key into ", ...elementParts(element, args[0])], moved(facts), { mark: "Typed here" });
     case "press": return done([`Pressed ${args[0] || "a key"}`], moved(facts));
     case "scroll": return describeScroll(facts, done);
     case "tab": {

@@ -50,7 +50,7 @@ Since `start_task` owns the run card, `agent_browser` declares no card, so no ho
 
 | Step | Card |
 |---|---|
-| open, click, fill, press, scroll, tab, upload, download, find, eval, close | The page picture with the target boxed. Click and fill box the target on the **Before click** or **Before typing** picture. Other steps, `find` and `eval` included, show the page after the step with no box. |
+| open, click, fill, type, press, scroll, tab, upload, download, find, eval, close | The page picture with the target boxed. Click, fill, and type box the target on the **Before click** or **Before typing** picture. Other steps, `find` and `eval` included, show the page after the step with no box. |
 | snapshot, screenshot, wait, get, find with the `text` action | The sentence and status, with no picture: a read or a wait leaves the page as it was, so a run of reads stays short in the chat. A read's sentence names the first heading or dialog that no earlier read of that page showed since the last `open`. The run receipt and Bao desktop keep the step's picture. |
 | A failed step | The latest earlier picture as **Last seen** and the page after the failure as **Now**, then the native error. The sentence names the step; the native error follows it once. **Last seen** boxes the target only when Bao measured it before the command; an unknown ref gets no box. |
 | An owner wait | What the page asks the owner to do, such as sign in or finish the check, with the page title, address, and how long the owner has kept the agent waiting since the handoff started, in words such as **waiting 9 h 53 min**. No picture on the card. [Evidence](agent-browser-engine.md#evidence) owns which screenshot files the run keeps. |

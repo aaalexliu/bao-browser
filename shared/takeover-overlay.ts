@@ -1,6 +1,6 @@
 /** The page overlay and the run's control chart. The page script is a string so Chrome can install it in an isolated world. */
 
-export const ACTING_COMMANDS = ["click", "fill", "press", "scroll", "upload", "download", "eval"] as const;
+export const ACTING_COMMANDS = ["click", "fill", "type", "press", "scroll", "upload", "download", "eval"] as const;
 export const HANDED_BACK = "The owner took control of this tab and handed it back. Take a fresh snapshot before acting.";
 export const OWNER_IN_CONTROL = "The owner is in control of this tab.";
 export const WATCHDOG_MS = 20_000;

@@ -100,7 +100,7 @@ export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand
   if (command === "snapshot" || command === "screenshot" || command === "wait" || command === "get" || (command === "find" && !isActing(command, step.native.args))) {
     return { ...base, style: "text", picture: unavailable("A read leaves the page as it was.") };
   }
-  if ((command === "click" || command === "fill") && step.beforeShot && step.target) {
+  if ((command === "click" || command === "fill" || command === "type") && step.beforeShot && step.target) {
     return { ...base, style: "frame", picture: { kind: "captured", phase: "before", target: step.target } };
   }
   if (step.afterShot) {
@@ -127,7 +127,7 @@ export function finishCard(run: StoredRun): BrowserToolCard {
   const finish: FinishSummary = {
     outcome: status, reason, ...(run.task ? { task: run.task } : {}), done, steps: steps.length,
     ...(took !== null ? { duration: duration(took) } : {}),
-    pageLoads: tally("open"), reads: tally("snapshot"), clicks: tally("click"), typed: tally("fill"),
+    pageLoads: tally("open"), reads: tally("snapshot"), clicks: tally("click"), typed: tally("fill") + tally("type"),
     failedSteps: steps.filter((step) => step.status === "failed").length,
   };
   const word = status === "passed" ? "Passed" : status === "failed" ? "Failed" : status === "recording" ? "Still recording" : status;

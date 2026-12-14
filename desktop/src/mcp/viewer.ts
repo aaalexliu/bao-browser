@@ -468,7 +468,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     empty.append(outline, el("strong", words, "muted"));
     return empty;
   }
-  const PHASE_WORDS: Record<string, string> = { open: "loading", fill: "typing", press: "key press", scroll: "scroll", tab: "tab change", snapshot: "read" };
+  const PHASE_WORDS: Record<string, string> = { open: "loading", fill: "typing", type: "typing", press: "key press", scroll: "scroll", tab: "tab change", snapshot: "read" };
   /** Phase words under a step's main picture, such as "Before click" or "After read". */
   function phaseOf(card: BrowserToolCard): string {
     const picture = card.picture;
@@ -564,7 +564,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       count(finish.clicks, "click", "clicks"), count(finish.typed, "field typed", "fields typed"), count(finish.failedSteps, "failed step", "failed steps")].filter(Boolean).join(" · "), "muted"));
   }
   function verbOf(command: string | undefined): string {
-    const verbs: Record<string, string> = { open: "open", snapshot: "read", click: "click", fill: "type", press: "press", scroll: "scroll", tab: "tab", screenshot: "screenshot", wait_for_owner: "wait", close: "close" };
+    const verbs: Record<string, string> = { open: "open", snapshot: "read", click: "click", fill: "type", type: "type", press: "press", scroll: "scroll", tab: "tab", screenshot: "screenshot", wait_for_owner: "wait", close: "close" };
     return command && verbs[command] || command || "action";
   }
   function stepLabel(card: BrowserToolCard): string {
@@ -688,7 +688,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       const image = el("img"); image.src = data; image.alt = `${phase}: ${said.textContent}`;
       frame.append(image);
       if (picture.target) frame.append(mark(picture.target));
-      figure.append(frame, caption(phase, picture.target ? row.command === "fill" ? "Typed here" : "Clicked here" : undefined));
+      figure.append(frame, caption(phase, picture.target ? row.command === "fill" || row.command === "type" ? "Typed here" : "Clicked here" : undefined));
       detail.append(figure);
     }
     if (row.status === "failed" && row.reason) detail.append(el("p", row.reason.startsWith("✗") ? row.reason : `✗ ${row.reason}`, "browser-error"));

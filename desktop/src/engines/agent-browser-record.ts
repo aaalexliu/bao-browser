@@ -165,7 +165,7 @@ export class AgentBrowserRun {
     };
     this.run.steps.push(step);
     stepRuns.set(step, this);
-    const ref = command === "click" || command === "fill" || command === "upload" || command === "download" ? fileOperands(args).selector : undefined;
+    const ref = command === "click" || command === "fill" || command === "type" || command === "upload" || command === "download" ? fileOperands(args).selector : undefined;
     if (ref) this.targets.set(step.id, { ref, ...refIdentity(ref, this.lastSnapshot || latestSnapshot(this.run.steps)) });
     this.persist();
     return step;

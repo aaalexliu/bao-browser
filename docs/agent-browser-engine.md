@@ -18,7 +18,9 @@ Bao does not replay a past run. Before a browser task, the agent calls `list_run
 
 Use `finish_task`, not `close`, to end a task. The result above does not stop MCP, so the same client can start the next task. If session cleanup is still running, `finish_task` waits and applies the outcome to that same session's run only if it has no outcome yet. Once the session is fully removed, `finish_task` returns `no_session` and leaves earlier runs unchanged. Call `finish_task` before `close`; a late finish cannot change the status that a completed close computed. The agent's checked outcome and reason set the capture result, even after a recovered command failure. Earlier command failures stay in the receipt. An owner wait that is still open still fails with `session_closed`. [Wait for owner input in the same session](#wait-for-owner-input-in-the-same-session) says when that call's deadline has already ended the wait, so `finish_task` then records the caller's outcome. Explicit task outcomes include a reason; a session ended without an outcome keeps its step-derived status without adding an outcome envelope. Do not finish while waiting for sign-in, `wait_for_owner`, or an owner confirmation. After 10 minutes without an agent command, Bao ends a non-waiting session as failed with a plain reason that the agent never finished the task. Active commands, owner waits, sign-in handoffs, and a tab the owner holds do not expire on that 10-minute timer. A held tab uses the owner-wait limit in [Wait for owner input in the same session](#wait-for-owner-input-in-the-same-session). Idle cleanup honors keep-open for owned windows and only detaches from current Chrome, leaving its task tabs open. Task completion calls no model.
 
-`agent_browser` needs no running Bao app unless the gated [extension route](extension.md#running-chrome) is on. It accepts a native `command` and an `args` array. Each item is one CLI argument, without shell quoting. Supported commands are `open`, `snapshot`, `click`, `fill`, `press`, `scroll`, `tab`, `screenshot`, `upload`, `download`, `wait_for_owner`, and `close`. [Files](#files) covers `upload` and `download`.
+`agent_browser` needs no running Bao app unless the gated [extension route](extension.md#running-chrome) is on. It accepts a native `command` and an `args` array. Each item is one CLI argument, without shell quoting. Supported commands are `open`, `snapshot`, `click`, `fill`, `type`, `press`, `scroll`, `tab`, `screenshot`, `upload`, `download`, `wait_for_owner`, and `close`. [Files](#files) covers `upload` and `download`.
+
+`type <selector> <text>` is Bao's own: it clicks the field, then sends each character through native `press`, and records the whole call as one step. Native `fill`, `type`, and `keyboard type` insert text with no `keydown` events, so a field that builds its value from key events, such as a currency mask, gets it wrong; only `press` sends them ([ALE-1072](https://linear.app/aaalexliu/issue/ALE-1072)). `type` takes printable ASCII text only, because native `press` sends no text for other characters; use `fill` for the rest.
 
 ```json
 {"command":"open","args":["http://127.0.0.1:8080/"]}
@@ -41,7 +43,7 @@ A plain `snapshot` returns the whole native tree, often 5,000 to 20,000 characte
 {"command":"snapshot","args":["-i"],"diff":true,"run_id":"run-..."}
 ```
 
-Both are accepted only on `snapshot`, one at a time. `click`, `fill`, and `press` results stay one sentence plus native status, then the picture line the [host contract](mcp-viewer.md#host-contract) names when it applies. The sentence names the new page when the address changed.
+Both are accepted only on `snapshot`, one at a time. `click`, `fill`, `type`, and `press` results stay one sentence plus native status, then the picture line the [host contract](mcp-viewer.md#host-contract) names when it applies. The sentence names the new page when the address changed.
 
 ### Scroll distance
 

@@ -134,7 +134,7 @@ export function commandSentence(command: string, arg: string | readonly string[]
   }
   const line = refLine(head, snapshot);
   const named = refName(line);
-  if (command === "fill") return named
+  if (command === "fill" || command === "type") return named
     ? { text: `Type into ${named}`, citation: { text: named, source: "text" } }
     : { text: "Type" };
   if (command === "click") return named
