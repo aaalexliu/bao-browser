@@ -91,13 +91,25 @@ function note() {
 }
 </script>`;
 
+/** ALE-1070's amount-mask.html: like ThrivePass's claim amount, the mask builds the value from keydown events only. */
+const AMOUNT_MASK_PAGE = `<!doctype html><title>Keystroke-driven amount mask</title>
+<input id="amt" aria-label="Enter the claim amount."><script>
+let cents=0, log=[]; const amt=document.getElementById('amt');
+const show=()=>{amt.value='$'+(cents/100).toFixed(2)};
+amt.addEventListener('keydown',e=>{log.push('keydown:'+e.key); if(/^[0-9]$/.test(e.key)){cents=cents*10+Number(e.key);show();e.preventDefault()} else if(e.key.length===1) e.preventDefault();});
+amt.addEventListener('input',e=>{log.push('input:'+e.inputType+':'+e.data)});
+window.result=()=>amt.value+'  <-  '+log.join(' ');
+</script>`;
+
+const PAGES: Record<string, string> = { "/delayed": DELAYED_PAGE, "/amount-mask": AMOUNT_MASK_PAGE };
+
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), "bao-native-commands-"));
   const sourceRoot = path.join(root, "source");
   await mkdir(path.join(sourceRoot, "Default"), { recursive: true });
   await writeFile(path.join(sourceRoot, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Native commands fixture" } } } }));
   await writeFile(path.join(sourceRoot, "Default", "Preferences"), "{}");
-  const server: Server = createServer((req, res) => res.end(req.url === "/delayed" ? DELAYED_PAGE : PLACES_PAGE));
+  const server: Server = createServer((req, res) => res.end(PAGES[req.url ?? ""] ?? PLACES_PAGE));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
@@ -119,6 +131,39 @@ test("get cdp-url, wait --download, and eval --stdin are refused before anything
   assert.throws(() => validateAgentBrowserCommand("wait", ["--download", "file.pdf"]), /wait --download is not available/);
   assert.throws(() => validateAgentBrowserCommand("eval", ["--stdin"]), /eval --stdin is not available/);
   assert.doesNotThrow(() => validateAgentBrowserCommand("get", ["text", "#saved"]));
+});
+
+test("type takes a field and printable ASCII text, and points other text to fill", () => {
+  assert.throws(() => validateAgentBrowserCommand("type", ["#amt"]), /type takes a field and the text/);
+  assert.throws(() => validateAgentBrowserCommand("type", ["#amt", ""]), /type takes a field and the text/);
+  assert.throws(() => validateAgentBrowserCommand("type", ["#name", "José"]), /use fill/);
+  assert.throws(() => validateAgentBrowserCommand("type", ["#note", "a\nb"]), /use fill/);
+  assert.doesNotThrow(() => validateAgentBrowserCommand("type", ["#q", `Lungi's "1136" + $5.00 \\ ~`]));
+});
+
+test("type presses each key in one step, so a field that reads keydown gets the value", { skip: !binary, timeout: scaledMs(120_000) }, async () => {
+  const f = await fixture();
+  const client = mcp(f.env);
+  try {
+    await client.request("initialize");
+    assert.equal((await client.call("open", [`${f.url}amount-mask`], { browser: "bao" })).isError, false);
+    const typed = await client.call("type", ["#amt", "312.46"]);
+    assert.equal(typed.isError, false, JSON.stringify(typed));
+    assert.match(typed.content[0]!.text, /^Typed "312\.46" key by key into "Enter the claim amount\." \(text field\)\./);
+    const read = await client.call("eval", ["result()"]);
+    assert.ok(read.content.some((block) => block.text.includes("$312.46  <-  keydown:3 keydown:1 keydown:2 keydown:. keydown:4 keydown:6")), JSON.stringify(read));
+    const run = f.library.listRuns().find((candidate) => candidate.status === "recording");
+    assert.ok(run);
+    const steps = run.steps as RecordedAgentBrowserCommand[];
+    assert.deepEqual(steps.map((step) => [step.native.command, step.native.args]), [["open", [`${f.url}amount-mask`]], ["type", ["#amt", "312.46"]], ["eval", ["result()"]]]);
+    assert.ok(steps.every((step) => !step.native.isError), "every step passed");
+    const missing = await client.call("type", ["#nope", "1"]);
+    assert.equal(missing.isError, true, JSON.stringify(missing));
+    assert.match(missing.content[0]!.text, /^Could not type into "#nope"/);
+  } finally {
+    await client.close();
+    await f.cleanup();
+  }
 });
 
 test("wait, find, get, and eval run natively, record as steps, and lead with a sentence", { skip: !binary, timeout: scaledMs(120_000) }, async () => {
