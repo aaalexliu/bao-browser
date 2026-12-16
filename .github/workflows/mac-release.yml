@@ -22,7 +22,7 @@ concurrency:
 jobs:
   keep-latest:
     # A release published as Latest (the web form's default) has no files yet, so hand Latest back to the
-    # previous release until mac-app attaches them.
+    # newest earlier release that has them until mac-app attaches this one's.
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
@@ -36,10 +36,10 @@ jobs:
         run: |
           if [ "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" != "$TAG" ]; then exit 0; fi
           if [ "$(gh release view "$TAG" --repo "$REPO" --json assets --jq 'any(.assets[]; .name == "release.json")')" = true ]; then exit 0; fi
-          previous=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq "map(select(.tagName != \"$TAG\"))[0].tagName // empty")
+          previous=$(gh api "repos/$REPO/releases?per_page=30" --jq "map(select(.draft == false and .prerelease == false and .tag_name != \"$TAG\" and any(.assets[]; .name == \"release.json\")))[0].tag_name // empty")
           if [ -z "$previous" ]; then exit 0; fi
           gh release edit "$previous" --repo "$REPO" --latest
-          echo "::warning::$TAG was published as Latest before it had files. $previous is Latest again until this run attaches them. Publish with --latest=false."
+          echo "::warning::$TAG was published as Latest before it had files. $previous is Latest until this run attaches them. Publish with --latest=false."
 
   mac-app:
     runs-on: macos-15
