@@ -4,6 +4,8 @@ name: Mac release
 # A published GitHub release gets Bao.dmg (the download page's file), Bao-<version>-darwin-arm64.zip,
 # release.json, and the installer as bao-browser.tgz attached. installer/install.sh reads release.json from
 # releases/latest and runs that versioned tarball. npx on the releases/latest URL caches the first fetch.
+# Publish with --latest=false: the run marks the release Latest once its files are attached, so
+# releases/latest/download/* keeps serving the previous release until then.
 # A manual run uploads the dmg, the zip and release.json as a workflow artifact. Pull requests never run it.
 on:
   release:
@@ -18,6 +20,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  keep-latest:
+    # A release published as Latest (the web form's default) has no files yet, so hand Latest back to the
+    # newest earlier release that has them until mac-app attaches this one's.
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Keep the previous release Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" != "$TAG" ]; then exit 0; fi
+          if [ "$(gh release view "$TAG" --repo "$REPO" --json assets --jq 'any(.assets[]; .name == "release.json")')" = true ]; then exit 0; fi
+          previous=$(gh api "repos/$REPO/releases?per_page=30" --jq "map(select(.draft == false and .prerelease == false and .tag_name != \"$TAG\" and any(.assets[]; .name == \"release.json\")))[0].tag_name // empty")
+          if [ -z "$previous" ]; then exit 0; fi
+          gh release edit "$previous" --repo "$REPO" --latest
+          echo "::warning::$TAG was published as Latest before it had files. $previous is Latest until this run attaches them. Publish with --latest=false."
+
   mac-app:
     runs-on: macos-15
     timeout-minutes: 60
@@ -104,6 +127,14 @@ jobs:
             exit 1
           fi
           gh release upload "$TAG" "$RUNNER_TEMP/release/Bao.dmg" "$RUNNER_TEMP"/release/Bao-*-darwin-arm64.zip "$RUNNER_TEMP/release/release.json" "$RUNNER_TEMP/release/bao-browser.tgz" --repo "$REPO"
+      - name: Mark the release Latest
+        # Only now, so releases/latest never points at a release without files.
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: gh release edit "$TAG" --repo "$REPO" --latest
       - name: Upload the build
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4

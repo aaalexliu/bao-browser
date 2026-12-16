@@ -6,7 +6,7 @@ Users install Bao from `Bao.dmg`, as the [README](../README.md#install) says: th
 
 | Piece | File | Job |
 | --- | --- | --- |
-| Release build | `.github/workflows/mac-release.yml` | Runs on a published GitHub release or a manual run, never on a pull request. Apple silicon only (`macos-15`). It installs a minimal Rust toolchain for the helper and sets `BAO_SKIP_DMG=1`, so `package-app.sh` skips `Bao.dmg`. The workflow makes `Bao.dmg` itself, after it notarizes the app. |
+| Release build | `.github/workflows/mac-release.yml` | Runs on a published GitHub release or a manual run, never on a pull request. Apple silicon only (`macos-15`). It installs a minimal Rust toolchain for the helper and sets `BAO_SKIP_DMG=1`, so `package-app.sh` skips `Bao.dmg`. The workflow makes `Bao.dmg` itself, after it notarizes the app. It marks the release Latest only after it attaches the files. |
 | Disk image | `desktop/packaging/macos/make-dmg.sh`, `dmg-settings.py`, `dmg-background.swift` | Makes `Bao.dmg`: a window with Bao's icon, an arrow and an Applications link over a background that says "Drag Bao to Applications". [dmgbuild](https://github.com/dmgbuild/dmgbuild), pinned and installed into a cached venv, writes the window layout with no Finder or AppleScript. The script signs the image, and `notarize-app.sh` notarizes and staples it. |
 | Bundled Node | `desktop/packaging/macos/fetch-node.sh`, `node-pin.json` | Downloads the pinned nodejs.org Node and checks its SHA-256. `package-app.sh` copies it to `Contents/Resources/node/bin/node` when `BAO_BUNDLE_NODE` names it. It keeps the Node.js Foundation Developer ID signature. |
 | Node lookup | `bao_pick_node` in `desktop/packaging/macos/bao-launch.c` | `BAO_NODE`, then the bundled Node, then the lookup in [Build Bao on a Mac](mac-build.md#launch). A process that answers to macOS as Bao skips `BAO_NODE`, and `bao --run-node` runs only the bundle's own `src/app/cli.js` with `NODE_OPTIONS` and `NODE_PATH` cleared. |
@@ -47,14 +47,21 @@ A release bumps the patch number, such as 0.3.7 to 0.3.8. Only the owner picks a
 To cut it:
 
 1. One PR titled `Release: <version>` that changes only `version` in `package.json` and both top `version` fields in `package-lock.json`, like [#439](https://github.com/aaalexliu/bao-browser/pull/439). Squash-merge it once `guardrails` passes.
-2. Publish a GitHub release tagged `v<version>` on that merge commit, titled `Bao <version> - <headline>`, where the headline is the change a user notices first. The notes list each user-facing PR in one plain sentence with its full PR link, then one line counting the internal changes.
-3. Check that the `mac-release.yml` run is green and the release lists `Bao-<version>-darwin-arm64.zip`, `release.json` and `bao-browser.tgz`. If the run fails, do not rerun it into that release (see below); report the failing step.
+2. Publish a GitHub release tagged `v<version>` on that merge commit, titled `Bao <version> - <headline>`, where the headline is the change a user notices first, and not marked Latest:
+
+   ```sh
+   gh release create v<version> --repo aaalexliu/bao-browser --target <merge sha> --latest=false \
+     --title "Bao <version> - <headline>" --notes-file notes.md
+   ```
+
+   The notes list each user-facing PR in one plain sentence with its full PR link, then one line counting the internal changes.
+3. Check that the `mac-release.yml` run is green, the release lists `Bao.dmg`, `Bao-<version>-darwin-arm64.zip`, `release.json` and `bao-browser.tgz`, and `gh release list --repo aaalexliu/bao-browser --limit 1` shows it as Latest. If the run fails, do not rerun it into that release (see below); report the failing step. The one exception is a run whose job never got a runner, shown as "The job was not acquired by Runner of type hosted" with no step run: it attached nothing, so rerun it with `gh run rerun <run id> --repo aaalexliu/bao-browser` until a runner takes it. The previous release stays Latest in the meantime.
 
 ## Build a release
 
 Bao's version is `version` in the root `package.json`. `desktop/packaging/macos/stamp-version.sh` writes it into the app's `Info.plist`, and `desktop/packaging/build-mcpb.mjs` writes it into the `bao.mcpb` manifest. Every build, local or release, reports it in the About panel, `bao --version`, `bao doctor`, and the MCP `initialize` reply. To release, bump that version on `main` first, then publish a release tagged `v` plus that version from that commit, such as `v1.2.3`.
 
-Publishing a GitHub release runs `mac-release.yml`. When the tag is not `v` plus the `package.json` version, the run still builds and attaches the files, using the tag's version, and posts a warning that names both versions. That warning means `main` missed the bump: set `package.json` to the tag's version on `main`. The run attaches `Bao.dmg`, `Bao-<version>-darwin-arm64.zip`, `release.json`, and the installer packed with that `release.json` as `bao-browser.tgz`. That `release.json` names the zip by its full release URL. `Bao.dmg` keeps one name in every release, so https://github.com/aaalexliu/bao-browser/releases/latest/download/Bao.dmg always gets the newest one. `installer/install.sh` reads `release.json` from `releases/latest`, then runs the versioned `bao-browser.tgz`, so the latest release installs with:
+Publishing a GitHub release runs `mac-release.yml`. When the tag is not `v` plus the `package.json` version, the run still builds and attaches the files, using the tag's version, and posts a warning that names both versions. That warning means `main` missed the bump: set `package.json` to the tag's version on `main`. The run attaches `Bao.dmg`, `Bao-<version>-darwin-arm64.zip`, `release.json`, and the installer packed with that `release.json` as `bao-browser.tgz`. That `release.json` names the zip by its full release URL. Only then does the run mark the release Latest, so `releases/latest` keeps serving the previous release's files while the build runs, and after a run that fails. A release published as Latest anyway, as the web form does by default, has no files yet: the `keep-latest` job hands Latest back to the newest earlier release that has `release.json` and posts a warning, and the build takes it once the files are attached. `Bao.dmg` keeps one name in every release, so https://github.com/aaalexliu/bao-browser/releases/latest/download/Bao.dmg always gets the newest one. `installer/install.sh` reads `release.json` from `releases/latest`, then runs the versioned `bao-browser.tgz`, so the latest release installs with:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/aaalexliu/bao-browser/main/installer/install.sh | sh
