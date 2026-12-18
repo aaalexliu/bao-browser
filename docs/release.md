@@ -71,7 +71,7 @@ curl -fsSL https://raw.githubusercontent.com/aaalexliu/bao-browser/main/installe
 
 A rerun never replaces those files: a published `bao-browser` pins the zip's size and SHA-256, and a rebuilt zip never matches. When the release already has any of them, the run stops; publish a new release instead.
 
-A manual run (**Actions → Mac release → Run workflow**) builds the same files and uploads them as the `bao-mac-<sha>` artifact. Its `release.json` names the zip by file name, so the latest release's installer installs it from a download folder:
+A manual run (**Actions → Mac release → Run workflow**) builds the same files and uploads them as the `bao-mac-<sha>` artifact, which GitHub keeps for 2 days. Its `release.json` names the zip by file name, so the latest release's installer installs it from a download folder:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/aaalexliu/bao-browser/main/installer/install.sh | sh -s -- --release ~/Downloads/bao-mac-<sha>/release.json
