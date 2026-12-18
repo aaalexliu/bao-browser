@@ -6,7 +6,8 @@ name: Mac release
 # releases/latest and runs that versioned tarball. npx on the releases/latest URL caches the first fetch.
 # Publish with --latest=false: the run marks the release Latest once its files are attached, so
 # releases/latest/download/* keeps serving the previous release until then.
-# A manual run uploads the dmg, the zip and release.json as a workflow artifact. Pull requests never run it.
+# A manual run uploads the dmg, the zip and release.json as a workflow artifact, kept 2 days: each is about
+# 147 MB, and a proof build is downloaded within hours. Pull requests never run it.
 on:
   release:
     types: [published]
@@ -145,7 +146,7 @@ jobs:
             ${{ runner.temp }}/release/Bao-*-darwin-arm64.zip
             ${{ runner.temp }}/release/release.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 2
       - name: Remove the signing keychain
         if: always()
         run: bash desktop/packaging/macos/ci-signing.sh delete
