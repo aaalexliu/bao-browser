@@ -35,9 +35,10 @@ function versionOf(app: string): string {
   return spawnSync("/usr/bin/plutil", ["-extract", "CFBundleShortVersionString", "raw", "-o", "-", path.join(app, "Contents", "Info.plist")], { encoding: "utf8" }).stdout.trim();
 }
 
+/** Runs in a new session, so the child has no terminal, like `curl ... | sh` from an agent or CI. */
 function run(cmd: string, args: string[], env: NodeJS.ProcessEnv) {
   return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
-    const child = spawn(cmd, args, { env });
+    const child = spawn(cmd, args, { env, detached: true });
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => child.kill("SIGTERM"), scaledMs(60_000));
@@ -147,6 +148,7 @@ test("the latest tarball URL reinstalls the cached release, and install.sh insta
     BAO_INSTALLER_LATEST: `${origin}/releases/latest/download/release.json`,
   });
   assert.equal(updated.status, 0, `${updated.stderr}\n${updated.stdout}\n${hits.join(" ")}`);
+  assert.doesNotMatch(updated.stderr, /\/dev\/tty/);
   assert.equal(versionOf(app), "0.3.0");
   assert.match(updated.stdout, /Installing Bao 0\.3\.0 over 0\.2\.1 at /);
 });
