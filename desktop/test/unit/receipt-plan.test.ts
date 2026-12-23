@@ -46,7 +46,7 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
       { command: "snapshot", label: "Read the page", tokens: 10_500 },
       { command: "snapshot", label: "Read the page", tokens: 10_000 },
       { command: "click", label: 'Click "Add a place"', tokens: 500 },
-    ]) as never);
+    ]));
     // This run: 3 steps over 3 s, 2,400 tokens.
     app.library.saveRun(recorded("run-now", "Add NYT restaurants to a Maps list", 100_000, [
       { command: "click", label: 'Click "Add a place"', tokens: 800 },
@@ -55,7 +55,7 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
     ], { plan: { pastRunId: "run-past", changes: [
       { summary: "Skip the page reads; go straight to Add a place", detail: "The past run read the whole page four times. This run clicks Add a place by its name.", steps: [1, 3, 5, 6] },
       { summary: "Type the place, then wait for its suggestion", detail: "Step 4 typed before the search box was ready.", steps: [4] },
-    ] } }) as never);
+    ] } }));
     await page.goto(`http://127.0.0.1:${app.port}/?run=run-now`);
     const plan = page.locator("#run-receipt .receipt-plan");
     await plan.waitFor();
@@ -93,7 +93,7 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
       [["receipt-past-step failed", "Failed"]]);
 
     app.library.saveRun(recorded("run-orphan", "Add places", 200_000, [{ command: "click", label: 'Click "Add a place"' }],
-      { plan: { pastRunId: "run-gone", changes: [{ summary: "Add each place by name", detail: "No reads.", steps: [2] }] } }) as never);
+      { plan: { pastRunId: "run-gone", changes: [{ summary: "Add each place by name", detail: "No reads.", steps: [2] }] } }));
     await page.goto(`http://127.0.0.1:${app.port}/?run=run-orphan`);
     await page.locator("#run-receipt .receipt-plan").waitFor();
     assert.equal(await page.locator("#receipt-plan-heading").textContent(), "Changes from run-gone");

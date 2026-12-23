@@ -19,7 +19,7 @@ import { livePageFromQuery, liveSessionView, screenFromQuery } from "./live-view
 import type { LiveSessionRecord } from "../../cdp-live/live-record";
 import { emptyLogin, loginAct, loginsScreen, preferredDirectory, type LoginForm, type SavedSite } from "./logins-view";
 import type { PublicImportResult, PublicPreview } from "../../login-import/types";
-import { actBar, commandItems, esc, importCard, consolePane, runConsoleLines, networkPane, paletteList, paletteView, rail, shellList, runsWelcome, connectionError, runReceipt, receiptError, runName, runAttention, shellAttentionCount, runViewer, productWindowTitle, type CommandItem, type ImportPending, type RunSummary, type ShellState } from "./views";
+import { actBar, commandItems, esc, importCard, consolePane, runConsoleLines, networkPane, paletteList, paletteView, rail, shellList, runsWelcome, connectionError, runReceipt, receiptError, runName, runAttention, shellAttentionCount, runViewer, productWindowTitle, type CommandItem, type RunSummary, type ShellState } from "./views";
 
 let state: ShellState & {
   settings?: Partial<Settings>;
@@ -231,7 +231,7 @@ function render(focusDetail = true): void {
   if (focusSelector && !focused?.isConnected) document.querySelector<HTMLElement>(focusSelector)?.focus();
   document.getElementById("screen-title")!.textContent = shellScreens[shellScreen(screen)].label;
   const importAsk = screen === "logins" ? loginAct(login) : "";
-  actEl().innerHTML = (importAsk || actBar(state)) + importCard(state.pendingImport as ImportPending);
+  actEl().innerHTML = (importAsk || actBar(state)) + importCard(state.pendingImport);
   // The open receipt stays: loadRun redraws it only when what it shows changed.
   const keepRun = screen === "run" && document.getElementById("run-host")?.dataset.run === openRun;
   if (!keepRun) {
@@ -746,14 +746,14 @@ function bindRunEvidence(host: HTMLElement, run: RunSummary): void {
       stage.dataset.which = which;
       host.querySelectorAll("[data-frame]").forEach((el) => el.classList.toggle("on", (el as HTMLElement).dataset.frame === which));
       mountStage(stage);
-      const thumb = host.querySelector("#filmstrip .frame.on img") as HTMLImageElement | null;
+      const thumb = host.querySelector<HTMLImageElement>("#filmstrip .frame.on img");
       const next = which === "before" ? thumb?.dataset.before : thumb?.dataset.after;
       if (thumb && next) thumb.src = next;
     };
   });
   const stage = document.getElementById("shot-stage");
   if (stage) mountStage(stage);
-  const scrub = host.querySelector("#scrubber") as HTMLInputElement | null;
+  const scrub = host.querySelector<HTMLInputElement>("#scrubber");
   if (scrub) scrub.onchange = () => {
     const index = Number(scrub.value);
     const step = (run.steps || [])[index];

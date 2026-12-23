@@ -348,8 +348,8 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   function parsedBlocks(reply: ToolReply): Record<string, unknown>[] {
     return (reply.content || []).flatMap((block) => {
       try {
-        const value = JSON.parse(block.text || "") as unknown;
-        return value && typeof value === "object" && !Array.isArray(value) ? [value as Record<string, unknown>] : [];
+        const value = JSON.parse(block.text || "") as Record<string, unknown> | null;
+        return value && typeof value === "object" && !Array.isArray(value) ? [value] : [];
       } catch { return []; }
     });
   }
@@ -814,7 +814,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       if (!current && !browserCall && typeof toolArgs.command === "string") root.textContent = `Bao is running ${toolArgs.command}…`;
       else if (!current && !browserCall && typeof toolArgs.url === "string") root.textContent = "Bao is opening the page…";
     } else if (message.method === "ui/notifications/tool-result") {
-      if (userRequest === undefined && message.params && typeof message.params === "object") receive(message.params as ToolReply);
+      if (userRequest === undefined && message.params && typeof message.params === "object") receive(message.params);
     } else if (message.method === "ui/notifications/host-context-changed") {
       const changes = message.params as HostContext;
       const contentChanged = (["locale", "timeZone", "displayMode"] as const).some((key) => key in changes && changes[key] !== context[key]);

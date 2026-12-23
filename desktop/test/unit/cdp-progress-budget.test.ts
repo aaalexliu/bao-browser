@@ -241,7 +241,7 @@ else process.stdout.write('ok');
   t.mock.method(currentChrome, "openCurrentChrome", async () => ({
     pid: 7, executable: "/usr/bin/false", root: userDataDir, endpoint: { port: fake.port, browserPath: fake.browserPath },
     cdp, closed: new Promise<void>(() => undefined), isClosed: () => false, detach() { cdp.close(); },
-  }) as unknown as currentChrome.CurrentChrome);
+  }));
   fakeTaskTab(t);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable });
   const started = Date.now();

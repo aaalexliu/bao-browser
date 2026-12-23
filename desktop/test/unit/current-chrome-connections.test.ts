@@ -54,7 +54,7 @@ async function countingEndpoint(t: TestContext, chrome: DevToolsEndpoint) {
     if (on) held ??= [];
     else if (held) { const writes = held; held = undefined; for (const write of writes) write(); }
   };
-  return { endpoint: { port: (server.address() as AddressInfo).port, browserPath: chrome.browserPath } as DevToolsEndpoint, upgrades: () => upgrades, hold };
+  return { endpoint: { port: (server.address() as AddressInfo).port, browserPath: chrome.browserPath }, upgrades: () => upgrades, hold };
 }
 
 async function testChrome(t: TestContext) {

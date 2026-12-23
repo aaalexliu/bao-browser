@@ -1136,7 +1136,7 @@ test("an open with no run id ends the open run and starts its own, and the older
     assert.equal((await f.proxy.finishTask({ outcome: "failed", reason: "older chat" }, "run-stale")).runId, undefined);
     assert.equal(f.proxy.activeRunId, older, "a stale finish_task leaves the open run");
     await replyOf(f.proxy.execute("open", ["http://127.0.0.1/next"], { browser: "copy" }));
-    const newer = f.proxy.activeRunId!;
+    const newer = f.proxy.activeRunId;
     assert.notEqual(newer, older);
     assert.equal(new Library(path.join(f.root, "home")).readRun(older).envelope?.reason, "A newer task opened, so Bao ended this session.");
     const refused = (await replyOf(f.proxy.execute("snapshot", [], { runId: older }))).results;

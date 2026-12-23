@@ -429,7 +429,7 @@ test("a failed handshake exposes the helper reason in the public error and run r
       const runs = library.listRuns();
       assert.equal(runs.length, 1);
       assert.equal(runs[0]!.status, "failed");
-      const step = library.readRun(runs[0]!.id).steps[0] as unknown as RecordedAgentBrowserCommand;
+      const step = library.readRun(runs[0]!.id).steps[0] as RecordedAgentBrowserCommand;
       assert.match(step.reason!, /cdp disconnected.*BaoOSHelper: Allow failed/);
       assert.equal(step.native.error, step.reason);
     } finally { await proxy.end(); }

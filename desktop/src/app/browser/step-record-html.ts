@@ -34,7 +34,7 @@ function collapsed(label: string, rows: string[]): string {
 
 function timingHtml(view: StepRecordView): string {
   const waits = view.waits.map((wait) => `Waited ${duration(wait.ms)} ${wait.for === "owner" ? "for the owner" : `for ${wait.for} to finish`}.`);
-  const reads = (["before", "after"] as const).flatMap((phase) => view.pages[phase] ? [`${duration(view.pages[phase]!.ms)} ${phase}`] : []);
+  const reads = (["before", "after"] as const).flatMap((phase) => view.pages[phase] ? [`${duration(view.pages[phase].ms)} ${phase}`] : []);
   const read = reads.length ? ` Bao read the page in ${reads.join(" and ")}, outside that wait.` : "";
   const text = `${waits.join(" ") || "The step did not finish, so no wait is recorded."}${read}`;
   return `<section class="record-part" aria-label="Timing"><h4>Timing</h4><p>${esc(text)}</p></section>`;
@@ -71,7 +71,7 @@ function pageRow(runId: string, stepId: string, phase: Phase, facts: PageFacts):
 }
 
 export function pageHtml(runId: string, view: StepRecordView): string {
-  const rows = (["before", "after"] as const).flatMap((phase) => view.pages[phase] ? [pageRow(runId, view.id, phase, view.pages[phase]!)] : []);
+  const rows = (["before", "after"] as const).flatMap((phase) => view.pages[phase] ? [pageRow(runId, view.id, phase, view.pages[phase])] : []);
   const target = view.target
     ? `<p>Acted on ${esc([view.target.ref, view.target.role, view.target.name ? `"${view.target.name}"` : ""].filter(Boolean).join(" "))}${view.target.box ? `, box ${esc(`${Math.round(view.target.box.x)}, ${Math.round(view.target.box.y)}, ${Math.round(view.target.box.width)} × ${Math.round(view.target.box.height)}`)}` : ""}.</p>`
     : "";

@@ -3,7 +3,7 @@ import { canonicalKey, KEY_EVENTS, keyMayInsertText } from "./keys";
 import { SENSITIVE_RE } from "./mask";
 import { mapCsv, parseTable, sanitizeName } from "./table";
 import { fixedSavedChoice, isSealedArtifact, secretSavedField, STRIPPED_SECRET } from "./saved-secrets";
-import { stepEnteredLiteral, stepInputName, stepSensitive, stepTarget, targetRole, type StepRead } from "./step-read";
+import { stepEnteredLiteral, stepInputName, stepSensitive, stepTarget, targetRole } from "./step-read";
 
 const ENTRY = new Set(["type", "input", "fill", "key", "keypress", "digits", "osType", "osSetValue", "osKey"]);
 const TOKENS = /^(?:(?:sk-|gh[pousr]_|github_pat_|xox[a-z]-|AKIA|GOCSPX-)[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})$/;
@@ -54,8 +54,8 @@ function boundSteps(steps: unknown[], rowInput?: string | null): { step: RecordV
     const source = over.kind === "input" && typeof over.name === "string" ? over.name : undefined;
     const inputs = new Set<string>();
     const rows = new Set<string>();
-    const input = stepInputName(step as StepRead);
-    const value = stepEnteredLiteral(step as StepRead);
+    const input = stepInputName(step);
+    const value = stepEnteredLiteral(step);
     if (input) inputs.add(input);
     if (source) rows.add(source);
     if (typeof value === "string") {
@@ -71,8 +71,8 @@ function boundSteps(steps: unknown[], rowInput?: string | null): { step: RecordV
 }
 
 function secretNode(node: RecordValue): boolean {
-  const target = stepTarget(node as StepRead);
-  return stepSensitive(node as StepRead) || node.sensitive === true || secretSavedField(node) || secretSavedField(node.identity) || secretSavedField(node.field)
+  const target = stepTarget(node);
+  return stepSensitive(node) || node.sensitive === true || secretSavedField(node) || secretSavedField(node.identity) || secretSavedField(node.field)
     || secretSavedField(target?.hint) || secretSavedField({ role: targetRole(target) });
 }
 
@@ -143,7 +143,7 @@ export function scrubSaved<T>(value: T, context: SavedContext = {}): Scrubbed<T>
           if (!rows.has(name)) {
             for (const row of [...parseTable(input.default), ...parseTable(args?.[name])]) for (const column of Object.keys(row)) policy.columns.add(column);
           }
-          const value = stepEnteredLiteral(step as StepRead);
+          const value = stepEnteredLiteral(step);
           if (typeof value === "string") for (const match of value.matchAll(ROW_BINDING)) policy.columns.add(match[1]!);
         }
       }

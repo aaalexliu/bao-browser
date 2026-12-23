@@ -481,7 +481,7 @@ test("large captures retain native output once and keep exact-run inspection and
     const file = path.join(f.home, "runs", `${f.recording.id}.json`);
     assert.ok((await readFile(file)).length > 2 * 1024 * 1024);
     const saved = library.readRun(f.recording.id);
-    const step = saved.steps[0] as unknown as { native: { results: typeof results } };
+    const step = saved.steps[0] as { native: { results: typeof results } };
     assert.deepEqual(step.native.results, results);
     assert.equal(Object.hasOwn(saved, "console"), false);
     const view = inspectRunView(library, { run_id: f.recording.id });

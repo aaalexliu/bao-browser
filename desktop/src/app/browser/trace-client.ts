@@ -163,7 +163,7 @@ function wire(): void {
     if (!filter.matches(".net-filter")) return;
     const wanted = filter.value.trim().toLowerCase();
     for (const line of root.querySelectorAll<HTMLElement>("tr[data-request]")) {
-      line.hidden = !line.textContent!.toLowerCase().includes(wanted);
+      line.hidden = !line.textContent.toLowerCase().includes(wanted);
       if (line.hidden && line.nextElementSibling?.classList.contains("request-row")) line.nextElementSibling.remove();
     }
   });

@@ -303,7 +303,7 @@ test("retained-profile reclaim removes orphan renderers only for its exact profi
     const exited = new Promise<void>(resolve => child.once("exit", () => resolve()));
     children.push({ child, exited });
     await new Promise<void>((resolve, reject) => {
-      child.stdout!.once("data", () => resolve());
+      child.stdout.once("data", () => resolve());
       child.once("error", reject);
       void exited.then(() => reject(new Error("fixture renderer exited before readiness")));
     });
@@ -334,7 +334,7 @@ test("owned shutdown waits for exact-profile orphan processes to exit", { timeou
     await rm(root, { recursive: true, force: true });
   });
   await new Promise<void>((resolve, reject) => {
-    orphan.stdout!.once("data", () => resolve());
+    orphan.stdout.once("data", () => resolve());
     orphan.once("error", reject);
     void exited.then(() => reject(new Error("orphan exited before readiness")));
   });

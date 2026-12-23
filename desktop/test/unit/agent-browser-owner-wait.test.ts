@@ -289,7 +289,7 @@ test("an owner wait follows a later wall in its card, instruction, banner, and r
     assert.match(await overlayAsk(page), /Finish the check[\s\S]*click Done/);
     await page.evaluate(() => { document.title = "Confirm your account"; });
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["300"], { runId }))), "waiting");
-    assert.equal(proxy.ownerPage!.title, "Confirm your account", "a title-only change on a wall updates the same wait");
+    assert.equal(proxy.ownerPage.title, "Confirm your account", "a title-only change on a wall updates the same wait");
     assert.equal(await overlayHost(page).count(), 1, "replacing an ask does not stack it");
     await page.getByRole("button", { name: "Verify", exact: true }).click();
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["2000"], { runId }))), "ready");
@@ -517,7 +517,7 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
     const fresh = await replyOf(proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" }));
     assert.equal(outcome(fresh), "halted", "a fresh open starts a new task");
     assert.match(fresh.endedWait ?? "", ended());
-    const second = proxy.activeRunId!;
+    const second = proxy.activeRunId;
     assert.notEqual(second, first);
     assert.equal((await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }))).endedWait, undefined, "only the next result names the ended wait");
     const timedOut = await replyOf(proxy.execute("wait_for_owner", ["40"], { runId: first }));
@@ -530,7 +530,7 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
     assert.equal(outcome(newer), "halted");
     assert.match(newer.endedWait ?? "", ended("a new open starts a new task"));
     assert.equal(library.readRun(second).envelope?.reason, "A newer task opened, so Bao ended this session.", "a newer open records the ended run as ended by a newer task");
-    const third = proxy.activeRunId!;
+    const third = proxy.activeRunId;
     assert.notEqual(third, second);
 
     // A Mac that slept past the limit never ran the timer. The next open checks the limit itself.

@@ -153,7 +153,7 @@ export function inspectRunView(library: Library, args: Record<string, unknown>) 
   const lastView = last === undefined ? undefined : stepView(last, lastAt);
   const summaryOf = record(record(last).summary);
   const parts = summaryOf.parts;
-  const picture = latestPicture(run.steps.map(record) as Partial<RecordedAgentBrowserCommand>[], lastAt + 1);
+  const picture = latestPicture(run.steps.map(record), lastAt + 1);
   const latest = lastView && {
     index: lastView.index, status: lastView.status,
     parts: Array.isArray(parts) && parts.length ? parts as SummaryPart[] : [lastView.label || "Step"],

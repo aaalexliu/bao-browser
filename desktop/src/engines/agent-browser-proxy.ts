@@ -912,7 +912,7 @@ export class AgentBrowserProxy {
       if (command === "open") {
         const site = webSite(args[0]);
         if (continuing && site && this.bound(session, site)) {
-          const blocked = await this.holdMutation(session, command as string, args);
+          const blocked = await this.holdMutation(session, command, args);
           if (blocked) {
             results.push(blocked);
             return results;
@@ -1041,8 +1041,8 @@ export class AgentBrowserProxy {
     if (foreign && command === "open") {
       try {
         if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
-        else if (this.session && !this.removingOf(this.session!)) await this.endForNewerTask(this.session);
-        else if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
+        else if (this.session && !this.removingOf(this.session)) await this.endForNewerTask(this.session);
+        else if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session);
       } catch (error) {
         if (this.session) {
           const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
@@ -1068,7 +1068,7 @@ export class AgentBrowserProxy {
     if (this.session && named !== undefined && this.session.pick.route !== "extension" && named !== this.session.pick.profile?.directory) {
       throw new Error("close the current session before choosing a different Chrome profile");
     }
-    if (browser !== undefined && (this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
+    if (browser !== undefined && (this.session && this.removingOf(this.session))) await this.removingOf(this.session);
     if (this.session?.kind === "current" && this.session.chrome.isClosed()) await this.remove(this.session);
     if (browser !== undefined && this.starting) throw new Error("choose the browser only on the first open of a session");
     if (this.session && browser !== undefined && browser !== this.session.browser) {
@@ -1086,7 +1086,7 @@ export class AgentBrowserProxy {
         return endedClose;
       }
     }
-    if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session!);
+    if ((this.session && this.removingOf(this.session))) await this.removingOf(this.session);
     if (this.gone()) throw new Error(AGENT_DISCONNECTED);
     if (!this.session && command === "close") return endedClose;
     if (!this.session && this.taskTabEnded && (command !== "open" || browser === undefined)) throw new Error(TASK_TAB_CLOSED);
@@ -1261,7 +1261,7 @@ export class AgentBrowserProxy {
   async close(): Promise<void> {
     if (!this.session) return;
     this.requestClose(this.session);
-    if (this.gone() || this.removingOf(this.session!) || this.session.abort.signal.aborted) {
+    if (this.gone() || this.removingOf(this.session) || this.session.abort.signal.aborted) {
       await this.remove(this.session);
       return;
     }
