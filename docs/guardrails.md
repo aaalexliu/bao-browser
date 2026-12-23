@@ -148,9 +148,10 @@ There is no list of old findings, and the gate ignores a Knip suppressions file.
 starts: the app, the extension, the installer, test files, and each script or
 preload that a shell script, a workflow, a manifest or a doc names by path. Name
 a new one by its path; a glob over `scripts/` would let an orphan pass. Exports
-of an entry file count too. `ignoreIssues` lists the four JavaScript files whose
-exports are read through a path Knip cannot follow. `fixtures/` stays outside:
-the Electron app there has its own dependencies.
+of an entry file count too. When code reads an export through a path Knip cannot
+follow, such as `createRequire(...)(path.resolve(...))`, import that name in
+`test/guardrails.test.mjs`, which also checks that it exists. No file is exempt.
+`fixtures/` stays outside: the Electron app there has its own dependencies.
 
 When Knip reports code you use only in its own file, drop the `export`. When it
 reports code nothing uses, delete it.

@@ -42,12 +42,6 @@
     "exports", "types", "nsExports", "nsTypes", "duplicates", "enumMembers", "namespaceMembers",
     "catalog", "catalogReferences", "cycles"
   ],
-  "ignoreIssues": {
-    ".pi/skills/verify-playwright-close/view.mjs": ["exports"],
-    "desktop/packaging/helper-identity.js": ["exports"],
-    "desktop/src/library-home.cjs": ["exports"],
-    "desktop/test/time-scale.cjs": ["exports"]
-  },
   "ignoreBinaries": ["cc", "chrome-devtools-axi"],
   "ignoreDependencies": ["@anthropic-ai/mcpb"],
   "treatConfigHintsAsErrors": true

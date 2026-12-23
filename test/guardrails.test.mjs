@@ -5,6 +5,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { acceptHelper, helperCertHash, parseCodesign, PINNED_CERT_HASH, signingPlan } from "../desktop/packaging/helper-identity.js";
+import { baoUserHome, resolveLibraryHome, resolveLibraryIdentity, serverHomes, showOnce, tildePath } from "../desktop/src/library-home.cjs";
+import { scaledMs, testTimeScale } from "../desktop/test/time-scale.cjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 function fixture(t) {
@@ -153,4 +156,11 @@ test("dead-code gate rejects an unused export, in an entry file too, and a file 
   f.write("shared/orphan.ts", "console.log(1);\n");
   f.write("scripts/orphan.mjs", "console.log(1);\n");
   expect(knip(), 1, /scripts\/orphan\.mjs[\s\S]*shared\/orphan\.ts/);
+});
+
+test("each name TypeScript reads from a file it loads by path is there, since tsc cannot check it", () => {
+  for (const read of [acceptHelper, helperCertHash, parseCodesign, signingPlan, baoUserHome, resolveLibraryHome, resolveLibraryIdentity, serverHomes, showOnce, tildePath, scaledMs, testTimeScale]) {
+    assert.equal(typeof read, "function");
+  }
+  assert.match(PINNED_CERT_HASH, /^[0-9A-F]{40}$/i);
 });
