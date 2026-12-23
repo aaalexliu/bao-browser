@@ -1,5 +1,3 @@
-// Local app. The UI and the library stay on disk.
-
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createReadStream, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -41,38 +39,28 @@ import { runRecordIndex, stepRecordDownload, stepRecordView } from "./host/step-
 export interface App {
   library: Library;
   port: number;
-  /** Set when the native host is installed. The Running Chrome relay and tests reach the extension through it. */
   extensionLink?: ExtensionLink | undefined;
   close(): Promise<void>;
 }
 
-/** A stored page is another site's markup. It runs no script and loads nothing but what the archive wrote into it. */
 const ARCHIVE_PAGE_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; frame-src data:";
 
 export async function startApp(opts: {
   home: string;
   port?: number;
   chromeUserData?: string;
-  /** Tests pass a synthetic Local State and profile tree. The chooser never accepts a source path from HTTP. */
   chromeProfilesRoot?: string;
   baoProfile?: string;
   loginKeys?: KeySources | (() => KeySources | Promise<KeySources>);
-  /** Preview copy only. Cookie decryption follows loginKeys.platform. */
   loginPlatform?: NodeJS.Platform;
-  /** Install the native host and accept a connection from the Chrome extension. */
   extensionHost?: boolean;
-  /** Chrome config home for the host manifest. The socket root is keyed by home. */
   extensionConfigHome?: string;
   extensionHostDirs?: string[];
-  /** Resolver notices for this launch. Each shows in the window once per library. */
   libraryNotices?: string[];
   desktopMcpLauncher?: string;
-  /** The Bao.app Connect points agents at, and where to look for agents. Tests pass a synthetic Mac. */
   agents?: { app: string; probe: Probe };
-  /** Tests pass a synthetic Bao.app, release feed, trust and window. */
   update?: Omit<UpdaterOptions, "busy">;
 }): Promise<App> {
-  /** The checkout this server runs from: the cwd, or the repo above desktop/dist, so `serve` works from any directory. */
   const sourceRoot =
     [process.cwd(), path.resolve(__dirname, "../../../../..")].find((dir) => existsSync(path.join(dir, "desktop/src/app/browser/public"))) ||
     process.cwd();
@@ -85,7 +73,6 @@ export async function startApp(opts: {
   const desktopMcp = new DesktopMcpInstaller(baoUserHome(), opts.desktopMcpLauncher ?? mcpLauncher(appBundleOf(__filename) || DEFAULT_APP));
   const agentProbe = opts.agents?.probe;
   const shellProbe = windowProbe();
-  // Ask the login shell now, so the first look for agents does not wait on it.
   if (!agentProbe) void shellProbe();
   const agents = new AgentConnector(opts.agents?.app ?? (appBundleOf(__filename) || DEFAULT_APP), agentProbe ? () => Promise.resolve(agentProbe) : shellProbe);
   const librarySplits = showOnce(opts.home, opts.libraryNotices || []);
@@ -107,22 +94,17 @@ export async function startApp(opts: {
     : undefined;
   const relay = extensionLink ? createCdpRelay(extensionLink) : undefined;
   const signInImport = new SignInImport({ home: opts.home, chromeUserData, baoProfile, settingsDirectory, boundSites: lastingBoundSites });
-  /** Imports from Settings > Login sites still in flight. */
-  let loginImports = 0;
-  // A restart ends this process, and with it a run on Running Chrome through the relay and a sign-in import.
-  // An agent run on any other route lives in its own bao-mcp process and outlives the restart.
+  let loginImportsInFlight = 0;
   const busy = (): string | undefined =>
     relay?.driving() ? "Finish or stop the run first. Updating restarts Bao."
-    : signInImport.open() || loginImports > 0 ? "Finish or cancel the sign-in import first. Updating restarts Bao."
+    : signInImport.open() || loginImportsInFlight > 0 ? "Finish or cancel the sign-in import first. Updating restarts Bao."
     : undefined;
   const updater = startUpdater({ app: appBundleOf(__filename), ...opts.update, busy });
   let opened: OpenedView | null = null;
   let receiptRequest = 0;
-  /** The last grant read. Polls from every window share it while it runs, and `doneAt` is unset until it ends. */
-  let helperRead: { report: Promise<unknown>; doneAt?: number } | undefined;
-  /** Each read starts a BaoOSHelper process and a TCC check, so a running read, or one that ended under maxAgeMs ago, answers instead. */
+  let lastGrantRead: { report: Promise<unknown>; doneAt?: number } | undefined;
   function readHelperReport(maxAgeMs: number): Promise<unknown> {
-    if (helperRead && (helperRead.doneAt === undefined || Date.now() - helperRead.doneAt < maxAgeMs)) return helperRead.report;
+    if (lastGrantRead && (lastGrantRead.doneAt === undefined || Date.now() - lastGrantRead.doneAt < maxAgeMs)) return lastGrantRead.report;
     const app = bundledHelperApp();
     if (process.platform !== "darwin" || !app) return Promise.resolve(undefined);
     const report = new MacOsHelper(app).exec(["permissions-ax"]).catch((err) => ({
@@ -131,11 +113,10 @@ export async function startApp(opts: {
     }));
     const read: { report: Promise<unknown>; doneAt?: number } = { report };
     void report.then(() => { read.doneAt = Date.now(); });
-    helperRead = read;
+    lastGrantRead = read;
     return report;
   }
 
-  /** A request a page on another origin sent. A local client sends no Origin, or this app's own. */
   function foreignOrigin(req: IncomingMessage): boolean {
     const origin = req.headers.origin;
     return typeof origin === "string" && origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`;
@@ -170,7 +151,6 @@ export async function startApp(opts: {
           librarySplits,
           settings: library.settings(),
           runs: library.listRuns().map(slimRun),
-          // A window that shows the grants sends this header, so a change in System Settings shows within seconds.
           helper: helperStatus(await readHelperReport(req.headers[GRANTS_SHOWN_HEADER] === "1" ? 5_000 : 60_000)),
           chromeAccess: profileSourceRoot ? { ...chromeFolderAccess(profileSourceRoot), app: askedApp(), certSigned: process.env.BAO_CERT_SIGNED === "1" } : undefined,
           helperApp: bundledHelperApp() || null,
@@ -211,7 +191,6 @@ export async function startApp(opts: {
         const file = path.basename(decodeURIComponent(parts[5] || ""));
         return sendPicture(res, path.join(library.root, "shots", "runs", id, file));
       }
-      // The files a run's record holds, by their place in recordedFiles: whether each is on this Mac now, or Finder showing one.
       const runFile = /^\/api\/runs\/([^/]+)\/files(?:\/(\d+)\/(reveal))?$/.exec(url.pathname);
       if (runFile) {
         const files = recordedFiles(library.readRun(decodeURIComponent(runFile[1]!)) as OutlineRun).map((file) => onThisMac(file.path));
@@ -264,7 +243,6 @@ export async function startApp(opts: {
       if (req.method === "POST" && url.pathname === "/api/update/check") {
         if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
         const body = await readBody(req) as { manual?: unknown } | null;
-        // Check for updates in Settings: starts a check, or joins the one running, and retries a release an earlier check rejected.
         if (body?.manual === true) {
           void updater.check({ manual: true });
           return json(res, { started: true });
@@ -386,7 +364,7 @@ export async function startApp(opts: {
         if (!body.profile) return json(res, { error: "Choose a Chrome profile." }, 400);
         await signIn?.close();
         signIn = undefined;
-        loginImports += 1;
+        loginImportsInFlight += 1;
         let result: Awaited<ReturnType<typeof importInOwnedChrome>>;
         try {
           const keys = await resolveLoginKeys(opts.loginKeys);
@@ -400,7 +378,7 @@ export async function startApp(opts: {
             boundSites: lastingBoundSites(),
           });
         } finally {
-          loginImports -= 1;
+          loginImportsInFlight -= 1;
         }
         if (result.probed) sites.recordProbe(config.origin, result.signedIn);
         return json(res, result);
@@ -427,7 +405,6 @@ export async function startApp(opts: {
     }
   });
 
-  // Running Chrome through the extension, behind the runningChromeExtension setting: CDP for Bao's own grouped tabs.
   server.on("upgrade", (req, socket, head) => {
     if (foreignOrigin(req)) { socket.destroy(); return; }
     let on: boolean;
@@ -483,12 +460,10 @@ function sendPicture(res: ServerResponse, file: string): void {
   res.end(bytes);
 }
 
-/** A recorded path as this Mac reads it: `~/` is this user's home. */
 function onThisMac(file: string): string {
   return file.startsWith("~/") ? path.join(homedir(), file.slice(2)) : file;
 }
 
-/** A run for the Runs list: no step pictures. Old replay runs also drop their outputs. */
 function slimRun(run: ReturnType<Library["readRun"]>) {
   const { outputs: _outputs, ...kept } = run as typeof run & { outputs?: unknown };
   const steps = Array.isArray(kept.steps) ? kept.steps.map((step) => {
@@ -509,7 +484,6 @@ function helperStatus(report: unknown): HelperStatus {
   });
 }
 
-/** Each page's browser script: `app.js` for the window, `trace.js` for the trace view. */
 const BROWSER_SCRIPTS = { app: "desktop/src/app/browser/client.ts", trace: "desktop/src/app/browser/trace-client.ts" } as const;
 const bundledScripts = new Map<string, string>();
 async function browserScript(name: keyof typeof BROWSER_SCRIPTS, sourceRoot: string): Promise<string> {
@@ -591,7 +565,6 @@ function siteConfig(body: Partial<SiteLoginConfig> & LoginBody, prior?: SiteLogi
   };
 }
 
-/** A site that ties its sign-in to the owner's Chrome is not a Login site; the error starts with "The site", so it is a 400. */
 function refuseBoundLoginSite(site: string, chromeUserData?: string, directory?: string, settingsDirectory?: string): void {
   const bound = boundLoginSite(site, chromeUserData, directory, settingsDirectory);
   if (bound) throw new Error(bound);
@@ -622,7 +595,6 @@ function chosenProbe(probe: string | undefined, site: string | undefined, origin
       const url = new URL(page);
       if (url.protocol === "http:" || url.protocol === "https:") return page;
     } catch {
-      // The site field is checked separately. An empty probe falls back.
     }
   }
   return prior || origin;

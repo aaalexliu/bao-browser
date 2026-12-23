@@ -11,34 +11,25 @@ const gunzipAsync = promisify(gunzip);
 
 export type Phase = "before" | "after";
 
-/** What the receipt knows about a run's step records before any step is opened. */
 export interface RunRecordIndex {
   harBytes?: number;
   steps: string[];
 }
 
 export interface RequestRow {
-  /** The request's place in the step's stored HAR entries. `request-<index>.json` downloads that entry. */
   index: number;
   method: string;
   url: string;
-  /** 0 when agent-browser recorded no response: a request Chrome refused or dropped, one it handed to a download, or one still running when the HAR was written. */
   status: number;
-  /** Chrome's network error for a request with no response, such as `net::ERR_BLOCKED_BY_CLIENT`. agent-browser writes it as the status text. */
   error?: string;
   type?: string;
-  /** Left out, like `ms`, when there is no response: agent-browser fills both with placeholders. */
   mime?: string;
   ms?: number;
-  /** When the request started, in epoch milliseconds. */
   at?: number;
-  /** The response body's size in bytes. */
   bytes?: number;
-  /** The GraphQL operation the request named. */
   operation?: string;
 }
 
-/** A step's HAR entries split into the requests that did real work and the ones the receipt files past. */
 export interface NetworkView {
   total: number;
   work: RequestRow[];
@@ -54,7 +45,6 @@ export interface FieldRow { name: string; type: string; value: string }
 interface FormRow { action: string; method: string; frame?: string; fields: FieldRow[] }
 interface SelectRow { name: string; frame?: string; options: { text: string; value: string; selected: boolean }[] }
 
-/** What a page offered, read from its stored DOM snapshot: links, buttons, forms with their current values, fields outside a form, and select options. */
 export interface PageMap {
   phase: Phase;
   links: { text: string; href: string; frame?: string }[];
@@ -80,7 +70,6 @@ export interface StepRecordView {
 }
 
 const SAFE_ID = /^[\w-]+$/;
-/** Hides Bao's own overlay, which the archive keeps without its styles, and keeps a click on a link from leaving the stored page. */
 const ARCHIVE_PAGE_STYLE = `<style>[${OVERLAY_HOST_ATTRIBUTE}]{display:none!important}a,area{pointer-events:none!important}</style>`;
 
 const STATIC_TYPES = new Set(["stylesheet", "script", "image", "font", "media", "manifest", "texttrack"]);
@@ -93,7 +82,7 @@ const ANALYTICS_HOSTS = [
 function requestKind(row: RequestRow): keyof Omit<NetworkView, "total"> {
   let host = "";
   let pathname = "";
-  try { ({ hostname: host, pathname } = new URL(row.url)); } catch { /* keep the row as work */ }
+  try { ({ hostname: host, pathname } = new URL(row.url)); } catch {}
   const type = row.type?.toLowerCase();
   if (type === "ping" || ANALYTICS_HOSTS.some((name) => host === name || host.endsWith(`.${name}`))) return "analytics";
   if (type && STATIC_TYPES.has(type)) return "static";
@@ -133,7 +122,7 @@ function graphqlOperation(url: string | undefined, body: string | undefined): st
         .map((item) => (item as { operationName?: unknown })?.operationName)
         .filter((name): name is string => typeof name === "string" && name.length > 0);
       if (names.length) return names.join(", ");
-    } catch { /* not JSON */ }
+    } catch {}
   }
   try { return new URL(url || "").searchParams.get("operationName") || undefined; } catch { return undefined; }
 }
@@ -147,7 +136,6 @@ export function networkView(entries: readonly HarEntry[]): NetworkView {
   return view;
 }
 
-/** Console messages and page errors from agent-browser's `console` and `errors` results, as the step record keeps them. */
 function logRows(value: unknown, key: "messages" | "errors"): LogRow[] {
   const list = (value as { result?: Record<string, unknown> } | undefined)?.result?.[key];
   if (!Array.isArray(list)) return [];
@@ -175,7 +163,6 @@ interface SnapshotDocument { documentURL?: number; baseURL?: number; nodes?: Sna
 
 const BUTTON_INPUTS = new Set(["submit", "button", "reset", "image"]);
 
-/** Reads links, buttons, forms, loose fields, and select options out of a stored DOMSnapshot.captureSnapshot result. */
 export function pageMap(dom: unknown, phase: Phase): PageMap {
   const map: PageMap = { phase, links: [], buttons: [], forms: [], loose: [], selects: [] };
   const snapshot = dom as { documents?: SnapshotDocument[]; strings?: string[] } | undefined;
@@ -281,7 +268,6 @@ function pageFacts(entry: PageStateEntry, state: PageState | undefined): PageFac
   };
 }
 
-/** Resolves a file a step record names, refusing any path outside the run folder. */
 function recordFile(home: string, runId: string, relative: string): string | undefined {
   const dir = runRecordDir(home, runId);
   const file = path.resolve(dir, relative);
@@ -312,7 +298,6 @@ export async function runRecordIndex(home: string, runId: string): Promise<RunRe
   };
 }
 
-/** Builds what the receipt shows for one step from its stored record and page files. Reads no browser. */
 export async function stepRecordView(home: string, runId: string, stepId: string): Promise<StepRecordView | undefined> {
   const record = await readRecord(home, runId, stepId);
   if (!record) return undefined;
@@ -339,14 +324,8 @@ export async function stepRecordView(home: string, runId: string, stepId: string
   };
 }
 
-/** `page` marks the one file a window shows in place, not a download: the archive as a page. */
 export interface RecordDownload { body: Buffer | string; type: string; filename: string; page?: true }
 
-/**
- * One raw file behind a step: `network.har` (the step's HAR entries as a HAR 1.2 log), `request-<index>.json` (one of those entries),
- * `<phase>.dom.json` (the page read without its accessibility tree), `<phase>.ax.json` (Accessibility.getFullAXTree as stored),
- * `<phase>.mhtml` (the page archive), or `<phase>.html` (that archive as one HTML page).
- */
 export async function stepRecordDownload(home: string, runId: string, stepId: string, name: string): Promise<RecordDownload | undefined> {
   const record = await readRecord(home, runId, stepId);
   if (!record) return undefined;

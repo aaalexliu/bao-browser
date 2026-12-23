@@ -1,7 +1,3 @@
-// bao agent config claude|codex: the bao MCP entry for an agent, pointing at the bao-mcp
-// launcher inside Bao.app, with bao's tools pre-approved so the agent runs them without asking.
-// It prints the entry. Only --write changes the agent's own config.
-
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -31,22 +27,15 @@ interface Request {
   launcher: string;
 }
 
-/**
- * The claude arguments that add bao to Claude Code's user config. There is no timeout entry:
- * Claude Code 2.1.308 waits up to 100,000,000 ms for an MCP tool call, and 30 minutes for a
- * silent stdio server, so the Allow press and a long wait_for_owner call fit already. A per-server timeout would only shorten that.
- */
 function claudeAddArgs(launcher: string): string[] {
   return ["mcp", "add", "--scope", "user", "bao", "--", launcher];
 }
 
-/** Claude Code's user settings: $CLAUDE_CONFIG_DIR/settings.json, else ~/.claude/settings.json. */
 function claudeSettingsFile(env: NodeJS.ProcessEnv): string {
   const home = env.CLAUDE_CONFIG_DIR || path.join(baoUserHome(env), ".claude");
   return path.join(home, "settings.json");
 }
 
-/** The config.toml Codex reads: $CODEX_HOME/config.toml, else ~/.codex/config.toml. */
 export function codexConfigFile(env: NodeJS.ProcessEnv): string {
   const home = env.CODEX_HOME || path.join(baoUserHome(env), ".codex");
   return path.join(home, "config.toml");
@@ -100,7 +89,6 @@ function claudeEntry(launcher: string, env: NodeJS.ProcessEnv): string {
 }
 
 function writeClaude(request: Request, entry: string, io: AgentIo): number {
-  // Read the settings before the MCP entry changes, so settings bao cannot edit leave both alone.
   const file = claudeSettingsFile(io.env);
   let before: string;
   let after: string;
@@ -112,7 +100,6 @@ function writeClaude(request: Request, entry: string, io: AgentIo): number {
     io.err(`${file}${why}. Nothing was written. Run this yourself:\n${entry}`);
     return 1;
   }
-  // claude mcp add refuses a name that is taken. A failed remove only means there was no user entry.
   const removed = spawnSync("claude", ["mcp", "remove", "--scope", "user", "bao"], { env: io.env, encoding: "utf8" });
   if (removed.error) {
     const why = (removed.error as NodeJS.ErrnoException).code === "ENOENT" ? "claude is not on PATH." : removed.error.message;
@@ -158,7 +145,6 @@ function writeCodex(request: Request, entry: string, io: AgentIo): number {
   return 0;
 }
 
-/** Replaces file whole, through a temp file. A linked file, such as one a dotfiles manager owns, keeps its link. The write goes to the file it names. */
 export function writeConfig(file: string, text: string): void {
   const target = existsSync(file) ? realpathSync(file) : file;
   mkdirSync(path.dirname(target), { recursive: true });

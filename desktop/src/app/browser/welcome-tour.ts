@@ -1,19 +1,13 @@
-// The welcome tour Bao's window shows on first open, in place of the empty Runs page.
-// To add a page, add an entry to welcomeTourPages. The client walks the list in order.
-
 import type { AgentRow } from "../config/agents";
 import { agentControl, agentName, agentStatus } from "./agents-view";
 import type { MacGrant } from "../host/mac-permissions";
 import { baoMark, esc, type ShellState } from "./views";
 import { firstPrompt } from "../first-prompt";
 
-/** The grants the Permissions page shows, read from /api/state on each poll, and the agents the Connect page lists. */
 export interface TourGrants {
   mac: boolean;
   accessibility: boolean;
-  /** Undefined when Chrome has no data folder here, so there is nothing to allow yet. */
   chrome?: boolean | undefined;
-  /** From /api/agents, which the client reads when the Connect page opens. Undefined until it answers. */
   agents?: readonly AgentRow[] | undefined;
 }
 
@@ -29,13 +23,9 @@ export function tourGrants(state: Pick<ShellState, "helper" | "chromeAccess">): 
 
 export interface TourPage {
   id: string;
-  /** The primary button. The last page reads Done. */
   next: string;
-  /** The page's own content, above the buttons. `asked` holds the grants whose Allow was clicked. */
   body(grants: TourGrants, asked: ReadonlySet<MacGrant>): string;
-  /** Leave the page out when it does not apply, such as Mac permissions on Linux. */
   shown?(grants: TourGrants): boolean;
-  /** While false, the primary button is off and `locked` says why. */
   ready?(grants: TourGrants): boolean;
   locked?: string;
 }
@@ -59,7 +49,6 @@ function grantRow(grant: MacGrant, name: string, tag: string, purpose: string, a
   return `<li class="tour-row" data-grant="${grant}">${glyph(grant === "accessibility" ? "hand" : "folder")}<div><b id="tour-${grant}-name">${esc(name)}</b> <span class="tour-tag">${tag}</span><p>${esc(purpose)}</p></div>${control}</li>`;
 }
 
-/** A task the owner wrote, worded so an agent picks Bao for it: "check my order" becomes "Use Bao to check my order." */
 export function agentPrompt(task: string): string {
   const text = task.trim().replace(/^use bao to\s+/i, "");
   if (!text) return "";
@@ -128,12 +117,10 @@ const welcomeTourPages: readonly TourPage[] = [
   },
 ];
 
-/** The pages this Mac gets, in order. */
 export function shownTourPages(grants: TourGrants, pages: readonly TourPage[] = welcomeTourPages): TourPage[] {
   return pages.filter((page) => page.shown?.(grants) ?? true);
 }
 
-/** One page of the tour, with its buttons and page dots. `id` must be one of the shown pages. */
 export function welcomeTourView(id: string, grants: TourGrants, asked: ReadonlySet<MacGrant>, pages: readonly TourPage[] = welcomeTourPages): string {
   const shown = shownTourPages(grants, pages);
   const index = Math.max(0, shown.findIndex((page) => page.id === id));

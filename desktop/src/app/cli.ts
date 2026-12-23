@@ -9,12 +9,10 @@ async function main(): Promise<void> {
     console.log(baoVersion(__filename));
     return;
   }
-  // mcp-live is the old name of the same server.
   if (cmd === "mcp" || cmd === "mcp-live") {
     await mcpRelay([process.execPath, ...process.execArgv, __filename, "mcp-worker", ...rest]);
     return;
   }
-  // The tool server bao mcp runs. Every build keeps this name: an older bao mcp starts it after an update.
   if (cmd === "mcp-worker") {
     const { mcpMain } = await import("../mcp/server");
     await mcpMain(rest);
@@ -44,7 +42,6 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(await remoteDebugging(rest)));
     return;
   }
-  // Sessions spawn this and join its endpoint. It is not a user command.
   if (cmd === "chrome-hold") {
     const { holdMain } = await import("../cdp-live/chrome-hold");
     const { connectListeningChrome, connectOwnerChrome } = await import("../cdp-live/current-chrome");
@@ -163,7 +160,6 @@ async function importLogin(args: string[]): Promise<void> {
 
 const REMOTE_DEBUGGING_USAGE = "usage: bao remote-debugging on|off [--home dir]";
 
-/** The daily Chrome's remote-debugging checkbox, set by BaoOSHelper as a person would set it. */
 async function remoteDebugging(args: string[]): Promise<unknown> {
   const want = args[0];
   if (want !== "on" && want !== "off") throw new Error(REMOTE_DEBUGGING_USAGE);

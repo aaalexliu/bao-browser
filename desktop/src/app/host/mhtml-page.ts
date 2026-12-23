@@ -1,8 +1,5 @@
-// Turns a stored MHTML archive into one HTML page. Bao's window is a WKWebView, which does not open MHTML.
-
 interface Part {
   type: string;
-  /** The names other parts use for this one: its `Content-Location`, and `cid:` plus its `Content-ID`. */
   names: string[];
   body: Buffer;
 }
@@ -33,17 +30,10 @@ function parts(mhtml: Buffer): Part[] {
   });
 }
 
-/** The ways a page or stylesheet quotes a URL. A bare match could cut a longer URL that starts with the same text. */
 const QUOTES = [['"', '"'], ["'", "'"], ["(", ")"], ["&quot;", "&quot;"]] as const;
 
-/** A `<link>` that still points at the web: a preconnect, a preload, an icon. WebKit opens a preconnect whatever the page's policy says. */
 const WEB_LINK = /<link\b[^>]*\bhref=["']https?:[^>]*>/gi;
 
-/**
- * The archive's first page with every stylesheet, picture and frame it holds written into it as a `data:` URL.
- * Chrome saves an archive with no scripts. A `<link>` to anything the archive does not hold is dropped. Other
- * elements keep such an address, so the caller must stop the page from loading it.
- */
 export function mhtmlPage(mhtml: Buffer): string | undefined {
   const all = parts(mhtml);
   const main = all[0];

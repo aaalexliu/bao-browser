@@ -1,14 +1,9 @@
-// Opens Bao's native permission window, and reads the two grants it shows.
-// The window process is a disclaimed Bao copy, so macOS asks about Bao.
-
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
 const PERMISSION_HEADLESS = "No screen here, so Bao did not open its permission window. On this Mac, run bao setup.";
-/** The window process prints this and exits when another permission window is open; it brings that one to the front. */
 export const PERMISSION_ALREADY_OPEN = "Bao's permission window is already open, so Bao brought it to the front.";
-/** What setup prints when the window opened, so a person or an agent reading the install log knows where to look. */
 export const PERMISSION_OPENED = "Bao opened its permission window. Click Allow on each card; each turns to Allowed by itself.";
 export const ACCESSIBILITY_GRANT = "Device Control and Data Access";
 const ACCESSIBILITY_BLOCK = "Device Control and Data Access is not on for Bao";
@@ -42,10 +37,8 @@ export function readMacGrants(app: string, env: NodeJS.ProcessEnv = process.env)
   }
 }
 
-/** A grant the welcome tour asks for one at a time. */
 export type MacGrant = "accessibility" | "chrome";
 
-/** Opens the window with both cards, or with a grant, only that grant's System Settings pane and its drag guide. */
 export function openPermissionWindow(app: string, grant?: MacGrant): Promise<PermissionWindowResult> {
   const bao = permissionBinary(app);
   if (!existsSync(bao)) return Promise.resolve({ opened: false, line: PERMISSION_HEADLESS });
@@ -89,7 +82,6 @@ export function accessibilityMissing(opened: boolean): string {
     : `${ACCESSIBILITY_BLOCK}. On this Mac, run bao setup.`;
 }
 
-/** Opens the window unless this is a test, or this process is not a Bao.app. */
 export async function presentMissingMacPermission(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   if (env.BAO_TEST_BROWSER || env.BAO_LANE === "hermetic") return false;
   const app = /^(.*\.app)\/Contents\/MacOS\/bao$/.exec(env.BAO_RESPONSIBLE_EXE || "")?.[1];

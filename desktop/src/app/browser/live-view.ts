@@ -16,7 +16,6 @@ export function screenFromQuery(search: string): "live" | "" {
   return new URLSearchParams(search).get("screen") === "live" ? "live" : "";
 }
 
-/** `?screen=live&page=0` selects an audit window. An absent page lets the view choose. */
 export function livePageFromQuery(search: string): number | undefined {
   const raw = new URLSearchParams(search).get("page");
   if (raw == null || raw === "") return undefined;
@@ -24,7 +23,6 @@ export function livePageFromQuery(search: string): number | undefined {
   return Number.isFinite(page) ? Math.floor(page) : undefined;
 }
 
-/** Local run view. Shot URLs point at this machine's app, never at a remote host. */
 export function liveSessionView(session: LiveSessionRecord | null | undefined, page?: number): string {
   if (!session || session.status === "idle") {
     return `<section id="live-session" data-status="idle"><h2>Live session</h2><p class="quiet">No live session yet. A run on this Mac shows its steps, audit, and blurred page shots here.</p></section>`;

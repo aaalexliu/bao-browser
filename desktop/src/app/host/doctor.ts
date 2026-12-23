@@ -1,6 +1,3 @@
-// bao doctor: checks one installed Bao.app the way an agent would use it. It reads signatures,
-// configs and files, and starts bao-mcp once for an MCP handshake. Grant checks do not prompt.
-
 import { spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import path from "node:path";
@@ -27,7 +24,6 @@ function run(cmd: string, args: string[]): { status: number | null; stdout: stri
   return { status: result.status, stdout: result.stdout || "", stderr: result.stderr || "" };
 }
 
-/** How a bundle is signed, from codesign -dvv: ad-hoc, or by the first Authority line and its team. */
 export function signer(details: string): string {
   if (/Signature=adhoc/.test(details)) return "signed ad-hoc, with no certificate";
   const authority = /^Authority=(.+)$/m.exec(details)?.[1];
@@ -44,7 +40,6 @@ function signatureCheck(name: string, bundle: string): Check {
   return { level: "ok", name, detail: who };
 }
 
-/** One MCP exchange through the launcher an agent starts: initialize, then tools/list. */
 function mcpHandshake(launcher: string, env: NodeJS.ProcessEnv, timeoutMs = 30_000): Promise<{ tools: number; ms: number }> {
   const started = Date.now();
   return new Promise((resolve, reject) => {
@@ -136,7 +131,6 @@ export async function doctorChecks(app: string, probe: Probe): Promise<Check[]> 
     ? { level: "ok", name: "chrome", detail: chrome }
     : { level: "warn", name: "chrome", detail: "Google Chrome is not installed. Every agent_browser route starts installed Google Chrome. A Bao profile and a copy are not a way around a missing Chrome." });
   if (probe.chromeRoot) {
-    // Sign-in import and Chrome copies read this folder. Running Chrome reads DevToolsActivePort here when that file is readable.
     const access = chromeFolderAccess(probe.chromeRoot, probe.env);
     const note = agentsNote(probe.env);
     if (access.state === "allowed") checks.push({ level: "ok", name: "chrome folder", detail: `${askedApp(probe.env) ?? "this process"} can read ${access.root}.${note ? ` ${note}` : ""}` });

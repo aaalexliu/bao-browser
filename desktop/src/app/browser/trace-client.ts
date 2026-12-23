@@ -1,4 +1,3 @@
-// Browser script for /trace?run=<id>: loads one run and its step records and draws the trace view.
 import type { HarEntry } from "../../recording/step-har";
 import type { Phase, RunRecordIndex, StepRecordView } from "../host/step-record-view";
 import { axOutline, openPhase, requestDetail, shotAt, stepAt, stepTitle, TRACE_TABS, traceShell, traceSnapshot, traceSpan, traceTabs, type Source, type TraceRecord, type TraceRun, type TraceTab } from "./trace-view";
@@ -42,7 +41,6 @@ function drawSnapshot(): void {
 
 const stageSize = new ResizeObserver(fitArchive);
 
-/** The archive lays out at the width the page had when Bao read it, then scales down to the pane, or sits centred in a wider one. */
 function fitArchive(): void {
   const frame = $<HTMLIFrameElement>("iframe.archive");
   if (!frame) return;
@@ -128,7 +126,6 @@ function hover(timeline: HTMLElement, event: MouseEvent): void {
   if (src && picture.getAttribute("src") !== src) picture.src = src;
 }
 
-/** Thumbnails along the timeline: the newest picture a step kept by each time. */
 function film(): void {
   const strip = $("#timeline .film")!;
   const { origin, end } = traceSpan(run);
@@ -187,7 +184,7 @@ function wire(): void {
 async function start(): Promise<void> {
   try {
     if (localStorage.getItem("bao-theme") === "dark") document.documentElement.dataset.theme = "dark";
-  } catch { /* private mode */ }
+  } catch {}
   let index: RunRecordIndex;
   try {
     const [runResponse, indexResponse] = await Promise.all([fetch(api), fetch(`${api}/record`)]);

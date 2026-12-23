@@ -1,7 +1,3 @@
-// Derives a receipt outline from recorded actions and page changes.
-// A page title is a page title. A read-back is a read-back. A click is a click.
-// A missing record stays missing.
-
 import { tabSentence } from "../../v1/caption";
 
 export interface OutlineStep {
@@ -12,7 +8,6 @@ export interface OutlineStep {
   startedAt?: number;
   endedAt?: number;
   afterShot?: string;
-  /** Why the kept picture is not of the active tab. */
   shotNote?: string;
   summary?: { text?: string; page?: { title?: string; url?: string } };
   caption?: { text?: string; citation?: { text?: string } };
@@ -21,14 +16,11 @@ export interface OutlineStep {
     args?: string[];
     error?: string;
     results?: { stdout?: string; stderr?: string; exitCode?: number }[];
-    /** Each picture a screenshot step wrote where the agent asked, with Bao's copy of it in the run's shots. */
     screenshots?: { path: string; file?: string }[];
   };
-  /** The files an upload or download moved. */
   transfer?: { command?: string; files?: OutlineFileFact[] };
 }
 
-/** A file's path, with its size and SHA-256 when Bao read it, or why it could not. */
 interface OutlineFileFact {
   path: string;
   bytes?: number;
@@ -42,7 +34,6 @@ export interface OutlineRun {
   at?: number;
   task?: string;
   done?: string[];
-  /** The files the agent named in finish_task, as Bao found them on disk then. */
   files?: OutlineFileFact[] | undefined;
   envelope?: { status?: string; reason?: string; ask?: string };
   steps?: OutlineStep[];
@@ -60,13 +51,11 @@ interface ReceiptClick {
 }
 
 interface ReceiptRow {
-  /** The step's place in the run, from 1. */
   step: number;
   line: string;
   status: string;
 }
 
-/** A run of steps on one recorded page. Steps before the first recorded page share one chapter with no title. */
 export interface ReceiptChapter {
   title: string;
   url: string;
@@ -83,12 +72,9 @@ interface ReceiptShot {
   note?: string | undefined;
 }
 
-/** A file the run's record holds: one a download step saved, a page screenshot a step wrote to a path, or one the agent named when it finished. */
 export interface ReceiptFile extends OutlineFileFact {
   how: "download" | "screenshot" | "finish";
-  /** The step that wrote it, from 1. A file the agent named when it finished has none. */
   step?: number;
-  /** Bao's own copy of a screenshot, in the run's shots folder. */
   copy?: string;
 }
 
@@ -295,14 +281,9 @@ function lastPageShot(steps: OutlineStep[]): { title?: string | undefined; shot?
   return {};
 }
 
-/**
- * Every file the record holds, each once, where it first appears. A later record of the same path replaces the facts:
- * a page saved twice shows its last step, and a file the agent named at the end shows the size Bao read then.
- */
 export function recordedFiles(run: OutlineRun): ReceiptFile[] {
   const files = new Map<string, ReceiptFile>();
   stepsOf(run).forEach((step, index) => {
-    // A screenshot with no path in its command lands in agent-browser's own temp folder, not somewhere the agent chose.
     for (const shot of (step.native?.screenshots || []).filter((item) => step.native?.args?.includes(item.path))) {
       files.set(shot.path, { path: shot.path, how: "screenshot", step: index + 1, ...(shot.file ? { copy: shot.file } : {}) });
     }

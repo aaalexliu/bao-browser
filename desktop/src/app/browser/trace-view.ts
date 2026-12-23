@@ -1,5 +1,3 @@
-// HTML for the trace view: a debug view of one run, laid out like Playwright's trace viewer.
-// It shows only what the run file and the step records hold. The run receipt stays the owner's view.
 import type { FileTransfer } from "../../engines/agent-browser-files";
 import type { HarEntry } from "../../recording/step-har";
 import { duration, failed, mapHtml, pageHtml } from "./step-record-html";
@@ -9,7 +7,6 @@ import { byteSize, htmlEsc as esc, imageRef, receiptBrowsers, receiptClock, rece
 
 export type TraceStep = StepView & { why?: string; transfer?: FileTransfer };
 export type TraceRun = Omit<RunSummary, "steps"> & { steps?: TraceStep[] };
-/** A step's record, `undefined` when Bao kept none for it. */
 export type TraceRecord = StepRecordView | undefined;
 export type Source = "picture" | "page";
 
@@ -23,7 +20,6 @@ export function stepTitle(step: TraceStep): string {
   return step.label || step.caption?.text || step.native?.command || step.id;
 }
 
-/** The run's span on the timeline: its start, or its first step, to the end of its last step. */
 export function traceSpan(run: TraceRun): { origin: number; end: number } {
   const times = (run.steps || []).flatMap((step) => [step.startedAt, step.endedAt]).filter((time): time is number => typeof time === "number");
   const origin = Math.min(...(typeof run.at === "number" ? [run.at] : []), ...times);
@@ -31,14 +27,12 @@ export function traceSpan(run: TraceRun): { origin: number; end: number } {
   return { origin, end: Math.max(origin + 1, ...times) };
 }
 
-/** The step whose bar a time on the timeline falls in or after: the latest one that had started. */
 export function stepAt(run: TraceRun, time: number): number {
   let found = 0;
   (run.steps || []).forEach((step, index) => { if (typeof step.startedAt === "number" && step.startedAt <= time) found = index; });
   return found;
 }
 
-/** The newest picture a step kept by a time. */
 export function shotAt(run: TraceRun, time: number): string {
   let found = "";
   for (const step of run.steps || []) {
@@ -103,7 +97,6 @@ function metadata(run: TraceRun, index: RunRecordIndex): string {
   </dl>`;
 }
 
-/** The page around the picked step: the top bar, the timeline, and the action list with its Metadata tab. */
 export function traceShell(run: TraceRun, index: RunRecordIndex): string {
   const kind = runKind(run);
   return `<header id="bar">
@@ -127,14 +120,12 @@ function archive(runId: string, step: TraceStep, record: TraceRecord, phase: Pha
   return facts && !("error" in facts) && facts.mhtml ? `/api/runs/${encodeURIComponent(runId)}/steps/${encodeURIComponent(step.id)}/${phase}.html` : "";
 }
 
-/** The phase to open a step on: Before when it holds the picture with the target's box, else the one that has something to show. */
 export function openPhase(run: TraceRun, step: TraceStep, record: TraceRecord): Phase {
   const has = (phase: Phase) => Boolean((phase === "before" ? step.beforeShot : step.afterShot) || archive(run.id, step, record, phase));
   if (step.target && step.beforeShot) return "before";
   return has("after") || !has("before") ? "after" : "before";
 }
 
-/** The step's page before or after it: the stored picture, or the stored MHTML archive as a page, or why neither exists. */
 export function traceSnapshot(run: TraceRun, step: TraceStep, record: TraceRecord, phase: Phase, wanted: Source): string {
   const picture = imageRef(run.id, phase === "before" ? step.beforeShot : step.afterShot);
   const page = archive(run.id, step, record, phase);
@@ -223,7 +214,6 @@ function pagePanel(run: TraceRun, step: TraceStep, record: StepRecordView): stri
   return `${pageHtml(run.id, record)}${mapHtml(record.map)}${tree}`;
 }
 
-/** The tabs under the snapshot: Call, Errors, Console, Network, Page and Attachments, scoped to the picked step. */
 export function traceTabs(run: TraceRun, step: TraceStep, record: TraceRecord, open: TraceTab): string {
   const errors = problems(step, record);
   const files = step.transfer?.files.length ?? 0;
@@ -257,13 +247,12 @@ function bodyText(title: string, text: string | undefined, mime: string, encodin
   }
   let pretty = text;
   if (/json/.test(mime) && text.length <= BODY_LIMIT) {
-    try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch { /* shown as stored */ }
+    try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch {}
   }
   const cut = pretty.length > BODY_LIMIT ? `<p class="empty">The first ${BODY_LIMIT.toLocaleString("en-US")} of ${pretty.length.toLocaleString("en-US")} characters. Download the step's HAR to read the rest.</p>` : "";
   return `<h4>${esc(title)}</h4>${cut}<pre>${esc(pretty.slice(0, BODY_LIMIT))}</pre>`;
 }
 
-/** One request's stored HAR entry: its URL, headers, query, and the bodies agent-browser kept. */
 export function requestDetail(entry: HarEntry): string {
   const request = (entry.request ?? {}) as { method?: string; url?: string; headers?: Header[]; queryString?: Header[]; postData?: { mimeType?: string; text?: string } };
   const response = (entry.response ?? {}) as { status?: number; statusText?: string; headers?: Header[]; content?: { mimeType?: string; text?: string; encoding?: string } };
@@ -280,7 +269,6 @@ export function requestDetail(entry: HarEntry): string {
 
 interface AxNode { nodeId?: string; parentId?: string; childIds?: string[]; ignored?: boolean; role?: { value?: string }; name?: { value?: string } }
 
-/** `Accessibility.getFullAXTree` as an indented outline of role and name. Ignored nodes pass their children up. */
 export function axOutline(ax: unknown): string {
   const nodes = ((ax as { nodes?: AxNode[] } | undefined)?.nodes || []).filter((node) => node.nodeId);
   const byId = new Map(nodes.map((node) => [node.nodeId!, node]));

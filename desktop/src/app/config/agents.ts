@@ -1,23 +1,16 @@
-// Connect your agent: the rows the welcome tour and Settings show, one per agent `bao setup` knows,
-// and Connect, which writes that agent's config through `applyTarget`, the writer `bao setup` uses.
-
 import { spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import path from "node:path";
 import { mcpLauncher } from "../host/bundle";
 import { applyTarget, defaultProbe, detectTargets, RESTART, type Probe, type TargetId } from "./setup";
 
-/** `other`: the agent starts a different bao-mcp, such as another copy of Bao.app. */
 type AgentState = "connected" | "other" | "found" | "missing";
 
 export interface AgentRow {
   id: TargetId;
   state: AgentState;
-  /** Why Connect cannot run here, such as Claude Code without its claude command, or "". */
   blocked: string;
-  /** What to restart, once Connect wrote this agent's config while this Bao runs, or "". */
   restart: string;
-  /** Why the last Connect failed, or "". */
   error: string;
 }
 
@@ -25,7 +18,6 @@ export class AgentConnector {
   private readonly connected = new Set<TargetId>();
   private readonly errors = new Map<TargetId, string>();
 
-  /** `probe` says where to look. Bao's window runs from Finder, so the default asks the login shell for PATH. */
   constructor(private readonly app: string, private readonly probe: () => Promise<Probe>) {}
 
   async rows(): Promise<AgentRow[]> {
@@ -42,7 +34,6 @@ export class AgentConnector {
     });
   }
 
-  /** Writes the agent's config. A failure shows on its row, so this resolves with the rows either way. */
   async connect(id: string): Promise<AgentRow[]> {
     const probe = await this.probe();
     const target = detectTargets(probe).find((item) => item.id === id);
@@ -58,7 +49,6 @@ export class AgentConnector {
   }
 }
 
-/** Where agents live on this Mac, with the PATH a Terminal window gets. It asks the login shell once. */
 export function windowProbe(env: NodeJS.ProcessEnv = process.env): () => Promise<Probe> {
   let probe: Promise<Probe> | undefined;
   return () => probe ??= loginShellPath(env).then((login) => {
@@ -67,13 +57,6 @@ export function windowProbe(env: NodeJS.ProcessEnv = process.env): () => Promise
   });
 }
 
-/**
- * Finder starts Bao with PATH=/usr/bin:/bin:/usr/sbin:/sbin, which misses Homebrew and ~/.local/bin, where the
- * claude and codex commands usually are. An interactive login shell reads the files that set PATH in Terminal.
- * Its stdin is /dev/null, so a profile that asks a question gets no answer and moves on. It resolves at the
- * printed line, since a daemon the profile starts can hold stdout open, and resolves "" when the shell fails or
- * takes over 5 s.
- */
 function loginShellPath(env: NodeJS.ProcessEnv): Promise<string> {
   const mark = "__BAO_PATH__";
   const line = new RegExp(`${mark}(.*)\\n`);

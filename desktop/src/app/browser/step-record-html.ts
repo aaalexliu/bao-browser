@@ -1,4 +1,3 @@
-// HTML for one step's stored record in the run receipt. The browser script fills it in when the owner opens the step's section.
 import type { FieldRow, PageFacts, PageMap, Phase, RequestRow, StepRecordView } from "../host/step-record-view";
 import { esc } from "./views";
 
@@ -17,7 +16,6 @@ function fileLink(runId: string, stepId: string, name: string, label: string): s
   return `<a href="${esc(href)}" download="${esc(`${runId}-${stepId}-${name}`)}">${esc(label)}</a>`;
 }
 
-/** A load that went wrong: an HTTP error status, or a network error Chrome named. No response with no error is not one. */
 export function failed(row: RequestRow): boolean {
   return row.status >= 400 || Boolean(row.error);
 }
@@ -112,7 +110,6 @@ function consoleHtml(view: StepRecordView): string {
   return `<section class="record-part" aria-label="Console and errors"><h4>Console and errors</h4>${rows.length > SHOWN_REQUESTS + 2 ? collapsed("Messages", rows) : rows.length ? `<div class="record-rows">${rows.join("")}</div>` : "<p>No console messages, page errors, or failed loads recorded.</p>"}</section>`;
 }
 
-/** The body of a step's "Network, page, and console" section. */
 export function stepRecordBody(runId: string, stepId: string, state: StepRecordView | "loading" | "missing" | "error"): string {
   if (state === "loading") return `<p class="record-quiet">Loading…</p>`;
   if (state === "missing") return `<p class="record-quiet">Bao kept no step record for this step.</p>`;
