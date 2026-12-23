@@ -25,7 +25,7 @@
     "desktop/test/native-recovery.test.mjs",
     "desktop/test/run-{live,loaded,v1}.mjs",
     "desktop/test/time-scale.cjs",
-    "desktop/test/unit/force-{darwin,linux}.cjs",
+    "desktop/test/unit/force-{apple-silicon,darwin,linux}.cjs",
     "test/*.test.mjs",
     "scripts/check-{baselines,node}.mjs",
     "scripts/claude-card-proof/{gateway,mcp-tap}.mjs",

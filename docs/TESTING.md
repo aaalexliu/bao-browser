@@ -17,9 +17,22 @@ install, and the app shell. It stages the pinned agent-browser and sets
 `AGENT_BROWSER_PROXY_BINARY`, so the native pass-through tests run there
 instead of skipping.
 
+The label also starts `full-suite-mac`, which runs the tests that need macOS on
+GitHub's `macos-15-intel` machine. They skip on Linux. The job takes every file
+in `desktop/test/unit` that compares `process.platform` with `"darwin"`, so a
+new Mac-only test runs there with no list to update. It needs no macOS
+permission, installed Google Chrome or sign-in.
+
+The machine is an Intel Mac because GitHub is
+[short of Apple silicon ones](https://github.com/orgs/community/discussions/211885)
+until about February 2027. When GitHub has no free Mac, the job ends after 15
+minutes as cancelled, with "The job was not acquired by Runner" on the run page.
+That is not a test failure: run `gh run rerun <run id> --failed`.
+
 Add `full-suite` when a change touches shared runtime, engines, live-browser
 behavior, packaging, or test infrastructure that the essential set does not
-cover, such as the Library store, the app server, or the MCP server. Skip it
+cover, such as the Library store, the app server, or the MCP server, and when it
+touches what a Mac-only test covers. Skip it
 when the essential set fully covers the change. Always state the choice and
 reason in the PR body.
 
@@ -66,10 +79,8 @@ such as `--test-name-pattern=login`.
 ## Run broader checks remotely
 
 CI runs the full suite, through the `full-suite` label. Read that run on the PR's
-head; do not run the full suite on the shared Mac. Tests that need macOS skip in
-CI, so name their files in a focused run when you change what they cover. Live
-browser checks run through `node desktop/test/run-live.mjs` after
-`npm run build:desktop`.
+head; do not run the full suite on the shared Mac. Live browser checks run
+through `node desktop/test/run-live.mjs` after `npm run build:desktop`.
 
 [Desktop test guidance](../desktop/test/README.md) owns the hermetic/live lane
 rules, media isolation, concurrency, and stale-output checks. Tests use temp

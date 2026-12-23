@@ -8,6 +8,7 @@ import test, { type TestContext } from "node:test";
 import { scaledMs } from "../runtime";
 
 const INSTALLER = path.join(process.cwd(), "installer/bin/bao-browser.mjs");
+const APPLE_SILICON = `--require=${path.join(process.cwd(), "desktop/test/unit/force-apple-silicon.cjs")}`;
 const skip = process.platform !== "darwin" ? "the installer places a signed Mac app" : false;
 
 interface Lab {
@@ -76,7 +77,7 @@ function fakeTccutil(lab: Lab): string {
 }
 
 function installWith(lab: Lab, env: NodeJS.ProcessEnv, ...args: string[]) {
-  return spawnSync(process.execPath, [INSTALLER, "--dir", lab.apps, "--release", lab.release, ...args], {
+  return spawnSync(process.execPath, [APPLE_SILICON, INSTALLER, "--dir", lab.apps, "--release", lab.release, ...args], {
     env: { HOME: lab.home, PATH: "/usr/bin:/bin", BAO_INSTALLER_LATEST: lab.release, BAO_INSTALLER_TCCUTIL: fakeTccutil(lab), ...env },
     encoding: "utf8",
     timeout: scaledMs(60_000),

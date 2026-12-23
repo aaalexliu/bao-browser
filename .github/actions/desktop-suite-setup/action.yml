@@ -1,5 +1,5 @@
 name: Set up a desktop test suite
-description: Node, cached packages, Playwright Chromium and its system libraries, the video tools, and the compiled desktop tests. Run after checkout, with PLAYWRIGHT_BROWSERS_PATH set.
+description: Node, cached packages, Playwright Chromium and the compiled desktop tests, plus Chromium's system libraries and the video tools on Linux. Run after checkout, with PLAYWRIGHT_BROWSERS_PATH set.
 runs:
   using: composite
   steps:
@@ -32,6 +32,7 @@ runs:
         path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
         key: chromium-${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright.outputs.version }}
     - name: Allow sandboxed Chromium to create user namespaces
+      if: runner.os == 'Linux'
       shell: bash
       run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     - name: Download Chromium on a cache miss
@@ -39,11 +40,13 @@ runs:
       shell: bash
       run: npx playwright install chromium
     - name: Install Chromium system dependencies
+      if: runner.os == 'Linux'
       uses: ./.github/actions/install-chromium-deps
       with:
         version: ${{ steps.playwright.outputs.version }}
         image: ${{ steps.playwright.outputs.image }}
     - name: Set up the CDP video tools
+      if: runner.os == 'Linux'
       uses: ./.github/actions/setup-ffmpeg
     - name: Compile the desktop tests
       shell: bash

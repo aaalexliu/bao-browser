@@ -4,7 +4,7 @@
 
 The hermetic desktop tests sit in `desktop/test/unit`. They cover the first agent run: `agent_browser`, Running Chrome, the run record, the receipt, Chrome profiles, install, and the app shell. The per-PR essential set takes files from there.
 
-The `full-suite` PR label runs all of `desktop/test/unit` in CI. `npm run test:focused -- mcp.test.js run-view.test.js` compiles, then runs only the named files with the same environment and flags; [Testing](../../docs/TESTING.md#run-focused-local-checks) has the details. None of them open public demo sites or spend model tokens. Chrome can still contact Google for account and update checks; those calls do not decide the result.
+The `full-suite` PR label runs all of `desktop/test/unit` in CI on Linux, and the files that compare `process.platform` with `"darwin"` on a GitHub Mac. Write a Mac-only skip with that comparison, or the Mac job misses the file. `npm run test:focused -- mcp.test.js run-view.test.js` compiles, then runs only the named files with the same environment and flags; [Testing](../../docs/TESTING.md#run-focused-local-checks) has the details. None of them open public demo sites or spend model tokens. Chrome can still contact Google for account and update checks; those calls do not decide the result.
 
 Install the locked dependencies with `npm ci`, then run `npx playwright install chromium`. Repeat both after changing checkouts or when a reused worktree has stale `node_modules`. Installing Chromium alone uses the installed Playwright version, which may not match `package-lock.json` or CI.
 
