@@ -319,6 +319,7 @@
     #runs-welcome .first-run h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.375rem; }
     #runs-welcome .first-run p { margin: 8px 0 14px; }
     #runs-welcome .first-run .tour-note { margin: 8px 0 0; font-size: var(--text-sm); }
+    #first-prompt { white-space: pre-wrap; }
     #first-prompt-copied:empty { display: none; }
     .first-run-wait { flex: none; width: 16px; height: 16px; border: 2px solid color-mix(in oklab, var(--accent) 25%, transparent); border-block-start-color: var(--accent); border-radius: 50%; }
     @media (prefers-reduced-motion: no-preference) {
@@ -349,6 +350,16 @@
     :is(.tour-steps, .tour-rows) p { margin: 2px 0 0; color: var(--quiet); line-height: 1.45; }
     .tour-glyph { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: color-mix(in oklab, var(--accent) 12%, transparent); color: var(--accent); }
     .tour-glyph svg { width: 20px; height: 20px; }
+    .agent-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .3); }
+    .agent-icon svg { width: 20px; height: 20px; }
+    .agent-icon[data-agent-icon="claude-code"] { background: #262624; color: #d97757; }
+    .agent-icon[data-agent-icon="codex"] { background: #ffffff; color: #0d0d0d; }
+    .agent-icon[data-agent-icon="claude-desktop"] { background: #f0eee6; color: #d97757; }
+    .agent-icon[data-agent-icon="cursor"] { background: #14120b; color: #edecec; }
+    .agent-icon[data-missing] { background: color-mix(in oklab, var(--ink) 5%, var(--card)); color: color-mix(in oklab, var(--quiet) 75%, var(--card)); }
+    .tour-row:has(.agent-icon[data-missing]) b { color: var(--quiet); }
+    .settings-row .agent-icon { width: 28px; height: 28px; border-radius: 7px; }
+    .settings-row .agent-icon svg { width: 17px; height: 17px; }
     .tour-tag { display: inline-block; margin-inline-start: 4px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--quiet); font-size: var(--text-xs); line-height: 1.5; vertical-align: 1px; }
     .tour-rows button { min-width: 76px; }
     .tour-allowed { color: var(--ok); font-weight: 600; white-space: nowrap; }

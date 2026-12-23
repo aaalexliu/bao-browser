@@ -67,6 +67,16 @@ test("the tour's Connect page lists found and missing agents, and Connect writes
   const row = (name: string) => page.locator("#tour-agents li", { hasText: name });
   await row("Claude Desktop").waitFor();
   assert.deepEqual(await page.locator("#tour-agents li b").allInnerTexts(), ["Claude Code", "Codex and ChatGPT", "Claude Desktop", "Cursor"]);
+  const icons = page.locator("#tour-agents .agent-icon");
+  const drawn = await icons.evaluateAll((all) => all.map((icon) => {
+    const box = icon.getBoundingClientRect();
+    return { logo: icon.querySelector("path")!.getAttribute("d"), size: `${box.width}x${box.height}`, tile: getComputedStyle(icon).backgroundColor };
+  }));
+  assert.equal(new Set(drawn.map((icon) => icon.logo)).size, 4, "each agent has its own logo");
+  assert.deepEqual(drawn.map((icon) => icon.size), ["32x32", "32x32", "32x32", "32x32"]);
+  const [claudeCode, codex, claudeDesktop, cursor] = drawn.map((icon) => icon.tile);
+  assert.equal(claudeCode, cursor, "agents missing from this Mac share one grey tile");
+  assert.equal(new Set([claudeCode, codex, claudeDesktop]).size, 3, "found agents keep their own colours");
   for (const name of ["Claude Code", "Cursor"]) {
     assert.match(await row(name).innerText(), /^Not found on this Mac\.$/m);
     assert.equal(await row(name).getByRole("button").count(), 0);
