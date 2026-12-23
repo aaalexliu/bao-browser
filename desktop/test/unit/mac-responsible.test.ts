@@ -67,10 +67,10 @@ function bundle(root: string, cert: boolean): { bao: string; mcp: string; cli: s
     const responsible = JSON.parse(execFileSync(${JSON.stringify(probe)}, [String(process.pid)], { encoding: "utf8" }));
     const seen = { pid: process.pid, ppid: process.ppid, argv: process.argv.slice(1), responsible,
       env: { exe: process.env.BAO_RESPONSIBLE_EXE, cert: process.env.BAO_CERT_SIGNED } };
+    process.on("SIGTERM", () => { process.stdout.write("term\\n"); process.exit(0); });
     process.stdout.write(JSON.stringify(seen) + "\\n");
     const exit = process.argv.indexOf("--exit");
     if (exit > 0) process.exit(Number(process.argv[exit + 1]));
-    process.on("SIGTERM", () => { process.stdout.write("term\\n"); process.exit(0); });
     process.stdin.pipe(process.stdout);
   `);
   return { bao, mcp: path.join(macos, "bao-mcp"), cli: path.join(macos, "bao-cli") };
