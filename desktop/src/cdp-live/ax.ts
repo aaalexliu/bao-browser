@@ -1,7 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { existsSync } from "node:fs";
-import { forbidScreenRecording } from "../helper-capabilities";
 import { MacOsHelper, type AxNode } from "../proxy/os-macos";
 
 export const CHROME_BUNDLE = "com.google.Chrome";
@@ -30,6 +29,7 @@ export function helperApp(): string {
 class LiveChromeHelper extends MacOsHelper {
   override exec(args: string[], timeoutMs?: number) {
     const command = args[0];
+    if (command === "shot") return Promise.reject(new Error("live Chrome does not use screen recording"));
     if (command === "nodes") {
       const flags = args.filter((arg) => arg === "--bundle");
       const bundle = args[args.indexOf("--bundle") + 1];
@@ -48,7 +48,7 @@ class LiveChromeHelper extends MacOsHelper {
 export function chromeHelper(): MacOsHelper {
   const app = helperApp();
   if (!app.endsWith(".app")) throw new Error("BaoOSHelper must be launched as an app bundle");
-  return forbidScreenRecording(new LiveChromeHelper(app));
+  return new LiveChromeHelper(app);
 }
 
 export async function logAx(file: string, event: AxClick): Promise<void> {

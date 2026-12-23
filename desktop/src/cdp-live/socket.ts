@@ -181,8 +181,8 @@ export class CdpSocket {
   private readonly routes = new Map<string, CdpRoute>();
   private readonly lifeWaiters = new Set<() => void>();
   private closed = false;
-  private resolveDisconnected!: () => void;
-  readonly disconnected = new Promise<void>((resolve) => { this.resolveDisconnected = resolve; });
+  private resolveEnd!: () => void;
+  private readonly end = new Promise<void>((resolve) => { this.resolveEnd = resolve; });
 
   constructor(private readonly socket: Socket) {
     socket.once("close", () => this.close());
@@ -191,6 +191,10 @@ export class CdpSocket {
 
   get isOpen(): boolean {
     return !this.closed;
+  }
+
+  get disconnected(): Promise<void> {
+    return this.end;
   }
 
   send<T>(method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs = 30_000): Promise<T> {
@@ -366,7 +370,7 @@ export class CdpSocket {
     this.lifeWaiters.clear();
     this.calls.clear();
     this.socket.destroy();
-    this.resolveDisconnected();
+    this.resolveEnd();
   }
 }
 
