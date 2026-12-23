@@ -8,6 +8,7 @@ import test from "node:test";
 import { chromeDataPath } from "../../src/chrome-access";
 import { holdDir } from "../../src/cdp-live/chrome-hold";
 import { listeningProfileDirectory } from "../../src/cdp-live/current-chrome";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -51,16 +52,12 @@ test("a denied Chrome folder still names the profile the listener opened", { tim
 
   const stateFile = path.join(root, "Local State");
   const portFile = path.join(root, "DevToolsActivePort");
-  const deadline = Date.now() + 20_000;
-  let opened = "";
-  while (Date.now() < deadline && !opened) {
-    if (existsSync(stateFile)) {
-      const state = JSON.parse(await readFile(stateFile, "utf8")) as { profile?: { last_used?: unknown } };
-      const last = state.profile?.last_used;
-      if (typeof last === "string" && PROFILE.test(last) && existsSync(portFile)) opened = last;
-    }
-    if (!opened) await new Promise((resolve) => setTimeout(resolve, 200));
-  }
+  const opened = await until("Chrome to name the profile it opened", async () => {
+    if (!existsSync(stateFile) || !existsSync(portFile)) return undefined;
+    const state = JSON.parse(await readFile(stateFile, "utf8")) as { profile?: { last_used?: unknown } };
+    const last = state.profile?.last_used;
+    return typeof last === "string" && PROFILE.test(last) ? last : undefined;
+  });
   assert.equal(opened, "Profile 1", "Chrome's Local State last_used is the profile it opened");
 
   await chmod(portFile, 0o000);

@@ -8,17 +8,10 @@ import test, { type TestContext } from "node:test";
 import { startApp } from "../../src/app/server";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 import { testChromium } from "../../src/test-browser";
+import { inTime, until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 type StateFixture = Record<string, unknown>;
-
-async function eventually(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.ok(check(), "saved setting did not reach the Library");
-}
 
 test("main-pane navigation shows a focus ring only for keyboard input", { timeout: scaledMs(60_000) }, async (t) => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-focus-"));
@@ -291,16 +284,16 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
     assert.equal(await page.locator("#chrome-profile").inputValue(), "Profile 1");
     assert.equal(await page.locator("#keep-agent-browser-open").isChecked(), true);
     await page.locator("#save-chrome-profile").click();
-    await eventually(() => app.library.settings().chromeProfile === "Profile 1");
+    await until("the saved setting to reach the Library", () => app.library.settings().chromeProfile === "Profile 1");
     await page.waitForFunction(() => document.getElementById("chrome-profile-feedback")?.textContent === "Profile choice saved. It applies to the next agent session.");
     assert.equal(await page.locator("#keep-agent-browser-open").isChecked(), true, "a profile save keeps the unsaved window draft");
     await page.locator("#save-agent-browser-lifetime").click();
-    await eventually(() => app.library.settings().keepAgentBrowserOpen === true);
+    await until("the saved setting to reach the Library", () => app.library.settings().keepAgentBrowserOpen === true);
     await page.waitForFunction(() => document.getElementById("agent-browser-lifetime-feedback")?.textContent === "Window choice saved.");
     assert.equal(await page.locator("#settings-advanced").evaluate((el) => (el as HTMLDetailsElement).open), true);
     await page.locator("#keep-agent-browser-open").uncheck();
     await page.locator("#save-agent-browser-lifetime").click();
-    await eventually(() => app.library.settings().keepAgentBrowserOpen === false);
+    await until("the saved setting to reach the Library", () => app.library.settings().keepAgentBrowserOpen === false);
     assert.equal(app.library.settings().chromeProfile, "Profile 1");
     assert.deepEqual(settingsWrites, [{ chromeProfile: "Profile 1" }, { keepAgentBrowserOpen: true }, { keepAgentBrowserOpen: false }]);
     await page.locator("#theme").selectOption("dark");
@@ -408,19 +401,12 @@ test("closing the app does not wait for a Chrome profiles read that never finish
   const pending = fetch(`http://127.0.0.1:${app.port}/api/chrome-profiles`).then((res) => res.status, () => 0);
   let writer = -1;
   try {
-    for (let i = 0; i < 50 && writer < 0; i++) {
+    await until("the profiles read to start", () => {
       try { writer = openSync(state, constants.O_WRONLY | constants.O_NONBLOCK); }
-      catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENXIO") throw err;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    }
-    assert.ok(writer >= 0, "the profiles read never started");
-    const closed = await Promise.race([
-      app.close().then(() => "closed"),
-      new Promise((resolve) => setTimeout(() => resolve("hung"), 2_000)),
-    ]);
-    assert.equal(closed, "closed");
+      catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENXIO") throw err; }
+      return writer >= 0;
+    });
+    await inTime("the app to close", app.close(), 2_000);
   } finally {
     if (writer >= 0) {
       writeSync(writer, "{}");

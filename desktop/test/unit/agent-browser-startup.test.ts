@@ -11,6 +11,7 @@ import { connectCdp } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as launches from "../../src/launch";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
 
@@ -212,21 +213,14 @@ async function untilStuck(portFile: string, url: string): Promise<void> {
   const endpoint = await readDevToolsActivePort(portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   try {
-    const deadline = Date.now() + scaledMs(10_000);
-    let targetId: string | undefined;
-    while (!(targetId = (await cdp.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets")).targetInfos.find(target => target.url === url)?.targetId)) {
-      if (Date.now() > deadline) throw new Error(`Chrome did not restore ${url}`);
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
+    const targetId = await until(`Chrome to restore ${url}`, async () =>
+      (await cdp.send<{ targetInfos: { targetId: string; url: string }[] }>("Target.getTargets")).targetInfos.find(target => target.url === url)?.targetId, 10_000);
     const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
     const answers = () => cdp.send("Runtime.evaluate", { expression: "1" }, sessionId, 300).then(() => true, (error: Error) => {
       if (!/cdp timeout/.test(error.message)) throw error;
       return false;
     });
-    while (await answers()) {
-      if (Date.now() > deadline) throw new Error(`${url} never started its loop`);
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
+    await until(`${url} to start its loop`, async () => !await answers(), 10_000);
   } finally { cdp.close(); }
 }
 

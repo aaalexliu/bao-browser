@@ -14,6 +14,7 @@ import { macTrust, startUpdater, SWAP_SCRIPT, type Trust, type Updater, type Upd
 import { openRunningChrome } from "../../src/extension/running-chrome";
 import { pinTestBrowser } from "../../src/launch";
 import { ownerChrome, stripWhen } from "../support/owner-chrome";
+import { until } from "../support/wait";
 import { applyHermeticApp, scaledMs } from "../runtime";
 
 const mac = process.platform === "darwin";
@@ -152,7 +153,7 @@ test("the window coming to the front shows the pill for a new release, and check
   const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
   process.env.HOME = s.root;
   process.env.BAO_UPDATE_RELEASE = s.feed;
-  let clock = Date.now();
+  let clock = 1_800_000_000_000;
   const app = await startApp({
     home: path.join(s.root, "bao"),
     extensionHost: false,
@@ -226,7 +227,7 @@ test("a manual check retries a release that an earlier check rejected", { skip, 
   const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
   process.env.HOME = s.root;
   process.env.BAO_UPDATE_RELEASE = s.feed;
-  let clock = Date.now();
+  let clock = 1_800_000_000_000;
   const download = { signed: true, notarized: false };
   const lines: string[] = [];
   const app = await startApp({
@@ -251,11 +252,7 @@ test("a manual check retries a release that an earlier check rejected", { skip, 
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector("#attention-label")?.textContent === "Nothing running");
   assert.deepEqual(await (await fetch(`${url}/api/update/check`, { method: "POST" })).json(), { started: true });
-  const deadline = Date.now() + scaledMs(20_000);
-  while (!lines.includes("the download of Bao 0.3.7 is not notarized")) {
-    assert.ok(Date.now() < deadline, "the first check rejects 0.3.7");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await until("the first check to reject 0.3.7", () => lines.includes("the download of Bao 0.3.7 is not notarized"));
   assert.equal(await page.locator("#update-app").count(), 0, "a rejected release shows no pill");
 
   download.notarized = true;
@@ -381,11 +378,7 @@ test("Update waits for Bao to quit, swaps the app, and opens the new one", { ski
   await u.check();
   assert.deepEqual(u.install(), { ok: true });
   assert.deepEqual(await ready(u), { version: "0.3.7", phase: "installing" });
-  const deadline = Date.now() + scaledMs(20_000);
-  while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
-    assert.ok(Date.now() < deadline, "the swap finishes");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await until("the swap to finish", () => existsSync(opened) && readdirSync(path.dirname(s.app)).length <= 1);
   assert.equal(quit, 1);
   assert.equal(readFileSync(opened, "utf8"), s.app);
   assert.equal(appVersion(s.app), "0.3.7");
@@ -451,11 +444,7 @@ test("a check still running when Update is clicked leaves the chosen update alon
   release();
   await second;
   assert.deepEqual(await ready(u), { version: "0.3.7", phase: "installing" });
-  const deadline = Date.now() + scaledMs(20_000);
-  while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
-    assert.ok(Date.now() < deadline, "the swap finishes");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await until("the swap to finish", () => existsSync(opened) && readdirSync(path.dirname(s.app)).length <= 1);
   assert.equal(appVersion(s.app), "0.3.7");
 });
 
@@ -484,11 +473,7 @@ function appUpdate(t: TestContext, s: Setup) {
       quit: () => { quits += 1; window.kill(); }, log: () => undefined } satisfies UpdaterOptions,
     quits: () => quits,
     async swapped() {
-      const deadline = Date.now() + scaledMs(20_000);
-      while (!existsSync(opened) || readdirSync(path.dirname(s.app)).length > 1) {
-        assert.ok(Date.now() < deadline, "the swap finishes");
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
+      await until("the swap to finish", () => existsSync(opened) && readdirSync(path.dirname(s.app)).length <= 1);
     },
   };
 }
@@ -499,13 +484,8 @@ async function call(port: number, method: string, route: string, body?: unknown)
 }
 
 async function offered(port: number, version: string): Promise<void> {
-  const deadline = Date.now() + scaledMs(30_000);
-  const pill = async () => ((await call(port, "GET", "/api/state")).body.update as UpdateStatus & { off: null }).ready;
-  while (await pill() === null) {
-    assert.ok(Date.now() < deadline, "the app offers the update");
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  assert.deepEqual(await pill(), { version, phase: "ready" });
+  const pill = await until("the app to offer the update", async () => ((await call(port, "GET", "/api/state")).body.update as UpdateStatus & { off: null }).ready, 30_000);
+  assert.deepEqual(pill, { version, phase: "ready" });
 }
 
 const SIGN_IN_REFUSAL = { status: 409, body: { error: "Finish or cancel the sign-in import first. Updating restarts Bao." } };

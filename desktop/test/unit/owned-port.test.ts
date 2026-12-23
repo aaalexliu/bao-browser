@@ -6,11 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import type { BrowserContext } from "playwright";
 import { launchOwnedChrome } from "../../src/launch";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function alive(pid: number): boolean {
   try {
@@ -33,10 +30,7 @@ async function profileDir(context: BrowserContext): Promise<string> {
 
 test("owned launches that overlap each drive their own Chrome", { timeout: scaledMs(90_000) }, async () => {
   const dirs = await Promise.all([0, 1, 2].map(() => mkdtemp(path.join(tmpdir(), "bao-owned-port-"))));
-  const settled = await Promise.allSettled(dirs.map(async (dir, index) => {
-    await delay(index * 30);
-    return launchOwnedChrome({ userDataDir: dir, headless: true });
-  }));
+  const settled = await Promise.allSettled(dirs.map((dir) => launchOwnedChrome({ userDataDir: dir, headless: true })));
   const contexts = settled.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
   try {
     for (const result of settled) if (result.status === "rejected") throw result.reason;
@@ -72,9 +66,7 @@ test("a browser that binds port 9222 is refused and stopped", { timeout: scaledM
     await assert.rejects(launchOwnedChrome({ userDataDir, executablePath: exe, headless: true }), /remote-debugging-port 9222/);
     const pid = Number((await readFile(pidFile, "utf8")).trim());
     assert.ok(pid > 0);
-    const deadline = Date.now() + scaledMs(5000);
-    while (alive(pid) && Date.now() < deadline) await delay(50);
-    assert.equal(alive(pid), false);
+    await until("the refused browser to stop", () => !alive(pid), 5_000);
   } finally {
     await rm(root, { recursive: true, force: true }).catch(() => undefined);
   }

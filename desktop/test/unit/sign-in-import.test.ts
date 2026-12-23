@@ -3,19 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { BrowserContext } from "playwright";
 import * as launch from "../../src/launch";
 import { SignInImport, type ImportRefusal, type PublicImport } from "../../src/login-import/sign-in-import";
 import * as siteLogin from "../../src/login-import/site-login";
+import { holds, until } from "../support/wait";
 
 function opened(result: PublicImport | ImportRefusal): PublicImport {
   assert.ok("id" in result, JSON.stringify(result));
   return result;
-}
-
-async function until(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.ok(check());
 }
 
 function fixture(t: TestContext) {
@@ -71,7 +68,7 @@ function fixture(t: TestContext) {
 async function cancelledMidRead(imports: SignInImport, reads: string[]): Promise<PublicImport> {
   const a = opened(imports.request("a.example", undefined));
   opened(imports.answer(a.id, true, undefined));
-  await until(() => reads.length === 1);
+  await until("the first read to start", () => reads.length === 1);
   assert.equal(imports.view()?.phase, "running");
   assert.equal(opened(imports.answer(a.id, false, undefined)).phase, "cancelled");
   return a;
@@ -87,14 +84,13 @@ test("an import cancelled mid-read leaves the newer import that replaced it unch
   assert.equal(pendingB?.phase, "confirm");
 
   finishRead();
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.deepEqual(imports.view(), pendingB, "A's late read leaves B as it was");
+  await holds("A's late read leaves B as it was", () => isDeepStrictEqual(imports.view(), pendingB), 50);
   assert.deepEqual(written, [], "a cancelled import writes no cookie");
   assert.equal(existsSync(audit), false, "a cancelled import writes no audit line");
   assert.deepEqual(imports.answer(a.id, true, undefined), { status: 404, error: "no import" }, "A's id does not reach B");
 
   opened(imports.answer(b.id, true, undefined));
-  await until(() => imports.view()?.phase === "done");
+  await until("the import to finish", () => imports.view()?.phase === "done");
   assert.equal(imports.view()?.id, b.id);
   assert.equal(imports.view()?.audit?.domain, "b.example");
   assert.deepEqual(written, ["b.example-token"]);
@@ -108,7 +104,7 @@ test("an import the owner accepts while a cancelled one still reads runs once th
   opened(imports.answer(b.id, true, undefined));
 
   finishRead();
-  await until(() => imports.view()?.phase === "done");
+  await until("the import to finish", () => imports.view()?.phase === "done");
   assert.equal(imports.view()?.id, b.id);
   assert.equal(imports.view()?.audit?.domain, "b.example");
   assert.deepEqual(reads, ["a.example", "b.example"]);

@@ -9,6 +9,7 @@ import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp-live/socket";
 import { downloadByClick } from "../../src/engines/agent-browser-transfer";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 pinTestBrowser();
@@ -244,7 +245,7 @@ halt.addEventListener("submit", (event) => event.preventDefault());
   try {
     await cdp.send("Target.setDiscoverTargets", { discover: true });
     const { targetId: owner } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: `${base}/owner` });
-    while (await evaluate(cdp, owner, "document.readyState") !== "complete") await new Promise((resolve) => setTimeout(resolve, 20));
+    await until("the owner's page to load", async () => await evaluate(cdp, owner, "document.readyState") === "complete");
     await evaluate(cdp, owner, `window.ownerEvents = [];
       document.addEventListener("visibilitychange", () => ownerEvents.push(document.visibilityState));
       addEventListener("blur", () => ownerEvents.push("blur"));`);
@@ -259,7 +260,7 @@ halt.addEventListener("submit", (event) => event.preventDefault());
     assert.equal(workContext, work);
     assert.ok(personalContext && personalContext !== work, "the default context is a different browser context");
     for (const tab of [workTab, personalTab]) {
-      while (await evaluate(cdp, tab, "document.readyState") !== "complete") await new Promise((resolve) => setTimeout(resolve, 20));
+      await until("the files page to load", async () => await evaluate(cdp, tab, "document.readyState") === "complete");
       await evaluate(cdp, tab, `document.querySelector("#cross").href = ${JSON.stringify(`${crossBase}/statement.pdf`)};
         document.querySelector("#attach").href = ${JSON.stringify(`${crossBase}/statement.bin`)};
         document.querySelector("#referer").href = ${JSON.stringify(`${crossBase}/need-referer.bin`)};

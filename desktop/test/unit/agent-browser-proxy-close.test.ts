@@ -15,6 +15,7 @@ import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { trapPort } from "../support/trap-port";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
 
@@ -141,7 +142,7 @@ test("a close after the owner's Chrome ended still names the owner's Chrome", { 
   assert.equal(reply.current, true);
   resolveClosed();
   detached = true;
-  while (proxy.activeRunId) await new Promise(resolve => setTimeout(resolve, 10));
+  await until("the run to end with the owner's Chrome", () => !proxy.activeRunId);
   const reply2 = await replyOf(proxy.execute("close", [], { runId: proxy.activeRunId }));
   assert.equal(reply2.results[0]!.exitCode, 0);
   assert.equal(reply2.current, true, "the close after the owner's Chrome ended belongs to that route");
@@ -322,11 +323,7 @@ if (command === 'tab' && args.includes('--json')) {
       } catch {}
       await chrome.close().catch(() => undefined);
     }
-    for (const copy of copies) {
-      const deadline = Date.now() + scaledMs(5000);
-      while (launch.pidsForDataDir(copy).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    assert.ok(copies.every((copy) => launch.pidsForDataDir(copy).length === 0), "all real browsers must exit before profiles are removed");
+    await until("all real browsers to exit before profiles are removed", () => copies.every((copy) => launch.pidsForDataDir(copy).length === 0), 5_000);
     for (const dir of new Set(copies.map((copy) => path.dirname(copy)))) await rm(dir, { recursive: true, force: true });
     for (const state of (await readFile(statesFile, "utf8").catch(() => "")).trim().split("\n").filter(Boolean)) await rm(state, { recursive: true, force: true });
     await rm(root, { recursive: true, force: true });
