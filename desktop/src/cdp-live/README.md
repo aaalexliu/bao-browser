@@ -39,7 +39,7 @@
 - Chrome drops `chrome://` URLs given on its command line. So the helper opens the inspect page with an Apple Event, sent to a pid and not to a bundle id.
 - It closes only the tab it opened, by tab id. Chrome may come forward then, and Bao gives focus back.
 - It starts Chrome with no debugging flag and writes no Chrome preference file. `DevToolsActivePort` is the only profile file it reads.
-- `lock.ts` lets one of these commands run at a time.
+- `lock.ts` lets one of these commands run at a time, so two never press the checkbox at once.
 
 ## Finding Chrome and its port, `remote-debugging.ts` and `endpoint.ts`
 
