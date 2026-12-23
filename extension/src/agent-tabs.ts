@@ -1,7 +1,3 @@
-// Bao's tabs in the owner's own Chrome. They open in the background, sit in one grey "Bao" group per window at the
-// start of the strip, and stay collapsed unless the owner is on one of them or a handoff holds the group open.
-// The desktop relay drives them through chrome.debugger. A tab the owner opened is never a Bao tab.
-
 import type { RelayEvent } from "../../shared/agent-tabs";
 
 const TITLE = "Bao";
@@ -9,18 +5,14 @@ const NONE = -1;
 const STORE = "bao-agent-tabs";
 
 interface Saved {
-  /** windowId -> the window's Bao group. */
   groups: Record<string, number>;
   tabs: number[];
 }
 
 let saved: Saved = { groups: {}, tabs: [] };
 const baoTabs = new Set<number>();
-/** Tabs a handoff holds open: their group stays expanded until the handoff settles. */
 const held = new Set<number>();
-/** Tabs between tabs.create and joining the group, so their first group change is not read as the owner's move. */
 const joining = new Set<number>();
-/** Recent active tabs per window, newest last, to give the owner his tab back when a Bao page opens one in front. */
 const activated = new Map<number, number[]>();
 let emit: (event: RelayEvent) => void = () => undefined;
 
@@ -46,7 +38,6 @@ async function isHeld(groupId: number): Promise<boolean> {
   return tabs.some((tab) => tab.id !== undefined && held.has(tab.id));
 }
 
-/** Chrome switches the owner to another tab when it collapses a group that holds his active tab, so that group stays open. */
 async function collapseUnlessActive(groupId: number): Promise<void> {
   const group = await chrome.tabGroups.get(groupId).catch(() => undefined);
   if (!group || group.collapsed) return;
@@ -60,7 +51,6 @@ async function foldAway(windowId: number): Promise<void> {
   if (groupId !== undefined) await collapseUnlessActive(groupId);
 }
 
-/** The group sits right after the pinned tabs, so it does not drift as the owner opens tabs at the end. */
 async function keepFirst(windowId: number, groupId: number): Promise<void> {
   const tabs = await chrome.tabs.query({ windowId });
   const pinned = tabs.filter((tab) => tab.pinned).length;
@@ -119,8 +109,6 @@ async function open(url: string): Promise<{ tabId: number; targetId: string; url
   if (front?.id !== undefined) noteActive(tab.windowId, front.id);
   try {
     await adopt(tab);
-    // A new background tab that never navigated can leave page commands such as Page.enable unanswered. One navigation,
-    // even to about:blank, gives it a live document first.
     await chrome.debugger.sendCommand({ tabId }, "Page.navigate", { url: url || "about:blank" });
     return { tabId, targetId: await targetIdOf(tabId), url: url || "about:blank", title: "" };
   } catch (error) {
@@ -137,7 +125,6 @@ async function forget(tabId: number): Promise<chrome.tabs.Tab | undefined> {
   return chrome.tabs.get(tabId).catch(() => undefined);
 }
 
-/** Closes Bao's own tabs. Emptying a group by ungrouping deletes it; closing its last tab can leave a saved group. */
 async function close(tabIds: number[]): Promise<void> {
   for (const tabId of tabIds.filter((id) => baoTabs.has(id))) {
     const tab = await forget(tabId);
@@ -149,7 +136,6 @@ async function close(tabIds: number[]): Promise<void> {
   }
 }
 
-/** Hands Bao tabs to the owner: the debugger lets go and the tabs leave the group, still open. */
 async function release(tabIds: number[]): Promise<void> {
   for (const tabId of tabIds.filter((id) => baoTabs.has(id))) {
     const tab = await forget(tabId);
@@ -157,10 +143,6 @@ async function release(tabIds: number[]): Promise<void> {
   }
 }
 
-/**
- * A handoff opens the group and holds it open, so the owner can see the tab that needs him. It never switches his
- * tab or raises his window; he clicks the tab when he is ready. `front` is for the owner's own request to see the tab.
- */
 async function show(tabId: number, front: boolean): Promise<void> {
   if (!baoTabs.has(tabId)) throw new Error("not a Bao tab");
   const tab = await chrome.tabs.get(tabId);
@@ -207,7 +189,6 @@ export async function performRelay(cmd: Record<string, unknown>): Promise<unknow
   }
 }
 
-/** No relay survives the native port, so tabs from before are handed to the owner. */
 export async function releaseAll(): Promise<void> {
   await serially(() => release([...baoTabs]));
 }
@@ -228,7 +209,6 @@ chrome.debugger.onDetach.addListener((source, reason) => {
   const tabId = source.tabId;
   if (tabId === undefined || !baoTabs.has(tabId)) return;
   if (reason === "target_closed") return;
-  // Cancel on Chrome's debugging bar: the owner stopped Bao. The tab is his now.
   void serially(() => release([tabId])).then(() => emit({ kind: "detached", tabId, reason }));
 });
 
@@ -244,7 +224,6 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (!baoTabs.has(tabId)) return;
   const left = change.pinned === true || (change.groupId !== undefined && !joining.has(tabId) && !isBaoGroup(tab.groupId));
   if (left) {
-    // The owner pinned the tab or moved it out of the group. It is his now.
     void serially(() => release([tabId])).then(() => emit({ kind: "removed", tabId }));
     return;
   }
@@ -256,12 +235,10 @@ function noteActive(windowId: number, tabId: number): void {
   activated.set(windowId, [...recent, tabId].slice(-8));
 }
 
-// tabs.onCreated names the owner's active tab as the opener of a link a background tab opened, so the source comes from here.
 chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId, tabId }) => {
   if (!baoTabs.has(sourceTabId) || baoTabs.has(tabId)) return;
   baoTabs.add(tabId);
   void (async () => {
-    // A page in a Bao tab opened this one. It joins the group, and the owner keeps the tab he was on.
     const tab = await chrome.tabs.get(tabId);
     const back = (activated.get(tab.windowId) ?? []).filter((id) => id !== tabId).at(-1);
     if (tab.active && back !== undefined && !baoTabs.has(back)) await chrome.tabs.update(back, { active: true }).catch(() => undefined);
@@ -272,8 +249,6 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId, tabId
   });
 });
 
-// Focus emulation keeps a folded page painting, running timers, and taking input. Sent to a fresh background about:blank
-// tab, it leaves the first navigation stuck, so each page gets it once it commits.
 chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
   if (frameId !== 0 || !baoTabs.has(tabId) || url === "about:blank") return;
   void chrome.debugger.sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => undefined);

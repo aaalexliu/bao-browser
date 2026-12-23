@@ -1,5 +1,3 @@
-// Structural reads of a v4 step. Shared secret scanning cannot import desktop.
-
 interface StepLocatorRead {
   kind: string;
   value?: string;
@@ -83,7 +81,6 @@ function stepLiteral(step: StepRead): string | undefined {
   }
 }
 
-/** The literal text a type, select or digits step enters, or the url a navigate step opens. */
 export function stepEnteredLiteral(step: StepRead): string | undefined {
   return step.action === "note" ? undefined : stepLiteral(step);
 }
@@ -92,7 +89,6 @@ export function stepSensitive(step: StepRead): boolean {
   return step.action === "type" && step.sensitive === true;
 }
 
-/** The role a target names: its role locator, else its hint. */
 export function targetRole(target: StepTargetRead | undefined): string | undefined {
   const locator = target?.locators?.find((item) => item.kind === "role");
   return locator?.role || target?.hint?.role;

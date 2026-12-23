@@ -1,12 +1,8 @@
-// Chrome native messaging: uint32 little-endian length, then UTF-8 JSON.
+const MAX_TO_CHROME_BYTES = 1024 * 1024;
 
-/** Chrome refuses a message over 1MB from the host. */
-const MAX_FRAME_BYTES = 1024 * 1024;
-
-/** Chrome sends the host messages up to 64MiB. A page picture from the extension can pass 1MB. */
 export const MAX_FROM_CHROME_BYTES = 64 * 1024 * 1024;
 
-export function encodeFrame(value: unknown, max = MAX_FRAME_BYTES): Buffer {
+export function encodeFrame(value: unknown, max = MAX_TO_CHROME_BYTES): Buffer {
   const body = Buffer.from(JSON.stringify(value), "utf8");
   if (body.length > max) throw new Error(`native message exceeds ${max} bytes`);
   const out = Buffer.alloc(4 + body.length);
@@ -18,7 +14,7 @@ export function encodeFrame(value: unknown, max = MAX_FRAME_BYTES): Buffer {
 export class FrameDecoder {
   private buf: Buffer = Buffer.alloc(0);
 
-  constructor(private readonly max = MAX_FRAME_BYTES) {}
+  constructor(private readonly max = MAX_TO_CHROME_BYTES) {}
 
   push(chunk: Buffer): unknown[] {
     this.buf = Buffer.concat([this.buf, chunk]);

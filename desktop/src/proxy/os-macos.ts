@@ -1,12 +1,8 @@
-// Client for desktop/os-helper-macos. Press and set-value take role and name.
-// They do not take a coordinate.
-
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { OsTarget } from "../../../shared/types";
 
-/** The helper Bao.app launches. A dev checkout has no nested bundle until package-app.sh copies one. */
 export function bundledHelperApp(): string | undefined {
   const fromEnv = process.env.BAO_OS_HELPER;
   if (fromEnv && existsSync(fromEnv)) return fromEnv;
@@ -59,7 +55,6 @@ export interface AxHit {
   resized?: boolean;
   sizeError?: string | null;
   windowId?: number | string;
-  /** `ae-open` sends the window as [x, y, w, h]; `checkbox-read` sends the checkbox as an AxFrame. Either may be null. */
   frame?: AxFrame | [number, number, number, number] | null;
   width?: number;
   height?: number;
@@ -111,8 +106,6 @@ function baoResponsible(exe: string | undefined): boolean {
 }
 
 function accepted(command: string | undefined, hit: AxHit): AxHit {
-  // A permissions report is trusted only when macOS is asking about Bao.
-  // An old helper that disclaimed itself has no such responsible executable.
   if ((command === "permissions" || command === "permissions-ax") && !baoResponsible(hit.responsibleExe)) {
     throw new Error(HELPER_TOO_OLD);
   }
@@ -126,20 +119,15 @@ function baoBeside(helperApp: string): string | undefined {
   return existsSync(bao) ? bao : undefined;
 }
 
-/** The executable inside a helper bundle. */
 export function helperExecutable(bin: string): string {
   return bin.endsWith(".app") ? path.join(bin, "Contents", "MacOS", path.basename(bin, ".app")) : bin;
 }
 
 function killGroup(child: ChildProcess): void {
   if (!child.pid) return;
-  try { process.kill(-child.pid, "SIGKILL"); } catch { /* the group already exited */ }
+  try { process.kill(-child.pid, "SIGKILL"); } catch {}
 }
 
-/** Starts the helper under bao --run-helper when this app has that launcher, so macOS asks
- * about Bao. That launcher resolves this bundle's BaoOSHelper.app and takes no path.
- * A checkout with no Bao.app binary starts the helper executable itself. The process
- * leads its own group, and a timeout kills that group, so no helper outlives the call. */
 function run(bin: string, args: string[], timeoutMs = bin.endsWith(".app") ? 45_000 : 20_000): Promise<AxHit> {
   const exe = helperExecutable(bin);
   const bao = bin.endsWith(".app") ? baoBeside(bin) : undefined;

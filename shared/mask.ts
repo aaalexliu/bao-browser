@@ -1,5 +1,3 @@
-// Shared sensitive-field and value masking for desktop capture and audit trails.
-
 export const SENSITIVE_RE = /pass(word|code)|\bssn\b|social.?security|credit.?card|card.?number|\bcc-?num|\bcvv\b|\bcvc\b|security.?code|\botp\b|one.?time.?code|routing.?number|\bpin\b/i;
 
 function luhnCard(v: string): boolean {
@@ -14,7 +12,6 @@ function luhnCard(v: string): boolean {
   return sum % 10 === 0;
 }
 
-/** Value-shape net: exact SSN, or a Luhn-valid card. Field names are separate. */
 export function isSensitiveValue(value: string): boolean {
   if (/^\s*\d{3}-?\d{2}-?\d{4}\s*$/.test(value)) return true;
   return luhnCard(value);

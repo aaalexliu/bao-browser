@@ -1,5 +1,3 @@
-// The popup says whether the extension's native link to the Bao app is open.
-
 export {};
 
 const statusEl = document.getElementById("status");

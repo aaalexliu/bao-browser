@@ -1,15 +1,11 @@
-/** The page overlay and the run's control chart. The page script is a string so Chrome can install it in an isolated world. */
-
 const ACTING_COMMANDS = ["click", "fill", "type", "press", "scroll", "upload", "download", "eval"] as const;
 export const HANDED_BACK = "The owner took control of this tab and handed it back. Take a fresh snapshot before acting.";
 export const OWNER_IN_CONTROL = "The owner is in control of this tab.";
 export const WATCHDOG_MS = 20_000;
-/** Marks the overlay's host element, so the receipt's page map can leave Bao's own controls out. */
 export const OVERLAY_HOST_ATTRIBUTE = "data-bao-overlay";
 
 const acting = new Set<string>(ACTING_COMMANDS);
 
-/** Whether a command acts on the page. A `find` acts unless its action is `text`. */
 export function isActing(command: string, args: readonly string[] = []): boolean {
   if (command === "find") return findAction(args) !== "text";
   return acting.has(command);
@@ -17,7 +13,6 @@ export function isActing(command: string, args: readonly string[] = []): boolean
 
 export const FIND_ACTIONS: ReadonlySet<string> = new Set(["click", "fill", "check", "hover", "text"]);
 
-/** The action a `find` takes: the word after its locator, or click when there is none. `nth` takes an index before its selector. */
 export function findAction(args: readonly string[]): string {
   const words = args.filter((arg, i) => !arg.startsWith("-") && !(i > 0 && args[i - 1] === "--name"));
   const start = words[0] === "nth" ? 3 : 2;
@@ -29,7 +24,6 @@ function tabHead(args: readonly string[]): string | undefined {
   return args.find((arg) => arg === "close" || arg === "list" || arg === "new" || !arg.startsWith("-"));
 }
 
-/** A command that would change the tab the owner holds: an acting command, an open, or a tab close. Session close is not one. */
 function isHeldMutation(command: string, args: readonly string[] = []): boolean {
   if (isActing(command, args) || command === "open") return true;
   return command === "tab" && tabHead(args) === "close";
@@ -41,10 +35,6 @@ export function askLine(task: string): string {
   return `${sentence}, then click Done`;
 }
 
-/**
- * A mutation admitted before a take does not run after that take, even if Done already returned the tab.
- * A mutation that is held now waits. Anything else runs.
- */
 export function staleHold(takenDuringPrep: boolean, heldNow: boolean, command: string, args: readonly string[] = []): "run" | "handback" | "wait" {
   if (!isHeldMutation(command, args)) return "run";
   if (heldNow) return "wait";
@@ -52,7 +42,6 @@ export function staleHold(takenDuringPrep: boolean, heldNow: boolean, command: s
   return "run";
 }
 
-/** A mutation of the held tab does not run. The caller waits, then returns the one line. */
 export async function holdCommand<T>(
   held: boolean,
   command: string,
@@ -90,7 +79,6 @@ export function controlState(): Control {
   return { phase: "agent" };
 }
 
-/** One chart per run. A transition that the phase does not allow leaves the state as it is. */
 export function stepControl(state: Control, event: ControlEvent): Control {
   if (event.type === "finish") return { phase: "finished", outcome: event.outcome };
   if (event.type === "disconnect") return { phase: "finished", outcome: "stopped", endedAt: event.at };
@@ -139,7 +127,6 @@ function finishLine(outcome: FinishOutcome | undefined): string {
 
 const MARK = '<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="bao-bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFB86B"/><stop offset="1" stop-color="#E8813A"/></linearGradient><radialGradient id="bao-dough" cx="42%" cy="32%" r="78%"><stop stop-color="#FFFDF8"/><stop offset=".66" stop-color="#FFF1DE"/><stop offset="1" stop-color="#F8DEBE"/></radialGradient></defs><rect x="4" y="4" width="92" height="92" rx="24" fill="url(#bao-bg)"/><path d="M50 34C70 34 79 48 79 62C79 78 65 84 50 84C35 84 21 78 21 62C21 48 30 34 50 34Z" fill="url(#bao-dough)" stroke="#EBD3B2" stroke-width="1.4"/><ellipse cx="50" cy="36.5" rx="6.5" ry="3.9" fill="#FCEED8" stroke="#EBD3B2"/><path d="M36 60Q41 52.5 46 60M54 60Q59 52.5 64 60" stroke="#3A302A" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M44 72Q50 77 56 72" stroke="#3A302A" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
 
-/** The isolated-world script. A short watchdog is for the fail-open test only. */
 export function takeoverOverlaySource(watchdogMs = WATCHDOG_MS): string {
   const ms = Number.isFinite(watchdogMs) && watchdogMs >= 200 ? Math.floor(watchdogMs) : WATCHDOG_MS;
   return `(() => {
@@ -455,16 +442,11 @@ export function takeoverOverlaySource(watchdogMs = WATCHDOG_MS): string {
 })()`;
 }
 
-/**
- * The notch Bao shows at the top of the agent's tab: black, the Bao face, "Bao", then `inner`.
- * The receipt's step player shows the same notch, so a change here changes both.
- */
 export function notchHtml(inner: string, chrome = false): string {
   const avatar = chrome ? `<button class="avatar" type="button">${MARK}</button>` : `<span class="avatar">${MARK}</span>`;
   return `<div class="notch"${chrome ? " hidden" : ""}>${avatar}<span class="name">Bao</span>${inner}</div>`;
 }
 
-/** The notch's look. Where it sits, and any motion, are up to the page. `scope` prefixes every rule, for a page with styles of its own. */
 export function notchCss(scope = ""): string {
   const at = (selector: string) => selector.split(",").map((part) => `${scope} ${part.trim()}`.trim()).join(", ");
   return `

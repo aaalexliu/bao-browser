@@ -1,5 +1,3 @@
-// Unix socket the native host dials. The token stays in a 0600 file the extension cannot read.
-
 import { randomBytes } from "node:crypto";
 import { prepareSocketPath } from "../unix-socket";
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
@@ -15,12 +13,9 @@ export interface ExtensionLink {
   socketPath: string;
   helloSerial: number;
   connected(): boolean;
-  /** The linked extension can open and drive Bao's grouped tabs. An older build cannot. */
   agentTabs(): boolean;
-  /** Calls the extension's tab relay. `done` runs before any frame that arrived after the reply. */
   relay(op: string, params: Record<string, unknown>, done: (error: Error | undefined, value?: unknown) => void, timeoutMs?: number): void;
   onRelayEvent(handler: (event: RelayEvent) => void): void;
-  /** Runs when the extension's native port drops or the link closes. */
   onDrop(handler: () => void): void;
   waitForHello(afterSerial: number, timeoutMs?: number): Promise<HelloMessage>;
   close(): Promise<void>;
@@ -57,7 +52,6 @@ export async function startExtensionLink(opts: {
   try {
     unlinkSync(socketPath);
   } catch {
-    /* fresh socket */
   }
   installNativeHost({
     home: opts.configHome || opts.home,
@@ -179,7 +173,6 @@ export async function startExtensionLink(opts: {
       try {
         chmodSync(socketPath, 0o600);
       } catch {
-        /* some platforms ignore chmod on sockets */
       }
       resolve();
     });
@@ -240,7 +233,6 @@ export async function startExtensionLink(opts: {
       try {
         unlinkSync(socketPath);
       } catch {
-        /* already gone */
       }
     },
   };

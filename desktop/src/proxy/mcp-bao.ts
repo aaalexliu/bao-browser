@@ -1,6 +1,3 @@
-// stdio MCP server. Screenshot, click, type, key, and read_tree go through
-// the macOS executor. Only Calculator and TextEdit are accepted.
-
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { baoVersion } from "../app/host/bundle";
@@ -349,7 +346,7 @@ export async function mcpBaoMain(): Promise<void> {
   await mkdir(work, { recursive: true });
   if (shotDir) await mkdir(shotDir, { recursive: true });
   if (ownedPath) {
-    try { Object.assign(owned, JSON.parse(await readFile(ownedPath, "utf8")) as Record<string, number>); } catch { /* new run */ }
+    try { Object.assign(owned, JSON.parse(await readFile(ownedPath, "utf8")) as Record<string, number>); } catch {}
   }
   process.stdin.on("data", (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);

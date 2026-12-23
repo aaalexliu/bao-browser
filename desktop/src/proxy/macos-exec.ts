@@ -1,6 +1,3 @@
-// macOS accessibility executor. A click coordinate is resolved with
-// AXUIElementCopyElementAtPosition, then performed with AXPress.
-
 import { createHash } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";

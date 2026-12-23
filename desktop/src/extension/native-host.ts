@@ -1,7 +1,3 @@
-// Chrome spawns this process. Stdin and stdout are length-prefixed frames.
-// The first socket frame is the auth token. The extension never sees it.
-// Logs go to stderr. Chrome treats stdout as the protocol.
-
 import { readFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { EXTENSION_ID, extensionOrigin } from "./protocol";
