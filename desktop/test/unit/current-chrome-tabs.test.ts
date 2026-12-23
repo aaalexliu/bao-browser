@@ -494,7 +494,7 @@ test("a popup opened by the popup a command opened is followed, and finish close
   const child = /\[([^\]]+)\] \(Bao task tab\) Nested B/.exec(listed)?.[1];
   assert.ok(child);
   assert.equal((await replyOf(f.proxy.execute("tab", ["t1"], { runId: f.proxy.activeRunId }))).results[0]!.exitCode, 0);
-  const { results: [back] } = await replyOf(f.proxy.execute("tab", [child!], { runId: f.proxy.activeRunId }));
+  const { results: [back] } = await replyOf(f.proxy.execute("tab", [child], { runId: f.proxy.activeRunId }));
   assert.equal(back!.exitCode, 0);
   assert.doesNotMatch(back!.stderr, /owner opened/);
   assert.equal(f.daemon.active, "popup-b");
@@ -586,7 +586,7 @@ test("tab new --json and tab t1 --json keep --json in the argv sent to the daemo
   assert.equal(f.daemon.active, "task");
   const switched = f.daemon.commands.find(entry => entry.command === "tab" && entry.args[0] === "t1" && entry.args.includes("--json"));
   assert.ok(switched, "tab t1 --json still requests JSON");
-  assert.ok(switched!.args.includes("--quiet"), "tab t1 keeps another flag the CLI accepts");
+  assert.ok(switched.args.includes("--quiet"), "tab t1 keeps another flag the CLI accepts");
   const { results: [madeUp] } = await replyOf(f.proxy.execute("tab", ["t1", "--json", "--made-up"], { runId: f.proxy.activeRunId }));
   assert.equal(madeUp!.exitCode, 0);
   const again = f.daemon.commands.filter(entry => entry.command === "tab" && entry.args[0] === "t1").at(-1)!;
@@ -814,7 +814,7 @@ async function assertOwnerKeeps(f: Awaited<ReturnType<typeof fixture>>, listed?:
   assert.doesNotMatch(shown, /Owner tab/);
   const id = f.daemon.tabIds.get("owner-new");
   assert.ok(id);
-  const { results: [refused] } = await replyOf(f.proxy.execute("tab", [id!], { runId: f.proxy.activeRunId }));
+  const { results: [refused] } = await replyOf(f.proxy.execute("tab", [id], { runId: f.proxy.activeRunId }));
   assert.equal(refused!.exitCode, 1);
   assert.equal(f.daemon.active, "task");
   assert.equal(f.sent.some(call => call.method === "Target.attachToTarget" && call.params.targetId === "owner-new"), false, "an owner tab does not get focus emulation");

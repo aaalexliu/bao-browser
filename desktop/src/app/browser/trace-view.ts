@@ -162,7 +162,7 @@ function callPanel(run: TraceRun, step: TraceStep, record: TraceRecord): string 
   const command = [step.native?.command, ...shownArgs(stepTitle(step), step.native)].filter(Boolean).join(" ");
   const took = typeof step.startedAt === "number" && typeof step.endedAt === "number" ? duration(step.endedAt - step.startedAt) : "";
   const waits = record?.waits.map((wait) => `${duration(wait.ms)} ${wait.for === "owner" ? "for the owner" : `for ${wait.for}`}`).join(", ");
-  const reads = record ? (["before", "after"] as const).flatMap((phase) => record.pages[phase] ? [`${duration(record.pages[phase]!.ms)} ${phase}`] : []).join(", ") : "";
+  const reads = record ? (["before", "after"] as const).flatMap((phase) => record.pages[phase] ? [`${duration(record.pages[phase].ms)} ${phase}`] : []).join(", ") : "";
   const target = record?.target;
   const box = target?.box ? `, box ${Math.round(target.box.x)}, ${Math.round(target.box.y)}, ${Math.round(target.box.width)} × ${Math.round(target.box.height)}` : "";
   const out = (step.native?.results || []).map((result) => result.stdout).join("").trim();

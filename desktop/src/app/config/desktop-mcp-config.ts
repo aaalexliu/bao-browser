@@ -217,7 +217,7 @@ export function editClaude(input: string, launcher: string): { text: string; exi
   if (bao && findNodeAtLocation(bao, ["url"])) throw new Error("The existing Bao entry uses a URL. Convert it to a local stdio entry manually first.");
   const env = bao && findNodeAtLocation(bao, ["env"]);
   if (env) {
-    const props = bao!.children!;
+    const props = bao.children!;
     const index = props.findIndex((prop) => prop.children?.[1] === env);
     const prop = props[index]!;
     const next = props[index + 1];

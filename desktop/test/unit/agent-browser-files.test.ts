@@ -33,7 +33,7 @@ test("a download whose name is taken gets the next free numbered name", async ()
     await writeFile(path.join(downloads, "statement.pdf"), "first");
     const second = await fileArgs("download", ["@e5", "statement.pdf"], downloads);
     assert.equal(second.saved, path.join(downloads, "statement (2).pdf"));
-    await writeFile(second.saved!, "second");
+    await writeFile(second.saved, "second");
     assert.equal((await fileArgs("download", ["@e5", "statement.pdf"], downloads)).saved, path.join(downloads, "statement (3).pdf"));
   } finally { await done(); }
 });

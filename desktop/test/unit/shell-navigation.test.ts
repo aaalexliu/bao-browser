@@ -245,7 +245,7 @@ test("the palette takes focus from the modal sidebar without a queued close stea
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const focus = await page.evaluate(() => {
         const field = document.querySelector("#palette-input");
-        const sidebar = document.querySelector("#sidebar-dialog") as HTMLDialogElement | null;
+        const sidebar = document.querySelector<HTMLDialogElement>("#sidebar-dialog");
         return {
           open: sidebar?.open === true,
           focused: field !== null && document.activeElement === field,

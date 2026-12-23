@@ -54,7 +54,7 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
       reopened = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
       const next = await readDevToolsActivePort(reopened.portFile);
       cdp = await sockets.connectCdp(next.port, next.browserPath);
-      const result = await cdp.send("Storage.getCookies") as { cookies: Array<{ name: string; value: string }> };
+      const result = await cdp.send<{ cookies: Array<{ name: string; value: string }> }>("Storage.getCookies");
       assert.ok(result.cookies.some((cookie) => cookie.name === "group_shutdown_probe" && cookie.value === "synthetic"), "persistent cookie must survive a group signal and relaunch");
     } finally {
       if (cdp?.isOpen) await cdp.send("Browser.close", {}, undefined, 3000).catch(() => undefined);

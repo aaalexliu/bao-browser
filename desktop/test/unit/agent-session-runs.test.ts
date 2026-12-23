@@ -183,8 +183,8 @@ test("an ended agent session receipt names its steps in words and marks the cut-
       step("command-4", "Read the page", "pending", { native: { command: "snapshot", args: [] } }),
     ];
     const saved = { workflowId: "agent-browser", kind: "capture", pageEngine: "agent-browser", status: "failed", steps } as const;
-    library.saveRun({ ...saved, id: "old-idle", at: 2, envelope: { status: "failed", reason: "Session ended without finish_task after 10 minutes of inactivity." } } as never);
-    library.saveRun({ ...saved, id: "old-closed", at: 1, envelope: { status: "failed", reason: "session_closed", ask: "The Bao session ended before the owner wait completed. This session cannot continue." } } as never);
+    library.saveRun({ ...saved, id: "old-idle", at: 2, envelope: { status: "failed", reason: "Session ended without finish_task after 10 minutes of inactivity." } });
+    library.saveRun({ ...saved, id: "old-closed", at: 1, envelope: { status: "failed", reason: "session_closed", ask: "The Bao session ended before the owner wait completed. This session cannot continue." } });
     const read = (id: string) => library.readRun(id) as unknown as RunSummary;
     const receiptFor = (id: string) => runReceipt(inspectRunView(library, { run_id: id }), "Browser session", read(id));
     const waited = receiptFor(recorded.id);

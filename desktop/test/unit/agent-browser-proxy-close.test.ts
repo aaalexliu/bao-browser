@@ -88,13 +88,13 @@ ${LIST_TARGETS}
   stateDir = await fs.readFile(stateMarker, "utf8");
   const remove = fs.rm;
   t.mock.method(fs, "rm", async (file: Parameters<typeof rm>[0], options: Parameters<typeof rm>[1]) => {
-    if (file === stateDir) assert.ok(daemon!.exitCode !== null || daemon!.signalCode !== null, "daemon must exit before its state is removed");
+    if (file === stateDir) assert.ok(daemon.exitCode !== null || daemon.signalCode !== null, "daemon must exit before its state is removed");
     return remove(file, options);
   });
   if (deny) {
     const kill = process.kill;
     t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | number) => {
-      if (pid === daemon!.pid && signal !== 0) throw Object.assign(new Error("fixture signal denied"), { code: "EPERM" });
+      if (pid === daemon.pid && signal !== 0) throw Object.assign(new Error("fixture signal denied"), { code: "EPERM" });
       return kill(pid, signal);
     });
     await assert.rejects(replyOf(proxy.execute("close", [], { runId: proxy.activeRunId })), (error: Error) => /^Bao could not clean up the browser session of run .+: fixture signal denied$/.test(error.message)

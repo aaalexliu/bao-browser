@@ -34,6 +34,7 @@ export default defineConfig([
       "@typescript-eslint/ban-ts-comment": ["error", {
         "ts-ignore": true, "ts-expect-error": true, "ts-nocheck": true, "ts-check": false,
       }],
+      "@typescript-eslint/no-unnecessary-type-assertion": "error",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       "no-duplicate-imports": ["error", { allowSeparateTypeImports: true }],
       "eqeqeq": ["error", "always", { null: "ignore" }],

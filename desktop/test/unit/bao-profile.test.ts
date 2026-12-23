@@ -699,7 +699,7 @@ if (args.includes('--json')) {
   const run = new Library(home).readRun(proxy.activeRunId!);
   assert.deepEqual(run.signInImports?.map(({ origin, found, cookies, storage }) => ({ origin, found, cookies, storage })),
     [{ origin: "https://news.example.test", found: 0, cookies: 0, storage: 0 }]);
-  assert.match(run.signInImports![0]!.error!, /^macOS blocked the app that started Bao from reading Chrome's data \(EACCES on /);
+  assert.match(run.signInImports[0]!.error!, /^macOS blocked the app that started Bao from reading Chrome's data \(EACCES on /);
 });
 
 test("without Chrome's profiles, an open that names no browser opens the Bao profile and says why, and a copy or a named profile stops", { timeout: scaledMs(60_000) }, async (t) => {

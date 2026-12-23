@@ -338,7 +338,7 @@ test("a Bao profile import skips a site on the purge list and says it ties its s
     chrome = await openBaoChromeForProxy({ sourceRoot, directory: "Profile 2", home, site: `${origin}/`, boundSites: ["bound.example"] });
     const skipped = `Sign-in import for ${origin} from Chrome profile "Profile 2": skipped, because this site ties its sign-in to your Chrome.`;
     assert.deepEqual(chrome.signIn, { origin, found: 0, cookies: 0, storage: 0, bound: true });
-    assert.equal(signInLine(chrome.signIn!, "Profile 2"), skipped);
+    assert.equal(signInLine(chrome.signIn, "Profile 2"), skipped);
     assert.equal(existsSync(path.join(baoAgentProfileDir(home), "Default", "IndexedDB")), false, "the import did not copy IndexedDB");
     assert.deepEqual(await chrome.importLogin(`${origin}/account`), { origin, found: 0, cookies: 0, storage: 0, bound: true });
   } finally {

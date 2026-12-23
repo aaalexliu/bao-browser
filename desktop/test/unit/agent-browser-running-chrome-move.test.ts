@@ -492,7 +492,7 @@ test("a route move whose native open times out leaves a failed open and the run 
   const open = (run.steps as RecordedAgentBrowserCommand[]).find((step) => step.status === "failed" && step.native.command === "open");
   assert.equal(open?.status, "failed");
   assert.match(open?.reason ?? "", /navigation timed out/);
-  assert.match((await readStepRecord(h.home, run.id, open!.id)).error ?? "", /navigation timed out/);
+  assert.match((await readStepRecord(h.home, run.id, open.id)).error ?? "", /navigation timed out/);
   assert.notEqual(run.status, "passed");
 });
 
@@ -631,7 +631,7 @@ test("a wait retry keeps the wait and records a passed route open", { timeout: s
   assert.equal(wait?.why, why);
   assert.notEqual(route.id, wait?.id);
   assert.equal(route.status, "passed");
-  assert.equal((await readStepRecord(h.home, run.id, wait!.id)).why, why);
+  assert.equal((await readStepRecord(h.home, run.id, wait.id)).why, why);
   assert.equal((await readStepRecord(h.home, run.id, route.id)).status, "passed");
   assert.ok(route.afterShot, route.afterShotError);
 });
@@ -648,7 +648,7 @@ test("a snapshot route move that times out keeps the snapshot and a failed open"
   const run = new Library(h.home).listRuns()[0]!;
   const open = (run.steps as RecordedAgentBrowserCommand[]).find((step) => step.status === "failed" && step.native.command === "open");
   assert.match(open?.reason ?? "", /navigation timed out/);
-  assert.equal((await readStepRecord(h.home, run.id, snapshot!.id)).command, "snapshot");
+  assert.equal((await readStepRecord(h.home, run.id, snapshot.id)).command, "snapshot");
   assert.match((await readStepRecord(h.home, run.id, open!.id)).error ?? "", /navigation timed out/);
   assert.notEqual(run.status, "passed");
 });

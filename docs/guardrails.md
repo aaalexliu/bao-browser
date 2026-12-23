@@ -85,12 +85,12 @@ not belong in this job.
 
 ## Typed lint
 
-`eslint.config.mjs` enables the report's 20 correctness rules on TypeScript in
-`desktop/src`, `desktop/test`, `extension/src`, and `shared`.
-It uses the two product tsconfigs. The desktop project includes
-all shared files, even those no product imports yet. It excludes dependencies and generated
-output. It adds no formatting or
-assertion rules. JavaScript and HTML-embedded scripts are not typed-lint
+`eslint.config.mjs` enables correctness rules on TypeScript in `desktop/src`,
+`desktop/test`, `extension/src`, and `shared`. It uses the two product
+tsconfigs. The desktop project includes all shared files, even those no product
+imports yet. It excludes dependencies and generated output. It adds no
+formatting rules. `no-unnecessary-type-assertion` rejects an `as` or `!` that
+changes nothing. JavaScript and HTML-embedded scripts are not typed-lint
 coverage in this first step.
 
 Only package-qualified `node:test` registration calls (`test`, `it`, `describe`,
@@ -225,8 +225,8 @@ fail the job.
 Both projects enable `noFallthroughCasesInSwitch`, `noUnusedLocals`,
 `noUnusedParameters`, `noImplicitReturns`, `noUncheckedIndexedAccess`, and
 `exactOptionalPropertyTypes`. The desktop project (`tsconfig.desktop.json`) also
-enables `noImplicitOverride`. Broad assertion cleanup, source-wide formatting,
-the run store rewrite, and Rust lint remain out of this step.
+enables `noImplicitOverride`. Source-wide formatting, the run store rewrite, and
+Rust lint remain out of this step.
 
 With `exactOptionalPropertyTypes`, `name?: string` means the key may be missing,
 not that it may hold `undefined`. When a value may be missing, leave the key out

@@ -321,7 +321,7 @@ test("each step keeps the page before and after, one archive per page, and the e
     assert.equal((opened.ax as { nodes: unknown[] }).nodes.length, 1);
     const archive = open.page?.after && "mhtml" in open.page.after ? open.page.after.mhtml : undefined;
     assert.equal(archive, "steps/command-1.after.mhtml.gz");
-    assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, archive!))).toString("utf8"), "MHTML http://127.0.0.1/");
+    assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, archive))).toString("utf8"), "MHTML http://127.0.0.1/");
 
     const read = await readStepRecord(home, runId, "command-2");
     const readBefore = await pageFile(home, runId, read.page?.before);
@@ -385,14 +385,14 @@ test("each hash route keeps its own MHTML archive", async (t) => {
     const statements = await readStepRecord(home, runId, "command-1");
     const statementsArchive = statements.page?.after && "mhtml" in statements.page.after ? statements.page.after.mhtml : undefined;
     assert.equal(statementsArchive, "steps/command-1.after.mhtml.gz");
-    assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, statementsArchive!))).toString("utf8"), "MHTML http://127.0.0.1/#/statements");
+    assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, statementsArchive))).toString("utf8"), "MHTML http://127.0.0.1/#/statements");
 
     f.page.url = "http://127.0.0.1/#/upload";
     await replyOf(f.proxy.execute("snapshot", [], { runId }));
     const upload = await readStepRecord(home, runId, "command-2");
     const uploadArchive = upload.page?.before && "mhtml" in upload.page.before ? upload.page.before.mhtml : undefined;
     assert.equal(uploadArchive, "steps/command-2.before.mhtml.gz", "a different fragment is a different page");
-    assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, uploadArchive!))).toString("utf8"), "MHTML http://127.0.0.1/#/upload");
+    assert.equal(gunzipSync(await readFile(path.join(home, "runs", runId, uploadArchive))).toString("utf8"), "MHTML http://127.0.0.1/#/upload");
 
     await replyOf(f.proxy.execute("snapshot", [], { runId }));
     const again = await readStepRecord(home, runId, "command-3");

@@ -38,8 +38,8 @@ test("a receipt leads with what got done beside a smaller last page, above a ste
       mkdirSync(shots, { recursive: true });
       await page.screenshot({ path: path.join(shots, "page.png") });
     }
-    app.library.saveRun(recorded("short", 3) as never);
-    app.library.saveRun(recorded("long", 40) as never);
+    app.library.saveRun(recorded("short", 3));
+    app.library.saveRun(recorded("long", 40));
     await page.goto(`http://127.0.0.1:${app.port}/`);
 
     await page.locator('[data-open-run="long"]').click();
@@ -96,7 +96,7 @@ test("an open receipt stays in place when another run changes the state", { time
     for (let n = 0; n < count; n++) await page.waitForResponse((response) => new URL(response.url()).pathname === "/api/state");
   };
   try {
-    app.library.saveRun(recorded("open", 40) as never);
+    app.library.saveRun(recorded("open", 40));
     await page.goto(`http://127.0.0.1:${app.port}/`);
     await page.locator('[data-open-run="open"]').click();
     await page.locator("#run-receipt").waitFor();
@@ -110,7 +110,7 @@ test("an open receipt stays in place when another run changes the state", { time
     });
     assert.ok(scrolled > 0, "the pane scrolls");
 
-    app.library.saveRun(recorded("another", 2) as never);
+    app.library.saveRun(recorded("another", 2));
     await page.locator('[data-open-run="another"]').waitFor();
     await statePolls(2);
     assert.deepEqual(await page.evaluate(() => ({
@@ -170,11 +170,11 @@ test("the player steps through a run by itself, and the step list follows it", {
     await page.goto(`http://127.0.0.1:${app.port}/fixture`);
     await page.screenshot({ path: path.join(shots, "shot-1.png") });
     for (let n = 2; n <= 40; n++) copyFileSync(path.join(shots, "shot-1.png"), path.join(shots, `shot-${n}.png`));
-    app.library.saveRun(recorded("long", 40, (n) => n === 5 ? undefined : `shot-${n}.png`) as never);
+    app.library.saveRun(recorded("long", 40, (n) => n === 5 ? undefined : `shot-${n}.png`));
     await page.goto(`http://127.0.0.1:${app.port}/`);
     await page.locator('[data-open-run="long"]').click();
     await page.locator("#receipt-player").waitFor();
-    await page.waitForFunction(() => (document.querySelector(".receipt-proof img") as HTMLImageElement | null)?.naturalWidth);
+    await page.waitForFunction(() => document.querySelector<HTMLImageElement>(".receipt-proof img")?.naturalWidth);
 
     await page.waitForTimeout(scaledMs(1_600));
     const waiting = await playerNow(page);
@@ -186,13 +186,13 @@ test("the player steps through a run by itself, and the step list follows it", {
     await page.locator("#receipt-player").evaluate((node) => node.scrollIntoView());
     const pageScroll = (await playerNow(page)).pageScroll;
     assert.ok(pageScroll > 0);
-    await page.waitForFunction(() => Number(document.querySelector("#player-count")!.textContent!.split(" / ")[0]) >= 3);
+    await page.waitForFunction(() => Number(document.querySelector("#player-count")!.textContent.split(" / ")[0]) >= 3);
     const early = await playerNow(page);
-    const at = step(early.count!);
+    const at = step(early.count);
     assert.equal(early.toggle, "Pause", "in view, it plays by itself");
     assert.deepEqual([early.picture, early.current, early.chapter, early.line], [at === 5 ? "" : `shot-${at}.png`, [at], `Page ${Math.ceil(at / 2)}`, `Clicked "Row ${at}"`], "the picture, the caption and the one highlighted row are the same step");
 
-    await page.waitForFunction(() => Number(document.querySelector("#player-count")!.textContent!.split(" / ")[0]) >= 14);
+    await page.waitForFunction(() => Number(document.querySelector("#player-count")!.textContent.split(" / ")[0]) >= 14);
     await page.waitForTimeout(scaledMs(250));
     const later = await playerNow(page);
     assert.ok(later.listScroll > 0, "the list scrolled with the player");
@@ -203,7 +203,7 @@ test("the player steps through a run by itself, and the step list follows it", {
     await page.mouse.wheel(0, -150);
     await page.waitForTimeout(scaledMs(500));
     const browsing = await playerNow(page);
-    await page.waitForFunction((from) => Number(document.querySelector("#player-count")!.textContent!.split(" / ")[0]) >= from + 3, step(browsing.count!));
+    await page.waitForFunction((from) => Number(document.querySelector("#player-count")!.textContent.split(" / ")[0]) >= from + 3, step(browsing.count));
     assert.equal((await playerNow(page)).listScroll, browsing.listScroll, "the reader's own scrolling of the list stops it from following");
 
     await page.locator("#player-toggle").click();
@@ -240,7 +240,7 @@ test("the player steps through a run by itself, and the step list follows it", {
     assert.equal((await playerNow(page)).count, "40 / 40", "it stops on the last step");
 
     await page.locator("#player-toggle").click();
-    await page.waitForFunction(() => { const n = Number(document.querySelector("#player-count")!.textContent!.split(" / ")[0]); return n >= 2 && n < 10; });
+    await page.waitForFunction(() => { const n = Number(document.querySelector("#player-count")!.textContent.split(" / ")[0]); return n >= 2 && n < 10; });
     assert.equal((await playerNow(page)).toggle, "Pause", "Play on the last step starts again from the first");
 
     await page.locator("#player-toggle").click();
@@ -250,7 +250,7 @@ test("the player steps through a run by itself, and the step list follows it", {
     await page.locator("#run-receipt .receipt-recorded-status").filter({ hasText: "Recorded as failed" }).waitFor();
     assert.deepEqual([(await playerNow(page)).count, (await playerNow(page)).toggle], [held.count, "Play"], "a redraw of the open receipt keeps the player on its step");
 
-    app.library.saveRun(recorded("other", 2) as never);
+    app.library.saveRun(recorded("other", 2));
     await page.locator('[data-open-run="other"]').click();
     await page.locator("#run-receipt h2").filter({ hasText: "Run of 2" }).waitFor();
     await page.locator('[data-open-run="long"]').click();
@@ -276,7 +276,7 @@ test("steps with no picture show the last picture before them, or the run's firs
     await page.screenshot({ path: path.join(shots, "shot-3.png") });
     copyFileSync(path.join(shots, "shot-3.png"), path.join(shots, "shot-6.png"));
     // Steps 1, 2, 4 and 5 kept no picture.
-    app.library.saveRun(recorded("gaps", 6, (n) => n === 3 || n === 6 ? `shot-${n}.png` : undefined) as never);
+    app.library.saveRun(recorded("gaps", 6, (n) => n === 3 || n === 6 ? `shot-${n}.png` : undefined));
     await page.goto(`http://127.0.0.1:${app.port}/`);
     await page.locator('[data-open-run="gaps"]').click();
     await page.locator("#receipt-player").evaluate((node) => node.scrollIntoView());
@@ -315,7 +315,7 @@ test("with reduced motion the player does not start by itself", { timeout: scale
     mkdirSync(shots, { recursive: true });
     await page.goto(`http://127.0.0.1:${app.port}/fixture`);
     await page.screenshot({ path: path.join(shots, "page.png") });
-    app.library.saveRun(recorded("calm", 6) as never);
+    app.library.saveRun(recorded("calm", 6));
     await page.goto(`http://127.0.0.1:${app.port}/`);
     await page.locator('[data-open-run="calm"]').click();
     await page.locator("#receipt-player").evaluate((node) => node.scrollIntoView());

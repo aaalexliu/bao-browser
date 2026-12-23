@@ -284,7 +284,7 @@ test("one batch --bail call records each of its commands as its own step", { ski
     assert.equal(lines[0], "Ran 1 of 2 commands in one call, then stopped.");
     assert.ok(lines.includes(`1. Could not find "Delete place" (button).`), JSON.stringify(lines));
     assert.ok(lines.includes("Not run: get title."), JSON.stringify(lines));
-    assert.equal((f.library.listRuns().find((candidate) => candidate.status === "recording")!.steps as unknown[]).length, 7, "the failed find is step 7, and the command --bail skipped records no step");
+    assert.equal(f.library.listRuns().find((candidate) => candidate.status === "recording")!.steps.length, 7, "the failed find is step 7, and the command --bail skipped records no step");
   } finally {
     await client.close();
     await f.cleanup();
