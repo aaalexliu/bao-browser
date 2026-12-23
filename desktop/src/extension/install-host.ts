@@ -1,5 +1,3 @@
-// Per-user native host manifest. Chrome pins allowed_origins to this extension, so a page cannot open the pipe.
-
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import path from "node:path";
@@ -26,7 +24,6 @@ export function defaultConfigHome(): string {
   return homedir();
 }
 
-/** The packaged host script lives at Contents/Resources/bao/src/extension/native-host.js. */
 export function appHostScript(fromDir: string): string | undefined {
   let dir = path.resolve(fromDir);
   for (let i = 0; i < 10; i += 1) {
@@ -41,11 +38,6 @@ export function appHostScript(fromDir: string): string | undefined {
   return undefined;
 }
 
-/**
- * Chrome looks up the host under the user config dir, not under an arbitrary
- * --user-data-dir. A proof that sets HOME also passes that home here, and
- * may pass the profile dir as an extra so both lookup paths are covered.
- */
 export function installNativeHost(opts: {
   home: string;
   socketPath: string;

@@ -98,7 +98,6 @@ export interface SavedContext {
 type ValuePolicy = { secret?: boolean; choice?: boolean; columns?: Set<string>; arguments?: boolean };
 type StepScope = { names: Set<string>; row: boolean; secret: boolean };
 
-/** What scrubSaved returns for T: any value below the top may come back as STRIPPED_SECRET. A secret table column strips whole cells, booleans and objects included. */
 export type Scrubbed<T> = { [K in keyof T]: Scrubbed<T[K]> | typeof STRIPPED_SECRET };
 
 export function scrubSaved<T>(value: T, context: SavedContext = {}): Scrubbed<T> {

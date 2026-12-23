@@ -1,6 +1,3 @@
-// Manifest V3 service worker. An open native port keeps it alive.
-// The desktop relay drives Bao's own tabs through it for a CDP client: Running Chrome through the extension.
-
 import { performRelay, releaseAll, startAgentTabs } from "./agent-tabs";
 
 const HOST = "com.bao.desktop";
@@ -17,7 +14,6 @@ function post(message: unknown): void {
   try {
     port?.postMessage(message);
   } catch {
-    /* the host is gone; the desktop sees the drop */
   }
 }
 
@@ -31,7 +27,6 @@ function connect(resumed: boolean): void {
   }
   port.onMessage.addListener((message) => {
     const body = message as { type?: string; id?: string };
-    // Relay calls drive Bao's own tabs for a CDP client. They are not stored: a lost call fails with its client.
     if (body?.type === "relay" && body.id) {
       const id = body.id;
       performRelay(body as Record<string, unknown>).then(

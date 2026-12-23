@@ -6,7 +6,6 @@ import type { PageStateEntry } from "./step-page";
 export const STEP_RECORD_SCHEMA = "bao.step-record/v1";
 const WHY_LIMIT = 500;
 
-/** One HAR 1.2 log as agent-browser or Playwright writes it. Fields we do not read stay as the tool wrote them. */
 export interface HarLog {
   log: {
     version: string;
@@ -26,7 +25,6 @@ export interface StepWait {
   ms: number;
 }
 
-/** The element a click, fill, upload or download named: its ref or selector, role and name from the latest snapshot (or, for a selector, from Chrome's accessibility tree), and its CDP box. */
 export interface StepTarget {
   ref: string;
   role?: string;
@@ -47,11 +45,8 @@ export interface StepNetworkRecord {
   waits: StepWait[];
   network: { entries: HarEntry[] };
   target?: StepTarget;
-  /** Page reads taken just before the step started and just after it ended. */
   page?: { before?: PageStateEntry; after?: PageStateEntry };
-  /** agent-browser's `console` result at step end, as its `batch --json` returned it. */
   console?: unknown;
-  /** agent-browser's `errors` result at step end, as its `batch --json` returned it. */
   errors?: unknown;
 }
 
@@ -60,7 +55,6 @@ export interface StepPageLog {
   errors: unknown;
 }
 
-/** One native `batch --json`: `console`, `console --clear`, `errors`, `errors --clear`. The stored values are the two reads. Pinned 0.41.0 ignores `errors --clear`. */
 export const PAGE_LOG_BATCH = ["--json", "console", "console --clear", "errors", "errors --clear"];
 
 export function parsePageLog(stdout: string): StepPageLog {
@@ -76,7 +70,6 @@ export function stepWhy(value: unknown): string | undefined {
   return trimmed.slice(0, WHY_LIMIT);
 }
 
-/** How long the step ran, and the thing it waited on. */
 export function stepWait(command: string, startedAt: number, endedAt: number): StepWait {
   const ms = Math.max(0, endedAt - startedAt);
   if (command === "wait_for_owner") return { for: "owner", ms };
@@ -95,11 +88,6 @@ export function runHarPath(home: string, runId: string): string {
   return path.join(runRecordDir(home, runId), "run.har");
 }
 
-/**
- * Assigns each entry to the latest step that had already started. An entry before every step
- * stays on the first step. An entry with no parseable time stays in run.har and is assigned to no step.
- * CDP wall time and the step clock can disagree by a few milliseconds; that can put a boundary request on the previous step.
- */
 export function assignEntries<T extends { startedDateTime?: string }>(
   entries: readonly T[],
   steps: readonly { id: string; startedAt: number }[],
@@ -120,7 +108,6 @@ export function assignEntries<T extends { startedDateTime?: string }>(
   return out;
 }
 
-/** Keeps the first log's creator and version and concatenates entries. Used only when a route move produced two files. */
 export function mergeHar(parts: readonly HarLog[]): HarLog {
   const first = parts[0];
   if (!first) throw new Error("no HAR to merge");
@@ -138,7 +125,6 @@ export async function readStepRecord(home: string, runId: string, stepId: string
   return JSON.parse(raw.toString("utf8")) as StepNetworkRecord;
 }
 
-/** Writes the parsed logs as one HAR. A second file, from a route move, is concatenated. */
 export async function writeRunHar(home: string, runId: string, parts: readonly HarLog[]): Promise<void> {
   if (!parts.length) return;
   const dest = runHarPath(home, runId);
@@ -146,11 +132,6 @@ export async function writeRunHar(home: string, runId: string, parts: readonly H
   await writeFile(dest, JSON.stringify(mergeHar(parts)));
 }
 
-/**
- * Parses one tool HAR. agent-browser writes `_resourceType` in CDP's capitalized form (`Fetch`, `XHR`);
- * Chrome DevTools exports and imports it lowercase (`fetch`, `xhr`) and files an unknown value under the wrong type,
- * so its Fetch/XHR filter shows nothing. Each entry gets the lowercase form.
- */
 export function parseHar(raw: Buffer): HarLog {
   const parsed = JSON.parse(raw.toString("utf8")) as HarLog;
   if (!parsed?.log || !Array.isArray(parsed.log.entries)) throw new Error("HAR has no log.entries");

@@ -111,6 +111,14 @@ not identify a source line. Replacing an old error with a new one in the same
 file/rule can fit the old budget. New files get no budget. This is a migration
 gate, not a claim that every changed line is safe.
 
+## No comments
+
+`bao/no-comments`, a local rule in `eslint.config.mjs`, reports every comment,
+doc blocks included, with no exceptions. Say what the code does in a name or a
+type. Say why in a test's title, or in the README of the folder that holds the
+file: an incident, a limit, a trap. Do not move a comment into a string. Files
+outside typed lint keep theirs; three of them need `// @ts-check`.
+
 ## Import ownership
 
 `.dependency-cruiser.cjs` separates desktop and the desktop-connected extension.

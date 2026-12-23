@@ -55,6 +55,17 @@ test("typed lint rejects a new floating promise, keeps node:test registration sa
   expect(f.tool("eslint", [file, "--prune-suppressions"]), 0);
 });
 
+test("lint rejects every comment, with no exception for doc blocks or tool directives, and leaves strings alone", (t) => {
+  const f = fixture(t);
+  const file = "shared/check.ts";
+  for (const comment of ["// note", "/** Doc block. */", "/* aside */", "// eslint-disable-next-line", "// @ts-check"]) {
+    f.write(file, `${comment}\nexport const value = 1;\n`);
+    expect(f.tool("eslint", [file]), 1, /no-comments/);
+  }
+  f.write(file, 'export const link = "https://example.test/*";\n');
+  expect(f.tool("eslint", [file]), 0);
+});
+
 test("graph gate rejects runtime and type-only cross-product imports and runtime cycles", (t) => {
   const f = fixture(t);
   const ownership = ["desktop/src", "extension/src", "--config", ".dependency-cruiser.cjs"];

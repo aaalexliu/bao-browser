@@ -1,6 +1,3 @@
-// The actions `bao mcp-ax` asks the macOS executor to perform, and what an
-// observation returns. The executor is the only thing that hit-tests or clicks.
-
 export interface DomSnap {
   tag: string;
   id: string;

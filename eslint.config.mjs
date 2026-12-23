@@ -1,6 +1,16 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
+const noComments = {
+  create: (context) => ({
+    Program() {
+      for (const { loc } of context.sourceCode.getAllComments()) {
+        context.report({ loc, message: "Say this in a name, a type, a test's title or the folder's README, not in a comment." });
+      }
+    },
+  }),
+};
+
 export default defineConfig([
   globalIgnores([
     "**/node_modules/**", "**/dist/**", "**/out/**",
@@ -47,5 +57,16 @@ export default defineConfig([
       "valid-typeof": "error",
       "no-loss-of-precision": "error",
     },
+  },
+  {
+    files: [
+      "desktop/src/extension/**/*.ts",
+      "desktop/src/proxy/**/*.ts",
+      "desktop/src/recording/**/*.ts",
+      "extension/src/**/*.ts",
+      "shared/**/*.ts",
+    ],
+    plugins: { bao: { rules: { "no-comments": noComments } } },
+    rules: { "bao/no-comments": "error" },
   },
 ]);

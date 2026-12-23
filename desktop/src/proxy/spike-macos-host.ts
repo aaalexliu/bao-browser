@@ -1,6 +1,3 @@
-// Process and artifact helpers for the macOS spike.
-// Only apps this process launched are quit. Temp files it created are removed.
-
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -72,7 +69,6 @@ async function pidsOf(name: string): Promise<number[]> {
   return stdout.split("\n").map((s) => Number(s.trim())).filter((n) => n > 0);
 }
 
-/** Launch only when the app is not already running. Returns the pid we own. */
 export async function launchIfDown(app: string, processName: string): Promise<number | null> {
   const before = await pidsOf(processName);
   if (before.length > 0) return null;

@@ -1,7 +1,3 @@
-// CDP for Bao's tabs in the owner's own Chrome, driven by the extension through chrome.debugger.
-// A client connects to ws://127.0.0.1:<app port>/devtools/browser/<lease>. A lease is one run: it sees only the tabs
-// its clients created and the popups those tabs opened. The owner's tabs are not in any lease.
-
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
@@ -24,9 +20,7 @@ function sessionId(): string {
 }
 
 export interface CdpRelay {
-  /** Takes an HTTP upgrade for a lease path. Returns false for any other path. */
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean;
-  /** True while a run holds a lease. Its connection ends when this process does. */
   driving(): boolean;
   close(): void;
 }
@@ -110,7 +104,6 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
         const version = /Chrome\/([\d.]+)/.exec(userAgent)?.[1] ?? "0";
         return { protocolVersion: "1.3", product: `Chrome/${version}`, revision: "", userAgent, jsVersion: "" };
       }
-      // Downloads keep the owner's settings, and Bao never grants a site permission in his profile.
       case "Browser.setDownloadBehavior":
       case "Browser.grantPermissions":
         return {};
@@ -157,7 +150,6 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
         dropTab(tab);
         return { success: true };
       }
-      // The owner keeps his active tab. Bao.showTab opens the group for a handoff, or brings a tab to the front when he asks.
       case "Target.activateTarget":
         byTarget(lease, params.targetId);
         return {};
@@ -207,10 +199,7 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
       reply({ result: {} });
       return;
     }
-    // A background tab needs focus emulation to paint and take input. A client cannot turn it off.
     const forwarded = message.method === "Emulation.setFocusEmulationEnabled" ? { enabled: true } : params;
-    // The callback runs before any later frame, so the reply keeps its place among the tab's events. A page command
-    // can wait a long time, as it can on Chrome's own port; the limit only frees a call the extension never answers.
     link.relay("send", { tabId: route.tab.tabId, ...(route.child ? { sessionId: route.child } : {}), method: message.method, params: forwarded },
       (error, value) => error ? fail(new Error(cdpMessage(error.message))) : reply({ result: value ?? {} }), 600_000);
   }
@@ -241,7 +230,6 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
     } else if (relayEvent.kind === "removed") {
       dropTab(tab);
     } else {
-      // Cancel on Chrome's debugging bar stops this run. The extension already gave its tabs to the owner.
       for (const held of [...tab.lease.tabs.values()]) dropTab(held);
       endLease(tab.lease);
     }
@@ -268,13 +256,11 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
     };
     socket.on("data", take);
     socket.on("error", () => socket.destroy());
-    // The HTTP server keeps sockets half open, so a client that leaves sends only an end.
     socket.on("end", () => socket.destroy());
     socket.once("close", () => {
       lease.clients.delete(client);
       if (lease.clients.size) return;
       leases.delete(lease.id);
-      // Nobody drives this run any more. Its open tabs become the owner's.
       const left = [...lease.tabs.values()];
       for (const tab of left) dropTab(tab);
       if (left.length) link.relay("release", { tabIds: left.map((tab) => tab.tabId) }, () => undefined);
@@ -301,7 +287,6 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
       connect(socket, head, lease);
       return true;
     },
-    // A lease leaves the map once its last connection closes.
     driving: () => leases.size > 0,
     close() {
       for (const lease of [...leases.values()]) endLease(lease);
@@ -309,7 +294,6 @@ export function createCdpRelay(link: ExtensionLink): CdpRelay {
   };
 }
 
-/** chrome.debugger rejects with the protocol error as JSON text. A CDP client wants its message. */
 function cdpMessage(text: string): string {
   try {
     const parsed = JSON.parse(text) as { message?: unknown };
