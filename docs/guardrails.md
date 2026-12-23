@@ -140,7 +140,7 @@ imports do not cover HTTP calls, subprocess links, or dynamically built paths.
 ## Secrets
 
 The `secrets` gate runs `npm run secrets:check`: gitleaks over every commit
-`HEAD` reaches, with inline `gitleaks:allow` comments ignored. It needs
+`HEAD` reaches, and over what each merge added while resolving conflicts, with inline `gitleaks:allow` comments ignored. It needs
 `gitleaks` on `PATH`; CI downloads a pinned release and checks its hash. It
 fails on a shallow clone and when gitleaks cannot read the history, because
 gitleaks itself reports "no leaks found" then.
