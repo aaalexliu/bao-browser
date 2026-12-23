@@ -131,7 +131,7 @@ test("an open receipt stays in place when another run changes the state", { time
 });
 
 /** What the player shows now, read in one pass so the parts belong to the same step. */
-async function playerNow(page: import("playwright-core").Page) {
+async function playerNow(page: import("playwright").Page) {
   return page.evaluate(() => {
     const list = document.querySelector<HTMLElement>(".receipt-list")!;
     const current = [...list.querySelectorAll<HTMLElement>("li.current")];

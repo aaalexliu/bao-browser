@@ -1,6 +1,6 @@
 // Structural reads of a v4 step. Shared secret scanning cannot import desktop.
 
-export interface StepLocatorRead {
+interface StepLocatorRead {
   kind: string;
   value?: string;
   role?: string;
@@ -67,7 +67,7 @@ function inputOn(step: StepRead): string | undefined {
   }
 }
 
-export function stepLiteral(step: StepRead): string | undefined {
+function stepLiteral(step: StepRead): string | undefined {
   switch (step.action) {
     case "type":
     case "select":
@@ -98,10 +98,3 @@ export function targetRole(target: StepTargetRead | undefined): string | undefin
   return locator?.role || target?.hint?.role;
 }
 
-/** A css locator is an element id only when it is a single id selector, not a path that starts with #. */
-export function idFromCss(value: string | undefined): string | undefined {
-  if (!value?.startsWith("#")) return undefined;
-  const body = value.slice(1).replace(/\\(.)/g, "$1");
-  if (!body || /[\s>+~.\[:]/.test(body)) return undefined;
-  return body;
-}

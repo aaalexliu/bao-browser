@@ -3,28 +3,28 @@
 // bot_wall and login_wall stop the run. clutter is dismissed once.
 // changed is the only class that may heal.
 
-export type PageClassName = "bot_wall" | "login_wall" | "clutter" | "changed";
+type PageClassName = "bot_wall" | "login_wall" | "clutter" | "changed";
 
-export interface PageEvidence {
+interface PageEvidence {
   source: "dom" | "iframe" | "header" | "cookie" | "title" | "text" | "status" | "url";
   detail: string;
 }
 
-export interface CloseControl {
+interface CloseControl {
   text?: string;
   testId?: string;
   role?: string;
   name?: string;
 }
 
-export interface PageResponse {
+interface PageResponse {
   url?: string;
   method?: string;
   status?: number;
   headers?: { name: string; value: string }[];
 }
 
-export interface PageNode {
+interface PageNode {
   role?: string;
   text?: string;
   name?: string;
@@ -83,13 +83,6 @@ export function isLoginUrl(url: string): boolean {
   }
 }
 
-
-export function isPasswordIdentity(node: PageNode | undefined): boolean {
-  if (!node) return false;
-  if (node.role === "password" || node.nameAttr === "password" || node.id === "password") return true;
-  const named = `${node.name || ""} ${node.label || ""}`;
-  return node.role === "textbox" && /password/i.test(named);
-}
 
 export function classifyPage(input: PageSignals): PageClassDecision {
   const bot = botWall(input);
@@ -354,13 +347,3 @@ function clip(value: string, max = 140): string {
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 
-export interface PageMarkerDump {
-  url: string;
-  title: string;
-  texts: string[];
-  iframeSrcs: string[];
-  markers: string[];
-  widgets: { src?: string; w: number; h: number }[];
-  hasPassword: boolean;
-  closes: CloseControl[];
-}

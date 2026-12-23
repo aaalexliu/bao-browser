@@ -8,7 +8,7 @@ import { mcpLauncher } from "../host/bundle";
 import { applyTarget, defaultProbe, detectTargets, RESTART, type Probe, type TargetId } from "./setup";
 
 /** `other`: the agent starts a different bao-mcp, such as another copy of Bao.app. */
-export type AgentState = "connected" | "other" | "found" | "missing";
+type AgentState = "connected" | "other" | "found" | "missing";
 
 export interface AgentRow {
   id: TargetId;

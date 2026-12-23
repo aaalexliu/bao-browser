@@ -13,7 +13,7 @@
  */
 export const CODEX_TOOL_TIMEOUT_SEC = 180;
 
-export class CodexConfigError extends Error {
+class CodexConfigError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "CodexConfigError";
@@ -47,7 +47,7 @@ export function codexServerBlock(command: string): string {
   return `[mcp_servers.bao]\n${ownedLines(command)}`;
 }
 
-export function tomlString(value: string): string {
+function tomlString(value: string): string {
   let out = "\"";
   for (const ch of value) {
     const code = ch.codePointAt(0) ?? 0;

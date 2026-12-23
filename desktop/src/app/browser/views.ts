@@ -131,17 +131,6 @@ function glyph(action: string | undefined): string {
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${d || ""}"/></svg>`;
 }
 
-export function statusLegend(): string {
-  const items = [
-    ["passed", "Passed"],
-    ["healed", "Healed"],
-    ["provisional", "Provisional"],
-    ["paused", "Needs you"],
-    ["failed", "Failed"],
-  ];
-  return `<div class="legend">${items.map(([kind, label]) => `<span><i class="swatch ${kind}"></i> ${label}</span>`).join("")}</div>`;
-}
-
 export function icon(name: string): string {
   if (name === "warning") return `<svg class="ico" viewBox="0 0 14 14" aria-hidden="true"><path d="M6.13 1.5a1 1 0 0 1 1.74 0l5.6 9.95a1 1 0 0 1-.87 1.5H1.4a1 1 0 0 1-.87-1.5Z" fill="currentColor"/><path d="M7 5v3.2" fill="none" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="10.4" r=".9" fill="var(--bg)"/></svg>`;
   if (name === "back" || name === "chevron") return `<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${name === "back" ? "M10 3 5 8l5 5" : "m6 3.5 4.5 4.5L6 12.5"}"/></svg>`;
@@ -626,10 +615,6 @@ export function networkPane(lines: NetworkLine[] | undefined, stepId?: string): 
     return `<li>${esc([when, line.status ?? "", line.method || ""].filter((part) => part !== "").join(" "))} ${esc(line.url)}</li>`;
   }).join("");
   return `${note}<ol id="network-log">${rows}</ol>`;
-}
-
-export function notices(items: { id?: string; title?: string; body?: string }[]): string {
-  return items.map((item) => `<div class="toast" data-notice="${esc(item.id || item.title || "")}"><div><strong>${esc(ownerStopText(item.title || ""))}</strong><div>${esc(ownerStopText(item.body || ""))}</div></div><button type="button" data-dismiss="${esc(item.id || item.title || "")}" aria-label="Dismiss">Close</button></div>`).join("");
 }
 
 export function runKind(run: RunSummary): string {

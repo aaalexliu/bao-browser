@@ -1,7 +1,7 @@
 // Chrome native messaging: uint32 little-endian length, then UTF-8 JSON.
 
 /** Chrome refuses a message over 1MB from the host. */
-export const MAX_FRAME_BYTES = 1024 * 1024;
+const MAX_FRAME_BYTES = 1024 * 1024;
 
 /** Chrome sends the host messages up to 64MiB. A page picture from the extension can pass 1MB. */
 export const MAX_FROM_CHROME_BYTES = 64 * 1024 * 1024;

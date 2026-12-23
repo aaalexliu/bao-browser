@@ -13,7 +13,7 @@ export interface KeySources {
   secretError?: SecretError;
 }
 
-export interface CommandResult {
+interface CommandResult {
   code: number;
   stdout: string;
   stderr: string;

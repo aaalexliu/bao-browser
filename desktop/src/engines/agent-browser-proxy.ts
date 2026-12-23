@@ -47,9 +47,9 @@ import { readElement, readFrame, type Frame } from "../recording/step-evidence";
 import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./scroll-measure";
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "type", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
-export type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
+type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
 /** Bao's own word on a command the owner's turn decided. Bao branches on it; the agent reads only stdout. */
-export type ResultControl = { kind: "handed_back" } | { kind: "owner"; reply: OwnerReply };
+type ResultControl = { kind: "handed_back" } | { kind: "owner"; reply: OwnerReply };
 export interface AgentBrowserCommandResult { stdout: string; stderr: string; exitCode: number; control?: ResultControl }
 /**
  * What one execute call takes besides the command and its args. Fields an MCP client sends stay unknown until execute checks
@@ -70,7 +70,7 @@ export interface ExecuteOptions {
 }
 
 /** The step a call recorded or names, with its run's steps. A close also carries the run's last picture. */
-export interface CommandEvidence {
+interface CommandEvidence {
   runId: string;
   step: RecordedAgentBrowserCommand;
   steps: readonly RecordedAgentBrowserCommand[];
@@ -154,7 +154,7 @@ export function validateAgentBrowserCommand(command: unknown, args: unknown): as
   }
 }
 
-export const AGENT_BROWSERS = BROWSER_CHOICES;
+const AGENT_BROWSERS = BROWSER_CHOICES;
 
 export type AgentBrowser = typeof AGENT_BROWSERS[number];
 

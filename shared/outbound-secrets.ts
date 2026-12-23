@@ -76,7 +76,7 @@ function secretNode(node: RecordValue): boolean {
     || secretSavedField(target?.hint) || secretSavedField({ role: targetRole(target) });
 }
 
-export function redactSavedValue(value: string): string {
+function redactSavedValue(value: string): string {
   if (value === STRIPPED_SECRET) return value;
   if (TOKENS.test(value) || /^\s*\d{3}-?\d{2}-?\d{4}\s*$/.test(value) || /^\d{3}[- ]\d{2}[- ]\d{4}$/.test(value)) return STRIPPED_SECRET;
   if (!/^\d(?:[ -]?\d){12,18}$/.test(value)) return value;

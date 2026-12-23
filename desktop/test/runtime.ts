@@ -26,12 +26,6 @@ export type TestLane = "hermetic" | "live";
 export type CookieSource = "synthetic-linux" | "browser";
 export type SiteResult = "reachable" | "unavailable" | "bot-blocked";
 
-export interface SiteProbe {
-  url: string;
-  status: number;
-  result: SiteResult;
-}
-
 export interface CompiledPlan {
   run: string[];
   stale: string[];
@@ -131,18 +125,6 @@ export interface RecordedRequest {
   status?: number;
 }
 
-export function offOriginFailureUrl(pageUrl: string, requests: readonly RecordedRequest[] | undefined): string | undefined {
-  const origin = urlOrigin(pageUrl);
-  if (!origin) return undefined;
-  for (const request of requests || []) {
-    const status = request.status ?? 0;
-    if (status >= 200 && status < 400) continue;
-    const target = urlOrigin(request.url);
-    if (target && target !== origin) return request.url;
-  }
-  return undefined;
-}
-
 export function ownApiOutage(
   pageUrl: string,
   failure: { phase?: string; reason?: string } | undefined,
@@ -200,20 +182,6 @@ function urlOrigin(value: string | undefined): string | undefined {
   }
 }
 
-export async function probeSite(url: string): Promise<SiteProbe> {
-  let status = 0;
-  try {
-    const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(20_000) });
-    status = response.status;
-    await response.body?.cancel().catch(() => undefined);
-  } catch {
-    status = 0;
-  }
-  const result = classifyStatus(status);
-  console.log(`live ${url} http=${status} result=${result}`);
-  return { url, status, result };
-}
-
 /** The Safe Storage password Chromium's mock keychain returns on macOS. */
 export const MAC_MOCK_KEYCHAIN_PASSWORD = "mock_password";
 
@@ -229,7 +197,7 @@ export function cookieKeys(source: CookieSource, platform: NodeJS.Platform): Key
   return { platform: "linux" };
 }
 
-export function freshAppDirs(name: string): { home: string; chromeUserData: string; nativeHostHome: string } {
+function freshAppDirs(name: string): { home: string; chromeUserData: string; nativeHostHome: string } {
   const root = mkdtempSync(path.join(tmpdir(), `bao-${name}-`));
   const dirs = {
     home: path.join(root, "home"),

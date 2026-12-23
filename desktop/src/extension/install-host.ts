@@ -5,7 +5,7 @@ import { homedir, platform } from "node:os";
 import path from "node:path";
 import { EXTENSION_ID, NATIVE_HOST_NAME, extensionOrigin } from "./protocol";
 
-export function nativeMessagingDirs(home: string): string[] {
+function nativeMessagingDirs(home: string): string[] {
   if (platform() === "darwin") {
     const lib = path.join(home, "Library", "Application Support");
     return [

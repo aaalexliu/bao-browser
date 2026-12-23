@@ -8,7 +8,7 @@ export interface Batch { bail: boolean; commands: BatchCommand[] }
 
 /** Commands a batch cannot hold: a nested batch, and the two that end or hand over the session. */
 const NOT_IN_BATCH = new Set(["batch", "wait_for_owner", "close"]);
-export const BATCH_LIMIT = 20;
+const BATCH_LIMIT = 20;
 
 const READS = new Set(["snapshot", "screenshot", "get", "eval"]);
 

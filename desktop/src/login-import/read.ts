@@ -11,7 +11,7 @@ import type { BotCookiePolicy } from "./types";
 
 const CHROME_EPOCH_US = 11644473600000000n;
 
-export interface CookieRow {
+interface CookieRow {
   id: number;
   hostKey: string;
   name: string;
@@ -175,7 +175,7 @@ export function summarySql(columns: Set<string>): string {
   ].join(" ");
 }
 
-export function readMetaVersion(db: SqlDatabase): number {
+function readMetaVersion(db: SqlDatabase): number {
   try {
     const row = db.prepare("SELECT value FROM meta WHERE key = 'version'").get();
     const n = Number(row?.value ?? 0);

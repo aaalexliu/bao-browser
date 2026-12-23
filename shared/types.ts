@@ -1,7 +1,7 @@
 // The accessibility element a macOS helper command targets.
 
-export type OsPlatform = "macos" | "windows" | "linux";
-export type OsDialogKind = "open" | "save" | "print" | "auth" | "permission" | "other";
+type OsPlatform = "macos" | "windows" | "linux";
+type OsDialogKind = "open" | "save" | "print" | "auth" | "permission" | "other";
 
 export interface OsTarget {
   platform: OsPlatform;

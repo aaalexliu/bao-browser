@@ -15,7 +15,7 @@ export interface AuditOrigin {
   raw: unknown;
 }
 
-export interface AuditSnapshot {
+interface AuditSnapshot {
   /** sha256 of the PNG. The bytes live in the transcript, not in the trail. */
   screenshot: string;
   url: string;

@@ -3,8 +3,6 @@
 
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 
 export const HELPER = process.env.BAO_OS_MACOS
@@ -48,7 +46,7 @@ export function ffmpegBin(installed: readonly string[] = INSTALLED_FFMPEG): stri
   throw new Error("Set BAO_FFMPEG or install ffmpeg");
 }
 
-export function sleep(ms: number): Promise<void> {
+function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -68,7 +66,7 @@ function exec(cmd: string, args: string[]): Promise<{ code: number; stdout: stri
   });
 }
 
-export async function pidsOf(name: string): Promise<number[]> {
+async function pidsOf(name: string): Promise<number[]> {
   const { code, stdout } = await exec(BIN.pgrep, ["-x", name]);
   if (code !== 0) return [];
   return stdout.split("\n").map((s) => Number(s.trim())).filter((n) => n > 0);
@@ -89,38 +87,3 @@ export async function launchIfDown(app: string, processName: string): Promise<nu
   throw new Error(`${app} did not start`);
 }
 
-export async function quitOwned(pid: number | null, processName: string): Promise<void> {
-  if (pid == null) return;
-  const live = await pidsOf(processName);
-  if (!live.includes(pid)) return;
-  await exec(BIN.kill, [String(pid)]);
-  for (let i = 0; i < 20; i++) {
-    if (!(await pidsOf(processName)).includes(pid)) return;
-    await sleep(150);
-  }
-  await exec(BIN.kill, ["-KILL", String(pid)]);
-  for (let i = 0; i < 20; i++) {
-    if (!(await pidsOf(processName)).includes(pid)) return;
-    await sleep(150);
-  }
-}
-
-export async function namesIn(dir: string): Promise<Set<string>> {
-  if (process.env.BAO_SKIP_AUTOSAVE === "1") return new Set();
-  try {
-    return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("readdir timed out")), 4000);
-      readdir(dir).then(
-        (names) => { clearTimeout(timer); resolve(new Set(names)); },
-        (err) => { clearTimeout(timer); reject(err); },
-      );
-    });
-  } catch {
-    return new Set();
-  }
-}
-
-export const TEXTEDIT_AUTOSAVE = path.join(
-  homedir(),
-  "Library/Containers/com.apple.TextEdit/Data/Library/Autosave Information",
-);

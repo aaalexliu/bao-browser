@@ -1,5 +1,5 @@
-export const LIVE_LOGIN_INSTRUCTION = "Sign in again in Chrome, then start a new live session.";
-export const EXPERIAN_COMMIT_MESSAGE = "The final unfreeze button is on screen. Bao stopped before clicking it.";
+const LIVE_LOGIN_INSTRUCTION = "Sign in again in Chrome, then start a new live session.";
+const EXPERIAN_COMMIT_MESSAGE = "The final unfreeze button is on screen. Bao stopped before clicking it.";
 
 export const AGENT_IDLE_REASON = "The agent sent nothing for 10 minutes and never finished the task, so Bao ended the session.";
 export const AGENT_CLOSED_ASK = "The session ended while Bao was waiting for you, so the agent could not go on.";

@@ -16,8 +16,8 @@ import { extensionOrigin } from "../../src/extension/protocol";
 import { launchOwnedChromeEndpoint } from "../../src/launch";
 import { applyHermeticApp, scaledMs } from "../runtime";
 
-export interface StripTab { id: number; index: number; active: boolean; groupId: number; title: string; url: string }
-export interface StripGroup { id: number; title: string; color: string; collapsed: boolean }
+interface StripTab { id: number; index: number; active: boolean; groupId: number; title: string; url: string }
+interface StripGroup { id: number; title: string; color: string; collapsed: boolean }
 export interface Strip { tabs: StripTab[]; groups: StripGroup[] }
 
 export interface OwnerChrome {

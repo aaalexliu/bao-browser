@@ -2,12 +2,8 @@
 
 export const NATIVE_HOST_NAME = "com.bao.desktop";
 
-/** Unpacked extension id. Derived from EXTENSION_KEY. The private key is not in the repo. */
+/** Unpacked extension id. Derived from `key` in extension/manifest.json. The private key is not in the repo. */
 export const EXTENSION_ID = "jcjcpblcjaakcmbgljdjkfgmmdfdbnfj";
-
-/** Chrome `key` field: SPKI of the extension's public key, base64. */
-export const EXTENSION_KEY =
-  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl0H8UK1nHYkBdWXEzlOf9IAhS1zt8utMOJEwW5rgD1HLVLR80LBc1lnx31Tpp8m4wGiCoFCFLO+xZtr7C+IdugLaeHQysvxhwgbYFynFZmESI09enBW3oULHQZzQJYCPahZTCx3vwTPbOe6tZT7O0t232BrZnc/FavjODlNvehrE6GNk2oAEbylRHZXyVxCTA6NuOJ6L6Z1C4P0ZIQlrF9rUxqOYYS8igdxmIHsTb0P2NkrDcr5ZYkr353SRfQqfPqd4o8E9OD2eyMTbGIstmF5FH9oKLvv15uxXsACVVsyrL+yGA7XtDv+HkcCG0sp8cmWGlJoq3vBh8GsHZaoFHwIDAQAB";
 
 export interface HelloMessage {
   type: "hello";

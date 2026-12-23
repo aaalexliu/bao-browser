@@ -19,7 +19,7 @@ function isViewerId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 128 && idPattern.test(value);
 }
 
-export function viewerId(value: unknown): string {
+function viewerId(value: unknown): string {
   if (!isViewerId(value)) throw new Error("Invalid viewer id");
   return value;
 }
@@ -188,7 +188,7 @@ function readPicture(library: Library, runId: string, name: string, maxBytes: nu
 }
 
 /** CSS pixels a step list row gives its picture, times two for a Retina display. */
-export const THUMBNAIL_WIDTH = 192;
+const THUMBNAIL_WIDTH = 192;
 
 /** Small JPEGs of the pictures a step list shows, for at most one page of steps. A step with no readable picture has none. */
 export async function openStepThumbnails(library: Library, args: Record<string, unknown>) {

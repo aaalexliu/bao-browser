@@ -11,10 +11,10 @@ import { ROUTE_LABELS } from "./route-labels";
 export { ROUTE_LABELS };
 
 export type ProfileWhy = "named by the agent" | "the only profile" | "picked in Bao Settings";
-export const RUNNING_CHROME_FALLBACK = "fallback when running Chrome could not be used";
-export const FILES_IN_BAO = "the workflow moves files, which running Chrome cannot do yet";
+const RUNNING_CHROME_FALLBACK = "fallback when running Chrome could not be used";
+const FILES_IN_BAO = "the workflow moves files, which running Chrome cannot do yet";
 /** The owner picked this route in the Bao app's Run picker. Not an agent call. */
-export const PICKED_IN_APP = "picked in the Bao app";
+const PICKED_IN_APP = "picked in the Bao app";
 export type RouteWhy = "the default" | "named by the agent" | "fallback after a sign-in wall" | typeof BOUND_REASON
   | typeof RUNNING_CHROME_FALLBACK | typeof FILES_IN_BAO | typeof PICKED_IN_APP;
 
@@ -172,14 +172,6 @@ export function failedPickLine(route: BrowserPick["route"], why: RouteWhy, chrom
   const head = `Browser: ${ROUTE_LABELS[route]}, ${why}, did not open.`;
   if (route === "extension") return `${head} It runs in the Chrome profile where the Bao extension is linked.`;
   return `${head} Chrome app: ${chrome}. Profile: ${profile ? `"${profile.directory}" in ${profile.root}` : "none chosen"}.`;
-}
-
-/**
- * A Bao profile or copy that stopped at a sign-in or check names its fallback: the owner's running Chrome on the same profile, which
- * holds his own sign-in and is a device the site already knows. Bao does not switch routes itself; the agent makes `calls`.
- */
-export function fallbackLine(when: string, profile: string | undefined, tool: string, calls: readonly string[]): string {
-  return `If ${when}, the fallback is the owner's running Chrome over remote debugging${profile ? ` on the same Chrome profile "${profile}"` : ""}. To take it, call ${tool} with ${calls.join(", then with ")}. Bao does not switch on its own.`;
 }
 
 /** What a sign-in import read from the Chrome profile and wrote into Bao's profile, or why it could not. */

@@ -17,7 +17,7 @@ function bare(host: string): string {
 }
 
 /** google.com and its subdomains, Google's country domains, and youtube.com. */
-export function googleHost(host: string): boolean {
+function googleHost(host: string): boolean {
   return GOOGLE_HOST.test(bare(host));
 }
 

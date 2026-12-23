@@ -81,12 +81,6 @@ function resolveLibraryIdentity(argsOrOptions, env) {
   return { active: { path: root }, inactive };
 }
 
-function otherLibraries(root, argsOrOptions, env) {
-  const settings = normalize(argsOrOptions || {}, env);
-  if (explicitHome(settings) !== undefined) return [];
-  return legacyDirs(settings).filter((dir) => !samePath(dir, root) && libraryHasData(dir));
-}
-
 function serverHomes(args, env) {
   const settings = normalize(args || [], env);
   const explicit = explicitHome(settings);
@@ -327,7 +321,6 @@ function canonical(file) {
 module.exports = {
   resolveLibraryHome,
   resolveLibraryIdentity,
-  otherLibraries,
   serverHomes,
   showOnce,
   tildePath,

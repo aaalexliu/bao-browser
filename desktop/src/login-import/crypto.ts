@@ -9,11 +9,11 @@
 
 import crypto from "node:crypto";
 
-export const SALT = "saltysalt";
+const SALT = "saltysalt";
 export const LINUX_PEANUTS = "peanuts";
 export const LINUX_ITERATIONS = 1;
 export const MAC_ITERATIONS = 1003;
-export const IV = Buffer.alloc(16, 0x20);
+const IV = Buffer.alloc(16, 0x20);
 const HOST_PREFIX_BYTES = 32;
 
 export interface KeyRing {

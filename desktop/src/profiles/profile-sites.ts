@@ -6,7 +6,7 @@ import path from "node:path";
 import { findCookieDb, withCookieDb } from "../login-import/read";
 
 /** The site's cookies in one profile. lastUsed is a UTC date, YYYY-MM-DD. */
-export interface SiteCookies {
+interface SiteCookies {
   cookies: number;
   lastUsed?: string;
 }
@@ -57,7 +57,7 @@ function unixMs(value: unknown): number {
 }
 
 /** Cookies for the site in one profile folder, counting rows that have not expired. Undefined when the profile has no Cookies file. */
-export function siteCookies(profileDir: string, site: string, nowMs = Date.now()): SiteCookies | undefined {
+function siteCookies(profileDir: string, site: string, nowMs = Date.now()): SiteCookies | undefined {
   const db = findCookieDb(profileDir);
   if (!db) return undefined;
   const rows = withCookieDb(db.file, (sqlite) => sqlite.prepare(COOKIE_TIMES).all());

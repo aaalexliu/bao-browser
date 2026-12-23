@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 /** A split names a second library with data. A fallback names the empty directory Bao skipped. */
-export type NoticeKind = "split" | "fallback";
+type NoticeKind = "split" | "fallback";
 
 export interface HomeOptions {
   args?: readonly string[];
@@ -14,7 +14,7 @@ export interface HomeOptions {
   warn?: (line: string, kind: NoticeKind) => void;
 }
 
-export class HomeError extends Error {
+class HomeError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "HomeError";
@@ -36,7 +36,6 @@ export interface LibraryIdentity {
 interface LibraryHomeModule {
   resolveLibraryHome(argsOrOptions?: readonly string[] | HomeOptions, env?: NodeJS.ProcessEnv): string;
   resolveLibraryIdentity(argsOrOptions?: readonly string[] | HomeOptions, env?: NodeJS.ProcessEnv): LibraryIdentity;
-  otherLibraries(root: string, argsOrOptions?: readonly string[] | HomeOptions, env?: NodeJS.ProcessEnv): string[];
   serverHomes(args?: readonly string[], env?: NodeJS.ProcessEnv): string[];
   showOnce(home: string, lines: readonly string[]): string[];
   tildePath(file: string, userHome: string): string;
@@ -80,11 +79,7 @@ export function baoUserHome(env: NodeJS.ProcessEnv = process.env, platform: Node
   return call(() => lib.baoUserHome(env, platform));
 }
 
-export function otherLibraries(root: string, argsOrOptions: readonly string[] | HomeOptions = {}, env?: NodeJS.ProcessEnv): string[] {
-  return call(() => lib.otherLibraries(root, argsOrOptions, env));
-}
-
-export function serverHomes(args: readonly string[] = [], env?: NodeJS.ProcessEnv): string[] {
+function serverHomes(args: readonly string[] = [], env?: NodeJS.ProcessEnv): string[] {
   return call(() => lib.serverHomes(args, env));
 }
 

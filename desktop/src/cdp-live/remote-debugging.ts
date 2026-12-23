@@ -149,7 +149,7 @@ function checkboxArgs(pid: number, frame: number[] | undefined, extra: string[])
   return args;
 }
 
-export async function ensureAutomation(helper: Pick<ChromeAx, "exec">, pid: number, onNotice: (message: string) => void = (message) => process.stderr.write(`${message}\n`)): Promise<void> {
+async function ensureAutomation(helper: Pick<ChromeAx, "exec">, pid: number, onNotice: (message: string) => void = (message) => process.stderr.write(`${message}\n`)): Promise<void> {
   const gate = await helper.exec(["ae-permission", "--pid", String(pid)], 15_000);
   if (gate.permitted) return;
   if (gate.denied) throw new Error(AUTOMATION_DENIED);

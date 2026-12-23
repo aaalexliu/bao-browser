@@ -3,7 +3,7 @@ import { createConnection } from "node:net";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 
 /** How long an open that reached DOMContentLoaded still waits for the load event. */
-export const LOAD_GRACE_MS = 5000;
+const LOAD_GRACE_MS = 5000;
 /** The CLI's own read limit for a request without a timeout. */
 const READ_LIMIT_MS = 30_000;
 

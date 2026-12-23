@@ -50,7 +50,7 @@ export function preferredProfile(profiles: { directory: string; matching: number
   return best ? best.directory : null;
 }
 
-export function assertClick(click: ClickInput | undefined): asserts click is ImportClick {
+function assertClick(click: ClickInput | undefined): asserts click is ImportClick {
   if (!click || click.clicked !== true || typeof click.site !== "string" || !click.site.trim()) {
     throw new ConsentRequired();
   }

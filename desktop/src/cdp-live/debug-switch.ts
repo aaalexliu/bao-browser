@@ -198,7 +198,7 @@ const READ_BOX = "(() => { const box = document.getElementById('remote-debugging
  * Done only when `stopped` sees Chrome stop listening. An error before the click, or from `stopped`, is a failure,
  * and `failed` says which step it was, for the audit.
  */
-export async function switchOffByCdp(
+async function switchOffByCdp(
   cdp: Pick<CdpSocket, "send">,
   stopped: () => Promise<boolean>,
 ): Promise<{ done: true } | { done: false; failed: string }> {

@@ -28,7 +28,7 @@ export function imageMime(buf: Buffer): string | null {
 }
 
 /** The visible color when every pixel is the same, composited on white. */
-export function flatPngColor(buf: Buffer): string | null {
+function flatPngColor(buf: Buffer): string | null {
   const pixels = pngPixels(buf);
   if (!pixels) return null;
   const { rgba } = pixels;

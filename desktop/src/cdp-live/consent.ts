@@ -1,9 +1,9 @@
 /** Pure checks for the Chrome remote-debugging approval dialog. No AX calls. */
 
-export const ALLOW_DIALOG_TITLE = "Allow remote debugging?";
-export const ALLOW_BUTTON = "Allow";
+const ALLOW_DIALOG_TITLE = "Allow remote debugging?";
+const ALLOW_BUTTON = "Allow";
 export const REMOTE_CHECKBOX = "Allow remote debugging for this browser instance";
-export const ALLOW_CLICK_WINDOW_MS = 180_000;
+const ALLOW_CLICK_WINDOW_MS = 180_000;
 
 const BANNER = /controlled by automated test software/i;
 
@@ -67,17 +67,12 @@ export function mayClickAllow(input: AllowClickInput): boolean {
   return input.dialog.present && input.dialog.buttonCount === 1;
 }
 
-export function checkboxFromNodes(nodes: AxLike[]): { found: boolean; value: string } {
+function checkboxFromNodes(nodes: AxLike[]): { found: boolean; value: string } {
   const box = nodes.find((node) => node.role === "AXCheckBox" && exact(node, REMOTE_CHECKBOX));
   return { found: !!box, value: clean(box?.value) };
 }
 
-export function checkboxOn(value: string): boolean {
-  const text = value.trim().toLowerCase();
-  return text === "1" || text === "true" || text === "yes";
-}
-
-export function bannerFromNodes(nodes: AxLike[]): { visible: boolean; text: string } {
+function bannerFromNodes(nodes: AxLike[]): { visible: boolean; text: string } {
   const hit = nodes.find((node) => fields(node).some((value) => BANNER.test(value)));
   const text = hit ? fields(hit).find((value) => BANNER.test(value)) || "" : "";
   return { visible: !!hit, text: text.slice(0, 200) };
@@ -140,11 +135,3 @@ export function checkboxReach(summary: { checkbox: { found: boolean }; roles: Re
   return "stop";
 }
 
-export function publishWindow(title: string): string {
-  const text = clean(title);
-  if (!text) return "";
-  if (/allow remote debugging/i.test(text)) return text.slice(0, 120);
-  if (/inspect with chrome developer tools/i.test(text)) return "Inspect with Chrome Developer Tools";
-  if (/^new tab/i.test(text)) return "New Tab";
-  return "other-chrome-window";
-}

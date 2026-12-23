@@ -1,6 +1,6 @@
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
-export function parseCsv(text: string): Record<string, string>[] {
+function parseCsv(text: string): Record<string, string>[] {
   const rows = csvRows(text).filter((row) => row.some((cell) => cell.trim()));
   if (rows.length < 2) return [];
   const headers = rows[0]!.map((cell, index) => sanitizeName(cell, index));

@@ -18,10 +18,6 @@ export function shotFile(stepId: string, which: "before" | "after", format: Shot
   return `${safe}-${which}.${format}`;
 }
 
-export function workflowShotName(stepId: string): string {
-  return shotFile(stepId, "after").replace(/-after\.png$/, ".png");
-}
-
 export interface ShotBox {
   x: number;
   y: number;

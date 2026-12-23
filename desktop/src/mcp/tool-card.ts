@@ -13,7 +13,7 @@ type Target = NonNullable<RecordedAgentBrowserCommand["target"]>;
 export type CardPicture = { kind: "captured"; stepId?: string; phase: "before" | "after"; target?: Target }
   | { kind: "unavailable"; reason: string };
 
-export interface FinishSummary {
+interface FinishSummary {
   outcome: string;
   reason: string;
   task?: string;
@@ -154,7 +154,7 @@ const textBlock = (text: string) => ({ type: "text" as const, text });
  * The Codex CLI shows 3 lines of each tool result: the last 3 by default, the first 3 in its inline view. A text result longer than
  * that ends with its sentence again, after the lines for the model, so the person reads the sentence in either view.
  */
-export function endWithSentence(blocks: readonly { type: "text"; text: string }[], sentence: string): { type: "text"; text: string }[] {
+function endWithSentence(blocks: readonly { type: "text"; text: string }[], sentence: string): { type: "text"; text: string }[] {
   const lines = blocks.reduce((count, block) => count + block.text.replace(/\n+$/, "").split("\n").length, 0);
   return lines > 3 ? [...blocks, textBlock(sentence)] : [...blocks];
 }

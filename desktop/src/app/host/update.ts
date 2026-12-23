@@ -16,11 +16,11 @@ import { appVersion } from "./bundle";
 const run = promisify(execFile);
 
 /** release.json on the newest GitHub release, the file the installer reads. */
-export const LATEST_RELEASE = "https://github.com/aaalexliu/bao-browser/releases/latest/download/release.json";
+const LATEST_RELEASE = "https://github.com/aaalexliu/bao-browser/releases/latest/download/release.json";
 /** The Apple team that signs Bao's releases. */
-export const RELEASE_TEAM = "X5NS8BYVVK";
+const RELEASE_TEAM = "X5NS8BYVVK";
 /** A Developer ID Application signature on Bao's bundle id, issued to Bao's team. A `bao dev signing` or ad-hoc build fails it. */
-export const RELEASE_REQUIREMENT = `identifier "dev.bao.desktop" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "${RELEASE_TEAM}"`;
+const RELEASE_REQUIREMENT = `identifier "dev.bao.desktop" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "${RELEASE_TEAM}"`;
 const PLATFORM = "darwin-arm64";
 /** Names of the folders next to the app that hold an unpacked update. Bao removes leftovers on start. */
 const STAGE_PREFIX = ".bao-update-";
@@ -121,7 +121,7 @@ interface Asset {
 }
 
 /** x.y.z only; anything else is never newer. */
-export function newer(candidate: string, current: string): boolean {
+function newer(candidate: string, current: string): boolean {
   const parse = (value: string) => (/^\d+\.\d+\.\d+$/.test(value) ? value.split(".").map(Number) : undefined);
   const a = parse(candidate);
   const b = parse(current);

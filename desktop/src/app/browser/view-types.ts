@@ -1,6 +1,6 @@
 // Fields the run viewer renders for a step and its failure.
 
-export interface AttrCompare {
+interface AttrCompare {
   attr: string;
   recorded: string;
   live: string;
@@ -16,7 +16,7 @@ export interface SnapshotNode {
   id?: string;
 }
 
-export interface StepSnapshot {
+interface StepSnapshot {
   dom?: SnapshotNode[];
   ax?: string;
 }
@@ -36,7 +36,7 @@ export interface NetworkLine {
   ts?: number;
 }
 
-export interface CandidateView {
+interface CandidateView {
   label: string;
   score: number;
   attrs: AttrCompare[];

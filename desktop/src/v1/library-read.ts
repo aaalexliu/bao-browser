@@ -24,7 +24,7 @@ export function readLibraryPrefix(root: string, parts: readonly string[], maxByt
   return readLibrarySnapshot(root, parts, maxBytes, true).bytes;
 }
 
-export function readLibrarySnapshot(root: string, parts: readonly string[], maxBytes: number, prefix = false): { bytes: Buffer; modifiedAtMs: number } {
+function readLibrarySnapshot(root: string, parts: readonly string[], maxBytes: number, prefix = false): { bytes: Buffer; modifiedAtMs: number } {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("invalid read limit");
   if (parts.some((part) => !part || part === "." || part === ".." || /[/\\\0]/.test(part))) throw new Error("invalid Library path");
   const base = path.resolve(root);
