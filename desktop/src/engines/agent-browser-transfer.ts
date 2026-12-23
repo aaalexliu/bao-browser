@@ -1,5 +1,3 @@
-// Uploads through a file chooser and downloads by click, on Bao's own CDP connection. The native CLI only clicks.
-
 import { rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -7,12 +5,10 @@ import type { CdpSocket } from "../cdp-live/socket";
 import { handedBack } from "./agent-browser-describe";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 
-/** A download's result, and where its file came from when it saved one. */
 export type DownloadOutcome = { result: AgentBrowserCommandResult; from?: { source: "download"; url?: string } | { source: "pdf-viewer"; url: string } | { source: "link"; url: string } };
 
 type Click = () => Promise<AgentBrowserCommandResult>;
 
-/** agent-browser 0.41.2's upload error for a selector that is not an `<input type=file>`. */
 export const NOT_FILE_INPUT = /not a file input element/i;
 
 const CHOOSER_MS = 10_000;
@@ -22,10 +18,6 @@ const CHUNK = 8 * 1024 * 1024;
 
 const failed = (message: string): AgentBrowserCommandResult => ({ stdout: "", stderr: `\u2717 ${message}\n`, exitCode: 1 });
 
-/**
- * Clicks with Chrome's file chooser intercepted on Bao's session to the tab, then sets the files on the input that chooser
- * belongs to. No file panel opens, also for an input the page creates on click or hides behind a button or label.
- */
 export async function uploadThroughChooser(cdp: CdpSocket, targetId: string, files: string[], click: Click): Promise<AgentBrowserCommandResult> {
   const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 5000);
   let opened!: (backendNodeId: unknown) => void;
@@ -67,7 +59,6 @@ async function inPage<T>(cdp: CdpSocket, targetId: string, expression: string, t
   }
 }
 
-/** The agent's tab after it left `before`, or a tab it opened, when Chrome shows a PDF there. */
 async function pdfPage(cdp: CdpSocket, agentTab: string, before: { url: string; targets: ReadonlySet<string> }): Promise<PageTarget | undefined> {
   const candidates = (await pages(cdp)).filter((info) => /^https?:/i.test(info.url)
     && (info.targetId === agentTab ? info.url !== before.url : !before.targets.has(info.targetId) && info.openerId === agentTab));
@@ -78,7 +69,6 @@ async function pdfPage(cdp: CdpSocket, agentTab: string, before: { url: string; 
   return undefined;
 }
 
-/** Writes base64 the page stashed on `key` to `file`, then drops that stash. */
 async function writeStash(cdp: CdpSocket, targetId: string, file: string, key: string, total: number): Promise<void> {
   const parts: string[] = [];
   try {
@@ -89,7 +79,6 @@ async function writeStash(cdp: CdpSocket, targetId: string, file: string, key: s
   await writeFile(file, Buffer.from(parts.join(""), "base64"));
 }
 
-/** Fetches `url` in the page with the page's cookies. An HTML page is not the file unless it is an attachment or the link asked to download it. */
 async function fetchLink(cdp: CdpSocket, targetId: string, file: string, url: string, download: boolean): Promise<{ kind: "file" } | { kind: "page" | "http"; url: string }> {
   const key = `__bao_file_${Date.now()}`;
   const fetched = await inPage<{ kind: "file"; total: number } | { kind: "page" | "http"; url: string }>(cdp, targetId, `(async () => {
@@ -113,7 +102,6 @@ async function fetchLink(cdp: CdpSocket, targetId: string, file: string, url: st
   return { kind: "file" };
 }
 
-/** Fetches the PDF a tab shows with the page's own cookies and writes it to `file`. Bytes cross CDP as base64 in chunks. */
 async function savePdf(cdp: CdpSocket, targetId: string, file: string): Promise<void> {
   const key = `__bao_pdf_${Date.now()}`;
   const total = await inPage<number>(cdp, targetId, `(async () => {
@@ -132,10 +120,6 @@ async function savePdf(cdp: CdpSocket, targetId: string, file: string): Promise<
   await writeStash(cdp, targetId, file, key, total);
 }
 
-/**
- * For this click only: page handlers run first. A bubble listener then cancels an http(s) link the handler left in place.
- * `window.open` is recorded and not called, so a handler popup does not open a tab. `RESTORE_CLICK` puts both back.
- */
 const ARM_CLICK = `(() => {
   const policies = ["no-referrer", "no-referrer-when-downgrade", "origin", "origin-when-cross-origin", "same-origin", "strict-origin", "strict-origin-when-cross-origin", "unsafe-url"];
   const known = (value) => {
@@ -262,7 +246,6 @@ const NAVIGATE_POLICY: Record<string, string> = {
   "unsafe-url": "unsafeUrl",
 };
 
-/** Opens `url` in `browserContextId` only after that context is confirmed. A blank tab is not a navigation. */
 async function openBackground(cdp: CdpSocket, url: string, browserContextId: string, referrer: { url: string; policy: string }): Promise<string | undefined> {
   let targetId: string;
   try {
@@ -298,10 +281,6 @@ async function openBackground(cdp: CdpSocket, url: string, browserContextId: str
   }
 }
 
-/**
- * Saves a file from a background tab: a download Chrome starts there, or a PDF that tab shows. The tab is not the agent's, and it was
- * not opened by the click, so the click's opener check does not see it.
- */
 async function saveBackground(cdp: CdpSocket, targetId: string, saved: string, href: string, read: () => { guid?: string | undefined; url?: string | undefined }, states: ReadonlyMap<string, string>): Promise<DownloadOutcome | undefined> {
   const startBy = Date.now() + START_MS;
   while (Date.now() < startBy) {
@@ -329,14 +308,6 @@ async function saveBackground(cdp: CdpSocket, targetId: string, saved: string, h
 const linkSaved = (saved: string, url: string): DownloadOutcome => ({ result: { stdout: `\u2713 Download saved to ${saved}\n  Bao fetched the link with the page's sign-in and did not open a tab (${url}).\n`, stderr: "", exitCode: 0 },
   from: { source: "link", url } });
 
-/**
- * Clicks an element and saves what it gives. Page handlers run on that click. Bao then fetches the http(s) URL they left, or the
- * URL they passed to `window.open`, in the page with the page's cookies, so no tab opens and the owner's tab stays where it was.
- * A cross-origin miss opens in a background tab in that tab's own browser context, which Bao closes, including one the page can read. A same-origin HTML page or HTTP error does not, unless that fetch ended on another site. If that context
- * cannot be confirmed, Bao does not open the tab. Any other element is clicked with the same guard, and Bao saves a download
- * Chrome starts or a PDF Chrome shows. Bao points Chrome's downloads at `saved`'s folder only for this command and gives Chrome
- * back its own download settings after, so the owner's later downloads go where Chrome puts them.
- */
 export async function downloadByClick(cdp: CdpSocket, agentTab: string, saved: string, click: Click): Promise<DownloadOutcome> {
   const folder = path.dirname(saved);
   const all = await pages(cdp);

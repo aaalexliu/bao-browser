@@ -2,23 +2,11 @@ import { randomUUID } from "node:crypto";
 import { createConnection } from "node:net";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 
-/** How long an open that reached DOMContentLoaded still waits for the load event. */
 const LOAD_GRACE_MS = 5000;
-/** The CLI's own read limit for a request without a timeout. */
-const READ_LIMIT_MS = 30_000;
+const CLI_READ_LIMIT_MS = 30_000;
 
 interface Reply { success: boolean; data?: { url?: string; title?: string }; error?: string; warning?: string }
 
-/**
- * Opens `url` the way `agent-browser open <url>` does, but returns once the page is usable.
- *
- * The CLI's `open` makes its daemon wait for the load event, so one image or ad request that never ends fails the open
- * after 25 s on a page that works. Through 0.45.0 the CLI cannot ask for another wait, though the daemon's `navigate`
- * takes `waitUntil` (ALE-35). So this sends `navigate` on the daemon socket the CLI uses, waiting for DOMContentLoaded,
- * then gives the load event up to {@link LOAD_GRACE_MS}, so a page that loads normally returns when the CLI would.
- *
- * Returns undefined when the daemon socket is not there, so the caller runs the CLI instead.
- */
 export async function openWhenUsable(socketPath: string, url: string, signal: AbortSignal): Promise<AgentBrowserCommandResult | undefined> {
   const opened = await request(socketPath, { action: "navigate", url: navigationUrl(url), waitUntil: "domcontentloaded" }, signal);
   if (!opened) return undefined;
@@ -29,12 +17,10 @@ export async function openWhenUsable(socketPath: string, url: string, signal: Ab
     : { stdout: "", stderr: `\u2717 ${opened.error ?? "Unknown error"}\n${warning}`, exitCode: 1 };
 }
 
-/** The CLI's `normalize_navigation_url`: a URL with no scheme it knows gets `https://`. */
 function navigationUrl(url: string): string {
   return /^(https?:\/\/|about:|data:|file:|chrome-extension:\/\/|chrome:\/\/)/i.test(url) ? url : `https://${url}`;
 }
 
-/** Sends one request line and reads one reply line. Undefined when the socket refused the connection, so nothing was sent. */
 function request(socketPath: string, body: Record<string, unknown>, signal: AbortSignal): Promise<Reply | undefined> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(aborted(signal)); return; }
@@ -48,7 +34,7 @@ function request(socketPath: string, body: Record<string, unknown>, signal: Abor
       settle();
     };
     const onAbort = () => finish(() => reject(aborted(signal)));
-    const limit = setTimeout(() => finish(() => resolve({ success: false, error: `agent-browser did not answer within ${READ_LIMIT_MS / 1000} s` })), READ_LIMIT_MS);
+    const limit = setTimeout(() => finish(() => resolve({ success: false, error: `agent-browser did not answer within ${CLI_READ_LIMIT_MS / 1000} s` })), CLI_READ_LIMIT_MS);
     signal.addEventListener("abort", onAbort, { once: true });
     socket.setEncoding("utf8");
     socket.on("connect", () => {
@@ -70,7 +56,6 @@ function request(socketPath: string, body: Record<string, unknown>, signal: Abor
   });
 }
 
-/** The error a child process run with this signal rejects with, so callers treat both paths alike. */
 function aborted(signal: AbortSignal): Error {
   return Object.assign(new Error("The operation was aborted", { cause: signal.reason }), { name: "AbortError", code: "ABORT_ERR" });
 }

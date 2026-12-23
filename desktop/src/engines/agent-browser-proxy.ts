@@ -48,15 +48,8 @@ import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from ".
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "type", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
 type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
-/** Bao's own word on a command the owner's turn decided. Bao branches on it; the agent reads only stdout. */
 type ResultControl = { kind: "handed_back" } | { kind: "owner"; reply: OwnerReply };
 export interface AgentBrowserCommandResult { stdout: string; stderr: string; exitCode: number; control?: ResultControl }
-/**
- * What one execute call takes besides the command and its args. Fields an MCP client sends stay unknown until execute checks
- * them. `visual` says the client shows Bao's tool card, so the step's page picture also records the viewport. `snapshot` asks a
- * snapshot for only the lines a find matches or only what changed since the last snapshot with the same args; the run still
- * records the full native output.
- */
 export interface ExecuteOptions {
   browser?: unknown | undefined;
   visual?: boolean;
@@ -69,7 +62,6 @@ export interface ExecuteOptions {
   prompts?: readonly string[] | undefined;
 }
 
-/** The step a call recorded or names, with its run's steps. A close also carries the run's last picture. */
 interface CommandEvidence {
   runId: string;
   step: RecordedAgentBrowserCommand;
@@ -77,44 +69,30 @@ interface CommandEvidence {
   lastPicture?: AgentBrowserRun["lastPicture"];
 }
 
-/** What a call tells the agent besides its native output. */
 export interface CallNotices {
-  /** The browser lines: what the result runs on. */
   pick: string[];
-  /** The one short line `pick` gives every result after an open. A text-only client already read it in long form on that open. */
   shortPick?: string;
-  /** The line about an owner wait Bao ended. */
   endedWait?: string;
-  /** Bao refused the call because it named no run, or a run that is not the open session. */
   refused?: { runId?: string };
 }
 
-/** One execute call's whole reply. */
 export interface CommandReply extends CallNotices {
   results: AgentBrowserCommandResult[];
   evidence?: CommandEvidence;
-  /** Where the command's download landed. */
   saved?: string;
-  /** The owner page when the call returned, as `ownerPage` read it. */
   owner?: OwnerWaitPage;
-  /** The session drives, or the call closed, the owner's own running Chrome. */
   current: boolean;
 }
 
-/** How one execute call ended. A failed call keeps its reply and the error it ended with. */
 export type CommandOutcome =
   | { ok: true; reply: CommandReply }
   | { ok: false; reply: CommandReply; cause: unknown };
 
-/** What one execute or finishTask call learned, for its reply. */
 interface CallState {
   evidence?: CommandEvidence;
-  /** The session and command of the result. */
   shown?: { session: Session; command: string } | undefined;
-  /** What a failed open tried. */
   notOpened?: string;
   saved?: string;
-  /** Sign-in imports the command ran. */
   imports: SignInImport[];
   moved?: Moved;
   endedWait?: string | undefined;
@@ -128,7 +106,6 @@ const FIXED_OPTIONS = new Set([
   "--provider", "-p", "--engine", "--config", "--args", "--idle-timeout", "--all", "--pin-tab", "--no-pin-tab", "--download-path",
 ]);
 
-/** One MCP process serves every chat, so a call that acts on a session names the run it belongs to. */
 const runIdNeeded = (command: string) => `run_id is required on ${command} while a browser session is open. Send back the run id from this chat's latest agent_browser result; a chat whose results named no run has no session here.`;
 const OTHER_TASK = "The browser now belongs to another task, so stop here.";
 
@@ -149,7 +126,6 @@ export function validateAgentBrowserCommand(command: unknown, args: unknown): as
   if (command === "wait" && args.includes("--download")) throw new Error("wait --download is not available: use command=download, which saves the file in this run's downloads folder");
   if (command === "type") {
     if (args.length !== 2 || !args[1]) throw new Error("type takes a field and the text to type, such as args=[\"#amount\", \"312.46\"]");
-    // Native press sends no text for other characters, such as é or a line break.
     if (!/^[\x20-\x7e]+$/.test(args[1])) throw new Error("type presses keys for printable ASCII text only; use fill for other text");
   }
 }
@@ -158,7 +134,6 @@ const AGENT_BROWSERS = BROWSER_CHOICES;
 
 export type AgentBrowser = typeof AGENT_BROWSERS[number];
 
-/** A side panel, internal page, or non-page target cannot be captured. The task tab can. */
 export function uncapturablePage(url: string | undefined, type: string | undefined): boolean {
   if (type && type !== "page") return true;
   if (!url) return false;
@@ -170,13 +145,8 @@ export function uncapturablePage(url: string | undefined, type: string | undefin
 
 const TASK_TAB_PICTURE = "The active tab could not be pictured, so Bao kept a picture of its task tab.";
 const OWNER_PRIVATE = "owner input is private";
-/** One page read and its MHTML archive; the step record keeps an error past this. */
 const PAGE_STATE_TIMEOUT_MS = 10_000;
-/**
- * One page picture. Bao's own Chromes keep hidden tabs at normal priority (AGENT_CHROME_ARGS). The owner's running Chrome
- * lowers a hidden task tab's renderer, so on a busy Mac its picture took up to 6.5 s (ALE-673).
- */
-const PICTURE_MS = 3000;
+const BAO_CHROME_PICTURE_MS = 3000;
 const RUNNING_CHROME_PICTURE_MS = 7000;
 const SCROLL_READ_MS = 2000;
 
@@ -187,7 +157,6 @@ class ActiveTargetMiss extends Error {
   }
 }
 
-/** The pinned task tab is gone and no Bao task tab remains to take its place. */
 class TaskTabClosed extends Error {
   constructor() {
     super(TASK_TAB_CLOSED);
@@ -217,12 +186,10 @@ function hostName(url: string | undefined): string | undefined {
   try { return new URL(http).hostname; } catch { return undefined; }
 }
 
-/** The browser a later open is compared with: the route that actually opened. The extension counts as running Chrome. */
 function openedChoice(pick: BrowserPick): AgentBrowser {
   return pick.route === "bao" || pick.route === "copy" ? pick.route : "current";
 }
 
-/** A command's move to the owner's running Chrome: the line that says so, and the new pick and opened page when it worked. */
 type Moved = {
   line: string;
   pick?: BrowserPick;
@@ -238,36 +205,25 @@ interface SessionData {
   env: NodeJS.ProcessEnv;
   abort: AbortController;
   recording: AgentBrowserRun;
-  /** Chrome's own URL and title for the active tab, from the latest metadata read. */
   page?: OwnerPage;
-  /** The latest http(s) page whose URL and title are not a sign-in or check. A click or later navigation reopens this at an address wall or a cross-host sign-in title. */
   beforeWall?: OwnerPage;
-  /** The latest sign-in or check page, kept for the owner-wait card. */
   ownerPage?: OwnerPage;
-  /** When Bao first stopped for the current or latest owner handoff. */
-  ownerSince?: number;
-  /** When Bao stopped for the owner, or the latest wait_for_owner call returned. A wait that is still on counts its limit from here. */
-  ownerTouched?: number;
-  /** Why a Bao-profile session could not move to the owner's running Chrome. Only an explicit wait_for_owner tries again. */
+  handoffStartedAt?: number;
+  ownerWaitLimitFrom?: number;
   moveError?: string | undefined;
   missed?: string | undefined;
-  /** Whether Bao brought the waiting window on top of the owner's apps for the latest handoff. */
   raised?: boolean | undefined;
-  /** The target the agent last had current. Chrome's selected tab can differ, because the background endpoint answers activateTarget itself. */
   agentTarget?: string | undefined;
   commandDone?: Promise<void>;
   outcome?: AgentBrowserTaskOutcome;
   idleTimer?: ReturnType<typeof setTimeout>;
-  /** The latest native snapshot output for each args list, the baseline of a snapshot diff. */
   snapshots: Map<string, string>;
   daemonStarted?: boolean;
-  /** stateDir whose daemon is recording HAR, or `failed:<stateDir>` after one failed start. */
   harArmed?: string | undefined;
 }
 
 interface ParsedTab { action: "list" | "new" | "close" | "switch"; ref?: string; json: boolean; flags: string[]; forwarded: string[] }
 
-/** Global flags pinned agent-browser 0.41.2 accepts on any command, in the caller's order, including each flag's value. */
 function acceptedCliFlags(args: readonly string[]): string[] {
   const flags: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -291,7 +247,6 @@ function acceptedCliFlags(args: readonly string[]): string[] {
   return flags;
 }
 
-/** `tab new` words the pinned CLI accepts: the url, and `--label` with its value. Other dash words are not forwarded. */
 function tabNewWords(cleaned: readonly string[]): string[] {
   const words = ["new"];
   for (let i = 1; i < cleaned.length; i++) {
@@ -307,7 +262,6 @@ function tabNewWords(cleaned: readonly string[]): string[] {
   return words;
 }
 
-/** One parse of a tab command, matching the pinned CLI: flags first, then list, new, close, or a switch reference. */
 function parseTabArgs(args: readonly string[]): ParsedTab {
   const { args: cleaned, json } = stripGlobalFlags(args);
   const head = cleaned[0];
@@ -324,15 +278,11 @@ function parseTabArgs(args: readonly string[]): ParsedTab {
 
 const opensTab = (command: string, args: readonly string[]) => (command === "tab" && parseTabArgs(args).action === "new") || (command === "click" && args.includes("--new-tab"));
 
-/** A command that can open a tab while the native daemon is running it: open, click, press, eval, an acting find, or tab new. */
 const canOpenTab = (command: string, args: readonly string[]) => command === "open" || command === "click" || command === "press" || command === "eval" || (command === "find" && isActing(command, args)) || (command === "tab" && parseTabArgs(args).action === "new");
 
-/** How long find, click, fill, type, upload, and download wait for an element the page has not added yet. */
 const ELEMENT_WAIT_MS = 10_000;
-/** The native errors that mean the lookup found no element, so the command did nothing yet. */
 const ELEMENT_MISSING = /Element not found|No element found|No element at index|, but none match name|No element matches selector/;
 
-/** A command that looks its element up by a locator or selector. A ref names an element of an earlier snapshot, which will not come back. */
 const waitsForElement = (command: string, args: readonly string[]) => command === "find"
   || ["click", "fill", "type", "upload", "download"].includes(command) && !/^@?e\d+$/.test(fileOperands(args).selector?.trim() ?? "e0");
 
@@ -346,7 +296,6 @@ function isValidLabel(value: string): boolean {
   return /^[A-Za-z][A-Za-z0-9_-]*$/u.test(value);
 }
 
-/** A tab reference as the pinned CLI parses it: trimmed, `t` or `T` plus digits, a label, or a raw target id. */
 function parseTabRef(input: string): TabRef {
   const trimmed = input.trim();
   if (!trimmed) return { kind: "invalid", message: "Empty tab reference; expected `t<N>` (e.g. `t2`) or a label" };
@@ -367,7 +316,6 @@ function sameTarget(left: string | undefined, right: string): boolean {
   return left?.toLowerCase() === right.toLowerCase();
 }
 
-/** The native tab a reference names, or the refusal. An unknown reference is not forwarded. */
 function resolveTabRef(ref: string, tabs: readonly NativeTab[]): NativeTab | { message: string } {
   const parsed = parseTabRef(ref);
   if (parsed.kind === "invalid") return { message: parsed.message };
@@ -383,41 +331,22 @@ function resolveTabRef(ref: string, tabs: readonly NativeTab[]): NativeTab | { m
   return { message: `No tab with target id \`${parsed.id}\`; run \`agent-browser tab list --json\` to list open tabs with their target ids` };
 }
 
-/**
- * The owner's running Chrome over remote debugging. Bao closes only the tabs it opened. `targetId` is the tab the agent works in:
- * Bao's task tab, until a command that can open a tab follows a popup that command opened. That popup joins `taskTabs`.
- * `pending` holds targets in the list taken when that native command returned and absent from the list taken when it started.
- * `ended` is that return list, and only until the command queues it.
- */
-type DebuggingChrome = { kind: "current"; relay?: undefined; chrome: CurrentChrome; taskTabs: Set<string>; targetId: string; pending: Set<string>; ended?: ReadonlySet<string> | undefined; justClosed?: string };
+type DebuggingChrome = { kind: "current"; relay?: undefined; chrome: CurrentChrome; taskTabs: Set<string>; targetId: string; openedInCommand: Set<string>; targetsAtReturn?: ReadonlySet<string> | undefined; justClosed?: string };
 
-/** An opened browser, what it runs on and why, and on the owner's Chrome the task tab the native daemon binds to. */
 type Opened = { pick: BrowserPick } & (
-  /**
-   * Bao's own agent Chrome. The native agent reaches it through `background`, which keeps it behind the owner's apps. On a
-   * Chrome copy, `targetId` is the background tab Bao opened beside the restored tabs, or the startup tab when Chrome restored none.
-   */
   | { kind: "copy"; chrome: OwnedChrome; background: BackgroundCdp; targetId?: string | undefined }
   | DebuggingChrome
-  /** The owner's running Chrome through the gated Bao extension relay. */
   | { kind: "current"; relay: true; chrome: RunningChrome; targetId: string }
 );
 
 type Session = SessionData & Opened;
-/** A command `admit` let through: the session it runs in, and its step when starting the session began one. */
 type Admitted = { session: Session; step?: RecordedAgentBrowserCommand | undefined; continuing: boolean };
 type OwnedChrome = Awaited<ReturnType<typeof openCopiedChromeForProxy>> | Awaited<ReturnType<typeof openBaoChromeForProxy>>;
 
-/** A page the owner wait is on. `wall` is set when Bao recognized a sign-in or check, by URL and title or by one snapshot, without keeping that snapshot. */
 type WaitOn = { targetId: string; page: OwnerPage; reopen?: string | undefined; wall?: true };
 
-/** The owner wait on a live or closing session. Recording status follows this value. */
 type OwnerWait = "off" | "pending" | WaitOn;
 
-/**
- * One agent-browser session seat. A live session cannot also be closing or ended.
- * `disconnected` is an ended reason that can still hold the session a later close must reach.
- */
 type ProxySeat =
   | { phase: "starting"; promise: Promise<Session>; abort: AbortController; priorEnded?: "current-ended" }
   | { phase: "live"; session: Session; ownerWait: OwnerWait }
@@ -425,7 +354,6 @@ type ProxySeat =
   | { phase: "ended"; reason: "closed" | "current-ended" }
   | { phase: "ended"; reason: "disconnected"; session?: Session; ownerWait?: OwnerWait | undefined; starting?: Promise<Session> | undefined; closeRequested?: boolean; priorEnded?: "current-ended" };
 
-/** The pid line from `lsappinfo info -only pid`. A missing pid does not skip the raise. */
 export function parseFrontPid(text: string): number | undefined {
   const match = text.match(/(?:^|\s)pid\s*=\s*(\d+)\b/);
   if (!match) return undefined;
@@ -439,7 +367,6 @@ function execText(file: string, args: string[]): Promise<string> {
   });
 }
 
-/** The front app's pid, from `lsappinfo`. A failed read does not skip the raise. */
 export const frontApplication = {
   async pid(): Promise<number | undefined> {
     if (process.platform !== "darwin") return undefined;
@@ -455,13 +382,6 @@ async function chromeIsFront(pid: number | undefined): Promise<boolean> {
   catch { return false; }
 }
 
-/**
- * macOS does not let a Chrome that Bao launched in the background make itself the front app, so Target.activateTarget only
- * lifts its window behind the owner's. A window that comes back from the Dock comes back on top of every app's windows. That
- * Dock cycle leaves the keyboard with the owner's app. A zoomed window comes back zoomed. A full-screen Bao profile
- * window has its own Space, so Bao leaves it. A copy handoff does not use this cycle: minimizing one of its windows brings
- * the copy's other windows forward. Returns whether the window came back on top.
- */
 async function windowOnTop(cdp: CdpSocket, targetId: string, options?: { leaveFullscreen?: boolean }): Promise<boolean> {
   const { windowId } = await cdp.send<{ windowId: number }>("Browser.getWindowForTarget", { targetId }, undefined, 2000);
   const { bounds: { windowState } } = await cdp.send<{ bounds: { windowState: string } }>("Browser.getWindowBounds", { windowId }, undefined, 2000);
@@ -471,15 +391,12 @@ async function windowOnTop(cdp: CdpSocket, targetId: string, options?: { leaveFu
   if (windowState !== "minimized") await set("minimized");
   await set("normal");
   if (windowState === "maximized") {
-    // Chrome refuses to zoom a window it still counts as minimized or full screen. The Dock cycle already ran.
-    // A copy handoff does not fail on that refusal. Other routes still treat it as a missed raise.
     try { await set("maximized"); }
     catch (error) { if (!options?.leaveFullscreen) throw error; }
   }
   return true;
 }
 
-/** Leave full screen or the Dock. Do not minimize a visible window: that brings the copy's other windows forward. */
 async function uncoverCopyWindow(cdp: CdpSocket, targetId: string): Promise<void> {
   const once = async () => {
     const { windowId } = await cdp.send<{ windowId: number }>("Browser.getWindowForTarget", { targetId }, undefined, 2000);
@@ -516,7 +433,6 @@ function ownerWaitPage(wait: OwnerWait, ownerPage: OwnerPage | undefined): Owner
 const OWNER_BANNER_STYLE = "position:fixed;bottom:16px;left:16px;right:16px;padding:16px 20px;background:#fff3dd;color:#492800;border:2px solid #e88600;border-radius:12px;font:600 15px/1.5 system-ui;box-shadow:0 4px 20px #0003;z-index:2147483647;pointer-events:none";
 const OWNER_BANNER_CANCEL = "baoOwnerWaitCancel";
 
-/** Paints the owner-wait banner in the top frame. It writes that node and reads nothing from the page. */
 function ownerBannerScript(text: string): string {
   const handle = JSON.stringify(OWNER_BANNER_CANCEL);
   return `(() => {
@@ -544,7 +460,6 @@ function ownerBannerScript(text: string): string {
   })()`;
 }
 
-/** Drops a queued banner callback and Bao's banner node. It writes Bao's handle and reads nothing from the page. */
 function ownerBannerGone(): string {
   const handle = JSON.stringify(OWNER_BANNER_CANCEL);
   return `(() => {
@@ -558,7 +473,6 @@ function ownerBannerGone(): string {
 
 export class AgentBrowserProxy {
   private seat: ProxySeat = { phase: "ended", reason: "closed" };
-  /** Close commands already queued. A close can arrive before the session it closes. */
   private pendingCloses = 0;
   private takeover: Takeover | AdmittedTakeover | undefined;
   private takeoverReady: Promise<void> = Promise.resolve();
@@ -569,23 +483,16 @@ export class AgentBrowserProxy {
   private passing = false;
   private shotDepth = 0;
   private readonly cleanups = new WeakMap<Session, Promise<void>>();
-  /** What the current execute or finishTask call learned, for its reply. Each call starts a new one. */
   private call: CallState = { imports: [] };
   get activeRunId(): string | undefined { return this.session?.recording.id; }
-  /** Stores the agent's changes against a past run on the open run, when runId names it. */
   notePlan(runId: string, plan: RunPlan): void {
     if (this.session?.recording.id === runId) this.session.recording.notePlan(plan);
   }
-  /** The sign-in or check page Bao is waiting on, or the latest one it waited on. URL and title only. */
   get ownerPage(): OwnerWaitPage | undefined {
     const session = this.session;
     const page = session && ownerWaitPage(this.waitOf(session), session.ownerPage);
-    return page && { ...page, ...(session?.ownerSince !== undefined ? { since: session.ownerSince } : {}) };
+    return page && { ...page, ...(session?.handoffStartedAt !== undefined ? { since: session.handoffStartedAt } : {}) };
   }
-  /**
-   * What a call's result runs on. An open names the route, Chrome app, user data, and profile and why, and what each sign-in
-   * import did; later commands name the route and profile in one short line; an open that failed names what Bao tried.
-   */
   private pickLines(call: CallState): string[] {
     if (call.notOpened) return [call.notOpened];
     if (!call.shown) return [];
@@ -600,7 +507,6 @@ export class AgentBrowserProxy {
     const fallback = missed && this.waitOf(session) === "off" && !session.moveError ? `If the site still asks for a sign-in, Bao moves this session to the owner's running Chrome over remote debugging on the same Chrome profile "${from}" by itself when it sees the wall or when you call wait_for_owner.` : "";
     return [pickLine(session.pick), ...whyMissed, ...call.imports.map((report) => signInLine(report, from)), ...fallback ? [fallback] : [], ...failed];
   }
-  /** The notices a call's reply carries besides its native output. */
   private notices(call: CallState): CallNotices {
     return {
       pick: this.pickLines(call),
@@ -619,39 +525,27 @@ export class AgentBrowserProxy {
       current: this.session?.kind === "current" || this.closedCurrent,
     };
   }
-  /** The last session ended because Bao's task tab was closed, so the next open must name a browser. */
   private taskTabEnded = false;
   private closedCurrent = false;
-  /** The last session ended while a Bao profile or copy waited for the owner, so a Running Chrome open is its fallback. */
   private afterWall = false;
-  /** The owner wait Bao ended, until a result says so. */
-  private staleWait: string | undefined;
-  /** Runs whose owner's Chrome ended or whose task tab closed, so a later wait_for_owner gives the reconnect instruction. */
+  private untoldEndedWait: string | undefined;
   private endedRuns = new Map<string, "chrome" | "task-tab">();
   private endedByNewer = new Set<string>();
-  /**
-   * The banner script on the waiting tab. Chrome runs it on the next document, including a reload
-   * that keeps the same address and title. Absent when no wait is showing a banner.
-   */
   private reloadBanner: {
     targetId: string;
     source: string;
     cdp: CdpSocket;
     sessionId: string;
     identifier: string;
-    /** This socket was opened for the script. The owner's Chrome socket is not closed with it. */
-    owned: boolean;
+    ownSocket: boolean;
   } | undefined;
 
   constructor(private readonly options: {
     home: string; sourceRoot?: string | undefined; executable?: string | undefined; keepOpen?: () => boolean;
-    /** The Chrome profile folder picked in Bao Settings. On the agent path it is marked when Bao asks for a profile, and it chooses the owner's device-bound purge list on Bao-profile opens. */
     settingsProfile?: () => string | undefined;
-    /** The gate for Running Chrome through the Bao extension. Off means remote debugging. */
     extensionRoute?: () => boolean;
   }) {}
 
-  /** The live, closing, or disconnected session. Ended without a leftover has none. */
   private get session(): Session | undefined {
     const seat = this.seat;
     switch (seat.phase) {
@@ -751,13 +645,12 @@ export class AgentBrowserProxy {
     if (seat.phase === "starting") this.seat = { phase: "ended", reason: seat.priorEnded ?? "closed" };
     else if (seat.phase === "ended" && seat.reason === "disconnected") {
       const { starting: _starting, priorEnded, ...rest } = seat;
-      // A start that fails after disconnect must restore the Chrome-ended reason, the same way a start that fails without disconnect does.
       this.seat = priorEnded && !rest.session ? { phase: "ended", reason: priorEnded } : rest;
     }
   }
 
   private ownerWaitOver(session: Session): boolean {
-    return this.waitOf(session) !== "off" && !this.removingOf(session) && Date.now() - (session.ownerTouched ?? Date.now()) >= OWNER_WAIT_LIMIT_MS;
+    return this.waitOf(session) !== "off" && !this.removingOf(session) && Date.now() - (session.ownerWaitLimitFrom ?? Date.now()) >= OWNER_WAIT_LIMIT_MS;
   }
 
   private wallOf(session: Session): WaitOn | undefined {
@@ -777,7 +670,6 @@ export class AgentBrowserProxy {
     return () => { this.pendingCloses--; };
   }
 
-  /** Runs one command and returns how it ended, with its whole reply. */
   async execute(command: unknown, args: unknown = [], options: ExecuteOptions = {}): Promise<CommandOutcome> {
     const call: CallState = this.call = { imports: [] };
     try {
@@ -795,7 +687,6 @@ export class AgentBrowserProxy {
       this.call.refused = {};
       throw new Error("run_id must be the run id this chat's latest agent_browser result names");
     }
-    // A call that does not name the open run must not learn that run from an error, a picture, or a browser line.
     const openRun = this.session?.recording.id;
     const foreign = openRun !== undefined && claimed !== openRun;
     if (foreign) this.call.refused = claimed === undefined ? {} : { runId: claimed };
@@ -828,9 +719,7 @@ export class AgentBrowserProxy {
     clearTimeout(session.idleTimer);
     let commandDone!: () => void;
     session.commandDone = new Promise<void>((resolve) => { commandDone = resolve; });
-    // A hold already in place, or a take from here on, even one the owner hands back before dispatch, skips this command.
     this.takenDuringCommand = this.takeover?.held === true;
-    // Read before the step starts, so the page read is not counted in the step's own wait.
     const before = continuing && !ownerPrivate && command !== "wait_for_owner" ? await this.capturePage(session, "before") : undefined;
     if (continuing && !ownerPrivate) {
       step = recording.begin(command as string, args, why);
@@ -873,7 +762,6 @@ export class AgentBrowserProxy {
       if (!releasedAsk && continuing && command !== "close" && command !== "wait_for_owner" && this.takeover?.held !== true) {
         await this.noteWall(session);
         const opened = await this.settleWall(session);
-        // Refs from Bao's browser do not hold in the new tab, so an action waits for a fresh snapshot.
         if (opened && (this.waitOf(session) !== "off" || command !== "snapshot" && command !== "open")) {
           step = step ?? recording.steps.at(-1);
           if (step) this.call.evidence = { runId: recording.id, step, steps: recording.steps };
@@ -957,7 +845,7 @@ export class AgentBrowserProxy {
       if (command !== "close" && results[0]?.exitCode === 0) {
         inPage = this.waitOf(session) === "off" && command === "snapshot" && this.movable(session) && pageWall(results[0].stdout);
         if (inPage && session.page && session.agentTarget) {
-          if (session.ownerSince === undefined) session.ownerSince = session.ownerTouched = Date.now();
+          if (session.handoffStartedAt === undefined) session.handoffStartedAt = session.ownerWaitLimitFrom = Date.now();
           this.setWait(session, { ...this.stopped(session, { targetId: session.agentTarget, page: session.page }), wall: true });
           session.ownerPage = session.page;
         }
@@ -967,7 +855,6 @@ export class AgentBrowserProxy {
           results.splice(0, results.length, command === "snapshot" && this.waitOf(session) === "off" ? await this.run(session, "snapshot", args) : opened);
         }
       }
-      // A close during an owner wait ends the session; it reports the close, not the wait.
       if (this.waitOf(session) !== "off" && command !== "close" && (command === "open" || this.call.moved?.pick)) {
         results.splice(0, results.length, ...this.ownerResult("halted", session));
         return results;
@@ -981,7 +868,6 @@ export class AgentBrowserProxy {
         if (stdout !== native) return [{ ...results[0], stdout }];
       }
       if (command === "open" && results[0]!.exitCode === 0 && !handedBack(results[0]!)) {
-        // A copy or Bao profile keeps the native list, including restored tabs. Running Chrome keeps only Bao's task tabs.
         results.push(await this.forward(session, "tab", ["list"]));
       }
       return results;
@@ -1022,14 +908,9 @@ export class AgentBrowserProxy {
     }
   }
 
-  /**
-   * Admits one command: ends a run a newer open replaces, refuses a call for another run, and starts the session on a first open.
-   * Returns the reply when admission already answers the command, or the session the command runs in.
-   */
   private async admit(command: string, args: string[], options: ExecuteOptions, claimed: string | undefined, foreign: boolean): Promise<AgentBrowserCommandResult[] | Admitted> {
     const { browser, profile, profileReason, why, task, prompts } = options;
     const statedReason = typeof profileReason === "string" ? profileReason : undefined;
-    // Snapshot, click, and the rest change nothing unless they name the open run. An open with no run_id starts a new task. An open that names a run a newer task ended does not.
     if (claimed !== undefined && this.endedByNewer.has(claimed)) {
       this.call.refused = { runId: claimed };
       return [replyResult({ outcome: "closed", ended: "run", instruction: otherTaskClosed(claimed) })];
@@ -1053,8 +934,8 @@ export class AgentBrowserProxy {
       }
       this.call.refused = undefined;
     } else if (this.session && this.ownerWaitOver(this.session)) await this.endOwnerWait(this.session);
-    this.call.endedWait = this.staleWait;
-    this.staleWait = undefined;
+    this.call.endedWait = this.untoldEndedWait;
+    this.untoldEndedWait = undefined;
     this.call.shown = this.session && { session: this.session, command };
     const run = claimed;
     if (!this.session && command === "wait_for_owner" && run !== undefined) {
@@ -1101,7 +982,6 @@ export class AgentBrowserProxy {
       throw new Error("upload and download need Running Chrome over remote debugging, the Bao profile, or a copy, not the Bao extension.");
     }
     const continuing = !!this.session;
-    // The route and profile are settled before any run record, so a question about the profile opens and records nothing.
     const plan = continuing ? undefined : await this.plan(browser as AgentBrowser | undefined, named, webSite(args[0]));
     const recording = this.session?.recording ?? new AgentBrowserRun(this.options.home);
     if (!continuing && named) recording.noteProfileChoice(named, statedReason);
@@ -1134,7 +1014,6 @@ export class AgentBrowserProxy {
     return { session, step, continuing };
   }
 
-  /** Runs one admitted command in the browser. A transfer or scroll also notes its move on `context`. */
   private async dispatch(session: Session, command: string, nativeArgs: string[], files: FileArgs | undefined, context: StepContext): Promise<AgentBrowserCommandResult> {
     if (command === "close" && (session.kind === "current" || session.chrome.isClosed())) {
       const stdout = session.kind === "current" ? "Disconnected from the owner's own Chrome. Only Bao's task tabs close; the owner's tabs and windows stay open." : "";
@@ -1158,10 +1037,6 @@ export class AgentBrowserProxy {
     });
   }
 
-  /**
-   * agent-browser looks an element up once and fails at once when the page has not added it yet. Bao reruns a command that
-   * names its element by locator or selector until the element is there, for up to ELEMENT_WAIT_MS, so the agent need not sleep first.
-   */
   private async untilElement(session: Session, command: string, args: readonly string[], attempt: () => Promise<AgentBrowserCommandResult>): Promise<AgentBrowserCommandResult> {
     if (!waitsForElement(command, args)) return attempt();
     const deadline = Date.now() + ELEMENT_WAIT_MS;
@@ -1173,11 +1048,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /**
-   * Clicks the field, then presses each character as a key. Native fill, type, and keyboard type insert text with no keydown, so a
-   * field that builds its value from keydown, such as a currency mask, misses it (ALE-1072). Typing stops at the first key that fails
-   * or that an owner takeover holds back.
-   */
   private async typeKeys(session: Session, field: string, text: string): Promise<AgentBrowserCommandResult> {
     if (this.overlayOn(session)) await this.announceStep(session, "type");
     let result = await this.runNative(session, "click", [field]);
@@ -1196,7 +1066,6 @@ export class AgentBrowserProxy {
     const seat = this.seat;
     if (seat.phase === "starting") seat.abort.abort();
     else this.session?.abort.abort();
-    // Chrome already ended, and the task tab was left open. A later close still has to say so. Disconnect must not replace that reason.
     if (seat.phase === "ended" && (seat.reason === "disconnected" || seat.reason === "current-ended")) return;
     const session = seat.phase === "live" || seat.phase === "closing" ? seat.session : undefined;
     const ownerWait = seat.phase === "live" || seat.phase === "closing" ? seat.ownerWait : undefined;
@@ -1220,12 +1089,7 @@ export class AgentBrowserProxy {
     }
   }
 
-  /**
-   * Ends the open session when `runId` names it and returns the finished run's id. Another run's id changes nothing and returns
-   * no run id, with `refused` set; no run_id while a session is open is an error.
-   */
   async finishTask(outcome: AgentBrowserTaskOutcome, runId?: string): Promise<CallNotices & { runId?: string }> {
-    // The browser lines still name a move the latest command made.
     const moved = this.call.moved;
     const call: CallState = this.call = { imports: [], ...moved ? { moved } : {} };
     const finished = (id?: string) => ({ ...this.notices(call), ...id ? { runId: id } : {} });
@@ -1239,8 +1103,8 @@ export class AgentBrowserProxy {
       if (runId === undefined) throw new Error(runIdNeeded("finish_task"));
       return finished();
     }
-    this.call.endedWait = this.staleWait;
-    this.staleWait = undefined;
+    this.call.endedWait = this.untoldEndedWait;
+    this.untoldEndedWait = undefined;
     this.clearCurrentEnded();
     this.taskTabEnded = false;
     this.call.shown = session && { session, command: "finish_task" };
@@ -1270,11 +1134,6 @@ export class AgentBrowserProxy {
     if (closed.reply.results[0]!.exitCode !== 0) throw new Error("agent-browser close failed");
   }
 
-  /**
-   * Tabs for the profile question. A failed read still asks. It does not open a browser, turn debugging on, or launch Chrome.
-   * Live tabs are listed by joining the approved connection, or by attaching to a listener that is already up and pressing Allow. That does not start a hold. The socket is closed before this returns.
-   * Each profile's cookies for the site the open asks for come from a copy of its Cookies file, so they show while debugging is off.
-   */
   private async withOpenTabs(error: ChromeProfileQuestion, site: string | undefined): Promise<ChromeProfileQuestion> {
     const directories = error.profiles.map((profile) => profile.directory);
     let sites;
@@ -1287,12 +1146,7 @@ export class AgentBrowserProxy {
     }
   }
 
-  /**
-   * The route and Chrome profile for a new session. More than one profile and none named is a question, not a guess. A site that
-   * ties its sign-in to the owner's Chrome opens there, whatever route the agent named.
-   */
   private async plan(browser: AgentBrowser | undefined, named: string | undefined, site: string | undefined): Promise<BrowserPlan> {
-    // Every route runs in Google Chrome. Without it, open stops here with one line that says to install it.
     resolveNormalChrome();
     const route = browser ?? DEFAULT_BROWSER;
     const why: RouteWhy = browser === undefined ? "the default" : route === "current" && this.afterWall ? "fallback after a sign-in wall" : "named by the agent";
@@ -1307,7 +1161,6 @@ export class AgentBrowserProxy {
       return { route, why, profile };
     } catch (error) {
       if (error instanceof ChromeProfileQuestion) throw await this.withOpenTabs(error, site);
-      // Bao's own profile works without Chrome's profiles. It opens with no sign-in import and says why. A named profile must exist.
       const fallback = fallsBack(route, why);
       if ((route === "bao" || fallback) && (error instanceof ChromeFolderDenied || named === undefined && !(error instanceof ChromeProfileQuestion))) {
         const unread = error instanceof Error ? error.message : String(error);
@@ -1318,14 +1171,12 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Opens the planned browser. On the owner's Chrome this also opens Bao's task tab, which the native daemon binds to. */
   private async open(plan: BrowserPlan, signal: AbortSignal, site?: string): Promise<Opened> {
     const why = plan.why;
     switch (plan.route) {
       case "extension": {
         const chrome = await openRunningChrome({ home: this.options.home, signal });
         try {
-          // The extension opens the task tab in the background, in the window's collapsed Bao group.
           const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" }, undefined, 15_000);
           return { kind: "current", relay: true, chrome, targetId, pick: { route: "extension", why } };
         } catch (error) {
@@ -1340,10 +1191,9 @@ export class AgentBrowserProxy {
         try {
           const tab = await openTaskTab(chrome, plan.profile.directory, signal);
           taskTabs.add(tab.targetId);
-          // Focus emulation keeps a background tab painting, running timers, and taking input. It lasts while this session stays attached.
           const { sessionId } = await chrome.cdp.sendUntilProgress<{ sessionId: string }>("Target.attachToTarget", { targetId: tab.targetId, flatten: true }, undefined, { signal });
           await chrome.cdp.sendUntilProgress("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId, { signal });
-          return { kind: "current", chrome, taskTabs, targetId: tab.targetId, pending: new Set(),
+          return { kind: "current", chrome, taskTabs, targetId: tab.targetId, openedInCommand: new Set(),
             pick: { route: "current", why, chrome: chrome.executable, userDataDir: chrome.root, profile: plan.profile, background: tab.background } };
         } catch (error) {
           for (const targetId of taskTabs) await chrome.cdp.send("Target.closeTarget", { targetId }, undefined, 5000).catch(() => undefined);
@@ -1398,18 +1248,13 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** The agent-browser state folder, flags, and environment that drive an opened browser. */
   private async wire(browser: Opened): Promise<Pick<SessionData, "stateDir" | "flags" | "env">> {
     const stateDir = createSocketSession(this.options.home);
     try {
       const config = path.join(stateDir, "config.json");
       await writeFile(config, "{}", { mode: 0o600 });
-      // agent-browser selects this session's bound target (`<session>.target` in its socket directory) when its daemon attaches.
       if (browser.targetId) await writeFile(path.join(stateDir, "bao.target"), JSON.stringify({ targetId: browser.targetId, url: "about:blank" }), { mode: 0o600 });
       const endpoint = browser.kind === "current" ? browser.chrome.endpoint : browser.background.endpoint;
-      // On the owner's Chrome the native daemon stays on its bound tab. Without the pin it makes every target it discovers
-      // current, such as a tab the owner opens or Chrome's Gemini panel. Only its URL carries background=1, so a later Bao
-      // process that joins for a handoff is forwarded and can still raise the task tab.
       const pin = browser.kind === "current" && !browser.relay ? ["--pin-tab"] : [];
       const behind = browser.kind === "current" && !browser.relay ? `?${DAEMON_BEHIND_QUERY}` : "";
       return {
@@ -1427,7 +1272,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Closes a browser no session took: only Bao's task tabs in the owner's Chrome, or the whole Bao window. */
   private async discard(browser: Opened): Promise<void> {
     if (browser.kind === "current") {
       if (browser.relay) await browser.chrome.cdp.send("Bao.closeTabs", {}, undefined, 5000).catch(() => undefined);
@@ -1439,7 +1283,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Ends the session when its browser closes under it, unless Bao closed that browser itself. */
   private watch(session: Session): void {
     const chrome = session.chrome;
     void chrome.closed.then(() => {
@@ -1448,26 +1291,17 @@ export class AgentBrowserProxy {
     }).catch(() => undefined);
   }
 
-  /**
-   * A Bao-profile session whose move to the owner's running Chrome has not failed, or any Bao-profile session on a retry. A copy
-   * moves only to open a site that ties its sign-in to the owner's Chrome.
-   */
   private movable(session: Session, retry = false, bound = false): boolean {
     return session.kind === "copy" && (session.pick.route === "bao" || bound && session.pick.route === "copy")
       && (retry || session.moveError === undefined) && !this.closingOf(session) && !this.gone();
   }
 
-  /** The site ties its sign-in to the owner's Chrome, so a Bao profile or copy does not open it. */
   private bound(session: Session, site: string | undefined): boolean {
     if (!site || session.kind !== "copy" || session.pick.route === "extension") return false;
     const profile = session.pick.profile;
     return boundSite(site, profile && path.join(profile.root, profile.directory));
   }
 
-  /**
-   * The http(s) page Running Chrome should open. An open reopens the URL it asked for, except a check title, which keeps
-   * its own URL. A click or later navigation reopens the page before an address wall or a sign-in title on another host.
-   */
   private pageToReopen(session: Session, page: OwnerPage | undefined, openedSite?: string): string | undefined {
     const before = session.beforeWall?.url;
     if (openedSite && !(page && ownerWall(page) === "bot_wall" && !ownerWallOnAddress(page))) return openedSite;
@@ -1480,21 +1314,15 @@ export class AgentBrowserProxy {
     return httpPage(page?.url) ?? before;
   }
 
-  /** The page Running Chrome should open, stored on the wall so a later retry opens that page. */
   private stopped(session: Session, active: { targetId: string; page: OwnerPage }, openedSite?: string): WaitOn {
     return { targetId: active.targetId, page: active.page, reopen: this.pageToReopen(session, active.page, openedSite) };
   }
 
-  /**
-   * Records a recognized wall on the wait `wait_for_owner` is about to set. A URL or title wall needs no snapshot.
-   * An in-page dialog needs one snapshot read, and that text is not stored.
-   */
   private async withWall(session: Session, wait: WaitOn): Promise<WaitOn> {
     if (wait.wall === true || ownerWall(wait.page) !== null || await this.snapshotWall(session)) return { ...wait, wall: true };
     return wait;
   }
 
-  /** One snapshot, only to tell an in-page sign-in or verification dialog from a normal page. A failed read is not a wall. */
   private async snapshotWall(session: Session): Promise<boolean> {
     try {
       const read = await this.run(session, "snapshot", [], 2000);
@@ -1512,12 +1340,6 @@ export class AgentBrowserProxy {
     return "a step that needs the owner";
   }
 
-  /**
-   * Continues a Bao-profile session in the owner's running Chrome over remote debugging, on the Chrome profile its sign-in
-   * import read, in the same session and run. Opens the http(s) page it is given, or the wall or active page when it is given
-   * none, then closes Bao's window. When the move does not work, the session stays and the line says why. Returns the open
-   * result in the new tab.
-   */
   private async moveAway(session: Session, what: string, url: string | undefined, retry = false): Promise<AgentBrowserCommandResult | undefined> {
     const bound = what === BOUND_REASON;
     if (!this.movable(session, retry, bound) || session.kind !== "copy" || session.pick.route === "extension" || session.pick.route === "current") return undefined;
@@ -1606,7 +1428,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Ends a step with the reads every step gets: console and errors, the page picture, then the page state before and after it. */
   private async completeStep(session: Session, step: RecordedAgentBrowserCommand, results: AgentBrowserCommandResult[], failure: unknown, options: {
     readLog: boolean; privatePage: boolean; screenshot: () => Promise<Buffer | { bytes: Buffer; viewport?: { width: number; height: number }; note?: string }>;
     context: StepContext; before?: PageCapture | undefined;
@@ -1615,18 +1436,12 @@ export class AgentBrowserProxy {
     try {
       await session.recording.complete(step, results, session.stateDir, options.screenshot, failure, options.privatePage, options.context);
     } catch (completeError) {
-      // A hung command already failed with AbortError. The completion
-      // screenshot throws page closed after disconnect and must not replace it.
       if (failure === undefined) throw completeError;
     }
     if (options.before) await session.recording.savePage(step, "before", options.before);
     if (!options.privatePage && step.native.command !== "close") await session.recording.savePage(step, "after", await this.capturePage(session, "after"));
   }
 
-  /**
-   * Ends the open a route move began, read from the browser it opened in: the moving session before a failed move tears it
-   * down, or the moved session. A failed open keeps its error as the picture's.
-   */
   private async completeRouteOpen(session: Session, step: RecordedAgentBrowserCommand, opened: AgentBrowserCommandResult | undefined, failure: unknown, before?: PageCapture): Promise<void> {
     await this.completeStep(session, step, opened ? [opened] : [], failure, {
       readLog: true,
@@ -1653,10 +1468,6 @@ export class AgentBrowserProxy {
     return [replyResult(kind === "closed" ? { outcome: kind, ended: current ? "chrome" : "window", instruction: shown } : { outcome: kind, instruction: shown })];
   }
 
-  /**
-   * A copy that waits for the owner, or a Bao profile whose move failed, names its fallback: the owner's running Chrome on the
-   * same profile, which holds his own sign-in and is a device the site already knows. A copy never switches on its own.
-   */
   private fallback(session: Session): string {
     if (session.kind !== "copy" || session.pick.route === "extension") return "";
     if (session.pick.route === "bao" && session.moveError === undefined) return "";
@@ -1673,31 +1484,22 @@ export class AgentBrowserProxy {
     return parseNativeTabs(tabs.stdout);
   }
 
-  /**
-   * Keeps the agent in its tab of the owner's Chrome. A fresh tab joins the task only when it is in the target list taken when a
-   * command that can open one returned, and not in the list taken when that command started, and its opener is the tab the agent
-   * is on or a popup adopted in this same pass. A tab that appears during wall handling, workflow
-   * capture, an owner wait, or between commands stays the owner's even when its opener is the task tab: Bao does not switch to it,
-   * mark it, or close it. When the daemon is anywhere else, Bao switches it back to the agent's tab. That switch's Page.bringToFront
-   * is answered on the daemon's connection, so Chrome does not rise. When no task tab remains, the caller ends the session instead of
-   * acting on an owner tab.
-   */
   private async keepTab(session: Session & DebuggingChrome, tabs: NativeTab[], ceiling: AbortSignal): Promise<NativeTab[]> {
     const listed = (targetId: string | undefined) => tabs.find((tab) => tab.targetId === targetId);
     let want = session.targetId;
     const adopt: ChromeTarget[] = [];
     const waiting = new Set<string>();
-    if (session.pending.size) {
+    if (session.openedInCommand.size) {
       const { targetInfos } = await session.chrome.cdp.sendUntilProgress<{ targetInfos: ChromeTarget[] }>("Target.getTargets", {}, undefined, { signal: ceiling });
       const alive = new Set(targetInfos.map((info) => info.targetId));
-      for (const targetId of [...session.pending]) if (!alive.has(targetId)) session.pending.delete(targetId);
+      for (const targetId of [...session.openedInCommand]) if (!alive.has(targetId)) session.openedInCommand.delete(targetId);
       const owned = (targetId: string) => session.taskTabs.has(targetId) || adopt.some((item) => item.targetId === targetId);
       const skipped = new Set<string>();
       let progressed = true;
       while (progressed && !ceiling.aborted) {
         progressed = false;
         for (const info of targetInfos) {
-          if (!session.pending.has(info.targetId) || waiting.has(info.targetId) || skipped.has(info.targetId) || adopt.some((item) => item.targetId === info.targetId)) continue;
+          if (!session.openedInCommand.has(info.targetId) || waiting.has(info.targetId) || skipped.has(info.targetId) || adopt.some((item) => item.targetId === info.targetId)) continue;
           if (info.openerId && waiting.has(info.openerId)) {
             waiting.add(info.targetId);
             progressed = true;
@@ -1719,9 +1521,9 @@ export class AgentBrowserProxy {
         }
       }
       if (ceiling.aborted) throw new Error("cdp aborted Browser.getWindowForTarget");
-      for (const targetId of [...session.pending]) {
+      for (const targetId of [...session.openedInCommand]) {
         if (waiting.has(targetId) || adopt.some((info) => info.targetId === targetId)) continue;
-        session.pending.delete(targetId);
+        session.openedInCommand.delete(targetId);
       }
     }
     if (!listed(want) || adopt.at(-1)?.targetId !== want) {
@@ -1742,17 +1544,12 @@ export class AgentBrowserProxy {
     }
     session.targetId = want;
     for (const info of adopt) {
-      session.pending.delete(info.targetId);
+      session.openedInCommand.delete(info.targetId);
       await this.focusTab(session, info.targetId, ceiling);
     }
     return tab.active ? tabs : this.nativeTabs(session, ceiling);
   }
 
-  /**
-   * An upload to a file input runs natively. An upload through any other element, and every download, runs on Bao's own
-   * connection to the agent's tab: Running Chrome's shared connection, or a direct one to a Bao profile or copy. The native CLI
-   * only clicks there, because its own download waits 30 s on a PDF that Chrome shows instead of downloading, and holds the daemon.
-   */
   private async transfer(session: Session, command: FileCommand, files: FileArgs): Promise<{ result: AgentBrowserCommandResult; transfer?: FileTransfer }> {
     if (command === "upload") {
       const native = await this.runNative(session, "upload", files.forwarded);
@@ -1802,12 +1599,11 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Runs the agent's command. On the owner's Chrome, a new tab is the agent's only when it is in the return list and not the entry list. */
   private async runNative(session: Session, command: string, args: string[]): Promise<AgentBrowserCommandResult> {
     if (session.kind !== "current" || session.relay || this.waitOf(session) !== "off" || !canOpenTab(command, args)) {
       return this.forward(session, command, args);
     }
-    session.ended = undefined;
+    session.targetsAtReturn = undefined;
     const baseline = await this.targetIds(session);
     const result = await this.forward(session, command, args);
     this.queueFresh(session, baseline);
@@ -1819,28 +1615,20 @@ export class AgentBrowserProxy {
     return new Set(targetInfos.map((info) => info.targetId));
   }
 
-  /** Notes targets in the list taken when the native command returned and absent from the list taken when it started. */
   private queueFresh(session: Session & DebuggingChrome, baseline: ReadonlySet<string>): void {
-    const ended = session.ended;
-    session.ended = undefined;
-    if (!ended) return;
-    for (const targetId of ended) {
-      if (!baseline.has(targetId) && !session.taskTabs.has(targetId)) session.pending.add(targetId);
+    const atReturn = session.targetsAtReturn;
+    session.targetsAtReturn = undefined;
+    if (!atReturn) return;
+    for (const targetId of atReturn) {
+      if (!baseline.has(targetId) && !session.taskTabs.has(targetId)) session.openedInCommand.add(targetId);
     }
   }
 
-  /** Focus emulation keeps a background task tab painting and taking input. It lasts while this session stays attached. */
   private async focusTab(session: Session & DebuggingChrome, targetId: string, ceiling: AbortSignal): Promise<void> {
     const { sessionId } = await session.chrome.cdp.sendUntilProgress<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, { signal: ceiling });
     await session.chrome.cdp.sendUntilProgress("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId, { signal: ceiling });
   }
 
-  /**
-   * Runs one agent command. On the owner's Chrome over remote debugging, a tab list names only Bao's task tabs in this session's
-   * profile, marked as such, and leaves out the owner's tabs, other profiles, and Chrome's own surfaces, such as the Gemini panel.
-   * Switching to or closing such a surface is refused. Switching to or closing a tab the owner opened is refused too; the agent
-   * opens that page's URL in the task tab instead.
-   */
   private async forward(session: Session, command: string, args: string[]): Promise<AgentBrowserCommandResult> {
     const parsed = command === "tab" ? parseTabArgs(args) : undefined;
     if (parsed?.action === "close" && parsed.ref !== undefined && !parsed.ref.trim()) {
@@ -1908,7 +1696,6 @@ export class AgentBrowserProxy {
     return { ...result, stdout };
   }
 
-  /** The agent's tab is gone and no Bao task tab is left to switch to. Owner tabs do not count. */
   private noTaskTabLeft(session: Session, tabs: readonly { targetId?: string }[]): boolean {
     if (session.kind !== "current" || session.relay) return false;
     const listed = new Set(tabs.flatMap((tab) => tab.targetId ? [tab.targetId] : []));
@@ -1917,7 +1704,6 @@ export class AgentBrowserProxy {
     return ![...session.taskTabs].some((id) => listed.has(id));
   }
 
-  /** Chrome's own target list no longer has the agent's tab or any Bao task tab. A failed read is not that proof. */
   private async taskTabClosedInChrome(session: Session): Promise<boolean> {
     if (session.kind !== "current" || session.relay || !session.chrome.cdp.isOpen) return false;
     try {
@@ -1928,7 +1714,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Ends this session because Bao's task tab was closed. The caller returns the closed result; cleanup runs after the command. */
   private async endTaskTab(session: Session): Promise<AgentBrowserCommandResult[]> {
     this.taskTabEnded = true;
     this.endedRuns.set(session.recording.id, "task-tab");
@@ -1966,7 +1751,6 @@ export class AgentBrowserProxy {
       if (!active) return undefined;
       const moved = session.agentTarget !== active.targetId;
       session.agentTarget = active.targetId;
-      // Native tab titles can be URL-derived labels. Read the real title from Chrome, not that label.
       cdp = await this.connectSession(session, { timeoutMs: CDP_PROGRESS_CEILING_MS, signal });
       const { targetInfo } = await cdp.sendUntilProgress<{ targetInfo: { url: string; title: string } }>("Target.getTargetInfo", { targetId: active.targetId }, undefined, { signal });
       session.page = { url: targetInfo.url, title: targetInfo.title };
@@ -1983,13 +1767,11 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Records a URL or title wall. It does not select the window, raise it, or move the session. */
   private async noteWall(session: Session, openedSite?: string): Promise<void> {
     if (this.waitOf(session) !== "off") return;
     let active = await this.activePage(session);
     if (!active) throw new Error("no active Bao page metadata");
     if (!ownerWall(active.page)) return;
-    // A wall on a site that ties its sign-in to the owner's Chrome, such as Google's account page, imports nothing; it moves there.
     if (openedSite && ownerWall(active.page) === "login_wall" && "importLogin" in session.chrome
       && !this.bound(session, openedSite) && !this.bound(session, active.page.url)) {
       const retried = this.imported(session, { ...await session.chrome.importLogin(new URL(active.page.url).origin, true), retry: true });
@@ -2003,13 +1785,9 @@ export class AgentBrowserProxy {
     }
     this.setWait(session, this.stopped(session, active, openedSite));
     session.ownerPage = active.page;
-    session.ownerSince = session.ownerTouched = Date.now();
+    session.handoffStartedAt = session.ownerWaitLimitFrom = Date.now();
   }
 
-  /**
-   * The only handoff. A Bao profile that can still move tries Running Chrome first and raises only if that move declines.
-   * A copy or Running Chrome does not take this move. It raises once, the way it already does.
-   */
   private async settleWall(session: Session, options?: { retry?: boolean; what?: string; url?: string | undefined }): Promise<AgentBrowserCommandResult | undefined> {
     if (this.takeover?.held) return undefined;
     const wait = this.wallOf(session);
@@ -2037,10 +1815,6 @@ export class AgentBrowserProxy {
     return `Bao is waiting for you to ${ownerTask(ownerWaitPage(this.waitOf(session), session.ownerPage))}. The agent will continue in this window. Only URL and title are read while waiting.`;
   }
 
-  /**
-   * Leaves one banner script on the waiting tab. Chrome runs it on the next document, so a reload
-   * at the same address paints the banner again. This does not read the page or activate the tab.
-   */
   private async armReloadBanner(session: Session, targetId: string, text: string): Promise<void> {
     const source = ownerBannerScript(text);
     const armed = this.reloadBanner;
@@ -2056,28 +1830,26 @@ export class AgentBrowserProxy {
         await this.disarmReloadBanner();
       }
     } else if (armed) await this.disarmReloadBanner();
-    const owned = session.kind === "copy";
+    const ownSocket = session.kind === "copy";
     let cdp: CdpSocket | undefined;
     let sessionId: string | undefined;
     try {
-      if (owned) {
+      if (ownSocket) {
         const endpoint = await readDevToolsActivePort(session.chrome.target.portFile);
         cdp = await connectCdp(endpoint.port, endpoint.browserPath, { timeoutMs: 2000, signal: session.abort.signal });
       } else cdp = session.chrome.cdp;
       if (!cdp.isOpen) return;
       ({ sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 2000));
-      // Chrome runs this script on the next document only after Page is enabled. Bao does not read the events that enablement also sends.
       await cdp.send("Page.enable", {}, sessionId, 2000);
       const { identifier } = await cdp.send<{ identifier: string }>("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId, 2000);
-      this.reloadBanner = { targetId, source, cdp, sessionId, identifier, owned };
+      this.reloadBanner = { targetId, source, cdp, sessionId, identifier, ownSocket };
     } catch (error) {
       if (cdp?.isOpen && sessionId) await cdp.send("Target.detachFromTarget", { sessionId }, undefined, 2000).catch(() => undefined);
-      if (owned) cdp?.close();
+      if (ownSocket) cdp?.close();
       throw error;
     }
   }
 
-  /** Drops the reload script, cancels a banner callback already queued in this document, and, on a copy, closes the socket opened for the script. */
   private async disarmReloadBanner(): Promise<void> {
     const armed = this.reloadBanner;
     this.reloadBanner = undefined;
@@ -2089,17 +1861,15 @@ export class AgentBrowserProxy {
         await armed.cdp.send("Target.detachFromTarget", { sessionId: armed.sessionId }, undefined, 2000).catch(() => undefined);
       }
     } finally {
-      if (armed.owned) armed.cdp.close();
+      if (armed.ownSocket) armed.cdp.close();
     }
   }
 
-  /** Shows the owner-wait page notice: the overlay pill when it is installed, otherwise the status banner. Never reads the form, page text, or field values. */
   private async ownerBanner(session: Session, targetId: string, waiting: boolean, options?: { raise?: boolean }): Promise<void> {
     const raise = options?.raise !== false;
     if (waiting && raise) session.raised = false;
     const text = this.bannerText(session);
     const takeover = this.overlayOn(session) ? this.takeover : undefined;
-    // A missing overlay must not skip the window raise. The ask is best-effort; the handoff is not.
     if (takeover) {
       await takeover.follow(targetId).catch(() => undefined);
       if (!takeover.held && waiting) await takeover.showAsk(askLine(ownerTask(ownerWaitPage(this.waitOf(session), session.ownerPage)))).catch(() => undefined);
@@ -2109,19 +1879,15 @@ export class AgentBrowserProxy {
     const cdp = await this.connectSession(session, { timeoutMs: 2000, signal: session.abort.signal });
     let attached: string | undefined;
     try {
-      // The extension keeps the task tab folded in Bao's group and opens the group while the owner has to act in it.
-      // Otherwise the tab and its window come to the front when the owner has to act in it. Bao's own Chrome stays behind until then.
       if (raise && session.kind === "current" && session.relay) await cdp.send(waiting ? "Bao.showTab" : "Bao.settleTab", { targetId }, undefined, 2000);
       else if (raise && waiting) {
         const copyHandoff = session.kind === "copy" && session.pick.route === "copy" && process.platform === "darwin";
         if (copyHandoff) await cdp.send("Target.activateTarget", { targetId }, undefined, 2000).catch(() => undefined);
         else await cdp.send("Target.activateTarget", { targetId }, undefined, 2000);
-        // Focus emulation makes document.hasFocus() true on every connection, so the front app pid is the check.
         if (session.kind === "copy" && process.platform === "darwin" && !await chromeIsFront(session.chrome.pid)) {
           const pick = session.pick;
           if (copyHandoff && pick.route === "copy") {
             await uncoverCopyWindow(cdp, targetId);
-            // Default activation brings the key window forward. Claim the raise only if this copy's own process comes forward.
             session.raised = await copyFront.bringCopyFront(pick.chrome, pick.userDataDir);
           } else session.raised = await windowOnTop(cdp, targetId).catch(() => false);
         }
@@ -2133,7 +1899,6 @@ export class AgentBrowserProxy {
         await cdp.send("Runtime.evaluate", { expression, returnByValue: true }, sessionId, 2000);
       }
     } catch {
-      // The durable Library notice remains visible if the page rejects the banner or closes.
     } finally {
       if (session.kind === "copy") cdp.close();
       else if (attached) await cdp.send("Target.detachFromTarget", { sessionId: attached }, undefined, 2000).catch(() => undefined);
@@ -2148,7 +1913,6 @@ export class AgentBrowserProxy {
     return result;
   }
 
-  /** A non-wall deadline ends the wait and says recording. A recognized wall stays waiting. */
   private async stillWaiting(session: Session): Promise<AgentBrowserCommandResult[]> {
     const wait = this.waitOf(session);
     const wall = wait !== "off" && wait !== "pending" && (wait.wall === true || ownerWall(wait.page) !== null);
@@ -2158,10 +1922,6 @@ export class AgentBrowserProxy {
     return this.ownerResult(wall ? "waiting" : "recording", session);
   }
 
-  /**
-   * The wait_for_owner command. It finds the page the owner must act on, moves the session to running Chrome when the wall allows
-   * it, and otherwise waits until the deadline. A wait that ends because Bao's task tab closed returns that as its failure.
-   */
   private async waitForOwnerCommand(session: Session, timeout: number): Promise<{ results: AgentBrowserCommandResult[]; failure?: Error }> {
     const waited = (results: AgentBrowserCommandResult[]) => sessionEnd(results) === "task-tab"
       ? { results, failure: new Error("Bao's task tab was closed") } : { results };
@@ -2171,13 +1931,13 @@ export class AgentBrowserProxy {
     const stop = wall ?? (read ? this.stopped(session, read) : undefined);
     const noted = read && !ownerWall(read.page) ? await this.withWall(session, this.stopped(session, read)) : undefined;
     if (stop && read && (this.waitOf(session) === "off" || this.waitOf(session) === "pending")) {
-      if (this.waitOf(session) === "off") session.ownerSince = session.ownerTouched = Date.now();
+      if (this.waitOf(session) === "off") session.handoffStartedAt = session.ownerWaitLimitFrom = Date.now();
       this.setWait(session, noted ?? await this.withWall(session, stop));
       session.ownerPage = read.page;
     }
     if (!stop) {
       if (this.waitOf(session) === "off") {
-        session.ownerSince = session.ownerTouched = Date.now();
+        session.handoffStartedAt = session.ownerWaitLimitFrom = Date.now();
         this.setWait(session, "pending");
       } else session.recording.ownerWaiting(true);
       let active: { targetId: string; page: OwnerPage } | undefined;
@@ -2194,13 +1954,12 @@ export class AgentBrowserProxy {
         await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(1, deadline - Date.now()))));
       }
       if (!active) return waited(session.abort.signal.aborted || absent ? await this.ownerClosed(session) : await this.waitForOwner(session, deadline));
-      if (this.waitOf(session) === "off") session.ownerSince = session.ownerTouched = Date.now();
+      if (this.waitOf(session) === "off") session.handoffStartedAt = session.ownerWaitLimitFrom = Date.now();
       this.setWait(session, this.stopped(session, active));
       session.ownerPage = active.page;
     }
     const opened = await this.settleWall(session, { retry: true, what: this.wallWords(session), url: stop ? stop.reopen : this.reopenOf(session) });
     if (opened) return { results: this.waitOf(session) !== "off" ? this.ownerResult("halted", session) : [opened] };
-    // The page search may use up the deadline; the wait still gets the smaller of the timeout and 5 seconds after it.
     return waited(await this.waitForOwner(session, Math.max(deadline, Date.now() + Math.min(timeout, 5000))));
   }
 
@@ -2208,7 +1967,7 @@ export class AgentBrowserProxy {
     if (await this.takeAskRelease()) return this.finishAsk(session);
     if (session.abort.signal.aborted) return this.ownerClosed(session);
     if (this.waitOf(session) === "off") {
-      session.ownerSince = session.ownerTouched = Date.now();
+      session.handoffStartedAt = session.ownerWaitLimitFrom = Date.now();
       this.setWait(session, "pending");
     } else session.recording.ownerWaiting(true);
     let cdp: CdpSocket | undefined;
@@ -2259,16 +2018,12 @@ export class AgentBrowserProxy {
       if (session.abort.signal.aborted || cdp && !cdp.isOpen) return this.ownerClosed(session);
       return this.stillWaiting(session);
     } finally {
-      session.ownerTouched = Date.now();
+      session.ownerWaitLimitFrom = Date.now();
       session.abort.signal.removeEventListener("abort", onAbort);
       if (session.kind === "copy") cdp?.close();
     }
   }
 
-  /**
-   * Runs the agent's scroll while Bao holds the agent's tab on its own CDP socket, so the step can say how far the page moved.
-   * For a selector or ref, agent-browser's own box and attribute reads for it tell Bao which element to measure.
-   */
   private async measuredScroll(session: Session, args: string[], run: () => Promise<AgentBrowserCommandResult>): Promise<{ result: AgentBrowserCommandResult; scrolled?: ScrollMove }> {
     let cdp: CdpSocket | undefined;
     let attached: string | undefined;
@@ -2287,7 +2042,6 @@ export class AgentBrowserProxy {
         if (session.kind === "copy") cdp?.close();
         throw error;
       }
-      // A page Bao cannot read still scrolls; the step says the distance was not measured.
     }
     try {
       const socket = cdp;
@@ -2328,16 +2082,10 @@ export class AgentBrowserProxy {
       if (!box) return;
       await session.recording.actionPicture(step, frame.bytes, { rect: { x: box.x, y: box.y, width: box.width, height: box.height }, viewport: frame.viewport });
     } catch (error) {
-      // A disconnect aborts the box read. That abort is the command's result.
       if (session.abort.signal.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-      // Missing action evidence must not change the native command.
     }
   }
 
-  /**
-   * The role and accessible name of the element a CSS selector such as `:focus` matches, from Chrome's accessibility tree.
-   * A ref's come from the latest snapshot instead. A read that fails leaves the step's sentence quoting the selector.
-   */
   private async selectorElement(session: Session, selector: string): Promise<{ role: string; name?: string } | undefined> {
     const targetId = session.agentTarget;
     if (!targetId) return undefined;
@@ -2384,7 +2132,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** On running Chrome, a side panel or a target that will not answer is pictured from the task tab instead. */
   private async pictureTarget(session: Session, activeId: string, taskId: string | undefined): Promise<string> {
     if (!taskId || taskId === activeId || session.kind !== "current") return activeId;
     try {
@@ -2407,7 +2154,6 @@ export class AgentBrowserProxy {
     if (ownerWall({ url: targetInfo.url ?? "", title: targetInfo.title ?? "" })) throw new Error(OWNER_PRIVATE);
   }
 
-  /** Reads the agent's tab on Bao's own CDP socket, the way a page picture does. A failure comes back as the capture's error. */
   private async capturePage(session: Session, phase: "before" | "after"): Promise<PageCapture> {
     const started = Date.now();
     const deadline = started + PAGE_STATE_TIMEOUT_MS;
@@ -2442,7 +2188,7 @@ export class AgentBrowserProxy {
       try { return await this.takeover.hideForShot(() => this.captureFrame(session, targetId, visual)); }
       finally { this.shotDepth -= 1; }
     }
-    const budget = session.kind === "current" ? RUNNING_CHROME_PICTURE_MS : PICTURE_MS;
+    const budget = session.kind === "current" ? RUNNING_CHROME_PICTURE_MS : BAO_CHROME_PICTURE_MS;
     const deadline = Date.now() + budget;
     const remaining = () => Math.max(1, deadline - Date.now());
     const signal = AbortSignal.any([session.abort.signal, AbortSignal.timeout(budget)]);
@@ -2503,14 +2249,13 @@ export class AgentBrowserProxy {
       const blocked = await this.holdMutation(session, command, args);
       if (blocked) return blocked;
     }
-    // The session's first call starts the native daemon, which takes seconds on a copy that restores many tabs. Only the session's end bounds it.
     if (!session.daemonStarted) {
       readTimeoutMs = undefined;
       bound = undefined;
     }
     session.daemonStarted = true;
     const result = await this.execFile(session, command, args, readTimeoutMs, bound);
-    if (session.kind === "current" && !session.relay && canOpenTab(command, args)) session.ended = await this.targetIds(session);
+    if (session.kind === "current" && !session.relay && canOpenTab(command, args)) session.targetsAtReturn = await this.targetIds(session);
     if (session.kind === "current" && !session.relay && opensTab(command, args) && result.exitCode === 0) {
       try {
         const tabs = await this.execFile(session, "tab", ["list", "--json"], 5000);
@@ -2528,7 +2273,6 @@ export class AgentBrowserProxy {
     return result;
   }
 
-  /** Starts HAR on this daemon once. A failure is logged and not retried, and the agent's command still runs. */
   private async ensureHar(session: Session): Promise<void> {
     if (session.harArmed === session.stateDir || session.harArmed === `failed:${session.stateDir}`) return;
     const starting = !session.daemonStarted;
@@ -2543,7 +2287,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Stops HAR and copies the tool's file onto the run. Uses its own timeout so a session abort does not cancel the export. */
   private async flushHar(session: Session): Promise<void> {
     if (session.harArmed !== session.stateDir) return;
     session.harArmed = undefined;
@@ -2562,7 +2305,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Reads agent-browser's console and errors for the step that just ran. A failure is logged and the step still records. */
   private async readPageLog(session: Session, step: RecordedAgentBrowserCommand): Promise<void> {
     if (!session.daemonStarted || session.abort.signal.aborted || this.gone()) return;
     try {
@@ -2595,15 +2337,14 @@ export class AgentBrowserProxy {
   }
 
   private waitEndedLine(session: Session, why: string): string {
-    const since = session.ownerSince ?? Date.now();
+    const since = session.handoffStartedAt ?? Date.now();
     const time = new Intl.DateTimeFormat("en-US", { ...new Date(since).toDateString() === new Date().toDateString() ? {} : { month: "short", day: "numeric" },
       hour: "numeric", minute: "2-digit" }).format(since);
     return `Bao ended an earlier owner wait from ${time}; ${why}.`;
   }
 
-  /** Ends a session's owner wait and the session, so no later request inherits it. */
   private async endOwnerWait(session: Session, why = `nobody continued it for ${OWNER_WAIT_LIMIT_MS / 60_000} minutes`): Promise<void> {
-    this.staleWait = this.waitEndedLine(session, why);
+    this.untoldEndedWait = this.waitEndedLine(session, why);
     this.requestClose(session);
     await this.remove(session);
     this.drop(session);
@@ -2613,11 +2354,10 @@ export class AgentBrowserProxy {
     return runId !== undefined && this.endedByNewer.has(runId);
   }
 
-  /** Ends the open run because a newer open started, and closes its task tab. */
   private async endForNewerTask(session: Session): Promise<void> {
     this.endedByNewer.add(session.recording.id);
     if (this.waitOf(session) !== "off") {
-      this.staleWait = this.waitEndedLine(session, "a new open starts a new task");
+      this.untoldEndedWait = this.waitEndedLine(session, "a new open starts a new task");
       session.recording.ownerWaiting(false);
     }
     session.outcome = { outcome: "failed", reason: NEWER_TASK_REASON };
@@ -2629,9 +2369,8 @@ export class AgentBrowserProxy {
   private armIdle(session: Session): void {
     clearTimeout(session.idleTimer);
     if (this.session !== session || this.removingOf(session) || this.gone()) return;
-    // A closed wait still names its page, but the session expires on the idle timer.
     if ((this.waitOf(session) !== "off" || this.takeover?.held) && !session.abort.signal.aborted) {
-      const since = this.takeover?.held ? (this.takeover.heldSince ?? Date.now()) : (session.ownerTouched ?? Date.now());
+      const since = this.takeover?.held ? (this.takeover.heldSince ?? Date.now()) : (session.ownerWaitLimitFrom ?? Date.now());
       session.idleTimer = setTimeout(() => {
         if (!this.takeover?.held && this.waitOf(session) === "off") { this.armIdle(session); return; }
         void this.endOwnerWait(session, this.takeover?.held ? "nobody handed the tab back" : undefined).catch((error: unknown) => process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`));
@@ -2640,7 +2379,6 @@ export class AgentBrowserProxy {
       return;
     }
     session.idleTimer = setTimeout(() => {
-      // An aborted wait still names its page. That must not renew the idle timer, or the session never expires.
       if ((this.takeover?.held || this.waitOf(session) !== "off") && !session.abort.signal.aborted) { this.armIdle(session); return; }
       session.outcome = { outcome: "failed", reason: AGENT_IDLE_REASON };
       void this.remove(session, this.keepOpenAtEnd(), false)
@@ -2652,7 +2390,6 @@ export class AgentBrowserProxy {
     session.idleTimer.unref();
   }
 
-  /** Stops the agent-browser daemon of one state folder, if it runs. */
   private async stopDaemon(stateDir: string): Promise<void> {
     try {
       const pid = Number((await readFile(path.join(stateDir, "bao.pid"), "utf8")).trim());
@@ -2676,7 +2413,6 @@ export class AgentBrowserProxy {
     }
   }
 
-  /** Whether an ending session keeps its browser. A settings read error closes it, so a session always ends. */
   private keepOpenAtEnd(): boolean {
     try { return this.options.keepOpen?.() === true; }
     catch (error) {
@@ -2709,7 +2445,6 @@ export class AgentBrowserProxy {
     } catch (error) {
       rejectCleanup(error);
       this.cleanups.set(session, Promise.resolve());
-      // The call that owns the run throws this named error. A newer open writes it to stderr and starts. The session and its run end here, so later calls start fresh.
       const message = error instanceof Error ? error.message : String(error);
       session.recording.cleanupFailed(message);
       this.drop(session, endedCurrent ? "current-ended" : "closed");
@@ -2728,7 +2463,6 @@ export class AgentBrowserProxy {
     this.seat = { phase: "closing", session, ownerWait, keep };
   }
 
-  /** Selects the agent's last tab on Bao's direct connection. That does not bring the window to the front. A failed select still keeps the window. */
   private async showAgentTab(session: Session): Promise<void> {
     if (session.kind !== "copy") return;
     const targetId = session.agentTarget ?? session.targetId;
@@ -2738,7 +2472,6 @@ export class AgentBrowserProxy {
       cdp = await this.connectSession(session, { timeoutMs: 2000 });
       await cdp.send("Target.activateTarget", { targetId }, undefined, 2000);
     } catch {
-      // The kept window stays on Chrome's selected tab if the direct connection is already gone.
     } finally {
       cdp?.close();
     }
@@ -2749,7 +2482,6 @@ export class AgentBrowserProxy {
     return session.kind === "current" && !session.relay;
   }
 
-  /** The notch names the command the owner asked for. A tab list taken for a picture or for tracking is not that command. */
   private async announceStep(session: Session, command: string): Promise<void> {
     if (this.call.shown?.command !== command || !this.takeover) return;
     const step = this.call.evidence?.runId === session.recording.id ? this.call.evidence.step : undefined;
@@ -2796,7 +2528,7 @@ export class AgentBrowserProxy {
   }
 
   private markOwnerTimeout(session: Session): void {
-    this.staleWait = this.waitEndedLine(session, "nobody handed the tab back");
+    this.untoldEndedWait = this.waitEndedLine(session, "nobody handed the tab back");
     this.requestClose(session);
     this.ownerTimeout = session;
   }
@@ -2879,7 +2611,6 @@ export class AgentBrowserProxy {
   private async cleanupBody(session: Session, keepOpen: boolean, closeTaskTabs: boolean): Promise<void> {
     const overlay = this.takeover;
     const keepWindow = keepOpen && !this.closingOf(session) && this.pendingCloses === 0 && !session.chrome.isClosed();
-    // The owner's Chrome shows the finished pill on the task tab, then Bao closes that tab. A closing window cannot show it, and a dead browser must not sit in a CDP timeout.
     const ownerTab = session.kind === "current" && !session.relay && !this.closingOf(session) && !session.chrome.isClosed();
     const painting = overlay && this.takeover === overlay && (keepWindow || ownerTab)
       ? overlay.finish(overlay.stoppedByOwner ? "stopped" : session.outcome?.outcome === "failed" ? "failed" : "finished").catch(() => undefined)
@@ -2896,8 +2627,6 @@ export class AgentBrowserProxy {
       finally {
         if (session.kind === "copy") session.background.close();
         if (session.kind === "current" && session.relay) {
-          // The lease holds every tab Bao opened in the owner's Chrome, including the agent's tab new and popups.
-          // Detaching without closing hands them to the owner.
           try {
             if (closeTaskTabs && session.chrome.cdp.isOpen) await session.chrome.cdp.send("Bao.closeTabs", {}, undefined, 10_000);
           } finally { session.chrome.detach(); }

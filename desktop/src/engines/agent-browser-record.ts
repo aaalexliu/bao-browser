@@ -18,10 +18,8 @@ import type { SignInImport } from "../profiles/bao-profile";
 import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord, type StepPageLog, type StepTarget } from "../recording/step-har";
 import { errorText, writePageState, type PageCapture, type PageStateEntry } from "../recording/step-page";
 
-/** The run each agent step belongs to, so the MCP server can note what it returned for a step after the proxy recorded it. */
 const stepRuns = new WeakMap<RecordedAgentBrowserCommand, AgentBrowserRun>();
 
-/** Stores how many tokens of text Bao returned to the agent for this step, and saves its run. */
 export function noteStepOutput(step: RecordedAgentBrowserCommand, tokens: number): void {
   step.outputTokens = tokens;
   stepRuns.get(step)?.save();
@@ -29,20 +27,14 @@ export function noteStepOutput(step: RecordedAgentBrowserCommand, tokens: number
 
 type Viewport = { width: number; height: number };
 
-/** What the proxy learned around a command: Chrome's page metadata. */
 export interface StepContext {
   page?: OwnerPage | undefined;
-  /** Chrome's page just before the command ran. */
   previousPage?: OwnerPage | undefined;
   owner?: OwnerWaitPage | undefined;
   current?: boolean;
-  /** The line that says Bao moved the session to the owner's running Chrome during this step. */
   moved?: string;
-  /** The files an upload or download moved, and how. */
   transfer?: FileTransfer | undefined;
-  /** How far a scroll moved the page or element, as Bao measured it. */
   scrolled?: ScrollMove;
-  /** The role and accessible name of the element a click or fill selector matched, read before the command ran. */
   element?: { role: string; name?: string } | undefined;
 }
 
@@ -58,19 +50,12 @@ export interface RecordedAgentBrowserCommand {
   target?: { rect: ShotBox; viewport: Viewport };
   afterShot?: string;
   afterShotError?: string;
-  /** Why the kept picture is not of the active tab, when Bao fell back to its task tab. */
   shotNote?: string;
-  /** The session failed to start, so this step has no separate page picture. */
   failedToStart?: true;
-  /** The plain sentence for this step, with the element's own text cited. */
   summary?: StepSummary;
-  /** The files an upload or download moved: full paths, sizes, SHA-256, and how Bao moved them. */
   transfer?: FileTransfer;
-  /** How far a scroll moved the page or element, as Bao measured it. */
   scrolled?: ScrollMove;
-  /** The agent's optional sentence on why this step, at most 500 characters. */
   why?: string;
-  /** Tokens of the text Bao returned to the agent for this step, as docs/bao.md#tool-output-tokens counts them. */
   outputTokens?: number;
   native: {
     command: string;
@@ -86,11 +71,8 @@ export interface AgentBrowserTaskOutcome {
   outcome: "passed" | "failed";
   reason: string;
   task?: string;
-  /** The user's own messages for the task, word for word, as the agent passed them. They replace any earlier list. */
   prompts?: string[];
-  /** What the task did, one short item each, as listed by the agent. */
   done?: string[];
-  /** Each file the task made, as the agent listed it, with what Bao read from disk. */
   files?: FileFact[];
 }
 
@@ -105,14 +87,11 @@ export class AgentBrowserRun {
   private snapshot: string | undefined;
   private lastSnapshot = "";
   private readonly landmarks = new Map<string, Set<string>>();
-  /** Index of the step current when this owner wait began. Earlier waits stay as they finished. */
   private ownerWaitAt: number | undefined;
   private harParts: HarLog[] = [];
   private network = new Map<string, HarEntry[]>();
   private pages = new Map<string, { before?: PageStateEntry; after?: PageStateEntry }>();
-  /** Role and name for the element a step named, read from the snapshot current when the step began. */
   private targets = new Map<string, Omit<StepTarget, "box">>();
-  /** Pages that already have an MHTML archive, keyed by the captured URL, fragment included. */
   private archived = new Set<string>();
   private pageLogs = new Map<string, StepPageLog>();
 
@@ -123,12 +102,10 @@ export class AgentBrowserRun {
 
   get id(): string { return this.run.id; }
 
-  /** Where this run's downloads land. */
   get downloadsDir(): string { return path.join(this.home, "downloads", this.run.id); }
 
   get steps(): readonly RecordedAgentBrowserCommand[] { return this.run.steps; }
 
-  /** Headings and dialogs earlier reads saw on a page since the last open, kept in memory so captions never depend on stored snapshot text. */
   seenOn(url: string | undefined): ReadonlySet<string> | undefined {
     return url ? this.landmarks.get(pageKey(url)) : undefined;
   }
@@ -171,12 +148,10 @@ export class AgentBrowserRun {
     return step;
   }
 
-  /** True when no earlier read of this page kept an MHTML archive. */
   needsArchive(url: string): boolean {
     return !this.archived.has(url);
   }
 
-  /** Writes one page read beside the step record and rewrites that record to name it. A write failure is kept as the read's error. */
   async savePage(step: RecordedAgentBrowserCommand, phase: "before" | "after", capture: PageCapture): Promise<void> {
     let entry: PageStateEntry;
     try {
@@ -234,7 +209,6 @@ export class AgentBrowserRun {
     }
     this.persist();
     await this.saveStep(step);
-    // The session already ended. A picture error would sit next to the closed result and hide the cause.
     if (sessionEnd(results) === "task-tab") return;
     if (step.native.command === "screenshot") {
       for (const result of results.filter((item) => item.exitCode === 0)) {
@@ -264,7 +238,6 @@ export class AgentBrowserRun {
     this.persist();
   }
 
-  /** Records this route beside any earlier one, with the step it started at. `browser` stays the latest. */
   pickBrowser(pick: BrowserPick): void {
     const last = this.run.steps.at(-1);
     const fromStep = last?.status === "pending" ? this.run.steps.length : this.run.steps.length + 1;
@@ -273,14 +246,12 @@ export class AgentBrowserRun {
     this.persist();
   }
 
-  /** The folder this opening call named, and the model's reason when it sent one. Stored on the run, not a new screen. */
   noteProfileChoice(directory: string, reason?: string): void {
     const trimmed = reason?.replace(/\s+/g, " ").trim();
     this.run.profileChoice = { directory, ...(trimmed ? { reason: trimmed.slice(0, 200) } : {}) };
     this.persist();
   }
 
-  /** The agent's short name for the task, from an open. finish_task's task replaces it. A blank name changes nothing. */
   noteTask(task: string): void {
     const trimmed = task.trim();
     if (!trimmed || trimmed === this.run.task) return;
@@ -288,13 +259,11 @@ export class AgentBrowserRun {
     this.persist();
   }
 
-  /** The user's own messages for the task, from an open. A later open's or finish_task's list replaces them. */
   notePrompts(prompts: readonly string[]): void {
     this.run.prompts = [...prompts];
     this.persist();
   }
 
-  /** The agent's changes against a past run, from start_task. */
   notePlan(plan: RunPlan): void {
     this.run.plan = plan;
     this.persist();
@@ -305,13 +274,11 @@ export class AgentBrowserRun {
     this.persist();
   }
 
-  /** The session's cleanup failed after its outcome was recorded. */
   cleanupFailed(error: string): void {
     this.run.cleanupError = error;
     this.persist();
   }
 
-  /** A take-over the receipt already knows how to show: start, end, and the clock. */
   noteHandoff(startedAt: number, endedAt: number): void {
     const text = "You took control of this tab and handed it back.";
     const step: RecordedAgentBrowserCommand = {
@@ -368,7 +335,6 @@ export class AgentBrowserRun {
     if (changed) await this.saveStep(changed);
   }
 
-  /** True while the agent's own open is pending: its command completes the open a route move runs, so the move begins no step. */
   agentOpenPending(): boolean {
     const last = this.run.steps.at(-1);
     return last?.status === "pending" && last.native.command === "open";
@@ -396,7 +362,6 @@ export class AgentBrowserRun {
     return file;
   }
 
-  /** Writes the run as it stands now. */
   save(): void { this.persist(); }
 
   private persist(): void {
@@ -417,7 +382,6 @@ export class AgentBrowserRun {
     catch (error) { this.warn("run write", error); }
   }
 
-  /** Reads one agent-browser HAR and assigns its entries onto the steps. A later file, from a route move, is concatenated. */
   async adoptHar(file: string): Promise<void> {
     let stage = "read";
     try {
@@ -433,7 +397,6 @@ export class AgentBrowserRun {
     }
   }
 
-  /** Keeps agent-browser's console and errors read for this step. complete() writes them to the step file. */
   notePageLog(step: RecordedAgentBrowserCommand, log: StepPageLog): void {
     this.pageLogs.set(step.id, log);
   }
@@ -446,7 +409,6 @@ export class AgentBrowserRun {
     }
   }
 
-  /** Names the cause by its error code or class only: a message, such as a JSON parse error's, can quote page content. */
   private warn(operation: string, error: unknown): void {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     const cause = typeof code === "string" ? code : error instanceof Error ? error.name : typeof error;
@@ -503,7 +465,6 @@ function latestSnapshot(steps: RecordedAgentBrowserCommand[]): string | undefine
   return undefined;
 }
 
-/** The snapshot tree in agent-browser's output: the text itself, or `data.snapshot` of `snapshot --json`. */
 function snapshotText(stdout: string): string {
   try {
     const parsed = JSON.parse(stdout) as { data?: { snapshot?: unknown } } | null;

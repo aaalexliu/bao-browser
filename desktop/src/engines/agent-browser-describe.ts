@@ -1,12 +1,9 @@
-// One plain sentence per pass-through step, quoting the element's own text from the latest snapshot.
-
 import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from "../cdp-live/owner-wait";
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 import { scrollArgs, type ScrollMove } from "./scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
 import { FIND_ACTIONS, findAction, HANDED_BACK } from "../../../shared/takeover-overlay";
 
-/** A sentence piece. `cite` is text copied from the page; `value` is text the agent supplied. */
 export type SummaryPart = string | { cite: string } | { value: string };
 
 export interface OwnerHandoff {
@@ -14,20 +11,15 @@ export interface OwnerHandoff {
   site: string;
   url: string;
   title: string;
-  /** Time since the handoff started, when Bao knows that start. */
   waitedMs?: number;
 }
 
-/** A sign-in or check page, with the time Bao first stopped for it. */
 export type OwnerWaitPage = OwnerPage & { since?: number };
 
 export interface StepSummary {
   parts: SummaryPart[];
-  /** The sentence for text-only clients and the model. It may add the page address. */
   text: string;
-  /** Label for the box drawn on the step's picture. */
   mark?: string;
-  /** The page after the step, from Chrome's own URL and title. */
   page?: OwnerPage;
   owner?: OwnerHandoff;
   error?: string;
@@ -38,20 +30,14 @@ export interface StepFacts {
   args: readonly string[];
   results: readonly AgentBrowserCommandResult[];
   error?: string | undefined;
-  /** The latest snapshot before this step, for the element a click or fill names. */
   snapshot?: string | undefined;
-  /** The element a click or fill selector matched, read from the page before the step, for a selector no snapshot line names. */
   element?: Element | undefined;
-  /** Headings and dialogs earlier reads saw on this page. Absent on a page's first read. */
   seen?: ReadonlySet<string> | undefined;
   page?: OwnerPage | undefined;
   previousPage?: OwnerPage | undefined;
   owner?: OwnerWaitPage | undefined;
-  /** The session drives the owner's own running Chrome, not a Bao window. */
   current?: boolean | undefined;
-  /** When the step ended. Defaults to now. */
   at?: number;
-  /** How far a scroll moved the page or element, as Bao measured it. Absent when Bao could not read the page. */
   scrolled?: ScrollMove;
 }
 
@@ -77,7 +63,6 @@ function parseSnapshot(text: string | undefined): SnapshotLine[] {
   });
 }
 
-/** Keep the element's own words, cut at a separator or a word boundary when they run long. */
 export function shortName(name: string): string {
   const text = name.replace(/\s+/g, " ").trim();
   if (text.length <= NAME_LIMIT) return text;
@@ -99,7 +84,6 @@ function roleWord(role: string): string {
 
 export interface Element { role: string; name?: string; context?: string }
 
-/** The named element for a ref, plus the item that holds it when the page repeats the element's name. */
 export function elementFor(ref: string | undefined, snapshot: string | undefined): Element | undefined {
   const id = ref?.trim().replace(/^@/, "");
   if (!id || !/^e\d+$/.test(id)) return undefined;
@@ -116,7 +100,6 @@ export function elementFor(ref: string | undefined, snapshot: string | undefined
 const ITEM_ROLES = new Set(["listitem", "row", "article"]);
 const LABELLED_ROLES = new Set(["group", "region"]);
 
-/** The own name of the nearest list item, row, article, or labelled group or region that holds this element in the snapshot tree. */
 function itemName(lines: SnapshotLine[], at: number): string | undefined {
   let indent = lines[at]!.indent;
   for (let i = at - 1; i >= 0 && indent > 0; i--) {
@@ -132,12 +115,10 @@ function landmarks(snapshot: string | undefined): SnapshotLine[] {
   return parseSnapshot(snapshot).filter((line) => (line.role === "heading" || line.role === "dialog" || line.role === "alertdialog") && line.name);
 }
 
-/** Keys for the headings and dialogs a read shows, so a later read of the same page can tell what is new. */
 export function landmarkKeys(snapshot: string | undefined): string[] {
   return landmarks(snapshot).map((line) => `${line.role}\n${line.name}`);
 }
 
-/** The first heading or dialog this read shows that no earlier read of the same page showed. */
 function newInRead(seen: ReadonlySet<string> | undefined, current: string | undefined): SnapshotLine | undefined {
   if (!seen?.size) return undefined;
   return landmarks(current).find((line) => line.ref && !seen.has(`${line.role}\n${line.name}`));
@@ -167,10 +148,8 @@ function failureText(results: readonly AgentBrowserCommandResult[], error?: stri
   return firstLine(failed?.stderr) || firstLine(failed?.stdout) || firstLine(error) || "The command failed.";
 }
 
-/** Ends the line that says Bao moved the session to the owner's Chrome. It speaks to the model, so a card leaves it out. */
 export const MOVED_FOR_MODEL = " over remote debugging. Take a fresh snapshot before acting.";
 
-/** Each piece of a step sentence that speaks to the model, and what a card shows in its place. */
 export const CARD_WORDS: readonly (readonly [model: string, person: string])[] = [
   [HANDED_BACK, "You took over this tab and handed it back"],
   [MOVED_FOR_MODEL, "."],
@@ -178,10 +157,6 @@ export const CARD_WORDS: readonly (readonly [model: string, person: string])[] =
 
 const personText = (text: string): string => CARD_WORDS.reduce((words, [model, person]) => words.replace(model, person), text);
 
-/**
- * The card's copy of a step sentence: the same words without guidance for the model, which stays in the sentence's text.
- * Saved steps keep that guidance in their parts, so the card drops it when it reads them.
- */
 export function personParts(parts: readonly SummaryPart[]): SummaryPart[] {
   return parts.map((part) => typeof part === "string" ? personText(part) : part);
 }
@@ -189,30 +164,22 @@ export function personParts(parts: readonly SummaryPart[]): SummaryPart[] {
 export const CURRENT_CHROME_ENDED = "The owner's Chrome session ended. Reconnect with command=open and browser=current, or choose browser=bao explicitly to use Bao's lasting profile.";
 export const CURRENT_CHROME_LEFT_OPEN = "Disconnected from your Chrome. Bao's task tab may still be open.";
 export const TASK_TAB_CLOSED = "Bao's task tab was closed. Reconnect with command=open and browser=current, or choose browser=bao explicitly to use Bao's lasting profile.";
-/** A command that names a run other than Bao's open session, which serves every chat on this MCP process. */
 export const RUN_ENDED = "This run's browser session ended and cannot continue. Report that to the owner.";
 
-/** What ended a session a closed reply reports: the owner's Chrome, Bao's task tab, a run that is not the open one, or the Bao window. */
 export type SessionEnd = "chrome" | "task-tab" | "run" | "window";
 
 export type OwnerReply =
   | { outcome: "halted" | "waiting" | "ready" | "recording"; instruction: string }
   | { outcome: "closed"; ended: SessionEnd; instruction: string };
 
-/**
- * Bao's own reply while the owner has a turn, which stands in for native output. The agent reads the outcome and instruction
- * as JSON in stdout; Bao branches on the typed control field, which the step's saved results keep.
- */
 export function replyResult(reply: OwnerReply): AgentBrowserCommandResult {
   return { stdout: JSON.stringify({ outcome: reply.outcome, instruction: reply.instruction }), stderr: "", exitCode: 0, control: { kind: "owner", reply } };
 }
 
-/** A command Bao skipped because the owner took the tab and handed it back. */
 export function handbackResult(): AgentBrowserCommandResult {
   return { stdout: `${HANDED_BACK}\n`, stderr: "", exitCode: 0, control: { kind: "handed_back" } };
 }
 
-/** A result that skipped the command because the owner held the tab. Success bookkeeping must not treat it as done. */
 export function handedBack(result: AgentBrowserCommandResult): boolean {
   return result.control?.kind === "handed_back";
 }
@@ -226,7 +193,6 @@ export function ownerOutcome(results: readonly AgentBrowserCommandResult[]): Own
   return ownerReply(results)?.outcome;
 }
 
-/** What ended the session, when the results are Bao's closed reply. */
 export function sessionEnd(results: readonly AgentBrowserCommandResult[]): SessionEnd | undefined {
   const reply = ownerReply(results);
   return reply?.outcome === "closed" ? reply.ended : undefined;
@@ -238,7 +204,6 @@ function ownerHandoff(page: OwnerWaitPage | undefined, at = Date.now()): OwnerHa
     ...(page.since !== undefined ? { waitedMs: Math.max(0, at - page.since) } : {}) };
 }
 
-/** How long the owner has had the turn, in words: "45 s", "4 min", "9 h 53 min". */
 function waited(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   if (seconds < 60) return `${seconds} s`;
@@ -258,7 +223,6 @@ function summaryText(parts: readonly SummaryPart[]): string {
   return parts.map((part) => typeof part === "string" ? part : "cite" in part ? `"${part.cite}"` : `"${part.value}"`).join("");
 }
 
-/** The card's copy of the parts: an agent value is cut like an element name. The text sentence keeps it whole. */
 function cardParts(parts: readonly SummaryPart[]): SummaryPart[] {
   return parts.map((part) => typeof part === "object" && "value" in part ? { value: shortName(part.value) } : part);
 }
@@ -275,7 +239,6 @@ function moved(facts: StepFacts): string {
   return page.title ? `. Now on "${page.title}" (${page.url}).` : `. Now on ${page.url}.`;
 }
 
-/** The file names an upload or download names, joined for a sentence. */
 function fileNames(command: string, args: readonly string[]): string | undefined {
   if (command !== "upload" && command !== "download") return undefined;
   return fileOperands(args).files.map(fileName).join(", ") || undefined;
@@ -283,7 +246,6 @@ function fileNames(command: string, args: readonly string[]): string | undefined
 
 const px = (value: number) => value.toLocaleString("en-US");
 
-/** The one distance a scroll's sentence and Bao's line both give: what Bao measured on the asked axis, never the amount asked. */
 function scrollMove(args: readonly string[], scrolled: ScrollMove): { direction: string; selector?: string; went: string; distance: number; short?: number } {
   const { direction, amount, selector } = scrollArgs(args);
   const vertical = direction !== "left" && direction !== "right";
@@ -293,7 +255,6 @@ function scrollMove(args: readonly string[], scrolled: ScrollMove): { direction:
   return { direction, ...(selector ? { selector } : {}), went, distance, ...(distance > 0 && went === direction && distance < amount ? { short: amount } : {}) };
 }
 
-/** Bao's own line after a scroll's native output, which stays as agent-browser printed it. */
 export function scrollLine(args: readonly string[], scrolled: ScrollMove | undefined): string {
   if (!scrolled) return "Bao could not measure how far the scroll moved.";
   const move = scrollMove(args, scrolled);
@@ -301,7 +262,6 @@ export function scrollLine(args: readonly string[], scrolled: ScrollMove | undef
   return `Bao measured the scroll: ${px(move.distance)} px ${move.went}${move.short ? ` of the ${px(move.short)} asked; it can go no further` : ""}.`;
 }
 
-/** A scroll that hit the end or named an element that cannot scroll says so. */
 function describeScroll(facts: StepFacts, done: (parts: SummaryPart[], extra?: string) => StepSummary): StepSummary {
   const on = facts.page?.title ? ` on "${facts.page.title}"` : "";
   if (!facts.scrolled) return done([`Scrolled ${scrollArgs(facts.args).direction}`], `${on}. Bao could not measure how far it moved.`);
@@ -314,7 +274,6 @@ function describeScroll(facts: StepFacts, done: (parts: SummaryPart[], extra?: s
   return done([`Scrolled ${move.went} ${px(move.distance)} px`], `${on}.`);
 }
 
-/** Words of an argv list that are not flags or the values of the named value flags. */
 function operands(args: readonly string[], valueFlags: readonly string[] = []): string[] {
   return args.filter((arg, i) => !arg.startsWith("-") && !(i > 0 && valueFlags.includes(args[i - 1]!)));
 }
@@ -326,7 +285,6 @@ function flagValue(args: readonly string[], flag: string): string | undefined {
 
 const WAIT_VALUE_FLAGS = ["--url", "--load", "--fn", "--text", "--state", "--timeout"];
 
-/** What a wait waited for: text, an address, a load state, an expression, an element, or a time. */
 function waitTarget(args: readonly string[]): SummaryPart[] {
   const text = flagValue(args, "--text");
   if (text !== undefined) return [{ value: text }];
@@ -352,7 +310,6 @@ function waitParts(args: readonly string[]): SummaryPart[] {
 const FIND_VERBS: Record<string, string> = { click: "Clicked ", check: "Checked ", hover: "Hovered over ", text: "Read the text of " };
 const FIND_MARKS: Record<string, string> = { click: "Clicked", fill: "Typed here", check: "Checked", hover: "Hovered" };
 
-/** The element a find names: its name and role for a role locator, the text it matched, or the selector. */
 function findTarget(args: readonly string[]): SummaryPart[] {
   const words = operands(args, ["--name"]);
   const [locator, value] = words;
@@ -363,7 +320,6 @@ function findTarget(args: readonly string[]): SummaryPart[] {
   return value !== undefined ? [{ value }] : ["the element"];
 }
 
-/** A find with its action word where the text goes, such as `find text click "File a Claim"`, put in the order agent-browser reads. */
 function reorderedFind(args: readonly string[]): string[] | undefined {
   const at = args.flatMap((arg, i) => arg.startsWith("-") || (i > 0 && args[i - 1] === "--name") ? [] : [i]);
   const start = args[at[0]!] === "nth" ? 3 : 2;
@@ -384,14 +340,12 @@ function findParts(args: readonly string[]): SummaryPart[] {
   return [FIND_VERBS[action] ?? "Found ", ...findTarget(args)];
 }
 
-/** The expression an eval ran, decoded when it came as base64 with -b. */
 function evalExpression(args: readonly string[]): string {
   const [script = ""] = operands(args);
   if (!args.includes("-b") && !args.includes("--base64")) return script;
   return Buffer.from(script, "base64").toString("utf8");
 }
 
-/** What a get read, such as the text of an element or the page title. */
 function getRead(args: readonly string[], snapshot?: string): SummaryPart[] | undefined {
   const [what, target, name] = operands(args);
   if (what === "title") return ["the page title"];
@@ -410,7 +364,6 @@ function getRead(args: readonly string[], snapshot?: string): SummaryPart[] | un
   }
 }
 
-/** Describe a finished pass-through step. Facts come from native output and Chrome's own page metadata. */
 export function describeStep(facts: StepFacts): StepSummary {
   const { command, args, results } = facts;
   if (results.some(handedBack)) return { parts: [HANDED_BACK], text: HANDED_BACK };
@@ -460,7 +413,6 @@ export function describeStep(facts: StepFacts): StepSummary {
     const reordered = command === "find" ? reorderedFind(args) : undefined;
     const parts: SummaryPart[] = [`Could not ${verb[command] ?? command}`, ...(reordered ? [" ", ...findTarget(reordered)] : target)];
     const order = reordered ? `: the action goes after what to find, so write find ${reordered.map((arg) => /^[^\s"']+$/.test(arg) ? arg : JSON.stringify(arg)).join(" ")}` : "";
-    // The native error follows in its own block, so the sentence does not repeat it.
     return { parts: cardParts(parts), text: `${summaryText(parts)}${order}.`, ...(error === undefined ? {} : { error }), ...(page ? { page } : {}) };
   }
 
