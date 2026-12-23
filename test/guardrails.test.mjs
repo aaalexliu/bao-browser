@@ -154,7 +154,7 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges, 
   expect(check(), 1, /baseline growth time-in-test: 1 -> 2/);
   listed(structure[0] + ",bao/desktop/src/launch", structure[1]);
   expect(check(), 1, /baseline growth module-cycle: 2 -> 3/);
-  listed(structure[0], "time-in-test bao/desktop/test/support/until");
+  listed(structure[0], "time-in-test bao/desktop/test/support/until,then.test/until");
   expect(check(), 0);
   listed();
   expect(check(), 0);
@@ -175,6 +175,8 @@ test("structure gate rejects a test that sleeps and a list that names a fixed fi
   expect(deslop(), 1, /names a finding that is gone/);
   expect(deslop("allow"), 0);
   expect(deslop(), 0);
+  f.write("desktop/.ignore", "test/\n");
+  expect(deslop(), 1, /desktop\/\.ignore hides code from this check/);
 });
 
 test("dead-code gate rejects an unused export, in an entry file too, and a file or script nothing reaches", (t) => {

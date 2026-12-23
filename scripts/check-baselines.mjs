@@ -17,7 +17,8 @@ function counts(file, text) {
     for (const line of text.split("\n")) {
       if (!line || line.startsWith("#")) continue;
       const lint = line.slice(0, line.indexOf(" "));
-      result.set(lint, (result.get(lint) || 0) + line.split(",").length);
+      const members = lint === "module-cycle" || lint === "tangle" ? line.split(",").length : 1;
+      result.set(lint, (result.get(lint) || 0) + members);
     }
     return result;
   }

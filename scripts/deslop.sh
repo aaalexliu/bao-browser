@@ -11,6 +11,11 @@ esac
 
 cd "$(dirname "$0")/.."
 list=.deslop-please.allow
+hides=$(find . \( -name node_modules -o -name .git \) -prune -o -name .ignore -print)
+if [ -n "$hides" ]; then
+  echo "deslop: $hides hides code from this check. Remove it; ripgrep reads .rgignore too." >&2
+  exit 1
+fi
 dir=node_modules/.cache/deslop-please-$version
 bin=$dir/deslop-please
 if [ ! -x "$bin" ]; then

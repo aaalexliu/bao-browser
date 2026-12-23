@@ -184,6 +184,15 @@ list names a finding that is gone.
 A listed wide directory or shallow module can still get worse, because
 deslop-please names the entry by its path alone.
 
+deslop-please skips what a `.ignore` file names, so `npm run deslop` fails while
+the checkout holds one. To keep ripgrep out of a folder, use `.rgignore`.
+
+The count is per kind, not per finding, on purpose: a rename changes a finding's
+name, and one shared helper that replaces ten loops is itself a new name. Like
+every gate here, the check runs the pull request's own copy of its scripts, so a
+change to `scripts/deslop.sh` or `scripts/check-baselines.mjs` needs a careful
+review.
+
 ## Dead code
 
 The `dead-code` gate runs `npm run dead-code:check`: [Knip](https://knip.dev)
