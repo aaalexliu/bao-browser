@@ -147,11 +147,15 @@ There is no list of old findings, and the gate ignores a Knip suppressions file.
 `knip.json` names as entries only the files something outside the import graph
 starts: the app, the extension, the installer, test files, and each script or
 preload that a shell script, a workflow, a manifest or a doc names by path. Name
-a new one by its path; a glob over `scripts/` would let an orphan pass. Exports
-of an entry file count too. When code reads an export through a path Knip cannot
-follow, such as `createRequire(...)(path.resolve(...))`, import that name in
-`test/guardrails.test.mjs`, which also checks that it exists. No file is exempt.
-`fixtures/` stays outside: the Electron app there has its own dependencies.
+a new one by its path; a glob over `scripts/` would let an orphan pass.
+
+Exports of an entry file count too. When code reads an export through a path
+Knip cannot follow, such as `createRequire(...)(path.resolve(...))`, import that
+name in `test/guardrails.test.mjs`, which also checks that it exists. Knip does
+not check the exports of five files a tool loads for itself: `eslint.config.mjs`,
+the two `.dependency-cruiser` configs, `extension/build.mjs`, and
+`desktop/test/failed-files-reporter.mjs`. It skips `fixtures/`, where the
+Electron app has its own dependencies.
 
 When Knip reports code you use only in its own file, drop the `export`. When it
 reports code nothing uses, delete it.

@@ -19,8 +19,8 @@ test("clock times use the machine zone and a recent row says how long ago", () =
   assert.match(utc, /4:50 AM/);
   assert.match(utc, /UTC|GMT/);
   assert.equal(utc.includes("12:50"), false);
-  assert.equal(zoned(compiled, `formatRelative(${AT - 3 * 60 * 1000}, ${AT})`, "America/New_York"), "3 min ago");
-  assert.equal(zoned(compiled, `formatRelative(${AT - 20 * 1000}, ${AT})`, "America/New_York"), "just now");
+  assert.equal(zoned(compiled, `formatWhen(${AT - 3 * 60 * 1000}, ${AT})`, "America/New_York"), "3 min ago · Oct 22, 12:47 AM EDT");
+  assert.equal(zoned(compiled, `formatWhen(${AT - 20 * 1000}, ${AT})`, "America/New_York"), "just now · Oct 22, 12:49 AM EDT");
   assert.equal(zoned(compiled, `formatWhen(${AT}, ${NOW})`, "America/New_York"), "23 min ago · Oct 22, 12:50 AM EDT");
 });
 
