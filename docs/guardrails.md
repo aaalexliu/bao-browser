@@ -137,9 +137,23 @@ removed. Runtime cycles have no baseline and must stay at zero. Type-only
 cycles are not runtime initialization bugs and are not banned here. Static
 imports do not cover HTTP calls, subprocess links, or dynamically built paths.
 
+## Secrets
+
+The `secrets` gate runs `npm run secrets:check`: gitleaks over every commit
+`HEAD` reaches, with inline `gitleaks:allow` comments ignored. It needs
+`gitleaks` on `PATH`; CI downloads a pinned release and checks its hash. It
+fails on a shallow clone and when gitleaks cannot read the history, because
+gitleaks itself reports "no leaks found" then.
+
+`.gitleaksignore` lists the made-up test values already in history by commit,
+file, rule and line. It cannot grow. When a new test value trips the scan,
+change the value and rewrite the branch's commits, or build it at run time.
+Treat a real secret as leaked once it is pushed: revoke it first.
+
 ## Baselines only shrink
 
-CI compares each lint file/rule count and each graph rule/source/target edge
+CI compares each lint file/rule count, each graph rule/source/target edge and
+each `.gitleaksignore` line
 to the trusted target commit. Pushes to `main` compare to the previous commit.
 Local checks default to `origin/main`; run `git fetch origin main` to refresh it.
 `BASELINE_REF=<commit>` selects a different reference for a local check. A

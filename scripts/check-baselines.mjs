@@ -7,8 +7,13 @@ const base = process.env.BASELINE_REF || "origin/main";
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const pathFromRoot = (file) => new URL(`../${file}`, import.meta.url);
 
-function counts(file, value) {
+function counts(file, text) {
   const result = new Map();
+  if (file === ".gitleaksignore") {
+    for (const line of text.split("\n")) if (line && !line.startsWith("#")) result.set(line, 1);
+    return result;
+  }
+  const value = JSON.parse(text);
   if (file === "eslint-suppressions.json") {
     for (const [path, rules] of Object.entries(value)) {
       for (const [rule, entry] of Object.entries(rules)) {
@@ -33,11 +38,11 @@ function counts(file, value) {
 
 let failed = false;
 git("rev-parse", "--verify", `${base}^{commit}`); // Missing base must fail closed.
-for (const file of ["eslint-suppressions.json", ".dependency-cruiser-known-violations.json"]) {
-  const baseline = JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+for (const file of ["eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore"]) {
+  const baseline = readFileSync(pathFromRoot(file), "utf8");
   const current = counts(file, baseline);
   if (file === "eslint-suppressions.json") {
-    for (const source of Object.keys(baseline)) {
+    for (const source of Object.keys(JSON.parse(baseline))) {
       if (!existsSync(pathFromRoot(source))) {
         console.error(`${file}: unused suppression for missing file ${source}`);
         failed = true;
@@ -48,7 +53,7 @@ for (const file of ["eslint-suppressions.json", ".dependency-cruiser-known-viola
     console.log(`${file}: initial baseline; review this first addition in full`);
     continue;
   }
-  const previous = counts(file, JSON.parse(git("show", `${base}:${file}`)));
+  const previous = counts(file, git("show", `${base}:${file}`));
   for (const [key, count] of current) {
     if (count > (previous.get(key) || 0)) {
       console.error(`${file}: baseline growth ${key}: ${previous.get(key) || 0} -> ${count}`);

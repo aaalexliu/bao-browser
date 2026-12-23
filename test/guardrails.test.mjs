@@ -99,15 +99,16 @@ test("shared code stays in typed lint and both graphs without product runtime de
   expect(f.tool("depcruise", runtime), 0);
 });
 
-test("baseline gate rejects added/increased lint suppressions and new graph edges, but accepts pruning", (t) => {
+test("baseline gate rejects added/increased lint suppressions, new graph edges and new ignored secrets, but accepts pruning", (t) => {
   const f = fixture(t);
   const lint = { "src/old.ts": { "@typescript-eslint/no-unsafe-assignment": { count: 2 } } };
   const edge = { type: "dependency", from: "desktop/src/old.ts", to: "extension/src/old.ts", rule: { name: "no-desktop-cross-product-imports", severity: "error" } };
   f.write("src/old.ts", "export {};\n");
   f.write("eslint-suppressions.json", JSON.stringify(lint));
   f.write(".dependency-cruiser-known-violations.json", JSON.stringify([edge]));
+  f.write(".gitleaksignore", "# reason\nabc:old.ts:jwt:1\n");
   expect(f.run("git", ["init", "--quiet"]), 0);
-  expect(f.run("git", ["add", "eslint-suppressions.json", ".dependency-cruiser-known-violations.json"]), 0);
+  expect(f.run("git", ["add", "eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore"]), 0);
   expect(f.run("git", ["-c", "user.name=Guardrail test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Seed baseline"]), 0);
   const check = () => f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "HEAD" });
   expect(check(), 0);
@@ -126,6 +127,10 @@ test("baseline gate rejects added/increased lint suppressions and new graph edge
   f.write(".dependency-cruiser-known-violations.json", JSON.stringify([edge, { ...edge, from: "desktop/src/new.ts" }]));
   expect(check(), 1, /baseline growth.*desktop\/src\/new.ts/);
   f.write(".dependency-cruiser-known-violations.json", "[]");
+  expect(check(), 0);
+  f.write(".gitleaksignore", "# reason\nabc:old.ts:jwt:1\ndef:new.ts:jwt:1\n");
+  expect(check(), 1, /baseline growth def:new.ts:jwt:1/);
+  f.write(".gitleaksignore", "# reason\n");
   expect(check(), 0);
   expect(f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "missing-ref" }), 1, /missing-ref/);
 });

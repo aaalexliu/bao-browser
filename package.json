@@ -12,6 +12,7 @@
     "arch:check": "depcruise desktop/src extension/src shared --config .dependency-cruiser.cjs --ignore-known && depcruise desktop/src extension/src shared --config .dependency-cruiser.runtime.cjs",
     "arch:prune": "depcruise desktop/src extension/src shared --config .dependency-cruiser.cjs --baseline --baseline-mode shrink-only",
     "baselines:check": "node scripts/check-baselines.mjs",
+    "secrets:check": "sh scripts/scan-secrets.sh",
     "check:static": "npm run baselines:check && npm run typecheck && npm run lint && npm run arch:check",
     "hooks:enable": "git config core.hooksPath .githooks",
     "test:guardrails": "node scripts/run-node-test.mjs test/guardrails.test.mjs",
