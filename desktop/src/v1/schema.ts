@@ -1,5 +1,3 @@
-// A run record's schema id and the step caption types a run's steps carry.
-
 export const RUN_SCHEMA_ID = "bao.run/v4";
 
 type CitationSource = "text" | "name" | "label" | "aria-label" | "placeholder" | "alt" | "title";
@@ -11,7 +9,6 @@ export interface WorkflowReceipt {
 }
 
 export interface StepCaption {
-  /** Plain sentence. Never an @e ref. */
   text: string;
   citation?: { text: string; source: CitationSource };
   targetBox?: TargetBox;

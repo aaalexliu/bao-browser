@@ -1,8 +1,3 @@
-// Site-scoped copy of a Chrome login into Bao's own browser.
-// Reads one profile's Cookies database, and only rows for the requested
-// domain. The keychain password and cookie values stay in memory for the
-// inject call. They are not written to the audit file or to logs.
-
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -18,21 +13,18 @@ import { decryptAes, deriveAesKey, MAC_ITERATIONS } from "./crypto";
 export interface ChromeProfile {
   directory: string;
   name: string;
-  /** True when Local State names this directory as the last-used profile. */
   lastUsed?: boolean;
 }
 
 export interface SiteCookie {
   name: string;
   value: string;
-  /** Host without a leading dot. */
   domain: string;
   hostOnly: boolean;
   path: string;
   secure: boolean;
   httpOnly: boolean;
   sameSite?: "Strict" | "Lax" | "None" | undefined;
-  /** Unix seconds. Absent for a session cookie. */
   expires?: number | undefined;
 }
 
@@ -40,9 +32,7 @@ export interface ImportAudit {
   domain: string;
   count: number;
   at: number;
-  /** Set only when the import did not finish. No cookie values. */
   reason?: string;
-  /** Chrome profile directory, such as Default. Not a display name or email. */
   profile?: string | undefined;
 }
 
@@ -66,7 +56,6 @@ export function assertDomain(domain: string): string {
   return dom;
 }
 
-/** Exact host, a leading-dot domain cookie, or a subdomain. Not a lookalike. */
 export function hostMatches(hostKey: string, domain: string): boolean {
   const dom = assertDomain(domain);
   const host = hostKey.trim().toLowerCase();
@@ -133,7 +122,6 @@ export function readProfileNames(localStatePath: string): ChromeProfile[] {
   return profilesFromLocalState(raw).map((profile) => profile.directory === last ? { ...profile, lastUsed: true } : profile);
 }
 
-/** Network/Cookies is the current Chrome file. The older path is the fallback. */
 function cookiesDbPath(userDataDir: string, directory: string): string {
   if (!directory || directory.includes("/") || directory.includes("\\") || directory.includes("..")) {
     throw new Error("bad profile");
@@ -146,7 +134,6 @@ function cookiesDbPath(userDataDir: string, directory: string): string {
   throw new Error("Chrome cookies database was not found for that profile");
 }
 
-/** Chrome Safe Storage key from the login keychain. macOS prompts. The key is not saved. */
 export function readChromeSafeStoragePassword(): string {
   try {
     const out = execFileSync("/usr/bin/security", [
@@ -164,11 +151,6 @@ export function readChromeSafeStoragePassword(): string {
   }
 }
 
-/**
- * Chrome prepends SHA-256(host_key) to the cookie value before encrypting.
- * This import strips a matching hash and keeps any other plaintext whole, so it
- * needs no meta version. `decryptCookieValue` in ./crypto checks it by meta version.
- */
 export function cookieValueFromPlain(plain: Buffer, hostKey?: string): string {
   if (hostKey) {
     const hash = createHash("sha256").update(hostKey).digest();
@@ -259,7 +241,6 @@ const BOT_MANAGER_EXACT = new Set([
   "reese84", "datadome", "_dd_s", "_dd_s_v2",
 ]);
 
-/** Akamai, Imperva, and DataDome names. The site should mint a fresh one for this browser. */
 export function isBotManagerCookie(name: string): boolean {
   const normalized = name.toLowerCase();
   if (BOT_MANAGER_EXACT.has(normalized)) return true;
@@ -321,7 +302,6 @@ function auditRecord(domain: string, count: number, at = Date.now()): ImportAudi
   return { domain: assertDomain(domain), count, at };
 }
 
-/** Success is domain, count, and timestamp. A failure may add a reason and the profile directory. */
 export function auditLine(audit: ImportAudit): string {
   const line: Record<string, string | number> = { domain: audit.domain, count: audit.count, at: audit.at };
   if (audit.reason) line.reason = audit.reason;
@@ -376,10 +356,6 @@ export interface CdpSession {
   detach(): Promise<void>;
 }
 
-/**
- * Writes the cookies one at a time. A Google sign-in, a Times cookie, or a cookie of a site in `boundSites`, the source profile's
- * device-bound sessions, is never written: those sign-ins stay in the owner's Chrome.
- */
 export async function injectCookies(
   page: { context(): { newCDPSession(page: unknown): Promise<CdpSession> } },
   cookies: readonly SiteCookie[],
@@ -391,13 +367,11 @@ export async function injectCookies(
   const client = await page.context().newCDPSession(page);
   let injected = 0;
   try {
-    // One invalid cookie makes Network.setCookies reject the whole batch.
     for (const cookie of batch) {
       try {
         await client.send("Network.setCookies", { cookies: [cookie] });
         injected += 1;
       } catch {
-        // Skip the cookie CDP rejected. The value is not logged.
       }
     }
   } finally {
@@ -407,7 +381,6 @@ export async function injectCookies(
   return injected;
 }
 
-/** A sentence the window can show. It names the cause and the next press, never a cookie value. */
 export function explainImportError(err: unknown, profileDir?: string): string {
   if (err instanceof ChromeFolderDenied) return err.present().message;
   if (err instanceof ChromeMissing) return "Chrome was not found. Install Google Chrome, then press Import.";

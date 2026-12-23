@@ -1,5 +1,3 @@
-// get_run: one run's outcome, steps and receipts, read from the Library.
-
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import type { FileFact } from "../engines/agent-browser-files";
 import { receiptLink } from "../app/host/deeplink";
@@ -21,19 +19,12 @@ export interface WorkflowOutcome {
   link: string;
   source?: string;
   lastGreen?: string;
-  /** Saved status spelling; may differ from the normalized outcome. `completed` follows resume. */
   status?: OutcomeName | "completed" | "timed-out" | "timeout" | "stopped" | "passed" | "paused" | "running" | "idle" | "needs-sign-in" | "waiting-for-sign-in";
   run_id?: string;
   step?: string | undefined;
   ask?: string | undefined;
-  /** Local-zone clock, or "No timeout". */
   deadline?: string | null | undefined;
   resume_token?: string | undefined;
-  /**
-   * What the run's browser runs on and why: on a run that opened one, the route, Chrome app, user data, and Chrome profile, and each
-   * sign-in import; on a resumed held run, the route and profile in one line; on an open that failed, what Bao tried. A sign-in or
-   * check stop in a Bao profile or copy adds the calls that fall back to the owner's running Chrome on the same profile.
-   */
   browser?: string[];
 }
 
@@ -46,14 +37,11 @@ const runOutcomes = {
   failed: "failed", "timed-out": "failed", timeout: "failed", stopped: "failed",
 } as const satisfies Record<NonNullable<WorkflowOutcome["status"]> | "recording", OutcomeName | "recording">;
 
-/** Steps per get_run page. A row is short, so a 255-step run takes six reads. */
 const RUN_STEP_PAGE = 50;
 
-/** One step as get_run lists it: what it did, where, how it ended, how long it took, and how much text Bao returned for it. */
 interface RunStepRow {
   number: number;
   id: string;
-  /** The step's sentence, the same words that led its result, such as Clicked "Save" (button). */
   action: string;
   command?: string;
   args?: string[];
@@ -102,7 +90,6 @@ type RunView = Omit<WorkflowOutcome, "outcome" | "status" | "receipts" | "stops"
   nextStepOffset: number | null;
 };
 
-/** One run as get_run sends it. Saved secrets come back as STRIPPED_SECRET, so a field may hold that string instead of its type. */
 export function getRun(library: Library, runId: string, stepOffset = 0): Scrubbed<RunView> {
   if (!Number.isSafeInteger(stepOffset) || stepOffset < 0) throw new Error("step_offset must be a whole number from 0");
   const stored = library.readRun(runId);

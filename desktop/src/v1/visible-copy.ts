@@ -1,8 +1,3 @@
-// Product copy never shows this machine's listen address. Replay still opens
-// the real URL. A fixture path reads as Fixture. Any other loopback path
-// reads as that path. An open step reads as "Open the fixture" or
-// "Open /path". A stored open caption may omit the scheme.
-
 const LOOPBACK_URL = /https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/[^\s"'<>]*)?/gi;
 
 function isLoopbackHost(host: string): boolean {
@@ -35,7 +30,6 @@ export function visibleCopy(value: string): string {
     });
 }
 
-/** A control key for a loopback origin. The product HTML never stores the listen address. */
 export function controlKey(origin: string): string {
   try {
     const url = new URL(origin);
@@ -50,7 +44,6 @@ export function controlKey(origin: string): string {
   }
 }
 
-/** The origin a control key stands for. Other strings pass through. */
 export function expandControlKey(key: string): string {
   const match = /^fixture([46l])(s)?:(\d+)$/.exec(key);
   if (!match) return key;

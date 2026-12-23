@@ -1,8 +1,3 @@
-// One clock for the desktop window. The label is the machine
-// zone, and the short zone name is part of the text, so a UTC clock and an
-// Eastern clock are not written the same way. A recent instant also says how
-// long ago.
-
 export function formatClock(at: number): string {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -23,7 +18,6 @@ function formatRelative(at: number, now = Date.now()): string {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-/** The zoned clock. The last day leads with how long ago, where a row has room. */
 export function formatWhen(at: number, now = Date.now()): string {
   const clock = formatClock(at);
   const age = now - at;
@@ -33,7 +27,6 @@ export function formatWhen(at: number, now = Date.now()): string {
   return clock;
 }
 
-/** Hour and zone only, in the viewer's zone. `2:00 AM EDT`, never a fixed UTC clock. */
 export function formatTime(at: number): string {
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",

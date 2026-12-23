@@ -1,12 +1,3 @@
-// Chrome cookie values on macOS and Linux.
-//
-// Ciphertext is "v10" or "v11" plus AES-128-CBC. The key is PBKDF2-HMAC-SHA1
-// over the password, salt "saltysalt", 16-byte output. The IV is 16 spaces.
-// macOS uses the "Chrome Safe Storage" keychain password and 1003 iterations.
-// Linux v10 uses the password "peanuts" and 1 iteration. Linux v11 uses the
-// same KDF with the libsecret password. Cookie DB meta version 24 and later
-// prepends raw SHA-256(host_key) to the plaintext before encryption.
-
 import crypto from "node:crypto";
 
 const SALT = "saltysalt";
@@ -19,7 +10,6 @@ const HOST_PREFIX_BYTES = 32;
 export interface KeyRing {
   v10?: Buffer;
   v11?: Buffer;
-  /** Linux retry for the empty-password key Chrome still accepts on decrypt. */
   empty?: Buffer;
 }
 

@@ -1,6 +1,3 @@
-// Redacted filmstrip frames. The bytes are a generated swatch, never a screenshot
-// that was captured on the device.
-
 import { deflateSync } from "node:zlib";
 
 function crc32(buf: Buffer): number {
@@ -21,7 +18,6 @@ function chunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([len, body, crc]);
 }
 
-/** A solid PNG of the given size. Tests use it to tell a page from a crop. */
 export function blankPng(width: number, height: number): Buffer {
   const w = Math.max(1, Math.round(width));
   const h = Math.max(1, Math.round(height));

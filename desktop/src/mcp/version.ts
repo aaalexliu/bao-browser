@@ -8,7 +8,6 @@ export class McpVersionError extends Error {}
 
 export const MCP_UPDATE_POLL_MS = 2000;
 
-/** The tool server exits with this code to be started again on the new build (desktop/src/mcp/relay.ts). Every build keeps it. */
 export const MCP_UPDATED_EXIT = 75;
 
 export function createMcpVersionCheck(entry: string): () => Promise<void> {

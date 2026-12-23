@@ -62,8 +62,11 @@ export default defineConfig([
     files: [
       "desktop/src/engines/**/*.ts",
       "desktop/src/extension/**/*.ts",
+      "desktop/src/login-import/**/*.ts",
+      "desktop/src/mcp/**/*.ts",
       "desktop/src/proxy/**/*.ts",
       "desktop/src/recording/**/*.ts",
+      "desktop/src/v1/**/*.ts",
       "extension/src/**/*.ts",
       "shared/**/*.ts",
     ],

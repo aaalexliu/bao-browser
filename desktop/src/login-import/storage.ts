@@ -1,8 +1,3 @@
-// localStorage and IndexedDB for the clicked site's origins only.
-// localStorage is one LevelDB (`Local Storage/leveldb`), or from Chromium 156
-// one SQLite file (`LocalStorage`), for every origin. IndexedDB is one
-// directory per origin. Other origins are not returned and not copied.
-
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -38,7 +33,6 @@ export function originsForSite(site: string, extra: string[] = []): string[] {
   return out;
 }
 
-/** Chrome's database identifier: scheme_host_port, default port as 0. */
 export function indexedDbIdentifier(origin: string): string {
   const url = new URL(origin);
   const scheme = url.protocol.replace(":", "");
@@ -51,10 +45,6 @@ export function indexedDbIdentifier(origin: string): string {
   return `${scheme}_${host}_${port}`;
 }
 
-/**
- * A profile with no store, or a SQLite store with no maps tables, has zero items.
- * A store that exists but cannot be read throws, so the import does not report zero.
- */
 export async function readLocalStorage(profileDir: string, origins: string[]): Promise<StorageItem[]> {
   const wanted = new Set(origins);
   const items: StorageItem[] = [];
@@ -69,7 +59,6 @@ export async function readLocalStorage(profileDir: string, origins: string[]): P
   return items;
 }
 
-/** A LevelDB open error says only "Database failed to open", so the message names the store and the cause. */
 async function readStore<T>(store: string, read: () => T | Promise<T>): Promise<T> {
   try {
     return await read();
@@ -80,7 +69,6 @@ async function readStore<T>(store: string, read: () => T | Promise<T>): Promise<
   }
 }
 
-/** A profile with no IndexedDB folder has no databases. A folder that exists but cannot be listed throws, so the import does not report zero. */
 function indexedDbNames(root: string): string[] {
   if (!existsSync(root)) return [];
   try {
@@ -123,7 +111,6 @@ export function copyIndexedDb(sourceProfile: string, baoUserData: string, origin
   return copied;
 }
 
-/** Chrome can leave LOCK behind after a clean exit. A stale lock blocks the next open. */
 export function clearIndexedDbLocks(profileDir: string): void {
   const root = path.join(profileDir, "Default", "IndexedDB");
   if (!existsSync(root)) return;
@@ -140,7 +127,6 @@ export async function setLocalStorageItems(
   try {
     await send("DOMStorage.enable", {});
   } catch {
-    // setDOMStorageItem still works on current Chrome without the enable call.
   }
   let stored = 0;
   for (const item of items) {
@@ -152,7 +138,6 @@ export async function setLocalStorageItems(
       });
       stored += 1;
     } catch {
-      // One bad item does not drop the rest. The value stays out of the error.
     }
   }
   return stored;
@@ -212,7 +197,6 @@ async function readLevelDb(dir: string): Promise<{ key: Buffer; value: Buffer }[
   const db = new ClassicLevel(copy, { createIfMissing: false, readOnly: true, keyEncoding: "buffer", valueEncoding: "buffer" });
   const entries: { key: Buffer; value: Buffer }[] = [];
   try {
-    // An explicit open throws the open error. A deferred open surfaces only as "Iterator is not open".
     await db.open();
     for await (const [key, value] of db.iterator()) {
       entries.push({ key: Buffer.from(key), value: Buffer.from(value) });
@@ -262,14 +246,12 @@ function readSqliteLocalStorage(file: string, wanted: Set<string>): StorageItem[
   }
 }
 
-/** Chrome compresses a large value with zstd (type 1). An unknown type is skipped. */
 function storedValue(bytes: Buffer, compression: number): Buffer | null {
   if (compression === 0) return bytes;
   if (compression === 1) return zstdDecompressSync(bytes);
   return null;
 }
 
-/** A first-party storage key is the origin and a slash. A partitioned key carries more after it and is skipped. */
 function storageKeyOrigin(bytes: Buffer): string | null {
   const text = bytes.toString("utf8");
   if (!text.startsWith("http://") && !text.startsWith("https://")) return null;

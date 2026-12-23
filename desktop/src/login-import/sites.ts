@@ -1,5 +1,3 @@
-// Per-site probe URL, signed-in check, and bot-cookie policy. Skip is the default.
-
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { BotCookiePolicy, SiteLoginConfig } from "./types";
@@ -111,7 +109,6 @@ function sameHostOrigins(origin: string, listed: string[] | undefined): string[]
       if (new URL(next).hostname !== host) continue;
       if (!out.includes(next)) out.push(next);
     } catch {
-      // A bad extra origin is dropped. The clicked site is still the one we read.
     }
   }
   return out;

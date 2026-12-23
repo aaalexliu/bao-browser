@@ -44,7 +44,6 @@ function order(value: unknown): "oldest" | "newest" {
   throw new Error("Invalid step order");
 }
 
-/** The picture a step list shows for a step: the one its card shows, so a click or a fill keeps its boxed before picture, else the page after it. */
 function stepPicture(step: Record<string, unknown>): { stepId: string; phase: "before" | "after"; target?: RecordedAgentBrowserCommand["target"] } | null {
   if (!isViewerId(step.id)) return null;
   const command = record(step.native).command;
@@ -58,7 +57,6 @@ function stepPicture(step: Record<string, unknown>): { stepId: string; phase: "b
 function summary(run: StoredRun) {
   return {
     id: viewerId(run.id), workflowId: text(run.workflowId, 128),
-    // A run of a saved workflow, from before replay was removed, keeps only the workflow's id.
     name: text(run.task?.trim(), 120) || text(run.done?.join("; "), 120) || (run.kind === "capture" ? "Browser task" : "Saved workflow run"),
     status: text(run.envelope?.status || run.status, 60),
     at: Number.isFinite(run.at) ? run.at : null, kind: run.kind === "capture" ? "capture" : "replay",
@@ -66,7 +64,6 @@ function summary(run: StoredRun) {
   };
 }
 
-/** The hosts a run's steps were on, in the order it first reached each. */
 function runHosts(run: StoredRun): string[] {
   const hosts = new Set<string>();
   for (const step of run.steps.map(record)) {
@@ -76,14 +73,12 @@ function runHosts(run: StoredRun): string[] {
   return [...hosts];
 }
 
-/** The words of a list_runs query, lowercased. None when the query is absent or blank. */
 function queryWords(value: unknown): string[] {
   if (value === undefined) return [];
   if (typeof value !== "string" || value.length > 200) throw new Error("query must be text of at most 200 characters");
   return value.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-/** A capture with 255 steps of native output runs to a few MB; the search reads whole records, not the viewer's bounded ones. */
 const SEARCH_RECORD_BYTES = 64 * 1024 * 1024;
 
 export function listRunViews(library: Library, args: Record<string, unknown>) {
@@ -95,7 +90,6 @@ export function listRunViews(library: Library, args: Record<string, unknown>) {
     return { view: "history", runs: runs.map(row), offset: page, nextOffset, skipped, order: "recently updated" };
   }
   let skipped = 0;
-  // A run matches when every word appears in its task name, the user's prompts, or a host it was on.
   const matches = libraryRunFiles(library.root).flatMap((id) => {
     let run: StoredRun;
     try { run = library.readRun(id, { maxBytes: SEARCH_RECORD_BYTES }); }
@@ -133,9 +127,7 @@ export function inspectRunView(library: Library, args: Record<string, unknown>) 
       durationMs: typeof step.startedAt === "number" && typeof step.endedAt === "number" ? Math.max(0, step.endedAt - step.startedAt) : null,
       picturesAllowed: isViewerId(step.id),
       command: text(native.command, 40),
-      /** The step's sentence, the same words its card leads with, when the step recorded one. */
       parts: Array.isArray(stepSummary.parts) && stepSummary.parts.length ? personParts(stepSummary.parts as SummaryPart[]) : null,
-      /** When the step ended, in ms after the run started. */
       atMs: typeof ended === "number" && Number.isFinite(run.at) ? Math.max(0, ended - run.at) : null,
       url: text(record(stepSummary.page).url, 2000),
       picture: stepPicture(step),
@@ -146,7 +138,6 @@ export function inspectRunView(library: Library, args: Record<string, unknown>) 
     ? Array.from({ length: Math.max(0, Math.min(STEP_PAGE_SIZE, total - stepOffset)) }, (_, i) => total - 1 - stepOffset - i)
     : Array.from({ length: Math.max(0, Math.min(STEP_PAGE_SIZE, total - stepOffset)) }, (_, i) => stepOffset + i);
   const steps = pageIndexes.map((index) => stepView(run.steps[index], index));
-  // A command still running has no sentence or picture yet, so a live card shows the newest step that ended.
   let lastAt = run.steps.length - 1;
   while (lastAt >= 0 && run.kind === "capture" && record(run.steps[lastAt]).status === "pending") lastAt--;
   const last = lastAt < 0 ? undefined : run.steps[lastAt];
@@ -157,7 +148,6 @@ export function inspectRunView(library: Library, args: Record<string, unknown>) 
   const latest = lastView && {
     index: lastView.index, status: lastView.status,
     parts: Array.isArray(parts) && parts.length ? parts as SummaryPart[] : [lastView.label || "Step"],
-    /** The newest page picture at or before this step. The app reads it again only when this changes. */
     picture: picture?.kind === "captured" && isViewerId(picture.stepId) ? { stepId: picture.stepId, phase: picture.phase } : null,
   };
   const waiting = run.kind === "capture" && run.status === "needs_human";
@@ -165,12 +155,9 @@ export function inspectRunView(library: Library, args: Record<string, unknown>) 
   const envelopeAsk = text(run.envelope?.ask);
   return {
     view: "receipt", run: summary(run),
-    /** True while a browser session still records into this run. The app reads the run again until it ends. */
     live: run.kind === "capture" && ["recording", "needs_human"].includes(run.status),
     latest: latest ?? null,
-    /** While the owner has the turn, what Bao asks of him: the card's main line. */
     ask: waiting ? ownerAsk ?? (envelopeAsk ? [envelopeAsk] : null) : null,
-    /** The outcome, done list, step counts and duration, the same summary the finish_task card shows. */
     finish: finishCard(run).finish!,
     reason: recording ? undefined : text(run.envelope?.reason) || text(stopped?.reason),
     handoff: !recording && run.envelope ? { status: text(run.envelope.status, 60), ask: text(run.envelope.ask), reason: text(run.envelope.reason), deadline: text(run.envelope.deadline, 80) } : null,
@@ -187,10 +174,8 @@ function readPicture(library: Library, runId: string, name: string, maxBytes: nu
   return undefined;
 }
 
-/** CSS pixels a step list row gives its picture, times two for a Retina display. */
 const THUMBNAIL_WIDTH = 192;
 
-/** Small JPEGs of the pictures a step list shows, for at most one page of steps. A step with no readable picture has none. */
 export async function openStepThumbnails(library: Library, args: Record<string, unknown>) {
   const runId = viewerId(args.run_id);
   if (!Array.isArray(args.step_ids) || args.step_ids.length > STEP_PAGE_SIZE) throw new Error("Invalid step ids");
@@ -244,7 +229,6 @@ export function finishCardFor(library: Library, runId: string): BrowserToolCard 
   return finishCard(readViewerRun(library, viewerId(runId)));
 }
 
-/** A browser card and its pictures, read from the stored run. The app calls this when the host forwards only the text result. */
 export function openBrowserCard(library: Library, args: Record<string, unknown>): { card: BrowserToolCard; pictures: { main?: { mimeType: string; data: string }; lastSeen?: { mimeType: string; data: string } } } {
   const runId = viewerId(args.run_id);
   const run = readViewerRun(library, runId);
