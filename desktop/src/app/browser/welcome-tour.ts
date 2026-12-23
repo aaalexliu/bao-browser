@@ -42,11 +42,16 @@ function glyph(name: string): string {
   return `<span class="tour-glyph"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[name]}</svg></span>`;
 }
 
+const nextSteps: Record<MacGrant, string> = {
+  accessibility: "Turn on Bao in System Settings, then come back here.",
+  chrome: "Under Bao, turn on Google Chrome in System Settings, then come back here.",
+};
+
 function grantRow(grant: MacGrant, name: string, tag: string, purpose: string, allowed: boolean, asked: boolean): string {
   const control = allowed
     ? `<span class="tour-allowed">✓ Allowed</span>`
-    : `<button type="button"${grant === "accessibility" ? ' class="primary"' : ""} data-tour-allow="${grant}" aria-describedby="tour-${grant}-name">${asked ? "Open Settings" : "Allow"}</button>`;
-  return `<li class="tour-row" data-grant="${grant}">${glyph(grant === "accessibility" ? "hand" : "folder")}<div><b id="tour-${grant}-name">${esc(name)}</b> <span class="tour-tag">${tag}</span><p>${esc(purpose)}</p></div>${control}</li>`;
+    : `<button type="button"${grant === "accessibility" && !asked ? ' class="primary"' : ""} data-tour-allow="${grant}" aria-describedby="tour-${grant}-name">${asked ? "Open Settings" : "Allow"}</button>`;
+  return `<li class="tour-row" data-grant="${grant}">${glyph(grant === "accessibility" ? "hand" : "folder")}<div><b id="tour-${grant}-name">${esc(name)}</b> <span class="tour-tag">${tag}</span><p>${esc(asked && !allowed ? nextSteps[grant] : purpose)}</p></div>${control}</li>`;
 }
 
 export function agentPrompt(task: string): string {
@@ -132,7 +137,7 @@ export function welcomeTourView(id: string, grants: TourGrants, asked: ReadonlyS
     <div class="tour-card">
       ${page.body(grants, asked)}
       <div class="tour-actions">
-        <button type="button" class="primary" data-tour="next"${ready ? "" : ' disabled aria-describedby="tour-locked"'}>${last ? "Done" : esc(page.next)}</button>
+        <button type="button" data-tour="next"${ready ? ' class="primary"' : ' disabled aria-describedby="tour-locked"'}>${last ? "Done" : esc(page.next)}</button>
         ${ready || !page.locked ? "" : `<p id="tour-locked" class="tour-note">${esc(page.locked)}</p>`}
         <button type="button" class="link" data-tour="skip">Skip</button>
       </div>

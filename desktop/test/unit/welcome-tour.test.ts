@@ -25,6 +25,15 @@ async function openApp(t: TestContext, name: string): Promise<{ root: string; ap
   return { root, app, page, url: `http://127.0.0.1:${app.port}` };
 }
 
+const orangeButtons = (page: Page) => page.locator("#welcome-tour button").evaluateAll((buttons) => {
+  const probe = document.createElement("i");
+  document.querySelector(".tour-card")!.append(probe);
+  probe.style.background = "var(--accent-fill)";
+  const orange = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return buttons.filter((button) => getComputedStyle(button).backgroundColor === orange).map((button) => button.textContent);
+});
+
 const tourTitle = (page: Page) => page.locator("#welcome-tour h2").innerText();
 
 test("first open shows the welcome tour in place of Runs; Skip saves that and the next open goes straight to Runs", { timeout: scaledMs(60_000) }, async (t) => {
@@ -80,14 +89,24 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
   assert.equal(await page.locator("#tour-locked").innerText(), "Allow Device Control and Data Access to continue.");
   assert.equal(await page.locator('#welcome-tour [data-tour="skip"]').isVisible(), true);
 
+  assert.deepEqual(await orangeButtons(page), ["Allow"]);
+  assert.equal(await next.evaluate((button) => getComputedStyle(button).opacity), "1");
+
   await access.getByRole("button", { name: "Allow" }).click();
   await access.getByRole("button", { name: "Open Settings" }).waitFor();
+  assert.equal(await access.locator("p").innerText(), "Turn on Bao in System Settings, then come back here.");
+  assert.match(await chrome.locator("p").innerText(), /^Finds your Chrome profiles/);
+  assert.deepEqual(await orangeButtons(page), []);
   await waitFor(async () => (await readFile(argsFile, "utf8").catch(() => "")).includes("--permissions --guide --dock accessibility"));
 
   grants.accessibility = true;
   await access.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });
   assert.equal(await next.isDisabled(), false);
-  assert.equal(await chrome.getByRole("button", { name: "Allow" }).count(), 1);
+  assert.match(await access.locator("p").innerText(), /^Ticks Chrome's remote-debugging box/);
+  assert.deepEqual(await orangeButtons(page), ["Continue"]);
+  await chrome.getByRole("button", { name: "Allow" }).click();
+  await chrome.getByText("Under Bao, turn on Google Chrome in System Settings, then come back here.").waitFor();
+  assert.deepEqual(await orangeButtons(page), ["Continue"]);
   grants.chrome = "allowed";
   await chrome.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });
 
