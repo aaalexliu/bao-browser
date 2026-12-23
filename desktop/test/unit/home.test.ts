@@ -909,6 +909,7 @@ test("the window names the library directory it is using", async () => {
   const home = path.join(dirs.root, "library");
   plantWorkflow(home, "keep");
   const app = await startApp({ home, port: 0, extensionHost: false, chromeProfilesRoot: path.join(dirs.root, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   let browser: Awaited<ReturnType<typeof testChromium.launch>> | undefined;
   try {
     const state = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { home?: string };

@@ -8,6 +8,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+static const NSSize kAppSize = {1200, 800};
+static const NSSize kTourSize = {720, 700};
+static const NSSize kDragStrip = {212, 52};
+static NSString *const kTourLeft = @"BaoTourLeft";
+
 @interface BaoTitlebar : NSView
 @end
 @implementation BaoTitlebar
@@ -33,9 +38,12 @@
 @implementation BaoDownload
 @end
 
-@interface BaoWindow : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
+@interface BaoWindow : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler>
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) WKWebView *webView;
+@property(nonatomic, strong) BaoTitlebar *titlebar;
+@property(nonatomic) BOOL touring;
+@property(nonatomic) NSSize sizeOutsideTour;
 @property(nonatomic, strong) NSURL *serverURL;
 @property(nonatomic) pid_t serverPid;
 @property(nonatomic, strong) NSMapTable<WKDownload *, BaoDownload *> *downloads;
@@ -58,7 +66,11 @@
     [config.userContentController addUserScript:[[WKUserScript alloc]
         initWithSource:@"document.documentElement.dataset.baoNative = 'true'"
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
-    _webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1200, 800) configuration:config];
+    [config.userContentController addScriptMessageHandler:self name:@"baoView"];
+    _touring = ![NSUserDefaults.standardUserDefaults boolForKey:kTourLeft];
+    _sizeOutsideTour = kAppSize;
+    NSSize size = _touring ? kTourSize : kAppSize;
+    _webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height) configuration:config];
     _webView.navigationDelegate = self;
     _webView.UIDelegate = self;
     _window = [[NSWindow alloc] initWithContentRect:_webView.frame
@@ -76,13 +88,48 @@
     NSView *content = [[NSView alloc] initWithFrame:_webView.frame];
     _webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [content addSubview:_webView];
-    BaoTitlebar *titlebar = [[BaoTitlebar alloc] initWithFrame:NSMakeRect(0, content.bounds.size.height - 52, 212, 52)];
-    titlebar.autoresizingMask = NSViewMinYMargin;
-    [content addSubview:titlebar];
+    _titlebar = [BaoTitlebar new];
+    [content addSubview:_titlebar];
+    [self placeDragStripIn:content];
     _window.contentView = content;
     [_window center];
     [_webView loadRequest:[NSURLRequest requestWithURL:url]];
     return self;
+}
+
+- (void)placeDragStripIn:(NSView *)content {
+    NSSize size = content.bounds.size;
+    self.titlebar.frame = NSMakeRect(0, size.height - kDragStrip.height, self.touring ? size.width : kDragStrip.width, kDragStrip.height);
+    self.titlebar.autoresizingMask = NSViewMinYMargin | (self.touring ? NSViewWidthSizable : 0);
+}
+
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    (void)controller;
+    if (!message.frameInfo.mainFrame || ![self isLocalURL:message.frameInfo.request.URL]) return;
+    [self showTour:[message.body isEqual:@"tour"]];
+}
+
+- (void)showTour:(BOOL)touring {
+    [NSUserDefaults.standardUserDefaults setBool:!touring forKey:kTourLeft];
+    if (touring == self.touring) return;
+    self.touring = touring;
+    [self placeDragStripIn:self.window.contentView];
+    if (self.window.styleMask & NSWindowStyleMaskFullScreen) return;
+    if (touring) self.sizeOutsideTour = self.window.frame.size;
+    [self resizeAroundCenter:touring ? kTourSize : self.sizeOutsideTour];
+}
+
+- (void)resizeAroundCenter:(NSSize)size {
+    NSRect now = self.window.frame;
+    NSRect screen = (self.window.screen ?: NSScreen.mainScreen).visibleFrame;
+    if (!NSIsEmptyRect(screen)) size = NSMakeSize(MIN(size.width, NSWidth(screen)), MIN(size.height, NSHeight(screen)));
+    NSRect next = NSMakeRect(NSMidX(now) - size.width / 2, NSMidY(now) - size.height / 2, size.width, size.height);
+    if (!NSIsEmptyRect(screen)) {
+        next.origin.x = MAX(NSMinX(screen), MIN(next.origin.x, NSMaxX(screen) - size.width));
+        next.origin.y = MAX(NSMinY(screen), MIN(next.origin.y, NSMaxY(screen) - size.height));
+    }
+    BOOL animate = self.window.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+    [self.window setFrame:NSIntegralRect(next) display:YES animate:animate];
 }
 
 - (void)positionWindowButtons {

@@ -23,6 +23,7 @@ test("app status and UI never ask for retired Chrome helper permissions", { time
     return Promise.resolve({ ok: true, accessibility: false });
   });
   const app = await startApp({ home, port: 0, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const url = `http://127.0.0.1:${app.port}`;
@@ -106,6 +107,7 @@ test("Settings shows whether Bao can read Google Chrome's folder and offers Set 
   delete process.env.BAO_CERT_SIGNED;
   t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), port: 0, extensionHost: false, chromeProfilesRoot: profiles });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -174,9 +176,9 @@ test("an open window does not start the Mac helper on each state poll, and Setti
     await page.locator('#welcome-tour [data-tour="next"]').click();
     await page.locator('#welcome-tour [data-tour="next"]').click();
     await page.locator('#welcome-tour [data-grant="accessibility"]').waitFor();
+    await page.locator('#welcome-tour [data-tour="skip"]').click();
     await page.locator('#rail [data-place="settings"]').click();
     await page.locator("#import-login").click();
-    await page.locator("#welcome-tour").waitFor({ state: "detached" });
     const left = launches;
     await idle();
     assert.equal(launches, left, `${launches - left} helper launches over 6 state polls on Logins, after the tour's Permissions page`);

@@ -27,6 +27,7 @@
 - To add a page, add an entry to `welcomeTourPages`. The window walks the list in order.
 - `shown` leaves a page out where it does not apply, such as Mac permissions on Linux. While `ready` is false the main button is off, and `locked` says why.
 - The tour opens by itself only on a Library with no runs that never finished or skipped it.
+- Every page fits [the size Bao's window takes for the tour](../../../../docs/mac-build.md#launch) with no scrolling. A taller page scrolls above the buttons, which stay put.
 - `chrome` is undefined when Chrome has no data folder, because there is nothing to allow yet.
 
 ## The receipt, `receipt-outline.ts` and `views.ts`

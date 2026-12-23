@@ -196,6 +196,7 @@ test("the footer and Dock badge follow a pending import", { timeout: scaledMs(30
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const page = await browser.newPage();

@@ -135,16 +135,15 @@ export function welcomeTourView(id: string, grants: TourGrants, asked: ReadonlyS
   const dots = shown.map((item) => `<i${item === page ? ' class="on"' : ""}></i>`).join("");
   return `<section id="welcome-tour" data-tour-page="${esc(page.id)}" aria-labelledby="tour-title">
     <div class="tour-card">
-      ${page.body(grants, asked)}
+      <div class="tour-body">${page.body(grants, asked)}</div>
       <div class="tour-actions">
         <button type="button" data-tour="next"${ready ? ' class="primary"' : ' disabled aria-describedby="tour-locked"'}>${last ? "Done" : esc(page.next)}</button>
-        ${ready || !page.locked ? "" : `<p id="tour-locked" class="tour-note">${esc(page.locked)}</p>`}
-        <button type="button" class="link" data-tour="skip">Skip</button>
+        <p id="tour-locked" class="tour-note">${ready || !page.locked ? "" : esc(page.locked)}</p>
       </div>
       <div class="tour-foot">
         ${index ? '<button type="button" class="link" data-tour="back">Back</button>' : "<span></span>"}
         <div class="tour-dots" role="img" aria-label="Page ${index + 1} of ${shown.length}">${dots}</div>
-        <span></span>
+        <button type="button" class="link" data-tour="skip">Skip</button>
       </div>
     </div>
   </section>`;

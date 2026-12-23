@@ -26,6 +26,7 @@ test("main-pane navigation shows a focus ring only for keyboard input", { timeou
   process.env.HOME = home;
   t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: false, accessibility: false }));
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const page = await browser.newPage();
@@ -151,6 +152,7 @@ async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): P
   t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: false, accessibility: false }));
   const agents = { app: path.join(home, "Bao.app"), probe: { home, env: { HOME: home, PATH: "" }, pathDirs: [], appDirs: [] } };
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles"), agents });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   let releaseLogins = (): void => {};
   let releaseHost = (): void => {};
@@ -258,6 +260,7 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
   process.env.HOME = home;
   t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const site = { origin: "https://example.test", probeUrl: "https://example.test/account", signedInSelector: "", signedInText: "", botCookies: "skip", origins: [], signedIn: false };
@@ -352,6 +355,7 @@ test("the first Settings visit keeps the saved Chrome profile", { timeout: scale
   process.env.HOME = home;
   t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   let release: (() => void) | undefined;
   const released = new Promise<void>((resolve) => { release = resolve; });
@@ -433,6 +437,7 @@ test("pending CLI imports and the Logins profile picker keep separate handlers",
   process.env.HOME = home;
   t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const page = await browser.newPage();
