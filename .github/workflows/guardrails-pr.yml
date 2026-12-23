@@ -57,6 +57,7 @@ jobs:
             architecture)
               npm run baselines:check
               npm run arch:check
+              npm run deslop
               npm run test:guardrails
               node scripts/run-node-test.mjs test/essential-manifest.test.mjs
               ;;
