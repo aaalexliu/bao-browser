@@ -251,13 +251,13 @@ export async function startApp(opts: {
       }
       if (req.method === "POST" && url.pathname === "/api/mac-permissions") {
         if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
-        const { openPermissionWindow } = await import("./host/mac-permissions");
+        const { buttonBox, openPermissionWindow } = await import("./host/mac-permissions");
         const fromEnv = /^(.*\.app)\/Contents\/MacOS\/bao$/.exec(process.env.BAO_RESPONSIBLE_EXE || "")?.[1];
         const running = fromEnv || appBundleOf(__filename);
         if (!running) return json(res, { error: "Run bao setup on this Mac." }, 409);
-        const body = await readBody(req) as { grant?: unknown } | null;
+        const body = await readBody(req) as { grant?: unknown; from?: unknown } | null;
         const grant = body?.grant === "accessibility" || body?.grant === "chrome" ? body.grant : undefined;
-        const opened = await openPermissionWindow(running, grant);
+        const opened = await openPermissionWindow(running, grant, buttonBox(body?.from));
         return json(res, opened.opened ? { opened: true } : { opened: false, line: opened.line });
       }
       if (req.method === "GET" && url.pathname === "/api/chrome-profiles") {

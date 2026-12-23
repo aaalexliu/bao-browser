@@ -39,13 +39,19 @@ export function readMacGrants(app: string, env: NodeJS.ProcessEnv = process.env)
 
 export type MacGrant = "accessibility" | "chrome";
 
-export function openPermissionWindow(app: string, grant?: MacGrant): Promise<PermissionWindowResult> {
+export type ButtonBox = readonly [x: number, y: number, width: number, height: number];
+
+export function buttonBox(value: unknown): ButtonBox | undefined {
+  return Array.isArray(value) && value.length === 4 && value.every((part) => Number.isFinite(part)) ? value as unknown as ButtonBox : undefined;
+}
+
+export function openPermissionWindow(app: string, grant?: MacGrant, from?: ButtonBox): Promise<PermissionWindowResult> {
   const bao = permissionBinary(app);
   if (!existsSync(bao)) return Promise.resolve({ opened: false, line: PERMISSION_HEADLESS });
   return new Promise((resolve) => {
     let child: ChildProcess;
     try {
-      child = spawn(bao, grant ? ["--permissions", "--guide", "--dock", grant] : ["--permissions"], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(bao, grant ? ["--permissions", "--guide", "--dock", grant, ...from ? ["--from", from.join(",")] : []] : ["--permissions"], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       resolve({ opened: false, line: error instanceof Error ? error.message : PERMISSION_HEADLESS });
       return;

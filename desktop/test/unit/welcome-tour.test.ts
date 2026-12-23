@@ -99,12 +99,13 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
   const paint = (button: Element) => { const css = getComputedStyle(button); return [css.backgroundColor, css.opacity]; };
   assert.deepEqual(await next.evaluate(paint), await chrome.getByRole("button", { name: "Allow" }).evaluate(paint), "a locked Continue has the plain button's fill");
 
+  const allow = (await access.getByRole("button", { name: "Allow" }).boundingBox())!;
   await access.getByRole("button", { name: "Allow" }).click();
   await access.getByRole("button", { name: "Open Settings" }).waitFor();
   assert.equal(await access.locator("p").innerText(), "Turn on Bao in System Settings, then come back here.");
   assert.match(await chrome.locator("p").innerText(), /^Finds your Chrome profiles/);
   assert.deepEqual(await orangeButtons(page), []);
-  await waitFor(async () => (await readFile(argsFile, "utf8").catch(() => "")).includes("--permissions --guide --dock accessibility"));
+  await waitFor(async () => (await readFile(argsFile, "utf8").catch(() => "")).includes(`--permissions --guide --dock accessibility --from ${[allow.x, allow.y, allow.width, allow.height].join(",")}`));
 
   grants.accessibility = true;
   await access.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });

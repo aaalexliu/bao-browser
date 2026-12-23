@@ -36,6 +36,11 @@ static const CGFloat kGuideLineBand = 48;
  * list it points to. Bao cannot read Settings' layout before it has the grant. */
 static const CGFloat kSettingsSidebar = 232;
 static const CGFloat kGuideMargin = 12;
+static const CGFloat kGuideIcon = 30;
+static const CGFloat kFlyingIcon = 48;
+static const CGFloat kFlyingShadow = 12;
+static const NSTimeInterval kFlightSeconds = 0.45;
+static const NSTimeInterval kTextFadeSeconds = 0.2;
 
 static NSString *bundlePath(void) {
   char buf[4096];
@@ -98,27 +103,40 @@ static CGFloat flipHeight(void) {
   return NSHeight(NSScreen.mainScreen.frame);
 }
 
-static NSRect settingsFrame(void) {
+/* The frontmost large window another process with one of these names has on screen. */
+static NSRect frontWindowOf(NSArray<NSString *> *names) {
   CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
   if (!list) return NSZeroRect;
   NSRect found = NSZeroRect;
   CGFloat height = flipHeight();
-  CFIndex count = CFArrayGetCount(list);
-  for (CFIndex i = 0; i < count; i++) {
-    NSDictionary *info = (__bridge NSDictionary *)CFArrayGetValueAtIndex(list, i);
-    NSString *owner = info[(__bridge NSString *)kCGWindowOwnerName];
-    if (![owner isEqualToString:@"System Settings"] && ![owner isEqualToString:@"System Preferences"]) continue;
+  for (NSDictionary *info in (__bridge NSArray *)list) {
+    if (![names containsObject:info[(__bridge NSString *)kCGWindowOwnerName] ?: @""]) continue;
+    if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] == getpid()) continue;
     NSDictionary *bounds = info[(__bridge NSString *)kCGWindowBounds];
     CGFloat w = [bounds[@"Width"] doubleValue];
     CGFloat h = [bounds[@"Height"] doubleValue];
     if (w < 280 || h < 180) continue;
-    CGFloat x = [bounds[@"X"] doubleValue];
-    CGFloat y = [bounds[@"Y"] doubleValue];
-    found = NSMakeRect(x, height - y - h, w, h);
+    found = NSMakeRect([bounds[@"X"] doubleValue], height - [bounds[@"Y"] doubleValue] - h, w, h);
     break;
   }
   CFRelease(list);
   return found;
+}
+
+static NSRect settingsFrame(void) {
+  return frontWindowOf(@[@"System Settings", @"System Preferences"]);
+}
+
+/* Where Bao's icon is, part of the way (0 to 1) from the Allow button to its place in the guide. It leaves
+ * sideways, drops into the card and slows down as it lands. */
+static NSRect flightRect(NSPoint from, NSRect to, double part) {
+  double t = 1 - pow(1 - MIN(1, MAX(0, part)), 3);
+  NSPoint end = NSMakePoint(NSMidX(to), NSMidY(to));
+  NSPoint bend = NSMakePoint(from.x + (end.x - from.x) * 0.6, from.y + (end.y - from.y) * 0.1);
+  CGFloat x = (1 - t) * (1 - t) * from.x + 2 * (1 - t) * t * bend.x + t * t * end.x;
+  CGFloat y = (1 - t) * (1 - t) * from.y + 2 * (1 - t) * t * bend.y + t * t * end.y;
+  CGFloat size = kFlyingIcon + (NSWidth(to) - kFlyingIcon) * t;
+  return NSMakeRect(x - size / 2, y - size / 2, size, size);
 }
 
 /* Inside Settings' right pane, along its bottom edge, under the list. A Settings window too narrow for that
@@ -134,17 +152,41 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   [icon drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 }
 
+@interface BaoFlyingIcon : NSView
+@property(copy) NSString *appPath;
+@end
+
+@implementation BaoFlyingIcon
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)dirty {
+  NSShadow *shadow = [NSShadow new];
+  shadow.shadowOffset = NSMakeSize(0, -3);
+  shadow.shadowBlurRadius = 8;
+  shadow.shadowColor = [NSColor colorWithCalibratedWhite:0 alpha:0.25];
+  [shadow set];
+  drawBaoIcon(self.appPath, NSInsetRect(self.bounds, kFlyingShadow, kFlyingShadow));
+}
+@end
+
 /* The guide card. In the Accessibility guide it is also the drag source for Bao.app,
  * so a drag that starts anywhere on the card carries Bao, as Hex's card does. */
 @interface BaoGuideView : NSView <NSDraggingSource>
 @property(copy) NSString *line;
 @property(copy) NSString *appPath;
 @property BOOL draggable;
+/* While Bao's icon flies in, the card waits for it with an empty row and no text. */
+@property BOOL iconAway;
+@property CGFloat textAlpha;
 @property NSPoint down;
 @property BOOL dragging;
 @end
 
 @implementation BaoGuideView
+- (instancetype)initWithFrame:(NSRect)frame {
+  self = [super initWithFrame:frame];
+  self.textAlpha = 1;
+  return self;
+}
 - (BOOL)isOpaque { return NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (BOOL)dark {
@@ -154,6 +196,10 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 /* The row under the line that holds Bao's icon and name, the thing a person drags. */
 - (NSRect)tileRect {
   return NSMakeRect(kGuideInset, kGuideInset, NSWidth(self.bounds) - kGuideInset * 2, kGuideTileHeight);
+}
+- (NSRect)iconRect {
+  NSRect tile = [self tileRect];
+  return NSMakeRect(NSMinX(tile) + 12, NSMidY(tile) - kGuideIcon / 2, kGuideIcon, kGuideIcon);
 }
 - (void)resetCursorRects {
   if (self.draggable) [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor];
@@ -182,7 +228,7 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 - (void)drawRect:(NSRect)dirty {
   BOOL dark = [self dark];
   NSColor *bg = dark ? [NSColor colorWithCalibratedWhite:0.17 alpha:1] : NSColor.whiteColor;
-  NSColor *fg = dark ? NSColor.whiteColor : [NSColor colorWithCalibratedWhite:0.1 alpha:1];
+  NSColor *fg = [NSColor colorWithCalibratedWhite:dark ? 1 : 0.1 alpha:self.textAlpha];
   NSColor *edge = [NSColor colorWithCalibratedWhite:dark ? 1 : 0 alpha:dark ? 0.16 : 0.12];
   /* The window is clear; the card is this rounded shape, so its corners show what lies behind. */
   NSBezierPath *card = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5) xRadius:kGuideRadius yRadius:kGuideRadius];
@@ -208,14 +254,14 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   NSBezierPath *row = [NSBezierPath bezierPathWithRoundedRect:tile xRadius:10 yRadius:10];
   [[NSColor colorWithCalibratedWhite:dark ? 1 : 0 alpha:dark ? 0.1 : 0.07] setFill];
   [row fill];
-  CGFloat icon = 30;
-  drawBaoIcon(self.appPath, NSMakeRect(NSMinX(tile) + 12, NSMidY(tile) - icon / 2, icon, icon));
+  NSRect icon = [self iconRect];
+  if (!self.iconAway) drawBaoIcon(self.appPath, icon);
   NSDictionary *nameAttrs = @{
     NSFontAttributeName: [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
     NSForegroundColorAttributeName: fg,
   };
   NSSize name = [@"Bao" sizeWithAttributes:nameAttrs];
-  [@"Bao" drawAtPoint:NSMakePoint(NSMinX(tile) + 12 + icon + 10, NSMidY(tile) - name.height / 2) withAttributes:nameAttrs];
+  [@"Bao" drawAtPoint:NSMakePoint(NSMaxX(icon) + 10, NSMidY(tile) - name.height / 2) withAttributes:nameAttrs];
 }
 @end
 
@@ -291,6 +337,10 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 @interface BaoPermissions : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property(strong) NSWindow *window;
 @property(strong) NSPanel *guide;
+@property(strong) NSPanel *flyer;
+@property(strong) NSTimer *flight;
+@property NSPoint takeoff;
+@property NSRect settledOver;
 @property(strong) BaoCard *accessibilityCard;
 @property(strong) BaoCard *filesCard;
 @property(strong) NSTimer *timer;
@@ -367,11 +417,63 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
     [app activateWithOptions:0];
   }
 }
-- (void)openGuide {
+- (void)openGuideFrom:(NSRect)button {
   self.settingsSeen = NO;
   self.settingsMisses = 0;
+  [self land];
+  NSRect bao = frontWindowOf(@[@"Bao"]);
+  BOOL flies = self.dock == 1 && !NSIsEmptyRect(button) && !NSIsEmptyRect(bao) && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+  if (flies) {
+    self.takeoff = NSMakePoint(NSMinX(bao) + NSMidX(button), NSMaxY(bao) - NSMidY(button));
+    self.settledOver = NSZeroRect;
+    self.flight = [NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(awaitSettings:) userInfo:nil repeats:YES];
+  }
   if (self.dock == 2) [self allowFiles:nil];
   else [self allowAccessibility:nil];
+}
+/* Takes off once Settings' window has stopped moving, so its opening does not hide the flight. */
+- (void)awaitSettings:(NSTimer *)timer {
+  NSRect settings = settingsFrame();
+  BOOL settled = !NSIsEmptyRect(settings) && NSEqualRects(settings, self.settledOver);
+  self.settledOver = settings;
+  if (!settled) return;
+  [timer invalidate];
+  [self placeGuide];
+  self.flyer = [self floatingPanel:NSZeroRect];
+  self.flyer.level = self.guide.level + 1;
+  self.flyer.ignoresMouseEvents = YES;
+  self.flyer.hasShadow = NO;
+  BaoFlyingIcon *icon = [BaoFlyingIcon new];
+  icon.appPath = self.appPath;
+  self.flyer.contentView = icon;
+  [self flyFor:0];
+  [self.flyer orderFront:nil];
+  /* After the first draw, which reads the icon from disk, so the flight does not skip its start. */
+  NSDate *start = NSDate.date;
+  self.flight = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *tick) {
+    (void)tick;
+    [self flyFor:-start.timeIntervalSinceNow];
+  }];
+}
+- (void)flyFor:(NSTimeInterval)seconds {
+  BaoGuideView *view = (BaoGuideView *)self.guide.contentView;
+  if (seconds < kFlightSeconds) {
+    NSRect target = [self.guide convertRectToScreen:[view convertRect:[view iconRect] toView:nil]];
+    NSRect icon = flightRect(self.takeoff, target, seconds / kFlightSeconds);
+    [self.flyer setFrame:NSInsetRect(icon, -kFlyingShadow, -kFlyingShadow) display:YES];
+    return;
+  }
+  view.iconAway = NO;
+  view.textAlpha = MIN(1, (seconds - kFlightSeconds) / kTextFadeSeconds);
+  [view display];
+  [self.flyer orderOut:nil];
+  if (view.textAlpha >= 1) [self land];
+}
+- (void)land {
+  [self.flight invalidate];
+  self.flight = nil;
+  [self.flyer orderOut:nil];
+  self.flyer = nil;
 }
 - (void)allowAccessibility:(id)sender {
   /* Checking the grant puts Bao in the pane's list, switched off (macOS 27.2). No macOS prompt: that one
@@ -394,23 +496,30 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   [self showGuide];
   [self refresh];
 }
+- (NSPanel *)floatingPanel:(NSRect)frame {
+  NSPanel *panel = [[NSPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+  panel.releasedWhenClosed = NO;
+  panel.level = NSFloatingWindowLevel;
+  panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
+  panel.hidesOnDeactivate = NO;
+  panel.floatingPanel = YES;
+  panel.opaque = NO;
+  panel.backgroundColor = NSColor.clearColor;
+  panel.movable = NO;
+  return panel;
+}
 - (void)showGuide {
   if (!self.guide) {
-    self.guide = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 480, 120) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
-    self.guide.level = NSFloatingWindowLevel;
-    self.guide.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient;
-    self.guide.hidesOnDeactivate = NO;
-    self.guide.floatingPanel = YES;
-    self.guide.opaque = NO;
-    self.guide.backgroundColor = NSColor.clearColor;
+    self.guide = [self floatingPanel:NSMakeRect(0, 0, 480, 120)];
     self.guide.hasShadow = YES;
-    self.guide.movable = NO;
     BaoGuideView *view = [[BaoGuideView alloc] initWithFrame:NSMakeRect(0, 0, 480, 120)];
     self.guide.contentView = view;
   }
   BaoGuideView *view = (BaoGuideView *)self.guide.contentView;
   view.line = self.dock == 2 ? kFilesLine : kDragLine;
   view.draggable = self.dock == 1;
+  view.iconAway = self.flight != nil;
+  view.textAlpha = view.iconAway ? 0 : 1;
   NSRect frame = self.guide.frame;
   frame.size.height = [self guideHeight];
   [self.guide setFrame:frame display:NO];
@@ -419,7 +528,6 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   [self.guide invalidateCursorRectsForView:view];
   [view setNeedsDisplay:YES];
   [self placeGuide];
-  [self.guide orderFront:nil];
 }
 - (CGFloat)guideHeight {
   return kGuideLineBand + (self.dock == 1 ? kGuideTileHeight + kGuideInset : 0);
@@ -437,7 +545,7 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
     int dock = [note.userInfo[@"dock"] intValue];
     if ([note.userInfo[@"guide"] boolValue] && dock) {
       self.dock = dock;
-      [self openGuide];
+      [self openGuideFrom:NSRectFromString(note.userInfo[@"from"])];
       return;
     }
     /* Settings or bao setup asked for the whole window. */
@@ -454,7 +562,9 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
   [self.guide close];
   [NSApp terminate:nil];
 }
-- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return YES; }
+/* The guide alone quits in refreshGuide. AppKit does not count its card as a window, so the flying icon going away
+ * would end it here. */
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return !self.guideOnly; }
 - (void)writeShot:(NSString *)path view:(NSView *)view {
   if (!view || path.length == 0) return;
   NSRect bounds = view.bounds;
@@ -478,6 +588,11 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 }
 @end
 
+static NSRect buttonRect(const char *from) {
+  double x, y, w, h;
+  return from && sscanf(from, "%lf,%lf,%lf,%lf", &x, &y, &w, &h) == 4 ? NSMakeRect(x, y, w, h) : NSZeroRect;
+}
+
 int bao_permissions_show(const BaoPermissionsOpts *opts) {
   if (opts->check) return printCheck();
   if (!windowServer()) {
@@ -486,7 +601,7 @@ int bao_permissions_show(const BaoPermissionsOpts *opts) {
     return 0;
   }
   if (!opts->shot && !claimWindow()) {
-    [NSDistributedNotificationCenter.defaultCenter postNotificationName:kFocusNote object:nil userInfo:@{@"dock": @(opts->dock), @"guide": @(opts->guide != 0)} deliverImmediately:YES];
+    [NSDistributedNotificationCenter.defaultCenter postNotificationName:kFocusNote object:nil userInfo:@{@"dock": @(opts->dock), @"guide": @(opts->guide != 0), @"from": NSStringFromRect(buttonRect(opts->from))} deliverImmediately:YES];
     printf("%s\n", kAlreadyOpen.UTF8String);
     fflush(stdout);
     return 0;
@@ -531,7 +646,7 @@ int bao_permissions_show(const BaoPermissionsOpts *opts) {
     [window.contentView addSubview:files];
     [window center];
     if (controller.guideOnly) {
-      [controller openGuide];
+      [controller openGuideFrom:buttonRect(opts->from)];
     } else {
       [controller refresh];
       [app activateIgnoringOtherApps:YES];
