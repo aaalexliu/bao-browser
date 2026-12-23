@@ -15,6 +15,7 @@ test("Settings previews and confirms desktop config changes on an isolated HOME"
   const previousBao = process.env.BAO_HOME;
   process.env.HOME = home;
   const app = await startApp({ home: path.join(home, "bao"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles"), desktopMcpLauncher: process.execPath });
+  app.library.updateSettings({ welcomeTour: "finished" });
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   const origin = `http://127.0.0.1:${app.port}`;
   try {

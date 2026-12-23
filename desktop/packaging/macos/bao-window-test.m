@@ -92,6 +92,26 @@ static NSWindowStyleMask full_screen_style_mask(id self, SEL cmd) {
     return ((NSWindowStyleMask (*)(id, SEL))real_style_mask)(self, cmd) | NSWindowStyleMaskFullScreen;
 }
 
+static NSSize on_screen(NSWindow *window, CGFloat width, CGFloat height) {
+    NSRect screen = (window.screen ?: NSScreen.mainScreen).visibleFrame;
+    return NSIsEmptyRect(screen) ? NSMakeSize(width, height) : NSMakeSize(MIN(width, NSWidth(screen)), MIN(height, NSHeight(screen)));
+}
+
+static BOOL drags_at(BaoWindow *owner, CGFloat x) {
+    NSView *content = owner.window.contentView;
+    return [[content hitTest:NSMakePoint(x, content.bounds.size.height - 24)] isKindOfClass:BaoTitlebar.class];
+}
+
+static void page_says(BaoWindow *owner, NSString *view) {
+    BOOL touring = [view isEqualToString:@"tour"];
+    [owner.webView evaluateJavaScript:[NSString stringWithFormat:@"webkit.messageHandlers.baoView.postMessage('%@')", view] completionHandler:nil];
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (owner.touring != touring && deadline.timeIntervalSinceNow > 0) {
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    }
+    assert(owner.touring == touring);
+}
+
 static NSURL *opened;
 static BOOL open_external(id self, SEL cmd, NSURL *url) {
     (void)self;
@@ -121,7 +141,14 @@ int main(int argc, const char *argv[]) {
         method_setImplementation(class_getClassMethod(WKWebsiteDataStore.class, @selector(defaultDataStore)), (IMP)test_store);
         method_setImplementation(class_getInstanceMethod(NSWorkspace.class, @selector(openURL:)), (IMP)open_external);
         NSApplication *app = NSApplication.sharedApplication;
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:kTourLeft];
         BaoWindow *owner = [[BaoWindow alloc] initWithURL:[NSURL URLWithString:@"http://127.0.0.1:47879/"] serverPid:-1];
+        assert(NSEqualSizes(owner.window.contentView.bounds.size, NSMakeSize(720, 700)));
+        assert(drags_at(owner, 150) && drags_at(owner, 700));
+        [owner showTour:NO];
+        assert(NSEqualSizes(owner.window.frame.size, on_screen(owner.window, 1200, 800)));
+        BaoWindow *later = [[BaoWindow alloc] initWithURL:owner.serverURL serverPid:-1];
+        assert(NSEqualSizes(later.window.contentView.bounds.size, NSMakeSize(1200, 800)));
         assert([owner.window.title isEqualToString:@"Bao"]);
         assert(owner.window.titleVisibility == NSWindowTitleHidden);
         assert(owner.window.titlebarAppearsTransparent);
@@ -271,6 +298,14 @@ int main(int argc, const char *argv[]) {
             while (owner.webView.loading && deadline.timeIntervalSinceNow > 0) {
                 [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
             }
+            [owner.window setFrame:NSMakeRect(40, 40, 900, 650) display:NO];
+            NSSize resized = owner.window.frame.size;
+            page_says(owner, @"tour");
+            assert(NSEqualSizes(owner.window.frame.size, on_screen(owner.window, 720, 700)));
+            assert(drags_at(owner, 700));
+            page_says(owner, @"app");
+            assert(NSEqualSizes(owner.window.frame.size, resized));
+            assert(!drags_at(owner, 700));
             __block BOOL checked = NO;
             __block BOOL shellChecked = NO;
             NSString *shellCheck = @"(() => {"
@@ -349,7 +384,7 @@ int main(int argc, const char *argv[]) {
         owner.serverPid = child;
         [owner stopServer];
         assert(waitpid(child, NULL, WNOHANG) == -1 && errno == ECHILD);
-        puts("ok native window policy, reopen, menus, downloads and server cleanup");
+        puts("ok native window policy, tour size, reopen, menus, downloads and server cleanup");
     }
     return 0;
 }

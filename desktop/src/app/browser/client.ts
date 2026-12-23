@@ -45,6 +45,7 @@ let receiptDetailsOpen = false;
 let runRequest = 0;
 const shownRun = new WeakMap<HTMLElement, { receipt: string; evidence: string }>();
 let renderedDetail = "";
+let nativeView: NativeView | undefined;
 let railHtmlKey = "";
 let listHtmlKey = "";
 let paletteOpen = false;
@@ -62,6 +63,13 @@ let agents: AgentRow[] | undefined;
 try {
   theme = localStorage.getItem("bao-theme") === "dark" ? "dark" : "light";
 } catch {}
+type NativeView = "tour" | "app";
+interface NativeWindow { webkit?: { messageHandlers?: { baoView?: { postMessage(view: NativeView): void } } } }
+function tellNativeWindow(view: NativeView): void {
+  if (view === nativeView) return;
+  nativeView = view;
+  (window as unknown as NativeWindow).webkit?.messageHandlers?.baoView?.postMessage(view);
+}
 const railEl = () => document.getElementById("rail")!;
 const actEl = () => document.getElementById("act")!;
 const mainEl = () => document.getElementById("main")!;
@@ -249,6 +257,7 @@ function render(focusDetail = true): void {
   }
   renderedDetail = detail;
   if (!initialConnectionError && screen === "run" && openRun) void showRun(openRun);
+  tellNativeWindow(touring ? "tour" : "app");
 }
 
 function settings(): string {

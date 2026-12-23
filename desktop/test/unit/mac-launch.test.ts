@@ -65,7 +65,7 @@ test("the native URL handler excludes imports and forwards receipt, workflow and
   }
 });
 
-test("the native window keeps navigation, reopen, editing, downloads and server lifetime inside Bao", { skip: launcherSkip() }, () => {
+test("the native window shrinks for the tour and grows back, and keeps navigation, reopen, editing, downloads and server lifetime inside Bao", { skip: launcherSkip() }, () => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-native-window-"));
   try {
     const bin = path.join(root, "bao-window-test");
@@ -77,7 +77,7 @@ test("the native window keeps navigation, reopen, editing, downloads and server 
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root };
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "XAI_API_KEY", "CURSOR_API_KEY"]) delete env[key];
     const out = execFileSync(bin, [path.join(process.cwd(), "desktop/src/app/browser/public/index.html")], { env, encoding: "utf8", timeout: scaledMs(20_000) });
-    assert.match(out, /^ok native window policy, reopen, menus, downloads and server cleanup\n$/);
+    assert.match(out, /^ok native window policy, tour size, reopen, menus, downloads and server cleanup\n$/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

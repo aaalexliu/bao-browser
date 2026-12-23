@@ -12,6 +12,7 @@ test("the footer shows Update only for a checked release, a refusal shows as a n
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const url = `http://127.0.0.1:${app.port}`;

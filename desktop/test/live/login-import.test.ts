@@ -65,6 +65,7 @@ test("import cookies, localStorage, and IndexedDB", { timeout: scaledMs(180_000)
     baoProfile,
     loginKeys: cookieKeys("synthetic-linux", process.platform),
   });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await chromium.launch({ executablePath: TEST_BROWSER, headless: true });
   const ui = await browser.newPage({ viewport: { width: 1100, height: 1000 } });
   try {
@@ -164,6 +165,7 @@ test("import cookies, localStorage, and IndexedDB", { timeout: scaledMs(180_000)
     loginPlatform: "darwin",
     loginKeys: { platform: "darwin", secretError: "prompt-missed" },
   });
+  keyApp.library.updateSettings({ welcomeTour: "finished" });
   const keyBrowser = await chromium.launch({ executablePath: TEST_BROWSER, headless: true });
   const keyUi = await keyBrowser.newPage({ viewport: { width: 1100, height: 1100 } });
   try {
@@ -239,6 +241,7 @@ test("import a public demo login", { timeout: scaledMs(180_000) }, async () => {
     baoProfile,
     loginKeys: cookieKeys("browser", process.platform),
   });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await chromium.launch({ executablePath: TEST_BROWSER, headless: true });
   const ui = await browser.newPage({ viewport: { width: 1100, height: 1000 } });
   const probe = "https://the-internet.herokuapp.com/secure";
@@ -305,6 +308,7 @@ test("a public page's localStorage and IndexedDB come back in bao's profile", { 
     baoProfile,
     loginKeys: cookieKeys("browser", process.platform),
   });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await chromium.launch({ executablePath: TEST_BROWSER, headless: true });
   const ui = await browser.newPage({ viewport: { width: 1100, height: 1000 } });
   try {

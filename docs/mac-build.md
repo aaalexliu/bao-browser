@@ -10,6 +10,8 @@ Double-click `/Applications/Bao.app` in Finder. No Terminal window, and no `BAO_
 
 The native window keeps the title **Bao** but hides the title text and makes the title bar transparent. The page fills the window behind the standard Mac window buttons. Drag the blank top-left sidebar strip to move the window. Double-click that strip to zoom or restore, unless the macOS title-bar double-click setting selects Minimize or Do Nothing. The strip covers the top-left 212 by 52 points, not the full window width. Both browser and native views leave 52 px above the sidebar navigation. At narrow widths, the native window also leaves 52 px above the list header for the window buttons and drag strip.
 
+The window is 1200 by 800 points. While the welcome tour shows, it is 720 by 700 and the drag strip runs the full width; when the tour ends, it goes back to the size it had. The page says which one it draws through the `baoView` message (`tour` or `app`). Bao remembers the last answer (`BaoTourLeft` in its defaults), so a first launch opens at the tour's size and later ones do not.
+
 `bao-main.c` finds Node 24 or newer on its own:
 
 1. `BAO_NODE`, when it is an absolute path to Node 24 or newer. A relative path is ignored. Bao ignores `BAO_NODE` when it answers to macOS for itself, as it does from Finder, so a caller cannot run its own Node under Bao's Files & Folders grant. Without `BAO_NODE`, `Contents/Resources/node/bin/node` when the build bundled one.

@@ -159,6 +159,7 @@ test("the window coming to the front shows the pill for a new release, and check
     chromeProfilesRoot: path.join(s.root, "profiles"),
     update: { app: s.app, downloads: s.downloads, trust: trust(s.app, true), appPid: process.pid, log: () => undefined, now: () => clock },
   });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   t.after(async () => {
     await browser.close();
@@ -234,6 +235,7 @@ test("a manual check retries a release that an earlier check rejected", { skip: 
     chromeProfilesRoot: path.join(s.root, "profiles"),
     update: { app: s.app, downloads: s.downloads, trust: trust(s.app, true, download), appPid: process.pid, log: (line) => lines.push(line), now: () => clock },
   });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   t.after(async () => {
     await browser.close();
@@ -291,6 +293,7 @@ async function settingsPage(t: TestContext, s: Setup, checks: Trust) {
     chromeProfilesRoot: path.join(s.root, "profiles"),
     update: { app: s.app, downloads: s.downloads, trust: checks, appPid: process.pid, log: () => undefined },
   });
+  app.library.updateSettings({ welcomeTour: "finished" });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   t.after(async () => {
     await browser.close();

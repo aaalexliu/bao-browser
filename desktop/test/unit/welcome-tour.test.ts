@@ -90,7 +90,8 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
   assert.equal(await page.locator('#welcome-tour [data-tour="skip"]').isVisible(), true);
 
   assert.deepEqual(await orangeButtons(page), ["Allow"]);
-  assert.equal(await next.evaluate((button) => getComputedStyle(button).opacity), "1");
+  const paint = (button: Element) => { const css = getComputedStyle(button); return [css.backgroundColor, css.opacity]; };
+  assert.deepEqual(await next.evaluate(paint), await chrome.getByRole("button", { name: "Allow" }).evaluate(paint), "a locked Continue has the plain button's fill");
 
   await access.getByRole("button", { name: "Allow" }).click();
   await access.getByRole("button", { name: "Open Settings" }).waitFor();
@@ -215,6 +216,44 @@ test("a sign-in import waiting for the owner stays in view above the tour", { ti
   await page.locator("#welcome-tour").waitFor();
   assert.equal(await page.locator("#act-bar").isVisible(), true);
   assert.match(await page.locator("#act-bar").innerText(), /import example\.test/);
+});
+
+test("the tour has no sidebar, and its buttons and dots stay in one place on every page, in the size Bao's window takes for it", { timeout: scaledMs(60_000) }, async (t) => {
+  const { page, url } = await openApp(t, "bao-tour-place-");
+  await page.setViewportSize({ width: 720, height: 700 });
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json() as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...state, helper: { label: "helper available", platform: "darwin", accessibility: true, screenCapture: false, capabilities: [] } } });
+  });
+  await page.addInitScript(() => {
+    const views: string[] = [];
+    Object.assign(window, { views, webkit: { messageHandlers: { baoView: { postMessage: (view: string) => views.push(view) } } } });
+  });
+  await page.goto(url);
+  await page.locator("#welcome-tour").waitFor();
+  assert.equal(await page.locator("#rail").isVisible(), false);
+  const place = async (selector: string) => {
+    const box = (await page.locator(`#welcome-tour ${selector}`).boundingBox())!;
+    return [box.x, box.y, box.width, box.height].map(Math.round).join(" ");
+  };
+  const places: string[] = [];
+  for (let i = 1; i <= 5; i++) {
+    assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), `Page ${i} of 5`);
+    assert.equal(await page.locator(".tour-body").evaluate((body) => body.scrollHeight <= body.clientHeight), true, `page ${i} fits with no scrolling`);
+    places.push([await place('[data-tour="next"]'), await place('[data-tour="skip"]'), await place(".tour-dots")].join(" | "));
+    if (i < 5) await page.locator('#welcome-tour [data-tour="next"]').click();
+  }
+  assert.equal(new Set(places).size, 1, places.join("\n"));
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await page.getByText("Copied. Paste it in your agent.").waitFor();
+  assert.equal(await page.locator(".tour-body").evaluate((body) => body.scrollHeight <= body.clientHeight), true, "the Copied note fits too");
+
+  await page.locator('#welcome-tour [data-tour="skip"]').click();
+  await page.locator("#runs-welcome").waitFor();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  assert.equal(await page.locator("#rail").isVisible(), true);
+  assert.deepEqual(await page.evaluate(() => (window as unknown as { views: string[] }).views), ["tour", "app"], "the page tells Bao's window when the tour starts and ends");
 });
 
 async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
