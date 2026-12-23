@@ -46,7 +46,7 @@
 - The owner's Chrome is a browser process on the wanted user-data-dir. A process with `--type=` is a renderer or a helper. A headless Chrome, or one on another `--user-data-dir`, belongs to a test or an agent.
 - `path.resolve` does not follow macOS's `/tmp` and `/var` links into `/private`, and Bao cannot take the real path of a folder macOS refuses. `pathKeys` gives both spellings to compare.
 - `BAO_CHROME_USER_DATA` does not move `bareChromeRoot`. A test that points Bao at a throwaway Chrome then never counts the owner's Chrome as that one.
-- When `DevToolsActivePort` is missing, half written or refused, Bao looks for a port that Chrome already listens on. With no such port, a missing or half-written file means remote debugging is not on yet. A refused read does not mean that, so Bao stops with the refusal and does not open `chrome://inspect`.
+- When `DevToolsActivePort` is missing, half written or refused, the Running Chrome route looks for a port that Chrome already listens on. `bao remote-debugging` does not. With no such port, a missing or half-written file means remote debugging is not on yet. A refused read does not mean that, so Bao stops with the refusal and does not open `chrome://inspect`.
 - `/json/version` on a port opened from the command line returns 200 and a `/devtools/browser` path with an id. In `chrome://inspect` approval mode it returns an empty 404, and Chrome accepts `/devtools/browser` with no id. The probe is plain HTTP, because a WebSocket would raise the Allow sheet.
 - `lsof` exits 1 when nothing matches. Any other failure is not an answer, so `listenPid` and `listenPorts` reject.
 
