@@ -42,7 +42,7 @@ export interface BrowserToolCard {
   picture: CardPicture;
   /** For a failed step: the latest earlier picture, boxed only when Bao measured the target. */
   lastSeen?: CardPicture;
-  error?: string;
+  error?: string | undefined;
   owner?: OwnerHandoff;
   finish?: FinishSummary;
 }
@@ -51,7 +51,7 @@ export interface StepEvidence {
   runId: string;
   step: RecordedAgentBrowserCommand;
   steps?: readonly RecordedAgentBrowserCommand[];
-  lastPicture?: { stepId: string; phase: "before" | "after" };
+  lastPicture?: { stepId: string; phase: "before" | "after" } | undefined;
 }
 
 const unavailable = (reason: string): CardPicture => ({ kind: "unavailable", reason });
@@ -68,8 +68,8 @@ export function latestPicture(steps: readonly Partial<RecordedAgentBrowserComman
 
 /** The card for one recorded step. The same function serves the tool result and the app's later read. */
 export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand | undefined, options: {
-  command: string; args?: readonly string[]; results: readonly AgentBrowserCommandResult[]; error?: string; owner?: OwnerWaitPage; current?: boolean;
-  steps?: readonly Partial<RecordedAgentBrowserCommand>[]; lastPicture?: StepEvidence["lastPicture"];
+  command: string; args?: readonly string[] | undefined; results: readonly AgentBrowserCommandResult[]; error?: string | undefined; owner?: OwnerWaitPage | undefined; current?: boolean | undefined;
+  steps?: readonly Partial<RecordedAgentBrowserCommand>[] | undefined; lastPicture?: StepEvidence["lastPicture"] | undefined;
 }): BrowserToolCard {
   const { command, results } = options;
   const failed = options.error !== undefined || results.some((result) => result.exitCode !== 0);
@@ -165,7 +165,7 @@ function nativeBlocks(results: readonly AgentBrowserCommandResult[]): { type: "t
 
 /** The sentence that leads every agent_browser result, in MCP Apps hosts and text-only clients alike. */
 export function stepSentence(command: string, results: readonly AgentBrowserCommandResult[], evidence?: StepEvidence, error?: string,
-  options: { args?: readonly string[]; owner?: OwnerWaitPage; current?: boolean } = {}): string {
+  options: { args?: readonly string[]; owner?: OwnerWaitPage | undefined; current?: boolean } = {}): string {
   return evidence?.step.summary?.text ?? describeStep({ command, args: options.args ?? [], results, error, owner: options.owner, current: options.current }).text;
 }
 
@@ -195,7 +195,7 @@ export function runCardId(content: readonly { type: string; text?: string }[]): 
 
 /** card "run": start_task's result, whose key names the run so the app draws the live run card, not this step's card. */
 export function browserToolResult(command: string, results: AgentBrowserCommandResult[],
-  evidence?: StepEvidence, activeRunId?: string, error?: string, options: { args?: readonly string[]; owner?: OwnerWaitPage; current?: boolean; card?: "step" | "run" } = {}) {
+  evidence?: StepEvidence, activeRunId?: string, error?: string, options: { args?: readonly string[]; owner?: OwnerWaitPage | undefined; current?: boolean; card?: "step" | "run" } = {}) {
   const runId = evidence?.runId ?? activeRunId ?? null;
   const card = stepCard(runId, evidence?.step, { command, args: options.args, results, error, owner: options.owner, current: options.current, steps: evidence?.steps, lastPicture: evidence?.lastPicture });
   const shot = pageShotLine(evidence?.step);
@@ -223,9 +223,9 @@ export interface BatchRan {
   command: string;
   args: readonly string[];
   results: AgentBrowserCommandResult[];
-  evidence?: StepEvidence;
-  error?: string;
-  owner?: OwnerWaitPage;
+  evidence?: StepEvidence | undefined;
+  error?: string | undefined;
+  owner?: OwnerWaitPage | undefined;
   current?: boolean;
 }
 

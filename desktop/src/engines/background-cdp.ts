@@ -13,7 +13,7 @@ const MAX_FRAME = 256 * 1024 * 1024;
 /** Bao's own commands use ids far above any the agent's client reaches, so their replies can be dropped. */
 const FIRST_OWN_ID = 1_000_000_000;
 
-export interface CdpCommand { id: number; method: string; params?: Record<string, unknown>; sessionId?: string }
+export interface CdpCommand { id: number; method: string; params?: Record<string, unknown> | undefined; sessionId?: string | undefined }
 
 /**
  * What Chrome gets for one agent command, or what Bao answers in its place. A tab switch keeps Chrome where it is. A new

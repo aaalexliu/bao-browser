@@ -17,7 +17,7 @@ function step(input: {
   url?: string;
   summary?: string;
   stderr?: string;
-  shot?: string;
+  shot?: string | undefined;
   shotNote?: string;
   at?: number;
   target?: string;
@@ -25,17 +25,19 @@ function step(input: {
   return {
     status: input.status || "passed",
     label: input.label,
-    caption: input.target ? { text: input.label, citation: { text: input.target } } : undefined,
-    startedAt: input.at,
-    endedAt: input.at === undefined ? undefined : input.at + 200,
-    afterShot: input.shot,
-    shotNote: input.shotNote,
-    summary: input.title || input.url || input.summary ? { text: input.summary, page: { title: input.title, url: input.url } } : undefined,
-    native: input.command ? {
+    ...(input.target ? { caption: { text: input.label, citation: { text: input.target } } } : {}),
+    ...(input.at === undefined ? {} : { startedAt: input.at, endedAt: input.at + 200 }),
+    ...(input.shot ? { afterShot: input.shot } : {}),
+    ...(input.shotNote ? { shotNote: input.shotNote } : {}),
+    ...(input.title || input.url || input.summary ? { summary: {
+      ...(input.summary ? { text: input.summary } : {}),
+      page: { ...(input.title ? { title: input.title } : {}), ...(input.url ? { url: input.url } : {}) },
+    } } : {}),
+    ...(input.command ? { native: {
       command: input.command,
-      args: input.args,
-      results: input.stderr ? [{ stderr: input.stderr, stdout: "", exitCode: 1 }] : undefined,
-    } : undefined,
+      ...(input.args ? { args: input.args } : {}),
+      ...(input.stderr ? { results: [{ stderr: input.stderr, stdout: "", exitCode: 1 }] } : {}),
+    } } : {}),
   };
 }
 
@@ -632,7 +634,7 @@ test("a run plays its step pictures, and with no picture it has no player", () =
   assert.match(player, /<img id="player-picture"/);
   assert.deepEqual([...stepList(html).matchAll(/<li data-step="(\d)"( data-picture="[^"]+")?>/g)].map((found) => [found[1], Boolean(found[2])]), [["1", true], ["2", true], ["3", false]]);
 
-  const blind = receipt({ id: "blind", status: "passed", steps: steps.map((item) => ({ ...item, afterShot: undefined })) });
+  const blind = receipt({ id: "blind", status: "passed", steps: steps.map(({ afterShot: _afterShot, ...item }) => item) });
   assert.doesNotMatch(blind, /receipt-player/, "a run with no step picture is no player");
 });
 

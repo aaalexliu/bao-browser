@@ -78,7 +78,8 @@ async function fixture(t: test.TestContext): Promise<string> {
     errors: { command: ["errors"], success: true, result: { errors: [{ text: "TypeError: boom" }] } },
   };
   await writeStepRecord(home, RUN, record);
-  await writeStepRecord(home, RUN, { ...record, id: "command-3", command: "fill", args: ["@e9", "hunter2"], status: "failed", error: "Unknown ref: e9", network: { entries: [] }, page: undefined, target: undefined, console: undefined, errors: undefined });
+  const { page: _page, target: _target, console: _console, errors: _errors, ...bare } = record;
+  await writeStepRecord(home, RUN, { ...bare, id: "command-3", command: "fill", args: ["@e9", "hunter2"], status: "failed", error: "Unknown ref: e9", network: { entries: [] } });
   return home;
 }
 

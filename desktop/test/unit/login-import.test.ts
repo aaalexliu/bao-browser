@@ -39,7 +39,7 @@ const EMPTY_V10_PREFIX = "djEwW4a6CW4+Z3TjxolhkYrgOBR9w6d6JU8UkedQmeb6ZyEW0ukQ6C
 const SESSION = "session-secret-9f3c";
 const STORAGE = "storage-secret-9f3c";
 
-function okValue(result: { ok: boolean; value?: string; reason?: string }, expected: string): void {
+function okValue(result: { ok: boolean; value?: string | undefined; reason?: string }, expected: string): void {
   if (!result.ok || result.value !== expected) throw new Error(result.ok ? "decrypted value did not match" : `decrypt failed: ${result.reason}`);
 }
 

@@ -75,12 +75,12 @@ export interface RemoteDebuggingDeps {
   portFile: string;
   axLog: string;
   /** Opens the inspect page in the Chrome pid. Returns the script window id when it has one. */
-  openInspect: (pid: number) => Promise<void | { windowId?: string; frame?: number[] }>;
+  openInspect: (pid: number) => Promise<void | Awaited<ReturnType<typeof openInspect>>>;
   /** True when the screen is locked. Checked before Automation or checkbox actions. */
   screenLocked?: () => Promise<boolean>;
   /** Closes the inspect tab this call opened. Omitted in unit tests. */
   closeOpenedTab?: (pid: number) => Promise<void>;
-  onNotice?: (message: string) => void;
+  onNotice?: ((message: string) => void) | undefined;
   /** Browser pids of the Chrome on that user-data dir. Default: from ps. */
   findChrome?: (userDataDir: string) => Promise<number[]>;
   /** Pid listening on a port. Default: lsof. */

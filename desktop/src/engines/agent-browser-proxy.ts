@@ -58,7 +58,7 @@ export interface AgentBrowserCommandResult { stdout: string; stderr: string; exi
  * records the full native output.
  */
 export interface ExecuteOptions {
-  browser?: unknown;
+  browser?: unknown | undefined;
   visual?: boolean;
   profile?: unknown;
   snapshot?: { find?: unknown; diff?: unknown };
@@ -66,7 +66,7 @@ export interface ExecuteOptions {
   profileReason?: unknown;
   why?: unknown;
   task?: unknown;
-  prompts?: readonly string[];
+  prompts?: readonly string[] | undefined;
 }
 
 /** The step a call recorded or names, with its run's steps. A close also carries the run's last picture. */
@@ -110,15 +110,15 @@ export type CommandOutcome =
 interface CallState {
   evidence?: CommandEvidence;
   /** The session and command of the result. */
-  shown?: { session: Session; command: string };
+  shown?: { session: Session; command: string } | undefined;
   /** What a failed open tried. */
   notOpened?: string;
   saved?: string;
   /** Sign-in imports the command ran. */
   imports: SignInImport[];
   moved?: Moved;
-  endedWait?: string;
-  refused?: { runId?: string };
+  endedWait?: string | undefined;
+  refused?: { runId?: string } | undefined;
 }
 
 const SESSION_IDLE_MS = 10 * 60 * 1000;
@@ -249,12 +249,12 @@ interface SessionData {
   /** When Bao stopped for the owner, or the latest wait_for_owner call returned. A wait that is still on counts its limit from here. */
   ownerTouched?: number;
   /** Why a Bao-profile session could not move to the owner's running Chrome. Only an explicit wait_for_owner tries again. */
-  moveError?: string;
-  missed?: string;
+  moveError?: string | undefined;
+  missed?: string | undefined;
   /** Whether Bao brought the waiting window on top of the owner's apps for the latest handoff. */
-  raised?: boolean;
+  raised?: boolean | undefined;
   /** The target the agent last had current. Chrome's selected tab can differ, because the background endpoint answers activateTarget itself. */
-  agentTarget?: string;
+  agentTarget?: string | undefined;
   commandDone?: Promise<void>;
   outcome?: AgentBrowserTaskOutcome;
   idleTimer?: ReturnType<typeof setTimeout>;
@@ -262,7 +262,7 @@ interface SessionData {
   snapshots: Map<string, string>;
   daemonStarted?: boolean;
   /** stateDir whose daemon is recording HAR, or `failed:<stateDir>` after one failed start. */
-  harArmed?: string;
+  harArmed?: string | undefined;
 }
 
 interface ParsedTab { action: "list" | "new" | "close" | "switch"; ref?: string; json: boolean; flags: string[]; forwarded: string[] }
@@ -389,7 +389,7 @@ function resolveTabRef(ref: string, tabs: readonly NativeTab[]): NativeTab | { m
  * `pending` holds targets in the list taken when that native command returned and absent from the list taken when it started.
  * `ended` is that return list, and only until the command queues it.
  */
-type DebuggingChrome = { kind: "current"; relay?: undefined; chrome: CurrentChrome; taskTabs: Set<string>; targetId: string; pending: Set<string>; ended?: ReadonlySet<string>; justClosed?: string };
+type DebuggingChrome = { kind: "current"; relay?: undefined; chrome: CurrentChrome; taskTabs: Set<string>; targetId: string; pending: Set<string>; ended?: ReadonlySet<string> | undefined; justClosed?: string };
 
 /** An opened browser, what it runs on and why, and on the owner's Chrome the task tab the native daemon binds to. */
 type Opened = { pick: BrowserPick } & (
@@ -397,7 +397,7 @@ type Opened = { pick: BrowserPick } & (
    * Bao's own agent Chrome. The native agent reaches it through `background`, which keeps it behind the owner's apps. On a
    * Chrome copy, `targetId` is the background tab Bao opened beside the restored tabs, or the startup tab when Chrome restored none.
    */
-  | { kind: "copy"; chrome: OwnedChrome; background: BackgroundCdp; targetId?: string }
+  | { kind: "copy"; chrome: OwnedChrome; background: BackgroundCdp; targetId?: string | undefined }
   | DebuggingChrome
   /** The owner's running Chrome through the gated Bao extension relay. */
   | { kind: "current"; relay: true; chrome: RunningChrome; targetId: string }
@@ -405,11 +405,11 @@ type Opened = { pick: BrowserPick } & (
 
 type Session = SessionData & Opened;
 /** A command `admit` let through: the session it runs in, and its step when starting the session began one. */
-type Admitted = { session: Session; step?: RecordedAgentBrowserCommand; continuing: boolean };
+type Admitted = { session: Session; step?: RecordedAgentBrowserCommand | undefined; continuing: boolean };
 type OwnedChrome = Awaited<ReturnType<typeof openCopiedChromeForProxy>> | Awaited<ReturnType<typeof openBaoChromeForProxy>>;
 
 /** A page the owner wait is on. `wall` is set when Bao recognized a sign-in or check, by URL and title or by one snapshot, without keeping that snapshot. */
-type WaitOn = { targetId: string; page: OwnerPage; reopen?: string; wall?: true };
+type WaitOn = { targetId: string; page: OwnerPage; reopen?: string | undefined; wall?: true };
 
 /** The owner wait on a live or closing session. Recording status follows this value. */
 type OwnerWait = "off" | "pending" | WaitOn;
@@ -423,7 +423,7 @@ type ProxySeat =
   | { phase: "live"; session: Session; ownerWait: OwnerWait }
   | { phase: "closing"; session: Session; ownerWait: OwnerWait; keep: boolean }
   | { phase: "ended"; reason: "closed" | "current-ended" }
-  | { phase: "ended"; reason: "disconnected"; session?: Session; ownerWait?: OwnerWait; starting?: Promise<Session>; closeRequested?: boolean; priorEnded?: "current-ended" };
+  | { phase: "ended"; reason: "disconnected"; session?: Session; ownerWait?: OwnerWait | undefined; starting?: Promise<Session> | undefined; closeRequested?: boolean; priorEnded?: "current-ended" };
 
 /** The pid line from `lsappinfo info -only pid`. A missing pid does not skip the raise. */
 export function parseFrontPid(text: string): number | undefined {
@@ -560,9 +560,9 @@ export class AgentBrowserProxy {
   private seat: ProxySeat = { phase: "ended", reason: "closed" };
   /** Close commands already queued. A close can arrive before the session it closes. */
   private pendingCloses = 0;
-  private takeover?: Takeover | AdmittedTakeover;
+  private takeover: Takeover | AdmittedTakeover | undefined;
   private takeoverReady: Promise<void> = Promise.resolve();
-  private ownerTimeout?: Session;
+  private ownerTimeout: Session | undefined;
   private askReleased = false;
   private askClear: Promise<void> = Promise.resolve();
   private takenDuringCommand = false;
@@ -644,7 +644,7 @@ export class AgentBrowserProxy {
   } | undefined;
 
   constructor(private readonly options: {
-    home: string; sourceRoot?: string; executable?: string; keepOpen?: () => boolean;
+    home: string; sourceRoot?: string | undefined; executable?: string | undefined; keepOpen?: () => boolean;
     /** The Chrome profile folder picked in Bao Settings. On the agent path it is marked when Bao asks for a profile, and it chooses the owner's device-bound purge list on Bao-profile opens. */
     settingsProfile?: () => string | undefined;
     /** The gate for Running Chrome through the Bao extension. Off means remote debugging. */
@@ -1609,7 +1609,7 @@ export class AgentBrowserProxy {
   /** Ends a step with the reads every step gets: console and errors, the page picture, then the page state before and after it. */
   private async completeStep(session: Session, step: RecordedAgentBrowserCommand, results: AgentBrowserCommandResult[], failure: unknown, options: {
     readLog: boolean; privatePage: boolean; screenshot: () => Promise<Buffer | { bytes: Buffer; viewport?: { width: number; height: number }; note?: string }>;
-    context: StepContext; before?: PageCapture;
+    context: StepContext; before?: PageCapture | undefined;
   }): Promise<void> {
     if (options.readLog) await this.readPageLog(session, step);
     try {
@@ -2010,7 +2010,7 @@ export class AgentBrowserProxy {
    * The only handoff. A Bao profile that can still move tries Running Chrome first and raises only if that move declines.
    * A copy or Running Chrome does not take this move. It raises once, the way it already does.
    */
-  private async settleWall(session: Session, options?: { retry?: boolean; what?: string; url?: string }): Promise<AgentBrowserCommandResult | undefined> {
+  private async settleWall(session: Session, options?: { retry?: boolean; what?: string; url?: string | undefined }): Promise<AgentBrowserCommandResult | undefined> {
     if (this.takeover?.held) return undefined;
     const wait = this.wallOf(session);
     if (!wait && !options?.what) return undefined;

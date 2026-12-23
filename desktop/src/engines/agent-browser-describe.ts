@@ -37,18 +37,18 @@ export interface StepFacts {
   command: string;
   args: readonly string[];
   results: readonly AgentBrowserCommandResult[];
-  error?: string;
+  error?: string | undefined;
   /** The latest snapshot before this step, for the element a click or fill names. */
-  snapshot?: string;
+  snapshot?: string | undefined;
   /** The element a click or fill selector matched, read from the page before the step, for a selector no snapshot line names. */
-  element?: Element;
+  element?: Element | undefined;
   /** Headings and dialogs earlier reads saw on this page. Absent on a page's first read. */
-  seen?: ReadonlySet<string>;
-  page?: OwnerPage;
-  previousPage?: OwnerPage;
-  owner?: OwnerWaitPage;
+  seen?: ReadonlySet<string> | undefined;
+  page?: OwnerPage | undefined;
+  previousPage?: OwnerPage | undefined;
+  owner?: OwnerWaitPage | undefined;
   /** The session drives the owner's own running Chrome, not a Bao window. */
-  current?: boolean;
+  current?: boolean | undefined;
   /** When the step ended. Defaults to now. */
   at?: number;
   /** How far a scroll moved the page or element, as Bao measured it. Absent when Bao could not read the page. */
@@ -461,7 +461,7 @@ export function describeStep(facts: StepFacts): StepSummary {
     const parts: SummaryPart[] = [`Could not ${verb[command] ?? command}`, ...(reordered ? [" ", ...findTarget(reordered)] : target)];
     const order = reordered ? `: the action goes after what to find, so write find ${reordered.map((arg) => /^[^\s"']+$/.test(arg) ? arg : JSON.stringify(arg)).join(" ")}` : "";
     // The native error follows in its own block, so the sentence does not repeat it.
-    return { parts: cardParts(parts), text: `${summaryText(parts)}${order}.`, error, ...(page ? { page } : {}) };
+    return { parts: cardParts(parts), text: `${summaryText(parts)}${order}.`, ...(error === undefined ? {} : { error }), ...(page ? { page } : {}) };
   }
 
   switch (command) {
@@ -497,7 +497,10 @@ export function describeStep(facts: StepFacts): StepSummary {
     case "upload": return done(["Uploaded ", { value: fileNames(command, args) ?? "a file" }], moved(facts));
     case "download": return done(["Downloaded ", { value: fileNames(command, args) ?? "a file" }], moved(facts));
     case "wait": return done(waitParts(args));
-    case "find": return done(findParts(args), moved(facts), FIND_MARKS[findAction(args)] ? { mark: FIND_MARKS[findAction(args)] } : {});
+    case "find": {
+      const mark = FIND_MARKS[findAction(args)];
+      return done(findParts(args), moved(facts), mark ? { mark } : {});
+    }
     case "eval": return done(["Ran ", { value: evalExpression(args) }, " in the page"], moved(facts));
     case "get": {
       const read = getRead(args, facts.snapshot);

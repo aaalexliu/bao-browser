@@ -14,7 +14,7 @@ export interface McpResult {
   text: string;
   isError: boolean;
   structuredContent?: Record<string, unknown>;
-  tools?: { name: string }[];
+  tools?: { name: string }[] | undefined;
 }
 
 export class McpClient {

@@ -67,14 +67,16 @@ test("viewer text preserves slash separators, web paths, and local paths", (t) =
 
 test("a stopped step's reason stands in without an envelope or workflow", (t) => {
   const { library, run, reason } = fixture(t);
-  library.saveRun({ ...run, workflowId: "missing", envelope: undefined, steps: [{ id: "unknown", status: "failed", reason }] });
+  const { envelope: _envelope, ...stopped } = run;
+  library.saveRun({ ...stopped, workflowId: "missing", steps: [{ id: "unknown", status: "failed", reason }] });
   assert.equal(inspectRunView(library, { run_id: run.id }).reason, reason);
 });
 
 test("capture runs open recorded pictures without a saved workflow", (t) => {
   const { library, run, shots, png } = fixture(t);
   writeFileSync(path.join(shots, "0-after.png"), png);
-  library.saveRun({ ...run, task: undefined, kind: "capture", workflowId: "agent-browser", steps: [{ id: "command-1", status: "passed", reason: "Filled the field", afterShot: "0-after.png", native: { command: "fill", args: ["@e1", "value"], results: [{ stdout: "Done" }] } }] });
+  const { task: _task, ...untitled } = run;
+  library.saveRun({ ...untitled, kind: "capture", workflowId: "agent-browser", steps: [{ id: "command-1", status: "passed", reason: "Filled the field", afterShot: "0-after.png", native: { command: "fill", args: ["@e1", "value"], results: [{ stdout: "Done" }] } }] });
   const detail = inspectRunView(library, { run_id: run.id });
   assert.equal(detail.run.name, "Browser task", "a capture with no task, done list or workflow");
   assert.equal(detail.steps[0]?.label, "fill");

@@ -579,9 +579,9 @@ interface OwnedChromeProcessOptions {
   childHome?: string;
   loadExtensions?: boolean;
   preserveRestoredTabs?: boolean;
-  headless?: boolean;
+  headless?: boolean | undefined;
   args?: string[];
-  appendArgs?: string[];
+  appendArgs?: string[] | undefined;
   executablePath?: string;
   /**
    * Chrome starts behind the owner's apps. "none" opens no window, "window" one blank window, and "restore" the saved windows.
@@ -634,7 +634,7 @@ type OwnedEndpointState =
   | { phase: "settled"; completion: Promise<void> };
 
 /** Own the process and browser endpoint without attaching to page renderers. */
-export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions & { detached?: boolean }): Promise<{
+export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions & { detached?: boolean | undefined }): Promise<{
   portFile: string;
   pid: number | undefined;
   closed: Promise<void>;

@@ -511,7 +511,7 @@ function appUpdate(t: TestContext, s: Setup) {
 }
 
 async function call(port: number, method: string, route: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? null : JSON.stringify(body) });
   return { status: res.status, body: await res.json() as Record<string, unknown> };
 }
 

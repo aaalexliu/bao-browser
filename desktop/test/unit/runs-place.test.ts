@@ -270,8 +270,8 @@ test("Runs first load opens the top Needs-you run, else newest, without replacin
     assert.equal(await page.locator('#runs [aria-current=true]').getAttribute("data-open-run"), "another");
     await page.waitForFunction(() => document.activeElement?.id === "main");
     for (const id of ["waiting", "another"]) {
-      const run = app.library.readRun(id);
-      app.library.saveRun({ ...run, status: "passed", envelope: undefined });
+      const { envelope: _envelope, ...run } = app.library.readRun(id);
+      app.library.saveRun({ ...run, status: "passed" });
     }
     await page.goto(url);
     await page.locator('#run-receipt').waitFor();

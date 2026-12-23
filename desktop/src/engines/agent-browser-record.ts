@@ -31,19 +31,19 @@ type Viewport = { width: number; height: number };
 
 /** What the proxy learned around a command: Chrome's page metadata. */
 export interface StepContext {
-  page?: OwnerPage;
+  page?: OwnerPage | undefined;
   /** Chrome's page just before the command ran. */
-  previousPage?: OwnerPage;
-  owner?: OwnerWaitPage;
+  previousPage?: OwnerPage | undefined;
+  owner?: OwnerWaitPage | undefined;
   current?: boolean;
   /** The line that says Bao moved the session to the owner's running Chrome during this step. */
   moved?: string;
   /** The files an upload or download moved, and how. */
-  transfer?: FileTransfer;
+  transfer?: FileTransfer | undefined;
   /** How far a scroll moved the page or element, as Bao measured it. */
   scrolled?: ScrollMove;
   /** The role and accessible name of the element a click or fill selector matched, read before the command ran. */
-  element?: { role: string; name?: string };
+  element?: { role: string; name?: string } | undefined;
 }
 
 export interface RecordedAgentBrowserCommand {

@@ -69,7 +69,7 @@ interface LogRow { type: string; text: string }
 export interface StepRecordView {
   id: string;
   why?: string;
-  error?: string;
+  error?: string | undefined;
   waits: StepWait[];
   target?: StepTarget;
   network: NetworkView;

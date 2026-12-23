@@ -11,10 +11,10 @@ interface PageEvidence {
 }
 
 interface CloseControl {
-  text?: string;
-  testId?: string;
-  role?: string;
-  name?: string;
+  text?: string | undefined;
+  testId?: string | undefined;
+  role?: string | undefined;
+  name?: string | undefined;
 }
 
 interface PageResponse {
@@ -37,14 +37,14 @@ interface PageNode {
 export interface PageSignals {
   url?: string;
   /** Where the run opened. A member URL that later shows a login URL is a wall. */
-  startedUrl?: string;
+  startedUrl?: string | undefined;
   title?: string;
   texts?: string[];
   markers?: string[];
   iframeSrcs?: string[];
   cookies?: { name: string }[];
   responses?: PageResponse[];
-  hasPassword?: boolean;
+  hasPassword?: boolean | undefined;
   /** The recording already has a password field. */
   recordedPassword?: boolean;
   /** The recording is a login flow, so a login page is expected. */

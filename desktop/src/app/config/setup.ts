@@ -50,7 +50,7 @@ export interface Probe {
   /** Directories searched for an app bundle, normally /Applications and ~/Applications. */
   appDirs: string[];
   /** Google Chrome's folder, for the optional Files & Folders step. Unset skips the step. */
-  chromeRoot?: string;
+  chromeRoot?: string | undefined;
   /** Opens a System Settings pane. */
   openUrl?: (url: string) => void;
   /** Opens Bao's permission window. Tests pass this so setup does not spawn a window. */
@@ -218,7 +218,7 @@ export function detectOthers(probe: Probe): Other[] {
 
 export interface SetupOptions {
   app: string;
-  agents?: string[];
+  agents?: string[] | undefined;
   yes: boolean;
   none: boolean;
 }

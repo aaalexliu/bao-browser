@@ -49,7 +49,7 @@ function atWord(text: string, start: number, end: number): boolean {
 
 const ACTION_SENTENCE = /^(?:click|type|press|open|check|uncheck|wait|read|enter|select|upload|drop|finish|sign in|you press)\b/i;
 
-export function stepTitle(step: { caption?: { text?: string; citation?: { text?: string } }; action?: string; id?: string }): string {
+export function stepTitle(step: { caption?: { text?: string; citation?: { text?: string } | undefined }; action?: string | undefined; id?: string }): string {
   const text = step.caption?.text?.trim();
   const cite = step.caption?.citation?.text?.trim();
   if (!text) return step.action || step.id || "Step";

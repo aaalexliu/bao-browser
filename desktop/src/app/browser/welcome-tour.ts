@@ -12,9 +12,9 @@ export interface TourGrants {
   mac: boolean;
   accessibility: boolean;
   /** Undefined when Chrome has no data folder here, so there is nothing to allow yet. */
-  chrome?: boolean;
+  chrome?: boolean | undefined;
   /** From /api/agents, which the client reads when the Connect page opens. Undefined until it answers. */
-  agents?: readonly AgentRow[];
+  agents?: readonly AgentRow[] | undefined;
 }
 
 export function tourGrants(state: Pick<ShellState, "helper" | "chromeAccess">): TourGrants {

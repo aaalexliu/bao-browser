@@ -33,22 +33,22 @@ export interface AuditEvent {
   before?: AuditSnapshot;
   after?: AuditSnapshot;
   unresolved?: { reason: string };
-  sensitive?: boolean;
-  provenance?: { x: number; y: number; space: "viewport" | "image" | "screen" };
+  sensitive?: boolean | undefined;
+  provenance?: { x: number; y: number; space: "viewport" | "image" | "screen" } | undefined;
   /** Set when the act resolved against an OS accessibility element. */
   os?: {
     platform?: "linux" | "macos";
     app: string;
     role: string;
-    subrole?: string;
+    subrole?: string | undefined;
     name: string;
-    title?: string;
-    description?: string;
-    identifier?: string;
+    title?: string | undefined;
+    description?: string | undefined;
+    identifier?: string | undefined;
     path: { role: string; name?: string }[];
     value?: string;
     key?: string;
-  };
+  } | undefined;
 }
 
 export class AuditTrail {

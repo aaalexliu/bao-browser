@@ -13,10 +13,10 @@ import { assertDomain, auditLine, chooseProfile, chromeUserDataDir, importConfir
 interface PendingImport {
   id: string;
   domain: string;
-  profile?: string;
+  profile?: string | undefined;
   phase: "confirm" | "pick" | "running" | "done" | "cancelled" | "error";
   message: string;
-  profiles?: ChromeProfile[];
+  profiles?: ChromeProfile[] | undefined;
   error?: string;
   audit?: ImportAudit;
 }

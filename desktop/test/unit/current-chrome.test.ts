@@ -505,7 +505,7 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
 })().catch(e => { console.error(e); process.exitCode = 1; });
 `, { mode: 0o700 });
   t.mock.method(profileCopy, "chromeProfilesRoot", () => root);
-  const sent: { method: string; params?: Record<string, unknown> }[] = [];
+  const sent: { method: string; params?: Record<string, unknown> | undefined }[] = [];
   const send = cdp.send.bind(cdp);
   t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>, sessionId?: string, timeoutMs?: number) => {
     sent.push({ method, params });
@@ -1553,7 +1553,7 @@ test("a refused port file with no debug listener names the block and does not op
 });
 
 test("Bao starts the owner's closed Chrome in the background as a new instance, and only on his own Chrome folder", async () => {
-  const runs: { file: string; args: string[]; home?: string }[] = [];
+  const runs: { file: string; args: string[]; home?: string | undefined }[] = [];
   const run = async (file: string, args: string[], env: NodeJS.ProcessEnv) => { runs.push({ file, args, home: env.HOME }); };
   const ready = async () => {};
   const owner = path.join(tmpdir(), "owner-chrome");

@@ -43,7 +43,7 @@ export interface OutlineRun {
   task?: string;
   done?: string[];
   /** The files the agent named in finish_task, as Bao found them on disk then. */
-  files?: OutlineFileFact[];
+  files?: OutlineFileFact[] | undefined;
   envelope?: { status?: string; reason?: string; ask?: string };
   steps?: OutlineStep[];
 }
@@ -80,7 +80,7 @@ export interface ReceiptChapter {
 interface ReceiptShot {
   label: string;
   file: string;
-  note?: string;
+  note?: string | undefined;
 }
 
 /** A file the run's record holds: one a download step saved, a page screenshot a step wrote to a path, or one the agent named when it finished. */
@@ -93,9 +93,9 @@ export interface ReceiptFile extends OutlineFileFact {
 }
 
 export interface ReceiptOutline {
-  pageTitle?: string;
-  shot?: ReceiptShot;
-  claim?: string;
+  pageTitle?: string | undefined;
+  shot?: ReceiptShot | undefined;
+  claim?: string | undefined;
   listed: string[];
   files: ReceiptFile[];
   chapters: ReceiptChapter[];
@@ -235,7 +235,7 @@ function isClick(step: OutlineStep): boolean {
 
 type StepLine = Omit<ReceiptRow, "step">;
 
-function actionRow(step: OutlineStep, title: string): { row: StepLine; field?: ReceiptField; click?: ReceiptClick } {
+function actionRow(step: OutlineStep, title: string): { row: StepLine; field?: ReceiptField | undefined; click?: ReceiptClick } {
   const status = step.status || "unknown";
   const value = fillArg(step);
   if (value !== undefined) {
@@ -278,7 +278,7 @@ function chaptersFor(steps: OutlineStep[]): ReceiptChapter[] {
   return withoutRepeatedSuffix(chapters);
 }
 
-function lastPageShot(steps: OutlineStep[]): { title?: string; shot?: ReceiptShot } {
+function lastPageShot(steps: OutlineStep[]): { title?: string | undefined; shot?: ReceiptShot } {
   for (let i = steps.length - 1; i >= 0; i--) {
     const title = pageTitle(steps[i]!);
     const url = pageUrl(steps[i]!);

@@ -302,7 +302,7 @@ async function openBackground(cdp: CdpSocket, url: string, browserContextId: str
  * Saves a file from a background tab: a download Chrome starts there, or a PDF that tab shows. The tab is not the agent's, and it was
  * not opened by the click, so the click's opener check does not see it.
  */
-async function saveBackground(cdp: CdpSocket, targetId: string, saved: string, href: string, read: () => { guid?: string; url?: string }, states: ReadonlyMap<string, string>): Promise<DownloadOutcome | undefined> {
+async function saveBackground(cdp: CdpSocket, targetId: string, saved: string, href: string, read: () => { guid?: string | undefined; url?: string | undefined }, states: ReadonlyMap<string, string>): Promise<DownloadOutcome | undefined> {
   const startBy = Date.now() + START_MS;
   while (Date.now() < startBy) {
     const guid = read().guid;

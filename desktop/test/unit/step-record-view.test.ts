@@ -103,7 +103,8 @@ async function fixture(t: test.TestContext): Promise<string> {
     errors: { command: ["errors"], success: true, result: { errors: [{ text: "TypeError: boom", line: 1, column: 1 }] } },
   };
   await writeStepRecord(home, RUN, record);
-  await writeStepRecord(home, RUN, { ...record, id: "command-1", why: undefined, network: { entries: [] }, page: undefined, target: undefined });
+  const { why: _why, page: _page, target: _target, ...bare } = record;
+  await writeStepRecord(home, RUN, { ...bare, id: "command-1", network: { entries: [] } });
   await writeFile(runHarPath(home, RUN), JSON.stringify({ log: { version: "1.2", creator: { name: "agent-browser", version: "0.41.2" }, entries: record.network.entries } }));
   return home;
 }

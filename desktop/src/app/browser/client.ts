@@ -800,7 +800,7 @@ function selectRun(id: string, stepId = ""): void {
   screen = "run";
 }
 
-async function answerImport(body: { accept: boolean; profile?: string }): Promise<void> {
+async function answerImport(body: { accept: boolean; profile?: string | undefined }): Promise<void> {
   const pending = state.pendingImport;
   if (!pending?.id) return;
   renderKey = "";

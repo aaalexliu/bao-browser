@@ -191,7 +191,8 @@ test("owner waits and calls without picture evidence keep run identity without b
       assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: null });
       if (results.length) assert.equal(reply.content[1]?.text, results[0]!.stdout);
     }
-    const other = browserToolResult("open", [], { ...f.evidence, runId: "different-session", step: { ...f.step, beforeShot: undefined, afterShot: undefined } }, undefined, "startup failed");
+    const { beforeShot: _before, afterShot: _after, ...unpictured } = f.step;
+    const other = browserToolResult("open", [], { ...f.evidence, runId: "different-session", step: unpictured }, undefined, "startup failed");
     assert.equal(other._meta.baoToolCard.picture.kind, "unavailable");
   } finally { await f.close(); }
 });

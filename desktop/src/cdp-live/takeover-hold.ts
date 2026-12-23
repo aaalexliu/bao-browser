@@ -11,7 +11,7 @@ const CALL_MS = 10_000;
 
 interface HoldState {
   held: boolean;
-  heldSince?: number;
+  heldSince?: number | undefined;
   stopped: boolean;
   confirming?: boolean;
 }
@@ -28,7 +28,7 @@ type HoldEvent =
   | { event: "open" }
   | { event: "disconnect" }
   | { event: "askDone" }
-  | { event: "held"; held: boolean; heldSince?: number }
+  | { event: "held"; held: boolean; heldSince?: number | undefined }
   | { event: "confirm"; open: boolean };
 
 interface HoldRequest {
@@ -236,7 +236,7 @@ export class AdmittedTakeover {
   private heldAt: number | undefined;
   private stopped = false;
   private confirmFlag = false;
-  private confirmWait?: () => void;
+  private confirmWait: (() => void) | undefined;
   private waitingFlag = false;
   private hiddenShots = 0;
   private disposed = false;

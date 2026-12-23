@@ -42,7 +42,7 @@ export interface App {
   library: Library;
   port: number;
   /** Set when the native host is installed. The Running Chrome relay and tests reach the extension through it. */
-  extensionLink?: ExtensionLink;
+  extensionLink?: ExtensionLink | undefined;
   close(): Promise<void>;
 }
 

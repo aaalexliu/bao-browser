@@ -25,7 +25,7 @@ export interface ConsoleLine {
   stepId?: string;
   type?: string;
   text: string;
-  ts?: number;
+  ts?: number | undefined;
 }
 
 export interface NetworkLine {
@@ -63,7 +63,7 @@ export interface StepView {
   label?: string;
   caption?: { text: string; citation?: { text: string; source: string } };
   target?: { rect: { x: number; y: number; width: number; height: number }; viewport: { width: number; height: number } };
-  action?: string;
+  action?: string | undefined;
   native?: { command: string; args: string[]; results?: { stdout: string; stderr: string; exitCode: number }[] };
   identity?: IdentityView;
   beforeShot?: string;
