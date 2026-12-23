@@ -1,7 +1,3 @@
-// The native agent-browser reaches Bao's own agent Chrome through this endpoint, so Chrome stays behind the owner's apps.
-// agent-browser brings a tab to the front on every tab switch and opens new tabs in front. On macOS either one lifts
-// Chrome's window over the owner's other apps, and can make Chrome the front app with the owner's keyboard.
-
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { createConnection, type Socket } from "node:net";
@@ -10,15 +6,10 @@ import type { DevToolsEndpoint } from "../cdp-live/endpoint";
 import { clientFrame, handshakeRequest, serverFrame, ServerFrameDecoder, SESSION_GONE } from "../cdp-live/socket";
 
 const MAX_FRAME = 256 * 1024 * 1024;
-/** Bao's own commands use ids far above any the agent's client reaches, so their replies can be dropped. */
 const FIRST_OWN_ID = 1_000_000_000;
 
 export interface CdpCommand { id: number; method: string; params?: Record<string, unknown> | undefined; sessionId?: string | undefined }
 
-/**
- * What Chrome gets for one agent command, or what Bao answers in its place. A tab switch keeps Chrome where it is. A new
- * tab opens in the background. Focus emulation keeps a background tab visible and painting.
- */
 export function keepBehind(command: CdpCommand): { reply: Record<string, unknown> } | { forward: CdpCommand } {
   switch (command.method) {
     case "Page.bringToFront":
@@ -74,12 +65,6 @@ function upgrade(chrome: DevToolsEndpoint): Promise<{ socket: Socket; rest: Buff
   });
 }
 
-/**
- * Joins one agent connection to its own Chrome connection. Each page also gets focus emulation, so it acts as if its window had focus.
- * `agentTab` leads each Target.getTargets reply: the native daemon starts on the first page in that list whose renderer answers,
- * and sends that page Page.enable before it reads its bound tab. Chrome can list a restored tab first, and a restored tab whose
- * renderer hangs between those two commands held the daemon's start for 30 s.
- */
 async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key: string, sockets: Set<Duplex>, agentTab?: string): Promise<void> {
   let opened: { socket: Socket; rest: Buffer } | undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -111,8 +96,7 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
 
   const focused = new Set<string>();
   const own = new Set<number>();
-  // The agent's calls on a tab, by id, until Chrome answers. Chrome never answers one whose tab closes first.
-  const onTab = new Map<number, string>();
+  const unansweredOnTab = new Map<number, string>();
   const lists = new Set<number>();
   let nextOwn = FIRST_OWN_ID;
   const toChrome = (command: CdpCommand) => chromeSocket.write(clientFrame(1, Buffer.from(JSON.stringify(command))));
@@ -125,12 +109,11 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
     } catch { return false; }
   };
 
-  // Chrome writes `id` first in a reply and `method` first in an event, so the start of a frame says which it is.
   const settle = (payload: Buffer): string | undefined => {
     const start = payload.subarray(0, 64).toString("latin1");
     const reply = /^\{"id":(\d+)[,}]/.exec(start);
     if (reply) {
-      onTab.delete(Number(reply[1]));
+      unansweredOnTab.delete(Number(reply[1]));
       return undefined;
     }
     if (!start.startsWith("{\"method\":\"Target.detachedFromTarget\"")) return undefined;
@@ -152,7 +135,7 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
           const next = keepBehind(command);
           if ("reply" in next) client.write(serverFrame(1, Buffer.from(JSON.stringify({ id: command.id, result: next.reply, ...command.sessionId ? { sessionId: command.sessionId } : {} }))));
           else {
-            if (next.forward.sessionId) onTab.set(next.forward.id, next.forward.sessionId);
+            if (next.forward.sessionId) unansweredOnTab.set(next.forward.id, next.forward.sessionId);
             toChrome(next.forward);
           }
         } else if (frame.opcode === 2) chromeSocket.write(clientFrame(2, frame.payload!));
@@ -164,9 +147,8 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
   const takeChrome = (chunk: Buffer) => {
     try {
       for (const frame of fromChrome.push(chunk)) {
-        // Replies to Bao's own commands are short. Larger frames go straight through unread.
         if (frame.opcode === 1 && own.size && frame.payload!.length < 512 && ownReply(frame.text!)) continue;
-        const detached = frame.opcode === 1 && onTab.size ? settle(frame.payload!) : undefined;
+        const detached = frame.opcode === 1 && unansweredOnTab.size ? settle(frame.payload!) : undefined;
         if (frame.opcode === 1 && lists.size) {
           const reply = JSON.parse(frame.text!) as { id?: number; result?: { targetInfos?: { targetId: string }[] } };
           const targets = typeof reply.id === "number" && lists.delete(reply.id) ? reply.result?.targetInfos : undefined;
@@ -180,9 +162,9 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
         else if (frame.opcode === 8) end();
         else if (frame.opcode === 9) chromeSocket.write(clientFrame(10, frame.payload ?? Buffer.alloc(0)));
         if (detached) {
-          for (const [id, sessionId] of onTab) {
+          for (const [id, sessionId] of unansweredOnTab) {
             if (sessionId !== detached) continue;
-            onTab.delete(id);
+            unansweredOnTab.delete(id);
             client.write(serverFrame(1, Buffer.from(JSON.stringify({ id, error: SESSION_GONE }))));
           }
         }
@@ -196,11 +178,9 @@ async function join(chrome: DevToolsEndpoint, client: Duplex, head: Buffer, key:
   chromeSocket.resume();
 }
 
-/** A local endpoint in front of Bao's agent Chrome. Close it when the session ends. `agentTab` is the tab the native daemon binds to. */
 export async function openBackgroundCdp(chrome: DevToolsEndpoint, agentTab?: string): Promise<BackgroundCdp> {
   const browserPath = `/devtools/browser/${randomUUID()}`;
   const sockets = new Set<Duplex>();
-  // Plain HTTP gets nothing. Chrome's /json routes would raise its windows or hand out its own port.
   const server = createServer((_request, response) => response.writeHead(404).end());
   server.on("upgrade", (request, client: Duplex, head: Buffer) => {
     const key = request.headers["sec-websocket-key"];

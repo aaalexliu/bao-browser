@@ -60,6 +60,7 @@ export default defineConfig([
   },
   {
     files: [
+      "desktop/src/engines/**/*.ts",
       "desktop/src/extension/**/*.ts",
       "desktop/src/proxy/**/*.ts",
       "desktop/src/recording/**/*.ts",

@@ -1,27 +1,18 @@
-// A batch call: several agent-browser commands that Bao runs one by one, each recorded as its own step.
-
 import { isActing } from "../../../shared/takeover-overlay";
 import { validateAgentBrowserCommand } from "./agent-browser-proxy";
 
 export interface BatchCommand { command: string; args: string[] }
 export interface Batch { bail: boolean; commands: BatchCommand[] }
 
-/** Commands a batch cannot hold: a nested batch, and the two that end or hand over the session. */
 const NOT_IN_BATCH = new Set(["batch", "wait_for_owner", "close"]);
 const BATCH_LIMIT = 20;
 
 const READS = new Set(["snapshot", "screenshot", "get", "eval"]);
 
-/**
- * Whether a batch without --bail still runs this command after an earlier one failed: only a read, which shows the agent the page
- * the failure left. eval counts as a read: agents read the page with it, and Bao cannot tell an eval that reads from one that
- * clicks. A wait does not: it gives the step before it time to land, and the steps after a failure do not run.
- */
 export function readsPage({ command, args }: BatchCommand): boolean {
   return READS.has(command) || command === "find" && !isActing(command, args);
 }
 
-/** One command line split into words as a POSIX shell does: single quotes keep text as is, double quotes and a backslash escape. */
 export function commandWords(line: string): string[] {
   const words: string[] = [];
   let word = "";
@@ -56,7 +47,6 @@ export function commandWords(line: string): string[] {
   return words;
 }
 
-/** The batch's options and commands, each checked as a lone call would be before any of them runs. */
 export function parseBatch(args: readonly string[]): Batch {
   let bail = false;
   const lines: string[] = [];

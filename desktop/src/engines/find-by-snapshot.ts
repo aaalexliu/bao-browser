@@ -1,20 +1,11 @@
 import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
 
-/**
- * Pinned agent-browser 0.41.2 answers `find role` from Chrome's accessibility tree, but its `snapshot` also lists a `<label>`
- * that wraps a `display:none` radio or checkbox as that radio or checkbox. The tree has no node for such an input, so `find`
- * misses what the snapshot shows (ALE-1073).
- */
-
-/** The native errors for a role query that matched no element in the accessibility tree. */
 const ROLE_MISS = /No element found: getByRole\(|but none match name /;
 
-/** The command each `find` action runs on a ref, before the ref. */
 const ACT_ON_REF: Record<string, string[]> = { click: ["click"], fill: ["fill"], check: ["check"], hover: ["hover"], text: ["get", "text"] };
 
 interface RoleFind { role: string; name?: string | undefined; exact: boolean; act: string[]; value: string[] }
 
-/** A `find role` command as agent-browser 0.41.2 parses it: role and action first, then `--name`, `--exact` and the fill text. */
 function roleFind(args: readonly string[]): RoleFind | undefined {
   const [locator, role, action = "click"] = args;
   const act = ACT_ON_REF[action];
@@ -32,7 +23,6 @@ function roleFind(args: readonly string[]): RoleFind | undefined {
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
 
-/** The first ref in page order with the query's role and a name that holds the asked name in any case, or equals it with `--exact`. */
 function listedRef(query: RoleFind, snapshotJson: string): string | undefined {
   let data: { refs?: Record<string, { role?: string; name?: string }>; snapshot?: string } | undefined;
   try { data = (JSON.parse(snapshotJson) as { data?: typeof data }).data; } catch { return undefined; }
@@ -46,10 +36,6 @@ function listedRef(query: RoleFind, snapshotJson: string): string | undefined {
   });
 }
 
-/**
- * After a role `find` missed, runs its action on the first matching ref of `snapshot -i`, so `find` reaches every element the
- * snapshot lists. Any other result, or a miss the snapshot does not list either, comes back unchanged.
- */
 export async function findOnSnapshot(
   args: readonly string[],
   missed: AgentBrowserCommandResult,
