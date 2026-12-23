@@ -262,6 +262,30 @@ test("a late close cannot kill the replacement of a retained browser", { timeout
   }
 });
 
+test("closing a Chrome whose exit Node has not handled yet spares the next Chrome on its profile", { timeout: scaledMs(20_000) }, async () => {
+  const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-unhandled-exit-"));
+  let next: ChildProcess | undefined;
+  let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
+  try {
+    chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
+    process.kill(chrome.pid!, "SIGKILL");
+    while (pidsForDataDir(userDataDir).includes(chrome.pid!));
+    next = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "--", "Chromium", `--user-data-dir=${userDataDir}`], { stdio: "ignore" });
+    while (!pidsForDataDir(userDataDir).includes(next.pid!));
+    await chrome.close();
+    assert.deepEqual(pidsForDataDir(userDataDir), [next.pid]);
+  } finally {
+    if (next && next.exitCode === null && next.signalCode === null) {
+      const exited = once(next, "exit");
+      next.kill("SIGKILL");
+      await exited;
+    }
+    await chrome?.close();
+    await closeRetainedChrome(userDataDir);
+    await rm(userDataDir, { recursive: true, force: true });
+  }
+});
+
 for (const mode of ["close", "retained-close", "failed-close", "disconnect", "process-exit", "startup-failure"] as const) {
   test(`endpoint-only launch releases its owned Chrome after ${mode}`, { timeout: scaledMs(20_000) }, async (t) => {
     const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-endpoint-"));
