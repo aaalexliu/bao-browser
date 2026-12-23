@@ -167,7 +167,7 @@ test("an ended agent session receipt names its steps in words and marks the cut-
   try {
     const library = new Library(root);
     const recorded = new AgentBrowserRun(root);
-    const noPage = async () => { throw new Error("no page"); };
+    const noPage = () => Promise.reject(new Error("no page"));
     const open = recorded.begin("open", ["https://github.com/login"]);
     await recorded.complete(open, [{ stdout: "", stderr: "", exitCode: 0 }], root, noPage);
     const wait = recorded.begin("wait_for_owner", ["60000"]);

@@ -13,7 +13,7 @@ test("idle state polls once a second and live work keeps the 100 ms cadence", as
   let calls = 0;
   let active = false;
   const poller = createStatePoller({
-    poll: async () => { calls += 1; },
+    poll: () => { calls += 1; return Promise.resolve(); },
     active: () => active,
     visible: () => true,
   });
@@ -40,7 +40,7 @@ test("window requests start fast polling before server state changes and stay fa
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let calls = 0;
   const poller = createStatePoller({
-    poll: async () => { calls += 1; },
+    poll: () => { calls += 1; return Promise.resolve(); },
     active: () => false,
     visible: () => true,
   });
@@ -84,9 +84,10 @@ test("connection failures back off from 500 ms to 10 seconds and success resets 
   let calls = 0;
   let refused = true;
   const poller = createStatePoller({
-    poll: async () => {
+    poll: () => {
       calls += 1;
-      if (refused) throw new Error("connection refused");
+      if (refused) return Promise.reject(new Error("connection refused"));
+      return Promise.resolve();
     },
     active: () => false,
     visible: () => true,
@@ -126,7 +127,7 @@ test("hidden windows keep a five-second poll for idle and active work, then refr
   let active = true;
   let calls = 0;
   const poller = createStatePoller({
-    poll: async () => { calls += 1; },
+    poll: () => { calls += 1; return Promise.resolve(); },
     active: () => active,
     visible: () => visible,
   });
@@ -156,9 +157,10 @@ test("hidden connection failures retain the retry cap and reset to the hidden ca
   let calls = 0;
   let refused = true;
   const poller = createStatePoller({
-    poll: async () => {
+    poll: () => {
       calls += 1;
-      if (refused) throw new Error("connection refused");
+      if (refused) return Promise.reject(new Error("connection refused"));
+      return Promise.resolve();
     },
     active: () => true,
     visible: () => false,

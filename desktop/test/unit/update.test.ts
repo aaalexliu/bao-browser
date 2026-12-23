@@ -72,12 +72,12 @@ function trust(app: string, running: boolean, download = { signed: true, notariz
   const asked: string[] = [];
   return {
     asked,
-    async releaseSigned(bundle) {
+    releaseSigned(bundle) {
       asked.push(bundle);
-      return bundle === app ? running : download.signed;
+      return Promise.resolve(bundle === app ? running : download.signed);
     },
-    async notarized() {
-      return download.notarized;
+    notarized() {
+      return Promise.resolve(download.notarized);
     },
   };
 }
@@ -117,7 +117,7 @@ test("a release Bao offers no update when the newest release is the same version
   }
 });
 
-test("Bao removes an unpacked update left beside the app when it starts", async (t) => {
+test("Bao removes an unpacked update left beside the app when it starts", (t) => {
   const s = setup("0.3.6", "0.3.6");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   mkdirSync(path.join(path.dirname(s.app), ".bao-update-left", "Bao.app"), { recursive: true });
@@ -406,7 +406,7 @@ test("Update waits for Bao to quit, swaps the app, and opens the new one", { ski
 });
 
 // A full disk or a lock on the folder can fail both the move in and the move back. The stage then holds the only old app.
-test("the swap keeps the old app in the stage and opens nothing when the new app and the old one both fail to move into place", async (t) => {
+test("the swap keeps the old app in the stage and opens nothing when the new app and the old one both fail to move into place", (t) => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-update-swap-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const stage = path.join(root, "Applications", ".bao-update-stage");

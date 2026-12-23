@@ -199,7 +199,7 @@ test("retained reclaim lets the profile's helpers exit before sending signals", 
     await once(helper.stdout!, "data");
     const helperPid = helper.pid!;
     // Chrome accepts the close and exits at once, so the test does not depend on how fast a busy Mac lets it shut down.
-    t.mock.method(sockets, "connectCdp", async () => ({
+    t.mock.method(sockets, "connectCdp", () => Promise.resolve({
       async send(method: string) {
         assert.equal(method, "Browser.close");
         for (const pid of pidsForDataDir(userDataDir)) if (pid !== helperPid) kill(pid, "SIGKILL");

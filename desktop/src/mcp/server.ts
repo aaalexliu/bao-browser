@@ -327,7 +327,7 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
           ...(ctx.ui && card ? { _meta: { baoToolCard: card } } : {}) };
       }
       else {
-        const data = await callTool(ctx.library, ctx.identity, name, args);
+        const data = callTool(ctx.library, ctx.identity, name, args);
         result = { content: [{ type: "text", text: JSON.stringify(data) }], isError: false,
           ...(ctx.ui && name === "list_runs" ? { _meta: { baoViewer: data } } : {}) };
       }
@@ -503,7 +503,7 @@ async function batchTool(args: Record<string, unknown>, ctx: Context) {
   return { ok: true as const, result: batchToolResult(ran, { notRun, stopped }, reply?.evidence?.runId ?? ctx.proxy.activeRunId ?? null, [...saved, ...reply ? sessionNotices(reply, ctx.ui) : []], ctx.ui), ran, reply };
 }
 
-async function callTool(library: Library, identity: LibraryIdentity, name: string, args: Record<string, unknown>): Promise<unknown> {
+function callTool(library: Library, identity: LibraryIdentity, name: string, args: Record<string, unknown>): Record<string, unknown> {
   if (name === "get_run") return withLibrary(getRun(library, String(args.run_id || ""), args.step_offset === undefined ? 0 : Number(args.step_offset)), identity);
   if (name === "list_runs") return withLibrary(listRunViews(library, args), identity);
   throw new Error("unknown tool");

@@ -231,7 +231,7 @@ export async function importInOwnedChrome(opts: {
   assertClick(opts.click);
   assertNotDailyChrome(opts.baoProfile);
   if (opts.keys.platform === "darwin" && !opts.keys.secret) {
-    return importChromeLogin({ ...opts, setOne: async () => ({ success: false }), observe: async () => ({ finalUrl: "", selectorFound: false, bodyText: "" }) });
+    return importChromeLogin({ ...opts, setOne: () => Promise.resolve({ success: false }), observe: () => Promise.resolve({ finalUrl: "", selectorFound: false, bodyText: "" }) });
   }
   if (opts.keys.platform === "win32") {
     return importChromeLogin(opts);

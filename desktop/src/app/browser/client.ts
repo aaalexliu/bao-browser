@@ -93,7 +93,7 @@ document.addEventListener("keydown", (event) => {
 let chromeProfiles: { directory: string; name: string; email: string }[] = [];
 
 async function loadChromeProfiles(): Promise<void> {
-  const profiles = await fetch("/api/chrome-profiles").then(async (response) => response.ok ? response.json() as { profiles?: typeof chromeProfiles } : undefined).catch(() => undefined);
+  const profiles = await fetch("/api/chrome-profiles").then((response) => response.ok ? response.json() as Promise<{ profiles?: typeof chromeProfiles }> : undefined).catch(() => undefined);
   const nextProfiles = profiles?.profiles || [];
   if (JSON.stringify(nextProfiles) === JSON.stringify(chromeProfiles)) return;
   chromeProfiles = nextProfiles;

@@ -353,12 +353,14 @@ export async function openBaoChromeForProxy(options: ({ sourceRoot: string; dire
       target: { kind: "bao" as const, portFile: browser.portFile },
       pid: browser.pid,
       closed: browser.closed, isClosed: browser.isClosed, close,
-      async keepOpen() {
+      keepOpen: () => new Promise<void>((resolve) => {
         const current = ownedLease();
-        if (!current || current.state === "releasing") return;
-        writeLease("retained");
-        browser.keepOpen();
-      },
+        if (current && current.state !== "releasing") {
+          writeLease("retained");
+          browser.keepOpen();
+        }
+        resolve();
+      }),
       /** The import for the site the session opened with. */
       signIn,
       async importLogin(site: string, preferSource = false): Promise<SignInImport> {

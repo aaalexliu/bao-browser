@@ -59,17 +59,17 @@ test("off clears the claim only when the checkbox change finished", async () => 
   const dir = await scratchDir("bao-switch-off-");
   try {
     writeClaim(dir, true);
-    await finishOwnedSwitch(dir, async () => "unavailable");
+    await finishOwnedSwitch(dir, () => Promise.resolve("unavailable"));
     assert.equal(claimOwned(dir), true);
-    await finishOwnedSwitch(dir, async () => { throw new Error("helper failed"); });
+    await finishOwnedSwitch(dir, () => Promise.reject(new Error("helper failed")));
     assert.equal(claimOwned(dir), true);
-    await finishOwnedSwitch(dir, async () => "failed");
+    await finishOwnedSwitch(dir, () => Promise.resolve("failed"));
     assert.equal(claimOwned(dir), true);
-    await finishOwnedSwitch(dir, async () => "done");
+    await finishOwnedSwitch(dir, () => Promise.resolve("done"));
     assert.equal(claimOwned(dir), false);
     writeClaim(dir, false);
     let called = false;
-    await finishOwnedSwitch(dir, async () => { called = true; return "done"; });
+    await finishOwnedSwitch(dir, () => { called = true; return Promise.resolve("done"); });
     assert.equal(called, false);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -82,18 +82,18 @@ test("the switch moves by pid through the checkbox, and a dead pid is not a succ
   const calls: string[][] = [];
   let on = true;
   const helper = {
-    async exec(args: string[]) {
+    exec(args: string[]) {
       calls.push(args);
       assert.equal(args.includes("ae-open"), false);
       assert.equal(args[args.indexOf("--pid") + 1], "7");
-      if (args[0] === "checkbox-read") return { ok: true, found: true, value: on ? "1" : "0" };
+      if (args[0] === "checkbox-read") return Promise.resolve({ ok: true, found: true, value: on ? "1" : "0" });
       if (args[0] === "checkbox-set") {
         assert.equal(args[args.indexOf("--value") + 1], "0");
         assert.equal(args[args.indexOf("--name") + 1], REMOTE_CHECKBOX);
         on = false;
-        return { ok: true, found: true, pressed: true };
+        return Promise.resolve({ ok: true, found: true, pressed: true });
       }
-      return { ok: true, found: false, nodes: [] };
+      return Promise.resolve({ ok: true, found: false, nodes: [] });
     },
   };
   try {
@@ -120,34 +120,34 @@ function heldChrome(options: { createFails?: boolean; attachFails?: boolean; ins
   let running = true;
   let reads = 0;
   const cdp = {
-    async send(method: string, params: Record<string, unknown> = {}) {
+    send(method: string, params: Record<string, unknown> = {}) {
       sent.push({ method, params });
       if (method === "Target.createTarget") {
-        if (options.createFails) throw new Error("cdp closed");
-        return { targetId: "inspect" };
+        if (options.createFails) return Promise.reject(new Error("cdp closed"));
+        return Promise.resolve({ targetId: "inspect" });
       }
       if (method === "Target.attachToTarget") {
-        if (options.attachFails) throw new Error("attach failed");
-        return { sessionId: "s" };
+        if (options.attachFails) return Promise.reject(new Error("attach failed"));
+        return Promise.resolve({ sessionId: "s" });
       }
       if (method === "Runtime.evaluate" && String(params.expression).includes(".click()")) {
         listening = false;
         if (options.crashesOnClick) running = false;
-        throw new Error("Session with given id not found.");
+        return Promise.reject(new Error("Session with given id not found."));
       }
       if (method === "Runtime.evaluate") {
         reads += 1;
-        if (options.firstReadTimesOut && reads === 1) throw new Error("cdp timeout Runtime.evaluate");
-        return { result: { value: reads === 1 ? { checked: false, disabled: true } : { checked: listening, disabled: false } } };
+        if (options.firstReadTimesOut && reads === 1) return Promise.reject(new Error("cdp timeout Runtime.evaluate"));
+        return Promise.resolve({ result: { value: reads === 1 ? { checked: false, disabled: true } : { checked: listening, disabled: false } } });
       }
-      return {};
+      return Promise.resolve({});
     },
   } as unknown as HeldConnection["cdp"];
-  const stopped = async () => {
-    if (options.inspectFails) throw new Error("lsof timed out");
-    return !listening;
+  const stopped = () => {
+    if (options.inspectFails) return Promise.reject(new Error("lsof timed out"));
+    return Promise.resolve(!listening);
   };
-  return { sent, cdp, stopped, running: () => running, ports: async () => (running && listening ? [9] : []) };
+  return { sent, cdp, stopped, running: () => running, ports: () => Promise.resolve(running && listening ? [9] : []) };
 }
 
 type AuditLine = { what?: string; why?: string; result?: string; via?: string; connectionFailed?: string };
@@ -161,7 +161,7 @@ test("the off with the hold's live connection types nothing into the screen and 
   const axLog = path.join(dir, "ax.jsonl");
   writeClaim(dir, true);
   const calls: string[] = [];
-  const helper = { async exec(args: string[]) { calls.push(args[0] ?? ""); return { ok: true, found: false, nodes: [] }; } };
+  const helper = { exec(args: string[]) { calls.push(args[0] ?? ""); return Promise.resolve({ ok: true, found: false, nodes: [] }); } };
   const held = heldChrome();
   try {
     await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
@@ -188,7 +188,7 @@ test("a checkbox read that gets no answer while the inspect tab loads is read ag
   const axLog = path.join(dir, "ax.jsonl");
   writeClaim(dir, true);
   const calls: string[] = [];
-  const helper = { async exec(args: string[]) { calls.push(args[0] ?? ""); return { ok: true, found: false, nodes: [] }; } };
+  const helper = { exec(args: string[]) { calls.push(args[0] ?? ""); return Promise.resolve({ ok: true, found: false, nodes: [] }); } };
   const held = heldChrome({ firstReadTimesOut: true });
   try {
     await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
@@ -208,11 +208,11 @@ test("the off falls back to the helper only when the hold's connection cannot do
   const calls: string[] = [];
   let on = true;
   const helper = {
-    async exec(args: string[]) {
+    exec(args: string[]) {
       calls.push(args[0] ?? "");
-      if (args[0] === "checkbox-read") return { ok: true, found: true, value: on ? "1" : "0" };
-      if (args[0] === "checkbox-set") { on = false; return { ok: true, found: true, pressed: true }; }
-      return { ok: true, found: false, nodes: [] };
+      if (args[0] === "checkbox-read") return Promise.resolve({ ok: true, found: true, value: on ? "1" : "0" });
+      if (args[0] === "checkbox-set") { on = false; return Promise.resolve({ ok: true, found: true, pressed: true }); }
+      return Promise.resolve({ ok: true, found: false, nodes: [] });
     },
   };
   const held = heldChrome({ createFails: true });
@@ -243,14 +243,14 @@ test("an off that fails before the click, or cannot read the port, is not taken 
     writeClaim(dir, true);
     const calls: string[] = [];
     const helper = {
-      async exec(args: string[]) {
+      exec(args: string[]) {
         calls.push(args[0] ?? "");
         now += 3_000;
-        return { ok: true, found: false, nodes: [] };
+        return Promise.resolve({ ok: true, found: false, nodes: [] });
       },
     };
     const held = heldChrome(options);
-    const stopped = options.claimsStopped ? async () => true : held.stopped;
+    const stopped = options.claimsStopped ? () => Promise.resolve(true) : held.stopped;
     try {
       await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped }, () => true));
       assert.equal(calls.filter((call) => call === "inspect-open-ax").length, 1, JSON.stringify(options));
@@ -269,9 +269,9 @@ test("a Chrome that exits during the off is not counted as off: the claim stays 
   writeClaim(dir, true);
   const held = heldChrome({ crashesOnClick: true });
   const ports = async () => { now += 1_000; return held.ports(); };
-  const helper = { async exec() { return { ok: true, found: false, nodes: [] }; } };
+  const helper = { exec() { return Promise.resolve({ ok: true, found: false, nodes: [] }); } };
   try {
-    const connection = await heldForOff({ pid: 7, cdp: held.cdp, isClosed: () => false }, 7, async () => ({ port: 9 }), ports, held.running);
+    const connection = await heldForOff({ pid: 7, cdp: held.cdp, isClosed: () => false }, 7, () => Promise.resolve({ port: 9 }), ports, held.running);
     assert.ok(connection);
     await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, connection, held.running));
     assert.equal(claimOwned(dir), true);
@@ -287,18 +287,18 @@ test("a Chrome that exits during the off is not counted as off: the claim stays 
 test("the hold's off reads Chrome's port first and counts it closed only on an lsof answer", async () => {
   const chrome = { pid: 7, cdp: {} as HeldConnection["cdp"], isClosed: () => false };
   let ports: number[] | Error = [9, 40];
-  const listen = async () => { if (ports instanceof Error) throw ports; return ports; };
-  const held = await heldForOff(chrome, 7, async () => ({ port: 9 }), listen, () => true);
+  const listen = () => { if (ports instanceof Error) return Promise.reject(ports); return Promise.resolve(ports); };
+  const held = await heldForOff(chrome, 7, () => Promise.resolve({ port: 9 }), listen, () => true);
   assert.ok(held);
   assert.equal(await held.stopped(), false);
   ports = [40];
   assert.equal(await held.stopped(), true);
   ports = new Error("lsof timed out");
   await assert.rejects(held.stopped(), /lsof timed out/);
-  assert.equal(await heldForOff(chrome, 7, async () => undefined, listen), undefined);
-  assert.equal(await heldForOff(chrome, 7, async () => { throw new Error("lsof timed out"); }, listen), undefined);
-  assert.equal(await heldForOff({ ...chrome, isClosed: () => true }, 7, async () => ({ port: 9 }), listen), undefined);
-  assert.equal(await heldForOff(chrome, 8, async () => ({ port: 9 }), listen), undefined);
+  assert.equal(await heldForOff(chrome, 7, () => Promise.resolve(undefined), listen), undefined);
+  assert.equal(await heldForOff(chrome, 7, () => Promise.reject(new Error("lsof timed out")), listen), undefined);
+  assert.equal(await heldForOff({ ...chrome, isClosed: () => true }, 7, () => Promise.resolve({ port: 9 }), listen), undefined);
+  assert.equal(await heldForOff(chrome, 8, () => Promise.resolve({ port: 9 }), listen), undefined);
 });
 
 test("a test process refuses to change the switch before any platform return", async () => {
@@ -315,35 +315,35 @@ test("the hold claims a confirmed-off switch before the press, and does not clai
     let claimedBeforePress = false;
     const calls: string[] = [];
     const helper = {
-      async permissions() { return { ok: true, accessibility: true }; },
-      async screenLocked() { return false; },
-      async exec(args: string[]) {
+      permissions() { return Promise.resolve({ ok: true, accessibility: true }); },
+      screenLocked() { return Promise.resolve(false); },
+      exec(args: string[]) {
         calls.push(args[0] ?? "");
         if (args[0] === "checkbox-read") {
           assert.notEqual(readClaim(dir)?.owned, true);
-          return { ok: true, found: true, value: "0" };
+          return Promise.resolve({ ok: true, found: true, value: "0" });
         }
         if (args[0] === "checkbox-set") {
           claimedBeforePress = readClaim(dir)?.owned === true;
           portReady = true;
-          return { ok: true, found: true, pressed: true };
+          return Promise.resolve({ ok: true, found: true, pressed: true });
         }
-        return { ok: true, found: false };
+        return Promise.resolve({ ok: true, found: false });
       },
     };
     await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
-      findChrome: async () => [7],
-      startChrome: async () => false,
+      findChrome: () => Promise.resolve([7]),
+      startChrome: () => Promise.resolve(false),
       executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      readPort: async () => {
-        if (!portReady) throw new Error("missing");
-        return { port: 9, browserPath: "/devtools/browser/fixture" };
+      readPort: () => {
+        if (!portReady) return Promise.reject(new Error("missing"));
+        return Promise.resolve({ port: 9, browserPath: "/devtools/browser/fixture" });
       },
-      listener: async () => portReady ? 7 : undefined,
-      listenPorts: async () => [],
-      probeVersion: async () => undefined,
-      connect: async () => { throw new Error("stop after the press"); },
+      listener: () => Promise.resolve(portReady ? 7 : undefined),
+      listenPorts: () => Promise.resolve([]),
+      probeVersion: () => Promise.resolve(undefined),
+      connect: () => Promise.reject(new Error("stop after the press")),
     }), /stop after the press/);
     assert.equal(claimedBeforePress, true);
     assert.equal(claimOwned(dir), true);
@@ -366,33 +366,33 @@ test("a switch Bao turned on is still Bao's to turn off after macOS cleans /tmp 
   const root = await scratchDir("bao-switch-tmp-cleaned-");
   const axLog = path.join(root, "ax.jsonl");
   const chrome = (listening: () => boolean, helper: { exec(args: string[]): Promise<{ ok: boolean; found: boolean; value?: string; pressed?: boolean }> }) => connectOwnerChrome({ root, axLog, recordClaim: true }, {
-    helper: { async permissions() { return { ok: true, accessibility: true }; }, async screenLocked() { return false; }, exec: helper.exec },
-    findChrome: async () => [7],
-    startChrome: async () => false,
+    helper: { permissions() { return Promise.resolve({ ok: true, accessibility: true }); }, screenLocked() { return Promise.resolve(false); }, exec: helper.exec },
+    findChrome: () => Promise.resolve([7]),
+    startChrome: () => Promise.resolve(false),
     executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    readPort: async () => {
-      if (!listening()) throw new Error("missing");
-      return { port: 9, browserPath: "/devtools/browser/fixture" };
+    readPort: () => {
+      if (!listening()) return Promise.reject(new Error("missing"));
+      return Promise.resolve({ port: 9, browserPath: "/devtools/browser/fixture" });
     },
-    listener: async () => listening() ? 7 : undefined,
-    listenPorts: async () => [],
-    probeVersion: async () => undefined,
-    connect: async () => { throw new Error("stop before the session"); },
+    listener: () => Promise.resolve(listening() ? 7 : undefined),
+    listenPorts: () => Promise.resolve([]),
+    probeVersion: () => Promise.resolve(undefined),
+    connect: () => Promise.reject(new Error("stop before the session")),
   });
   try {
     let on = false;
     await assert.rejects(chrome(() => on, {
-      async exec(args) {
-        if (args[0] === "checkbox-read") return { ok: true, found: true, value: "0" };
-        if (args[0] === "checkbox-set") { on = true; return { ok: true, found: true, pressed: true }; }
-        return { ok: true, found: false };
+      exec(args) {
+        if (args[0] === "checkbox-read") return Promise.resolve({ ok: true, found: true, value: "0" });
+        if (args[0] === "checkbox-set") { on = true; return Promise.resolve({ ok: true, found: true, pressed: true }); }
+        return Promise.resolve({ ok: true, found: false });
       },
     }), /stop before the session/);
     // The run's off never finished (Chrome quit or crashed), and Bao did not start for 4 days.
     await cleanTmpLikeMacOS(holdDir(root));
     const calls: string[] = [];
     await assert.rejects(chrome(() => on, {
-      async exec(args) { calls.push(args[0] ?? ""); return { ok: true, found: false }; },
+      exec(args) { calls.push(args[0] ?? ""); return Promise.resolve({ ok: true, found: false }); },
     }), /stop before the session/);
     assert.equal(calls.includes("checkbox-set"), false, "the next run finds the switch on and does not press it");
     assert.equal(
@@ -415,30 +415,30 @@ test("a checkbox that already reads on is not pressed and is not claimed", async
     let portReady = false;
     const calls: string[] = [];
     const helper = {
-      async permissions() { return { ok: true, accessibility: true }; },
-      async screenLocked() { return false; },
-      async exec(args: string[]) {
+      permissions() { return Promise.resolve({ ok: true, accessibility: true }); },
+      screenLocked() { return Promise.resolve(false); },
+      exec(args: string[]) {
         calls.push(args[0] ?? "");
         if (args[0] === "checkbox-read") {
           portReady = true;
-          return { ok: true, found: true, value: "1" };
+          return Promise.resolve({ ok: true, found: true, value: "1" });
         }
-        return { ok: true, found: false };
+        return Promise.resolve({ ok: true, found: false });
       },
     };
     await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
-      findChrome: async () => [7],
-      startChrome: async () => false,
+      findChrome: () => Promise.resolve([7]),
+      startChrome: () => Promise.resolve(false),
       executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      readPort: async () => {
-        if (!portReady) throw new Error("missing");
-        return { port: 9, browserPath: "/devtools/browser/fixture" };
+      readPort: () => {
+        if (!portReady) return Promise.reject(new Error("missing"));
+        return Promise.resolve({ port: 9, browserPath: "/devtools/browser/fixture" });
       },
-      listener: async () => portReady ? 7 : undefined,
-      listenPorts: async () => [],
-      probeVersion: async () => undefined,
-      connect: async () => { throw new Error("stop after the read"); },
+      listener: () => Promise.resolve(portReady ? 7 : undefined),
+      listenPorts: () => Promise.resolve([]),
+      probeVersion: () => Promise.resolve(undefined),
+      connect: () => Promise.reject(new Error("stop after the read")),
     }), /stop after the read/);
     assert.equal(calls.includes("checkbox-set"), false);
     assert.equal(claimOwned(dir), false);
@@ -456,23 +456,23 @@ test("a listener that is already up is not claimed when Bao has no prior claim",
   try {
     const calls: string[] = [];
     const helper = {
-      async permissions() { return { ok: true, accessibility: true }; },
-      async screenLocked() { return false; },
-      async exec(args: string[]) {
+      permissions() { return Promise.resolve({ ok: true, accessibility: true }); },
+      screenLocked() { return Promise.resolve(false); },
+      exec(args: string[]) {
         calls.push(args[0] ?? "");
-        return { ok: true, found: false };
+        return Promise.resolve({ ok: true, found: false });
       },
     };
     await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
-      findChrome: async () => [7],
-      startChrome: async () => false,
+      findChrome: () => Promise.resolve([7]),
+      startChrome: () => Promise.resolve(false),
       executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      readPort: async () => { throw new Error("missing"); },
-      listener: async () => 7,
-      listenPorts: async () => [9],
-      probeVersion: async () => ({ status: 200, body: JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:9/devtools/browser/fixture" }) }),
-      connect: async () => { throw new Error("stop before press"); },
+      readPort: () => Promise.reject(new Error("missing")),
+      listener: () => Promise.resolve(7),
+      listenPorts: () => Promise.resolve([9]),
+      probeVersion: () => Promise.resolve({ status: 200, body: JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:9/devtools/browser/fixture" }) }),
+      connect: () => Promise.reject(new Error("stop before press")),
     }), /stop before press/);
     assert.equal(calls.includes("checkbox-set"), false);
     assert.equal(calls.includes("inspect-open-ax"), false);
@@ -491,11 +491,11 @@ test("an empty checkbox value does not finish the off or clear the claim", async
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const helper = {
-    async exec(args: string[]) {
+    exec(args: string[]) {
       calls.push(args[0] ?? "");
-      if (args[0] === "checkbox-read") { now += 3_000; return { ok: true, found: true, value: "" }; }
-      if (args[0] === "checkbox-set") return { ok: true, found: true, pressed: true };
-      return { ok: true, found: false, nodes: [] };
+      if (args[0] === "checkbox-read") { now += 3_000; return Promise.resolve({ ok: true, found: true, value: "" }); }
+      if (args[0] === "checkbox-set") return Promise.resolve({ ok: true, found: true, pressed: true });
+      return Promise.resolve({ ok: true, found: false, nodes: [] });
     },
   };
   try {
@@ -505,14 +505,14 @@ test("an empty checkbox value does not finish the off or clear the claim", async
     calls.length = 0;
     let reads = 0;
     const afterEmpty = {
-      async exec(args: string[]) {
+      exec(args: string[]) {
         calls.push(args[0] ?? "");
         if (args[0] === "checkbox-read") {
           reads += 1;
-          return { ok: true, found: true, value: reads === 1 ? "1" : "" };
+          return Promise.resolve({ ok: true, found: true, value: reads === 1 ? "1" : "" });
         }
-        if (args[0] === "checkbox-set") return { ok: true, found: true, pressed: true };
-        return { ok: true, found: false, nodes: [] };
+        if (args[0] === "checkbox-set") return Promise.resolve({ ok: true, found: true, pressed: true });
+        return Promise.resolve({ ok: true, found: false, nodes: [] });
       },
     };
     await finishOwnedSwitch(dir, () => setSwitchByAx(afterEmpty, 7, false, axLog, () => true));
@@ -530,11 +530,11 @@ test("an off waits past an empty checkbox value on the page it opened and finish
   const values = ["", "", "1", "0"];
   const calls: string[] = [];
   const helper = {
-    async exec(args: string[]) {
+    exec(args: string[]) {
       calls.push(args[0] ?? "");
-      if (args[0] === "checkbox-read") return { ok: true, found: true, value: values.shift() ?? "0" };
-      if (args[0] === "checkbox-set") return { ok: true, found: true, pressed: true };
-      return { ok: true, found: false, nodes: [] };
+      if (args[0] === "checkbox-read") return Promise.resolve({ ok: true, found: true, value: values.shift() ?? "0" });
+      if (args[0] === "checkbox-set") return Promise.resolve({ ok: true, found: true, pressed: true });
+      return Promise.resolve({ ok: true, found: false, nodes: [] });
     },
   };
   try {
@@ -557,25 +557,25 @@ test("an empty checkbox value does not claim the switch or press it on", async (
   try {
     const calls: string[] = [];
     const helper = {
-      async permissions() { return { ok: true, accessibility: true }; },
-      async screenLocked() { return false; },
-      async exec(args: string[]) {
+      permissions() { return Promise.resolve({ ok: true, accessibility: true }); },
+      screenLocked() { return Promise.resolve(false); },
+      exec(args: string[]) {
         calls.push(args[0] ?? "");
-        if (args[0] === "checkbox-read") { now += 30_000; return { ok: true, found: true, value: "" }; }
-        if (args[0] === "checkbox-set") return { ok: true, found: true, pressed: true };
-        return { ok: true, found: false };
+        if (args[0] === "checkbox-read") { now += 30_000; return Promise.resolve({ ok: true, found: true, value: "" }); }
+        if (args[0] === "checkbox-set") return Promise.resolve({ ok: true, found: true, pressed: true });
+        return Promise.resolve({ ok: true, found: false });
       },
     };
     await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
-      findChrome: async () => [7],
-      startChrome: async () => false,
+      findChrome: () => Promise.resolve([7]),
+      startChrome: () => Promise.resolve(false),
       executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      readPort: async () => { throw new Error("missing"); },
-      listener: async () => undefined,
-      listenPorts: async () => [],
-      probeVersion: async () => undefined,
-      connect: async () => { throw new Error("must not connect"); },
+      readPort: () => Promise.reject(new Error("missing")),
+      listener: () => Promise.resolve(undefined),
+      listenPorts: () => Promise.resolve([]),
+      probeVersion: () => Promise.resolve(undefined),
+      connect: () => Promise.reject(new Error("must not connect")),
     }), /checkbox value was not read \(last value ""\)/);
     assert.equal(calls.includes("checkbox-set"), false);
     assert.equal(claimOwned(dir), true);
@@ -583,14 +583,14 @@ test("an empty checkbox value does not claim the switch or press it on", async (
     calls.length = 0;
     await assert.rejects(connectOwnerChrome({ root, axLog, recordClaim: true }, {
       helper,
-      findChrome: async () => [7],
-      startChrome: async () => false,
+      findChrome: () => Promise.resolve([7]),
+      startChrome: () => Promise.resolve(false),
       executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      readPort: async () => { throw new Error("missing"); },
-      listener: async () => undefined,
-      listenPorts: async () => [],
-      probeVersion: async () => undefined,
-      connect: async () => { throw new Error("must not connect"); },
+      readPort: () => Promise.reject(new Error("missing")),
+      listener: () => Promise.resolve(undefined),
+      listenPorts: () => Promise.resolve([]),
+      probeVersion: () => Promise.resolve(undefined),
+      connect: () => Promise.reject(new Error("must not connect")),
     }), /checkbox value was not read \(last value ""\)/);
     assert.equal(calls.includes("checkbox-set"), false);
     assert.equal(readClaim(dir), undefined);

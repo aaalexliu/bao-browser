@@ -145,9 +145,9 @@ test("opening the owner's Chrome waits out a slow attach reply", { timeout: scal
   const home = path.join(root, "home");
   await mkdir(home, { recursive: true });
   const cdp = await connectCdp(fake.port, fake.browserPath);
-  t.mock.method(currentChrome, "openCurrentChrome", async () => ({
+  t.mock.method(currentChrome, "openCurrentChrome", () => Promise.resolve(({
     cdp, executable: "/usr/bin/false", root: userDataDir, detach() { cdp.close(); },
-  }) as unknown as currentChrome.CurrentChrome);
+  }) as unknown as currentChrome.CurrentChrome));
   fakeTaskTab(t);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable: "/usr/bin/false" });
   const started = Date.now();
@@ -178,9 +178,9 @@ test("opening the owner's Chrome waits out a slow focus-emulation reply", { time
   const home = path.join(root, "home");
   await mkdir(home, { recursive: true });
   const cdp = await connectCdp(fake.port, fake.browserPath);
-  t.mock.method(currentChrome, "openCurrentChrome", async () => ({
+  t.mock.method(currentChrome, "openCurrentChrome", () => Promise.resolve(({
     cdp, executable: "/usr/bin/false", root: userDataDir, detach() { cdp.close(); },
-  }) as unknown as currentChrome.CurrentChrome);
+  }) as unknown as currentChrome.CurrentChrome));
   fakeTaskTab(t);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable: "/usr/bin/false" });
   const started = Date.now();
@@ -238,7 +238,7 @@ if (command === 'tab' && args.includes('--json')) process.stdout.write(JSON.stri
 else process.stdout.write('ok');
 `, { mode: 0o700 });
   const cdp = await connectCdp(fake.port, fake.browserPath);
-  t.mock.method(currentChrome, "openCurrentChrome", async () => ({
+  t.mock.method(currentChrome, "openCurrentChrome", () => Promise.resolve({
     pid: 7, executable: "/usr/bin/false", root: userDataDir, endpoint: { port: fake.port, browserPath: fake.browserPath },
     cdp, closed: new Promise<void>(() => undefined), isClosed: () => false, detach() { cdp.close(); },
   }));

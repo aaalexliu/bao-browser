@@ -28,7 +28,7 @@ test("the notch shows the step sentence, not a tab list taken for a picture or a
     held: false,
     stoppedByOwner: false,
     async waitConfirm() {},
-    async activityLine(text: string) { lines.push(text); },
+    activityLine(text: string) { lines.push(text); return Promise.resolve(); },
     async bracket(fn) { return fn(); },
     async hideForShot(fn) { return fn(); },
   };

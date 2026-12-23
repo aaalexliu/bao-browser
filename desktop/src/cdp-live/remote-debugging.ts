@@ -64,9 +64,11 @@ export function bareChromeRoot(): string {
   return path.join(userInfo().homedir, "Library", "Application Support", "Google", "Chrome");
 }
 
-export async function dailyChromePids(userDataDir: string): Promise<number[]> {
-  const rows = processesNaming(CHROME_APP_EXE);
-  return chromePidsFromPs(rows.map((row) => `${row.pid} ${row.command}`).join("\n"), userDataDir, bareChromeRoot());
+export function dailyChromePids(userDataDir: string): Promise<number[]> {
+  return new Promise((resolve) => {
+    const rows = processesNaming(CHROME_APP_EXE);
+    resolve(chromePidsFromPs(rows.map((row) => `${row.pid} ${row.command}`).join("\n"), userDataDir, bareChromeRoot()));
+  });
 }
 
 export interface RemoteDebuggingDeps {

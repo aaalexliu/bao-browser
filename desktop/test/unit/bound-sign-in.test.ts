@@ -143,7 +143,7 @@ test("the shared cookie write never writes a Google sign-in, a Times cookie, or 
   const written: string[] = [];
   const cookies = JAR.map((row, id) => ({ id, hostKey: row.host, name: row.name, path: "/", secure: true, httpOnly: true, sameSite: 1,
     expired: false, botVendor: null, value: "fixture" }));
-  const outcomes = await setCookiesOneAtATime({ async setOne(cookie) { written.push(`${cookie.domain ?? new URL(cookie.url).hostname} ${cookie.name}`); return { success: true }; } },
+  const outcomes = await setCookiesOneAtATime({ setOne(cookie) { written.push(`${cookie.domain ?? new URL(cookie.url).hostname} ${cookie.name}`); return Promise.resolve({ success: true }); } },
     cookies, ["bound.example"]);
   assert.deepEqual(written, [".google.com NID", ".news.example session", ".news.example SID"]);
   assert.equal(outcomes.length, 3, "a cookie Bao must not hold is skipped, not reported as written");
@@ -356,9 +356,9 @@ test("a Bao profile open purges the owner list and the imported profile's device
   boundSessions(path.join(sourceRoot, "Default"), ["https://bound.example 1"]);
   boundSessions(path.join(sourceRoot, "Profile 2"), ["https://other.example 1"]);
   const seen: string[][] = [];
-  t.mock.method(bao, "openBaoChromeForProxy", async (options: { boundSites?: readonly string[] }) => {
+  t.mock.method(bao, "openBaoChromeForProxy", (options: { boundSites?: readonly string[] }) => {
     seen.push([...(options.boundSites ?? [])].sort());
-    throw new Error("stop before Chrome");
+    return Promise.reject(new Error("stop before Chrome"));
   });
   const home = path.join(root, "home");
   const open = (proxy: AgentBrowserProxy, profile: string) => replyOf(proxy.execute("open", ["https://news.example/"], { browser: "bao", profile }));
@@ -405,9 +405,9 @@ test("the app passes the owner's device-bound sites into a lasting profile launc
   boundSessions(path.join(userData, "Default"), ["https://bound.example 1"]);
   boundSessions(path.join(userData, "Profile 2"), ["https://other.example 1"]);
   const seen: string[][] = [];
-  t.mock.method(launches, "launchOwnedChrome", async (options: { boundSites?: readonly string[] }) => {
+  t.mock.method(launches, "launchOwnedChrome", (options: { boundSites?: readonly string[] }) => {
     seen.push([...(options.boundSites ?? [])]);
-    throw new Error("stop before Chrome");
+    return Promise.reject(new Error("stop before Chrome"));
   });
   const app = await startApp({ home, chromeUserData: userData, baoProfile: path.join(home, "chrome-profile") });
   const ask = () => fetch(`http://127.0.0.1:${app.port}/api/login-import/sign-in`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ site: "https://fine.example/", consent: true }) });

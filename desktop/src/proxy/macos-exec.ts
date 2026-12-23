@@ -129,13 +129,13 @@ export class MacOsExecutor {
     return { unresolved: false };
   }
 
-  private async miss(
+  private miss(
     op: string,
     origin: AuditOrigin,
     reason: string,
     provenance: { x: number; y: number; space: "screen" } | undefined,
     element?: AxNode,
-  ): Promise<ActResult> {
+  ): ActResult {
     this.trail.append({
       kind: "act",
       op,

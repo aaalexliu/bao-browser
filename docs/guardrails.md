@@ -90,7 +90,9 @@ not belong in this job.
 tsconfigs. The desktop project includes all shared files, even those no product
 imports yet. It excludes dependencies and generated output. It adds no
 formatting rules. `no-unnecessary-type-assertion` rejects an `as` or `!` that
-changes nothing. JavaScript and HTML-embedded scripts are not typed-lint
+changes nothing. `require-await` rejects an `async` function that never awaits;
+where a caller needs a promise, return `Promise.resolve` or `Promise.reject`, so
+that a failure still rejects. JavaScript and HTML-embedded scripts are not typed-lint
 coverage in this first step.
 
 Only package-qualified `node:test` registration calls (`test`, `it`, `describe`,

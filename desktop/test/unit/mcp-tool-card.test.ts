@@ -40,7 +40,7 @@ test("browser card keeps exact native refs for the model and the target frame fo
   const f = await recorded();
   try {
     await f.recording.actionPicture(f.step, png, target);
-    await f.recording.complete(f.step, native, f.home, async () => png);
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png));
     const reply = browserToolResult("click", native, f.evidence);
     assert.equal("structuredContent" in reply, false, "Codex and Claude Code would hand the model structuredContent in place of the text");
     assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: f.step.id });
@@ -61,7 +61,7 @@ test("a scroll card keeps the native output and adds Bao's measured distance aft
     const done = [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }];
     const scroll = async (args: string[], scrolled: { x: number; y: number }) => {
       const step = recording.begin("scroll", args);
-      await recording.complete(step, done, home, async () => png, undefined, false, { scrolled });
+      await recording.complete(step, done, home, () => Promise.resolve(png), undefined, false, { scrolled });
       const reply = browserToolResult("scroll", done, { runId: recording.id, step });
       return [reply._meta.baoToolCard.caption, ...reply.content.slice(0, 3).map((block) => block.text)];
     };
@@ -78,12 +78,12 @@ test("a step card shows the page address only when it differs from the previous 
   try {
     const list = { url: "https://maps.example/list", title: "List" };
     const place = { url: "https://maps.example/place", title: "Place" };
-    await f.recording.complete(f.step, native, f.home, async () => png, undefined, false, { page: list });
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png), undefined, false, { page: list });
     const steps = [["snapshot", list], ["click", list], ["click", place]] as const;
     const cards = [];
     for (const [command, page] of steps) {
       const step = f.recording.begin(command, command === "click" ? ["@e280"] : []);
-      await f.recording.complete(step, native, f.home, async () => png, undefined, false, { page });
+      await f.recording.complete(step, native, f.home, () => Promise.resolve(png), undefined, false, { page });
       cards.push(browserToolResult(command, native, { runId: f.recording.id, step, steps: f.recording.steps })._meta.baoToolCard);
       if (command === "snapshot") assert.match(step.summary!.text, /maps\.example\/list/, "the model's sentence keeps the address");
     }
@@ -100,7 +100,7 @@ test("capture cards fetch only their own frame through the bounded app reader", 
   try {
     const library = new Library(f.home);
     await f.recording.actionPicture(f.step, png, target);
-    await f.recording.complete(f.step, native, f.home, async () => Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024)]));
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024)])));
     const reply = browserToolResult("click", native, f.evidence);
     assert.doesNotMatch(JSON.stringify(reply), /base64|mimeType/);
     assert.ok(JSON.stringify(reply).length < 2000);
@@ -125,7 +125,7 @@ test("failed commands do not show a successful target annotation and preserve na
   try {
     await f.recording.actionPicture(f.step, png, target);
     const failure = [{ stdout: "", stderr: "Target moved", exitCode: 1 }];
-    await f.recording.complete(f.step, failure, f.home, async () => png);
+    await f.recording.complete(f.step, failure, f.home, () => Promise.resolve(png));
     const reply = browserToolResult("click", failure, f.evidence);
     // Claude Desktop draws no app for an error result, so a failed step is a card result that says it failed.
     assert.equal(reply.isError, false);
@@ -140,9 +140,9 @@ test("failed commands do not show a successful target annotation and preserve na
 test("desktop Console projects native capture output without duplicating storage", async () => {
   const f = await recorded("snapshot");
   try {
-    await f.recording.complete(f.step, native, f.home, async () => png);
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png));
     const click = f.recording.begin("click", ["@e280"]);
-    await f.recording.complete(click, [{ stdout: "Click attempted", stderr: "Target moved", exitCode: 1 }], f.home, async () => png);
+    await f.recording.complete(click, [{ stdout: "Click attempted", stderr: "Target moved", exitCode: 1 }], f.home, () => Promise.resolve(png));
     const stored = new Library(f.home).readRun(f.recording.id);
     assert.equal(Object.hasOwn(stored, "console"), false);
     const run = stored as unknown as RunSummary;
@@ -171,7 +171,7 @@ test("desktop Console projects native capture output without duplicating storage
 test("missing pictures never replace the native command result", async () => {
   const f = await recorded();
   try {
-    await f.recording.complete(f.step, native, f.home, async () => { throw new Error("no picture"); });
+    await f.recording.complete(f.step, native, f.home, () => Promise.reject(new Error("no picture")));
     const reply = browserToolResult("click", native, f.evidence);
     assert.equal(reply.isError, false);
     assert.equal(reply.content[1]?.text, native[0]!.stdout);
@@ -183,7 +183,7 @@ test("owner waits and calls without picture evidence keep run identity without b
   const f = await recorded();
   try {
     await f.recording.actionPicture(f.step, png, target);
-    await f.recording.complete(f.step, native, f.home, async () => png);
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png));
     for (const command of ["wait_for_owner", "close"]) {
       const results = command === "close" ? [] : [replyResult({ outcome: "waiting", instruction: "Keep waiting" })];
       const reply = browserToolResult(command, results, undefined, f.recording.id);
@@ -202,11 +202,11 @@ test("close cards keep the last same-run picture and the closing command's ident
   try {
     const readLastPicture = () => f.recording.lastPicture;
     assert.equal(readLastPicture(), undefined);
-    await f.recording.complete(f.step, native, f.home, async () => png);
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png));
     const latest = f.recording.begin("snapshot", []);
-    await f.recording.complete(latest, native, f.home, async () => png);
+    await f.recording.complete(latest, native, f.home, () => Promise.resolve(png));
     const close = f.recording.begin("close", []);
-    await f.recording.complete(close, [], f.home, async () => { throw new Error("closed"); });
+    await f.recording.complete(close, [], f.home, () => Promise.reject(new Error("closed")));
     await f.recording.finish();
     const lastPicture = readLastPicture();
     assert.ok(lastPicture);
@@ -220,7 +220,7 @@ test("close cards keep the last same-run picture and the closing command's ident
     assert.doesNotMatch(JSON.stringify(result), /base64|mimeType/);
     const other = new AgentBrowserRun(f.home);
     const otherClose = other.begin("close", []);
-    await other.complete(otherClose, [], f.home, async () => { throw new Error("no page"); });
+    await other.complete(otherClose, [], f.home, () => Promise.reject(new Error("no page")));
     assert.equal(browserToolResult("close", [], { runId: other.id, step: otherClose, lastPicture: other.lastPicture })._meta.baoToolCard.picture.kind, "unavailable");
   } finally { await f.close(); }
 });
@@ -228,13 +228,13 @@ test("close cards keep the last same-run picture and the closing command's ident
 test("close ignores native screenshot copies when the automatic page capture fails", async () => {
   const f = await recorded("open");
   try {
-    await f.recording.complete(f.step, native, f.home, async () => png);
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png));
     const screenshot = f.recording.begin("screenshot", []);
     await writeFile(path.join(f.home, "page.png"), png);
-    await f.recording.complete(screenshot, [{ stdout: "Screenshot saved to page.png", stderr: "", exitCode: 0 }], f.home, async () => { throw new Error("capture failed"); });
+    await f.recording.complete(screenshot, [{ stdout: "Screenshot saved to page.png", stderr: "", exitCode: 0 }], f.home, () => Promise.reject(new Error("capture failed")));
     assert.equal(screenshot.native.screenshots.length, 1);
     const close = f.recording.begin("close", []);
-    await f.recording.complete(close, [], f.home, async () => { throw new Error("closed"); });
+    await f.recording.complete(close, [], f.home, () => Promise.reject(new Error("closed")));
     const result = browserToolResult("close", [], { runId: f.recording.id, step: close, lastPicture: f.recording.lastPicture });
     assert.deepEqual(result._meta.baoToolCard.picture, { kind: "captured", stepId: f.step.id, phase: "after" });
     assert.throws(() => callViewerTool(new Library(f.home), "open_browser_picture", { run_id: f.recording.id, step_id: screenshot.id, phase: "requested" }), /Invalid picture phase/);
@@ -245,11 +245,11 @@ test("close can use an earlier step picture when later captures fail without car
   const f = await recorded();
   try {
     await f.recording.actionPicture(f.step, png, target);
-    await f.recording.complete(f.step, native, f.home, async () => { throw new Error("capture failed"); });
+    await f.recording.complete(f.step, native, f.home, () => Promise.reject(new Error("capture failed")));
     const latest = f.recording.begin("snapshot", []);
-    await f.recording.complete(latest, native, f.home, async () => { throw new Error("capture failed"); });
+    await f.recording.complete(latest, native, f.home, () => Promise.reject(new Error("capture failed")));
     const close = f.recording.begin("close", []);
-    await f.recording.complete(close, [], f.home, async () => { throw new Error("closed"); });
+    await f.recording.complete(close, [], f.home, () => Promise.reject(new Error("closed")));
     const result = browserToolResult("close", [], { runId: f.recording.id, step: close, lastPicture: f.recording.lastPicture });
     assert.deepEqual(result._meta.baoToolCard.picture, { kind: "captured", stepId: f.step.id, phase: "before" });
   } finally { await f.close(); }
@@ -295,7 +295,7 @@ test("live proxy keeps run identity across validation and owner-wall returns and
     context.putImageData(image, 0, 0);
     window.scrollTo(600, 600);
   });
-  t.mock.method(profiles, "openCopiedChromeForProxy", async () => ({
+  t.mock.method(profiles, "openCopiedChromeForProxy", () => Promise.resolve({
     target: { kind: "bao" as const, portFile }, closed,
     bytes: 0, copyMs: 0, isClosed, keepOpen: async () => {}, close,
   }));
@@ -380,7 +380,7 @@ test("capture receipts preserve recording, owner handoff, and finished outcomes 
   const f = await recorded("snapshot");
   try {
     const library = new Library(f.home);
-    await f.recording.complete(f.step, native, f.home, async () => png);
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png));
     const read = () => getRun(library, f.recording.id);
     assert.equal(read().outcome, "recording");
     assert.equal(read().status, "recording");
@@ -414,7 +414,7 @@ test("capture receipts preserve recording, owner handoff, and finished outcomes 
   } finally { await f.close(); }
   const failed = await recorded();
   try {
-    await failed.recording.complete(failed.step, [], failed.home, async () => png, new Error("Native command failed"));
+    await failed.recording.complete(failed.step, [], failed.home, () => Promise.resolve(png), new Error("Native command failed"));
     await failed.recording.finish();
     const outcome = getRun(new Library(failed.home), failed.recording.id);
     assert.equal(outcome.outcome, "failed");
@@ -429,7 +429,7 @@ test("a live run view names the newest ended step's picture, skips a command sti
     const library = new Library(f.home);
     const view = () => inspectRunView(library, { run_id: f.recording.id });
     await f.recording.actionPicture(f.step, png, target);
-    await f.recording.complete(f.step, native, f.home, async () => png);
+    await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png));
     const clicked = { stepId: f.step.id, phase: "after" };
     assert.deepEqual(view().latest?.picture, clicked, "the card shows the page after the newest step");
     assert.equal(view().ask, null);
@@ -439,7 +439,7 @@ test("a live run view names the newest ended step's picture, skips a command sti
     const signIn = f.recording.begin("open", ["https://accounts.example.com/signin"]);
     assert.deepEqual(view().latest, { index: 1, status: "passed", parts: f.step.summary!.parts, picture: clicked }, "a command still running has no sentence yet");
     const halted = [replyResult({ outcome: "halted", instruction: "Call wait_for_owner." })];
-    await f.recording.complete(signIn, halted, f.home, async () => png, undefined, true, { owner: { url: "https://accounts.example.com/signin", title: "Sign in" } });
+    await f.recording.complete(signIn, halted, f.home, () => Promise.resolve(png), undefined, true, { owner: { url: "https://accounts.example.com/signin", title: "Sign in" } });
     f.recording.ownerWaiting(true);
     const waiting = view();
     assert.equal(waiting.latest?.index, 2);
@@ -452,7 +452,7 @@ test("a live run view names the newest ended step's picture, skips a command sti
 
   const plain = await recorded();
   try {
-    await plain.recording.complete(plain.step, native, plain.home, async () => png);
+    await plain.recording.complete(plain.step, native, plain.home, () => Promise.resolve(png));
     plain.recording.ownerWaiting(true);
     const ask = inspectRunView(new Library(plain.home), { run_id: plain.recording.id }).ask;
     assert.ok(ask?.length === 1 && typeof ask[0] === "string" && /waiting for you/.test(ask[0]), "a wait with no sign-in step asks in Bao's own words");
@@ -477,7 +477,7 @@ test("large captures retain native output once and keep exact-run inspection and
     const library = new Library(f.home);
     const stdout = '- button "Large page" [ref=e900]\n' + "page content ".repeat(250000);
     const results = [{ stdout, stderr: "native diagnostic", exitCode: 0 }];
-    await f.recording.complete(f.step, results, f.home, async () => png);
+    await f.recording.complete(f.step, results, f.home, () => Promise.resolve(png));
     const file = path.join(f.home, "runs", `${f.recording.id}.json`);
     assert.ok((await readFile(file)).length > 2 * 1024 * 1024);
     const saved = library.readRun(f.recording.id);
@@ -501,9 +501,9 @@ test("recording captures do not present recovered failures as current stops", as
   const f = await recorded();
   try {
     const library = new Library(f.home);
-    await f.recording.complete(f.step, [{ stdout: "", stderr: "Target moved", exitCode: 1 }], f.home, async () => png);
+    await f.recording.complete(f.step, [{ stdout: "", stderr: "Target moved", exitCode: 1 }], f.home, () => Promise.resolve(png));
     const recovered = f.recording.begin("snapshot", []);
-    await f.recording.complete(recovered, native, f.home, async () => png);
+    await f.recording.complete(recovered, native, f.home, () => Promise.resolve(png));
     const outcome = getRun(library, f.recording.id);
     assert.equal(outcome.outcome, "recording");
     assert.equal(outcome.reason, undefined);
@@ -625,17 +625,17 @@ test("a host that forwards only content and isError still draws each step's card
   t.after(async () => { await browser.close(); await f.close(); });
   const library = new Library(f.home);
   const cart = { url: "https://shop.example/cart", title: "Cart" };
-  await f.recording.complete(f.step, native, f.home, async () => png, undefined, false, { page: cart });
+  await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png), undefined, false, { page: cart });
   const click = f.recording.begin("click", ["@e280"]);
   await f.recording.actionPicture(click, png, target);
   const clicked = [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }];
-  await f.recording.complete(click, clicked, f.home, async () => png, undefined, false, { page: cart });
+  await f.recording.complete(click, clicked, f.home, () => Promise.resolve(png), undefined, false, { page: cart });
   const missed = f.recording.begin("click", ["@e9"]);
   const unknown = [{ stdout: "", stderr: "✗ Unknown ref: e9\n", exitCode: 1 }];
-  await f.recording.complete(missed, unknown, f.home, async () => png, undefined, false, { page: cart });
+  await f.recording.complete(missed, unknown, f.home, () => Promise.resolve(png), undefined, false, { page: cart });
   const wait = f.recording.begin("wait_for_owner", ["60000"]);
   const waiting = [replyResult({ outcome: "waiting", instruction: "Keep waiting" })];
-  await f.recording.complete(wait, waiting, f.home, async () => png, undefined, true, { owner: { url: "https://shop.example/signin", title: "Sign in to Shop", since: wait.startedAt - 240_000 } });
+  await f.recording.complete(wait, waiting, f.home, () => Promise.resolve(png), undefined, true, { owner: { url: "https://shop.example/signin", title: "Sign in to Shop", since: wait.startedAt - 240_000 } });
   await f.recording.finish({ outcome: "passed", reason: "Added blueberries to the cart.", done: ["Added blueberries"] });
   const steps = f.recording.steps;
   const results = [
@@ -705,12 +705,12 @@ test("a passed read or screenshot card draws no page picture, and a passed click
   t.after(async () => { await browser.close(); await f.close(); });
   const library = new Library(f.home);
   const cart = { url: "https://shop.example/cart", title: "Cart" };
-  await f.recording.complete(f.step, native, f.home, async () => png, undefined, false, { page: cart });
+  await f.recording.complete(f.step, native, f.home, () => Promise.resolve(png), undefined, false, { page: cart });
   const shot = f.recording.begin("screenshot", []);
-  await f.recording.complete(shot, [{ stdout: "Screenshot saved to page.png\n", stderr: "", exitCode: 0 }], f.home, async () => png, undefined, false, { page: cart });
+  await f.recording.complete(shot, [{ stdout: "Screenshot saved to page.png\n", stderr: "", exitCode: 0 }], f.home, () => Promise.resolve(png), undefined, false, { page: cart });
   const click = f.recording.begin("click", ["@e280"]);
   await f.recording.actionPicture(click, png, target);
-  await f.recording.complete(click, [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }], f.home, async () => png, undefined, false, { page: cart });
+  await f.recording.complete(click, [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }], f.home, () => Promise.resolve(png), undefined, false, { page: cart });
   const steps = f.recording.steps;
 
   const page = await browser.newPage({ viewport: { width: 560, height: 900 } });
@@ -776,7 +776,7 @@ test("a card speaks to the person and the model's sentence keeps its guidance", 
   const f = await recorded();
   try {
     const handed = [handbackResult()];
-    await f.recording.complete(f.step, handed, f.home, async () => png);
+    await f.recording.complete(f.step, handed, f.home, () => Promise.resolve(png));
     const reply = browserToolResult("click", handed, f.evidence);
     assert.deepEqual(reply._meta.baoToolCard.parts, ["You took over this tab and handed it back"]);
     assert.match(reply.content[0]!.text, /Take a fresh snapshot before acting\.$/);
@@ -784,7 +784,7 @@ test("a card speaks to the person and the model's sentence keeps its guidance", 
     const moved = 'Bao\'s own browser hit a sign-in page on my.example.test; continued in your running Chrome (Chrome profile "Default", Alex) over remote debugging. Take a fresh snapshot before acting.';
     const open = f.recording.begin("open", ["https://my.example.test/"]);
     const opened = [{ stdout: "✓ Account\n  https://my.example.test/\n", stderr: "", exitCode: 0 }];
-    await f.recording.complete(open, opened, f.home, async () => png, undefined, false, { moved });
+    await f.recording.complete(open, opened, f.home, () => Promise.resolve(png), undefined, false, { moved });
     const card = browserToolResult("open", opened, { runId: f.recording.id, step: open })._meta.baoToolCard;
     assert.deepEqual(card.parts, ['Bao\'s own browser hit a sign-in page on my.example.test; continued in your running Chrome (Chrome profile "Default", Alex). ', "Went to ", { cite: "Account" }]);
     assert.match(card.caption, /over remote debugging\. Take a fresh snapshot before acting\. Went to/);

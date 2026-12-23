@@ -82,15 +82,15 @@ test("a missing page picture names the cause in the tool result", async () => {
   try {
     const recording = new AgentBrowserRun(home);
     const missed = recording.begin("click", ["@e56"]);
-    await recording.complete(missed, [{ stdout: "Clicked\n", stderr: "", exitCode: 0 }], home, async () => {
-      throw new Error("cdp timeout Page.captureScreenshot");
+    await recording.complete(missed, [{ stdout: "Clicked\n", stderr: "", exitCode: 0 }], home, () => {
+      return Promise.reject(new Error("cdp timeout Page.captureScreenshot"));
     });
     const missedReply = browserToolResult("click", missed.native.results, { runId: recording.id, step: missed });
     assert.equal(pageShotLine(missed), "Page screenshot unavailable: cdp timeout Page.captureScreenshot.");
     assert.ok(missedReply.content.some((item) => item.text === pageShotLine(missed)));
 
     const kept = recording.begin("snapshot", []);
-    await recording.complete(kept, [{ stdout: "Read\n", stderr: "", exitCode: 0 }], home, async () => ({
+    await recording.complete(kept, [{ stdout: "Read\n", stderr: "", exitCode: 0 }], home, () => Promise.resolve({
       bytes: png, note: "The active tab could not be pictured, so Bao kept a picture of its task tab.",
     }));
     assert.equal(kept.afterShotError, undefined);
@@ -104,7 +104,7 @@ test("a missing page picture names the cause in the tool result", async () => {
 
     for (const command of ["open", "click"] as const) {
       const halted = recording.begin(command, command === "open" ? ["https://fixture.invalid/login"] : ["@e1"]);
-      await recording.complete(halted, [replyResult({ outcome: "halted", instruction: "Ask the owner" })], home, async () => png, undefined, true);
+      await recording.complete(halted, [replyResult({ outcome: "halted", instruction: "Ask the owner" })], home, () => Promise.resolve(png), undefined, true);
       const reply = browserToolResult(command, halted.native.results, { runId: recording.id, step: halted });
       assert.equal(halted.afterShotError, "Owner input is private; no page screenshot or snapshot was taken.");
       assert.equal(pageShotLine(halted), undefined);
@@ -112,7 +112,7 @@ test("a missing page picture names the cause in the tool result", async () => {
     }
 
     const wall = recording.begin("snapshot", []);
-    await recording.complete(wall, [ok], home, async () => { throw new Error("owner input is private"); });
+    await recording.complete(wall, [ok], home, () => Promise.reject(new Error("owner input is private")));
     const wallReply = browserToolResult("snapshot", wall.native.results, { runId: recording.id, step: wall });
     assert.equal(wall.afterShotError, "Page screenshot unavailable: owner input is private.");
     assert.equal(wall.afterShot, undefined);
@@ -130,7 +130,7 @@ test("a step that failed to start shows its cause once", async () => {
     const failed = recording.begin("open", ["http://127.0.0.1/"]);
     failed.failedToStart = true;
     const cause = new Error("Chrome launch failed before attachment");
-    await recording.complete(failed, [], home, async () => { throw cause; }, cause);
+    await recording.complete(failed, [], home, () => Promise.reject(cause), cause);
     assert.equal(failed.native.results.length, 0);
     assert.equal(failed.native.error, cause.message);
     assert.equal(failed.afterShotError, "Page screenshot unavailable: Chrome launch failed before attachment.");
@@ -141,8 +141,8 @@ test("a step that failed to start shows its cause once", async () => {
     assert.equal(texts.some((text) => text.startsWith("Page screenshot unavailable")), false);
 
     const ran = recording.begin("click", ["@e1"]);
-    await recording.complete(ran, [{ stdout: "", stderr: "missing ref\n", exitCode: 1 }], home, async () => {
-      throw new Error("cdp timeout Page.captureScreenshot");
+    await recording.complete(ran, [{ stdout: "", stderr: "missing ref\n", exitCode: 1 }], home, () => {
+      return Promise.reject(new Error("cdp timeout Page.captureScreenshot"));
     }, new Error("missing ref"));
     assert.equal(pageShotLine(ran), "Page screenshot unavailable: cdp timeout Page.captureScreenshot.");
     const ranReply = browserToolResult("click", ran.native.results, { runId: recording.id, step: ran }, undefined, "missing ref");
@@ -158,8 +158,8 @@ test("a mid-session throw keeps its picture line", async () => {
     const recording = new AgentBrowserRun(home);
     const thrown = recording.begin("tab", []);
     const commandError = new Error("Native tab list failed");
-    await recording.complete(thrown, [], home, async () => {
-      throw new Error("cdp timeout Target.getTargets");
+    await recording.complete(thrown, [], home, () => {
+      return Promise.reject(new Error("cdp timeout Target.getTargets"));
     }, commandError);
     assert.equal(thrown.native.results.length, 0);
     assert.equal(thrown.native.error, commandError.message);
@@ -173,7 +173,7 @@ test("a mid-session throw keeps its picture line", async () => {
 
     const noted = recording.begin("open", ["https://fixture.invalid/"]);
     const note = "The active tab could not be pictured, so Bao kept a picture of its task tab.";
-    await recording.complete(noted, [], home, async () => ({ bytes: png, note }), new Error("import failed"));
+    await recording.complete(noted, [], home, () => Promise.resolve({ bytes: png, note }), new Error("import failed"));
     assert.equal(noted.failedToStart, undefined);
     assert.equal(noted.afterShotError, undefined);
     assert.equal(pageShotLine(noted), note);

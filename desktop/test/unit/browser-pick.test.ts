@@ -291,10 +291,10 @@ const onlyProfile = { directory: "Default", name: "Alex", email: "alex@example.t
 
 test("a bound reroute falls back to the named route, and both failures name both routes", async () => {
   const opened: BrowserPlan[] = [];
-  const open = async (plan: BrowserPlan) => {
+  const open = (plan: BrowserPlan) => {
     opened.push(plan);
-    if (plan.route === "current") throw new Error("screen is locked.");
-    return plan.route;
+    if (plan.route === "current") return Promise.reject(new Error("screen is locked."));
+    return Promise.resolve(plan.route);
   };
   const missed = (plan: BrowserPlan | undefined) => "missed" in (plan ?? {}) ? (plan as { missed?: string }).missed : undefined;
   assert.equal(await openOrFallBack({ route: "current", why: BOUND_REASON, profile: onlyProfile, from: "bao" }, open), "bao");
@@ -308,8 +308,8 @@ test("a bound reroute falls back to the named route, and both failures name both
   assert.equal(unread.route, "bao");
   assert.equal("unread" in unread ? unread.unread : undefined, "Bao could not use your running Chrome: screen is locked.");
   assert.equal(missed(unread), undefined, "an unread fallback keeps the reason on the pick, not a second line");
-  await assert.rejects(openOrFallBack({ route: "current", why: BOUND_REASON, profile: onlyProfile, from: "bao" }, async (plan) => {
-    throw new Error(plan.route === "current" ? "screen is locked" : "The Bao profile is already open");
+  await assert.rejects(openOrFallBack({ route: "current", why: BOUND_REASON, profile: onlyProfile, from: "bao" }, (plan) => {
+    return Promise.reject(new Error(plan.route === "current" ? "screen is locked" : "The Bao profile is already open"));
   }), (error: unknown) => {
     assert.ok(error instanceof RoutesFailed);
     assert.notEqual(error.message, error.line);

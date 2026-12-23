@@ -53,7 +53,7 @@ test("Bao imports one site's cookies and localStorage and keeps its renewed logi
       ]);
       const page = source.pages()[0]!;
       await page.goto(site);
-      await page.evaluate(async () => {
+      await page.evaluate(() => {
         localStorage.setItem("identity", "source-account");
       });
       await page.route("https://storage.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Storage</title>" }));
@@ -385,7 +385,7 @@ test("a failed Bao shutdown restores a retained lease so the next open can recla
     if (failUnlink && file === marker) throw Object.assign(new Error("synthetic unlink failure"), { code: "EPERM" });
     unlink(file);
   });
-  t.mock.method(launches, "launchOwnedChromeEndpoint", async () => { throw new Error("synthetic launch failure"); });
+  t.mock.method(launches, "launchOwnedChromeEndpoint", () => Promise.reject(new Error("synthetic launch failure")));
   try {
     await assert.rejects(openBaoChromeForProxy({ home, unread: "synthetic unavailable source" }), /synthetic unlink failure/);
     const restored = JSON.parse(await readFile(marker, "utf8")) as { state: string; pid: number; token: string };

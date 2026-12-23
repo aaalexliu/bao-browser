@@ -9,13 +9,13 @@ function fakeCdp(): { cdp: CdpSocket; methods: string[]; expressions: string[] }
   const methods: string[] = [];
   const expressions: string[] = [];
   const cdp = {
-    send: async (method: string, params?: { expression?: string }) => {
+    send: (method: string, params?: { expression?: string }) => {
       methods.push(method);
       if (params?.expression) expressions.push(params.expression);
-      if (method === "Target.attachToTarget") return { sessionId: "page" };
-      if (method === "Target.getTargets") return { targetInfos: [] };
-      if (method === "Runtime.evaluate") return { result: { value: undefined } };
-      return {};
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "page" });
+      if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [] });
+      if (method === "Runtime.evaluate") return Promise.resolve({ result: { value: undefined } });
+      return Promise.resolve({});
     },
     on: () => () => undefined,
   };
@@ -42,12 +42,12 @@ function livePage(): { cdp: CdpSocket; window: { open: (...args: unknown[]) => u
   const document = { querySelector: () => null, baseURI: "https://shop.example/" };
   const context = vm.createContext({ window, document, URL });
   const cdp = {
-    send: async (method: string, params?: { expression?: string }) => {
-      if (method === "Target.attachToTarget") return { sessionId: "page" };
-      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "tab", type: "page", url: "https://shop.example/" }] };
-      if (method === "Target.getTargetInfo") return { targetInfo: {} };
-      if (method === "Runtime.evaluate" && params?.expression) return { result: { value: vm.runInContext(params.expression, context) as unknown } };
-      return {};
+    send: (method: string, params?: { expression?: string }) => {
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "page" });
+      if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [{ targetId: "tab", type: "page", url: "https://shop.example/" }] });
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: {} });
+      if (method === "Runtime.evaluate" && params?.expression) return Promise.resolve({ result: { value: vm.runInContext(params.expression, context) as unknown } });
+      return Promise.resolve({});
     },
     on: () => () => undefined,
   };
@@ -56,7 +56,7 @@ function livePage(): { cdp: CdpSocket; window: { open: (...args: unknown[]) => u
 
 test("a skipped upload click does not set files on the chooser", async () => {
   const { cdp, methods } = fakeCdp();
-  const result = await uploadThroughChooser(cdp, "tab", ["/tmp/a.txt"], async () => skipped);
+  const result = await uploadThroughChooser(cdp, "tab", ["/tmp/a.txt"], () => Promise.resolve(skipped));
   assert.equal(result, skipped);
   assert.equal(methods.includes("DOM.setFileInputFiles"), false);
   assert.equal(methods.includes("Page.setInterceptFileChooserDialog"), true);
@@ -64,7 +64,7 @@ test("a skipped upload click does not set files on the chooser", async () => {
 
 test("a skipped, failed, or thrown download click restores navigation and claims no file", async () => {
   const page = livePage();
-  const skippedDownload = await downloadByClick(page.cdp, "tab", "/tmp/a.txt", async () => skipped);
+  const skippedDownload = await downloadByClick(page.cdp, "tab", "/tmp/a.txt", () => Promise.resolve(skipped));
   assert.equal(skippedDownload.result, skipped);
   assert.equal(skippedDownload.from, undefined);
   assert.equal(page.window.open, page.realOpen);
@@ -74,14 +74,14 @@ test("a skipped, failed, or thrown download click restores navigation and claims
   assert.equal(page.opens, 1);
 
   const failed = livePage();
-  const failedDownload = await downloadByClick(failed.cdp, "tab", "/tmp/a.txt", async () => ({ stdout: "", stderr: "no\n", exitCode: 1 }));
+  const failedDownload = await downloadByClick(failed.cdp, "tab", "/tmp/a.txt", () => Promise.resolve({ stdout: "", stderr: "no\n", exitCode: 1 }));
   assert.equal(failedDownload.result.exitCode, 1);
   assert.equal(failedDownload.from, undefined);
   assert.equal(failed.window.open, failed.realOpen);
   assert.equal(failed.listeners.get("click")?.size ?? 0, 0);
 
   const thrown = livePage();
-  await assert.rejects(() => downloadByClick(thrown.cdp, "tab", "/tmp/a.txt", async () => { throw new Error("click failed"); }));
+  await assert.rejects(() => downloadByClick(thrown.cdp, "tab", "/tmp/a.txt", () => Promise.reject(new Error("click failed"))));
   assert.equal(thrown.window.open, thrown.realOpen);
   assert.equal(thrown.listeners.get("click")?.size ?? 0, 0);
   assert.equal(thrown.listeners.get("submit")?.size ?? 0, 0);

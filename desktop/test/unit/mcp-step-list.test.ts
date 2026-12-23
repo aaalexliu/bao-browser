@@ -31,7 +31,7 @@ async function run25(t: test.TestContext) {
     const click = n % 2 === 1;
     const step = recording.begin(click ? "click" : "snapshot", click ? ["@e1"] : ["-i"]);
     if (click && n < 25) await recording.actionPicture(step, picture, target);
-    await recording.complete(step, click ? clicked : read, home, async () => n < 25 ? picture : Buffer.alloc(0), undefined, false, { page: { url: `https://shop.test/${n}`, title: "Shop" } });
+    await recording.complete(step, click ? clicked : read, home, () => Promise.resolve(n < 25 ? picture : Buffer.alloc(0)), undefined, false, { page: { url: `https://shop.test/${n}`, title: "Shop" } });
   }
   return { library: new Library(home), runId: recording.id, picture };
 }

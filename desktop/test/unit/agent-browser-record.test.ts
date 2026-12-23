@@ -22,12 +22,12 @@ test("recorder keeps exact native values and requested image bytes without workf
     const pending = recorder.begin("fill", args);
     assert.equal((library.readRun(initial.id).steps as RecordedAgentBrowserCommand[])[0]!.status, "pending");
     const result = { stdout: "raw stdout\n\n", stderr: "raw stderr\n", exitCode: 1 };
-    await recorder.complete(pending, [result], root, async () => png);
+    await recorder.complete(pending, [result], root, () => Promise.resolve(png));
     await writeFile(path.join(root, "relative.png"), png);
     const screenshot = recorder.begin("screenshot", ["relative.png"]);
-    await recorder.complete(screenshot, [{ stdout: "✓ Screenshot saved to relative.png\n", stderr: "", exitCode: 0 }], root, async () => png);
+    await recorder.complete(screenshot, [{ stdout: "✓ Screenshot saved to relative.png\n", stderr: "", exitCode: 0 }], root, () => Promise.resolve(png));
     const implicit = recorder.begin("screenshot", ["--json"]);
-    await recorder.complete(implicit, [{ stdout: JSON.stringify({ data: { path: path.join(root, "relative.png") } }), stderr: "", exitCode: 0 }], root, async () => png);
+    await recorder.complete(implicit, [{ stdout: JSON.stringify({ data: { path: path.join(root, "relative.png") } }), stderr: "", exitCode: 0 }], root, () => Promise.resolve(png));
     await recorder.finish();
     const saved = library.readRun(initial.id);
     const steps = saved.steps as RecordedAgentBrowserCommand[];
@@ -51,7 +51,7 @@ for (const status of ["passed", "failed", "paused"] as const) test(`outcome-less
     const library = new Library(root);
     const recorder = new AgentBrowserRun(root);
     const step = recorder.begin("snapshot", []);
-    if (status !== "paused") await recorder.complete(step, [{ stdout: "native result", stderr: "", exitCode: status === "failed" ? 1 : 0 }], root, async () => png);
+    if (status !== "paused") await recorder.complete(step, [{ stdout: "native result", stderr: "", exitCode: status === "failed" ? 1 : 0 }], root, () => Promise.resolve(png));
     await recorder.finish();
     assert.equal(library.readRun(recorder.id).status, status);
     assert.equal(library.readRun(recorder.id).envelope, undefined);
@@ -90,7 +90,7 @@ test("a session that ends between owner waits marks only the last wait of that w
   try {
     const library = new Library(root);
     const recorder = new AgentBrowserRun(root);
-    const noPage = async () => { throw new Error("no page"); };
+    const noPage = () => Promise.reject(new Error("no page"));
     const ready = recorder.begin("wait_for_owner", ["60000"]);
     recorder.ownerWaiting(true);
     await recorder.complete(ready, [{ stdout: JSON.stringify({ outcome: "ready" }), stderr: "", exitCode: 0 }], root, noPage, undefined, true);
@@ -135,7 +135,7 @@ test("a wall found after a ready wait, before the next step, leaves that wait pa
   try {
     const library = new Library(root);
     const recorder = new AgentBrowserRun(root);
-    const noPage = async () => { throw new Error("no page"); };
+    const noPage = () => Promise.reject(new Error("no page"));
     const ready = recorder.begin("wait_for_owner", ["60000"]);
     recorder.ownerWaiting(true);
     await recorder.complete(ready, [{ stdout: JSON.stringify({ outcome: "ready" }), stderr: "", exitCode: 0 }], root, noPage, undefined, true);
@@ -162,9 +162,9 @@ test("a click after a JSON snapshot records the element's role and name from the
       refs: { e1: { name: "Hi", role: "heading" }, e2: { name: "Save", role: "button" } }, removedRefs: [],
       snapshot: "- heading \"Hi\" [level=1, ref=e1]\n- button \"Save\" [ref=e2]",
     }, error: null });
-    await recorder.complete(snapshot, [{ stdout: json, stderr: "", exitCode: 0 }], root, async () => png);
+    await recorder.complete(snapshot, [{ stdout: json, stderr: "", exitCode: 0 }], root, () => Promise.resolve(png));
     const click = recorder.begin("click", ["@e2"]);
-    await recorder.complete(click, [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }], root, async () => png);
+    await recorder.complete(click, [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }], root, () => Promise.resolve(png));
     assert.deepEqual((await readStepRecord(root, recorder.id, click.id)).target, { ref: "@e2", role: "button", name: "Save" });
     assert.equal(click.caption.citation?.text, "Save");
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -180,7 +180,7 @@ test("a failed atomic run replacement keeps the last readable partial run", asyn
     t.mock.method(process.stderr, "write", (text: string) => { warnings.push(text); return true; });
     t.mock.method(fs, "renameSync", () => { throw new Error("replacement denied"); });
     const step = recorder.begin("snapshot", []);
-    await recorder.complete(step, [{ stdout: "snapshot output\n", stderr: "", exitCode: 0 }], root, async () => { throw new Error("page unavailable"); });
+    await recorder.complete(step, [{ stdout: "snapshot output\n", stderr: "", exitCode: 0 }], root, () => Promise.reject(new Error("page unavailable")));
     await recorder.finish();
     assert.deepEqual(library.readRun(saved.id), saved);
     assert.deepEqual((await readdir(path.join(root, "runs"))).filter((name) => name !== saved.id), [`${saved.id}.json`], "a denied replacement leaves the run json and no replacement file");

@@ -148,16 +148,16 @@ test("a kept window selects the agent's last tab before it disconnects", { timeo
       keepOpen: () => { order.push("keepOpen"); return copy.keepOpen(); },
     };
   });
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const cdp = new sockets.CdpSocket(new Socket());
-    t.mock.method(cdp, "send", async (method: string, params?: Record<string, unknown>) => {
+    t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>) => {
       if (method === "Target.activateTarget") order.push(`activate:${String(params?.targetId)}`);
-      if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://127.0.0.1/article", title: "Article" } };
-      if (method === "Target.attachToTarget") return { sessionId: "fixture" };
-      return {};
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/article", title: "Article" } });
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
+      return Promise.resolve({});
     });
     followSend(t, cdp);
-    return cdp;
+    return Promise.resolve(cdp);
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable, keepOpen: () => true });
   try {
@@ -175,7 +175,7 @@ test("a handoff skips the Dock raise when Bao's Chrome is already the front app"
   const methods: string[] = [];
   const sourceRoot = await sourceProfile(root);
   const executable = await writeNative(root, "CHECKOUT");
-  t.mock.method(frontApplication, "pid", async () => 4242);
+  t.mock.method(frontApplication, "pid", () => Promise.resolve(4242));
   t.mock.method(profiles, "openCopiedChromeForProxy", async (options: Parameters<typeof profiles.openCopiedChromeForProxy>[0]) => {
     const copy = await profiles.copyChromeProfile(options);
     const portFile = path.join(copy.userDataDir, "DevToolsActivePort");
@@ -187,18 +187,18 @@ test("a handoff skips the Dock raise when Bao's Chrome is already the front app"
       isClosed: () => false, close: async () => { closedWindow(); await copy.close(); }, keepOpen: () => copy.keepOpen(),
     };
   });
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const cdp = new sockets.CdpSocket(new Socket());
-    t.mock.method(cdp, "send", async (method: string) => {
+    t.mock.method(cdp, "send", (method: string) => {
       methods.push(method);
-      if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://127.0.0.1/login", title: "Sign in" } };
-      if (method === "Target.attachToTarget") return { sessionId: "fixture" };
-      if (method === "Browser.getWindowForTarget") return { windowId: 7 };
-      if (method === "Browser.getWindowBounds") return { bounds: { windowState: "normal" } };
-      return {};
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/login", title: "Sign in" } });
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
+      if (method === "Browser.getWindowForTarget") return Promise.resolve({ windowId: 7 });
+      if (method === "Browser.getWindowBounds") return Promise.resolve({ bounds: { windowState: "normal" } });
+      return Promise.resolve({});
     });
     followSend(t, cdp);
-    return cdp;
+    return Promise.resolve(cdp);
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
@@ -219,8 +219,8 @@ test("a copy handoff brings that copy forward and does not Dock-cycle its window
   let brought = 0;
   const sourceRoot = await sourceProfile(root);
   const executable = await writeNative(root, "CHECKOUT");
-  t.mock.method(frontApplication, "pid", async () => 1);
-  t.mock.method(copyFront, "bringCopyFront", async () => { brought += 1; return true; });
+  t.mock.method(frontApplication, "pid", () => Promise.resolve(1));
+  t.mock.method(copyFront, "bringCopyFront", () => { brought += 1; return Promise.resolve(true); });
   t.mock.method(profiles, "openCopiedChromeForProxy", async (options: Parameters<typeof profiles.openCopiedChromeForProxy>[0]) => {
     const copy = await profiles.copyChromeProfile(options);
     const portFile = path.join(copy.userDataDir, "DevToolsActivePort");
@@ -232,18 +232,18 @@ test("a copy handoff brings that copy forward and does not Dock-cycle its window
       isClosed: () => false, close: async () => { closedWindow(); await copy.close(); }, keepOpen: () => copy.keepOpen(),
     };
   });
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const cdp = new sockets.CdpSocket(new Socket());
-    t.mock.method(cdp, "send", async (method: string) => {
+    t.mock.method(cdp, "send", (method: string) => {
       methods.push(method);
-      if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://127.0.0.1/login", title: "Sign in" } };
-      if (method === "Target.attachToTarget") return { sessionId: "fixture" };
-      if (method === "Browser.getWindowForTarget") return { windowId: 7 };
-      if (method === "Browser.getWindowBounds") return { bounds: { windowState: "normal" } };
-      return {};
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/login", title: "Sign in" } });
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
+      if (method === "Browser.getWindowForTarget") return Promise.resolve({ windowId: 7 });
+      if (method === "Browser.getWindowBounds") return Promise.resolve({ bounds: { windowState: "normal" } });
+      return Promise.resolve({});
     });
     followSend(t, cdp);
-    return cdp;
+    return Promise.resolve(cdp);
   });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   try {
@@ -272,9 +272,9 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
   let nested = "";
   const sourceRoot = await sourceProfile(root);
   const executable = await writeNative(root, "CHECKOUT");
-  t.mock.method(frontApplication, "pid", async () => 1);
+  t.mock.method(frontApplication, "pid", () => Promise.resolve(1));
   // The first handoff must raise the copy, so a stale claim has something to leak. A checkout has no bao-front.
-  t.mock.method(copyFront, "bringCopyFront", async () => true);
+  t.mock.method(copyFront, "bringCopyFront", () => Promise.resolve(true));
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   t.mock.method(profiles, "openCopiedChromeForProxy", async (options: Parameters<typeof profiles.openCopiedChromeForProxy>[0]) => {
     const copy = await profiles.copyChromeProfile(options);
@@ -287,7 +287,7 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
       isClosed: () => false, close: async () => { closedWindow(); await copy.close(); }, keepOpen: () => copy.keepOpen(),
     };
   });
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const cdp = new sockets.CdpSocket(new Socket());
     t.mock.method(cdp, "send", async (method: string) => {
       if (probe && method === "Target.getTargetInfo") {
@@ -306,7 +306,7 @@ test("a new wait does not claim a raise from a handoff that already ended", { ti
       return {};
     });
     followSend(t, cdp);
-    return cdp;
+    return Promise.resolve(cdp);
   });
   try {
     const first = (await replyOf(proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" }))).results;

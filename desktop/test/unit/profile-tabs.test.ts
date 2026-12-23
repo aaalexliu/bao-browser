@@ -55,13 +55,13 @@ test("live tabs are listed under the profile whose session URLs overlap, and a q
   const other = page("other", `https://other.example.test/secret?code=${secret}`, "Other", "other");
   let created = false;
   const cdp: TabSocket = {
-    async send<T>(method: string): Promise<T> {
+    send<T>(method: string): Promise<T> {
       if (method === "Target.createTarget") {
         created = true;
-        return { targetId: "version" } as T;
+        return Promise.resolve({ targetId: "version" } as T);
       }
-      if (method === "Target.getTargets") return { targetInfos: [...work, ...more, home, other, page("ntp", "chrome://newtab", "New Tab", "work")] } as T;
-      return {} as T;
+      if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [...work, ...more, home, other, page("ntp", "chrome://newtab", "New Tab", "work")] } as T);
+      return Promise.resolve({} as T);
     },
   };
   const contexts = await readLivePages(cdp);
@@ -157,13 +157,13 @@ test("a side panel is not an open tab and does not spoil a match", async () => {
   const panel = page("panel", "https://www.google.com/search?q=pizza", "Search side panel", "work");
   const lone = page("only", "https://robinhood.com/stocks", "Robinhood", "home");
   const cdp: TabSocket = {
-    async send<T>(method: string, params?: Record<string, unknown>): Promise<T> {
-      if (method === "Target.getTargets") return { targetInfos: [stocks, comply, panel, lone] } as T;
+    send<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+      if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [stocks, comply, panel, lone] } as T);
       if (method === "Browser.getWindowForTarget") {
-        if (params?.targetId === "panel") throw new Error("not a window tab");
-        return { windowId: 1 } as T;
+        if (params?.targetId === "panel") return Promise.reject(new Error("not a window tab"));
+        return Promise.resolve({ windowId: 1 } as T);
       }
-      return {} as T;
+      return Promise.resolve({} as T);
     },
   };
   const contexts = await readLivePages(cdp);
@@ -303,13 +303,13 @@ test("an endpoint that demands Allow is read through that press and starts no ho
   const gate = await allowGate();
   const presses: string[][] = [];
   t.mock.method(chromeAx, "chromeHelper", () => ({
-    exec: async (args: string[]) => {
+    exec: (args: string[]) => {
       presses.push(args);
       if (args[0] === "debug-allow" && args.includes("--press")) {
         gate.release();
-        return { ok: true, found: true, pressed: true };
+        return Promise.resolve({ ok: true, found: true, pressed: true });
       }
-      return { ok: true, found: false, pressed: false };
+      return Promise.resolve({ ok: true, found: false, pressed: false });
     },
   }) as unknown as ReturnType<typeof chromeAx.chromeHelper>);
   const prior = process.env.BAO_LANE;
@@ -412,7 +412,7 @@ test("a fixture browser is read from the listener that is already up", { timeout
 
 function quietAllow(t: { mock: { method: typeof test.mock.method } }): void {
   t.mock.method(chromeAx, "chromeHelper", () => ({
-    exec: async () => ({ ok: true, found: false, pressed: false }),
+    exec: () => Promise.resolve({ ok: true, found: false, pressed: false }),
   }) as unknown as ReturnType<typeof chromeAx.chromeHelper>);
 }
 
