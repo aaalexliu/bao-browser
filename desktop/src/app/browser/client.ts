@@ -58,10 +58,12 @@ let tourPage = "";
 const tourAsked = new Set<MacGrant>();
 let tourTask = "";
 let tourNote: { box: "sample" | "task"; text: string } | undefined;
+let copiedPrompt = "";
 let updateNote = "";
 let agents: AgentRow[] | undefined;
 try {
   theme = localStorage.getItem("bao-theme") === "dark" ? "dark" : "light";
+  copiedPrompt = localStorage.getItem("bao-copied-prompt") ?? "";
 } catch {}
 type NativeView = "tour" | "app";
 interface NativeWindow { webkit?: { messageHandlers?: { baoView?: { postMessage(view: NativeView): void } } } }
@@ -228,7 +230,7 @@ function render(focusDetail = true): void {
   if (!keepRun) {
     const body = initialConnectionError ? connectionError(stateError)
       : touring ? welcomeTourView(tourPage, { ...tourGrants(state), agents }, tourAsked)
-      : screen === "runs" ? runsWelcome(Boolean(state.runs?.length))
+      : screen === "runs" ? runsWelcome(Boolean(state.runs?.length), copiedPrompt ? { text: copiedPrompt, copied: true } : { text: firstPrompt, copied: false })
       : screen === "live" ? liveSessionView(state.liveSession, livePageFromQuery(location.search))
       : screen === "run" ? `<section id="run-host"><p class="meta">Loading run…</p></section>`
       : screen === "settings" ? settings()
@@ -376,6 +378,28 @@ async function endTour(how: "finished" | "skipped"): Promise<void> {
   await refresh().catch(() => undefined);
 }
 
+async function copyPrompt(prompt: string): Promise<string> {
+  try {
+    await navigator.clipboard.writeText(prompt);
+  } catch {
+    return "Bao couldn't copy. Select the text and press ⌘C.";
+  }
+  copiedPrompt = prompt;
+  try { localStorage.setItem("bao-copied-prompt", prompt); } catch {}
+  return "Copied. Paste it in your agent.";
+}
+
+function bindFirstPrompt(): void {
+  const copy = document.getElementById("copy-first-prompt");
+  if (!copy) return;
+  copy.onclick = async () => {
+    const prompt = document.getElementById("first-prompt")!.textContent;
+    const note = await copyPrompt(prompt);
+    if (copiedPrompt === prompt) copy.textContent = "Copy again";
+    document.getElementById("first-prompt-copied")!.textContent = note;
+  };
+}
+
 function bindTour(): void {
   const tour = document.getElementById("welcome-tour");
   const show = document.getElementById("show-welcome-tour");
@@ -426,11 +450,7 @@ function bindTour(): void {
         task?.focus();
         return;
       }
-      const text = await navigator.clipboard.writeText(prompt).then(
-        () => "Copied. Paste it in your agent.",
-        () => "Bao couldn't copy. Select the text and press ⌘C.",
-      );
-      tourNote = { box, text };
+      tourNote = { box, text: await copyPrompt(prompt) };
       showNote();
     };
   });
@@ -441,6 +461,7 @@ function bind(): void {
   bindAgents();
   bindSettings();
   bindTour();
+  bindFirstPrompt();
   const retry = document.getElementById("retry-state");
   if (retry) retry.onclick = () => { void refresh().catch(() => document.getElementById("retry-state")?.focus()); };
   const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
