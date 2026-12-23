@@ -20,9 +20,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The `full-suite` label runs desktop/test/unit in three shards side by side. A manual run does too.
+  # The `full-suite` label runs desktop/test/unit in three shards side by side, and the Mac-only tests
+  # in it on a GitHub Mac. A manual run does too.
   full-suite:
-    if: github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'full-suite') && (github.event.action != 'labeled' || github.event.label.name == 'full-suite'))
+    if: &full-suite-asked github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'full-suite') && (github.event.action != 'labeled' || github.event.label.name == 'full-suite'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -59,6 +60,21 @@ jobs:
           name: per-test-coverage-unit-${{ strategy.job-index }}
           path: ${{ runner.temp }}/test-coverage
           retention-days: 14
+
+  full-suite-mac:
+    if: *full-suite-asked
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-suite-setup
+      - name: Desktop tests that check for macOS
+        shell: bash
+        run: |
+          files=$(git grep -lE 'process\.platform [!=]== "darwin"' -- 'desktop/test/unit/*.test.ts')
+          node desktop/test/run-v1.mjs --focused $files --test-reporter=tap
 
   # A pull_request cache is scoped to that PR's merge ref, so one PR's deb
   # cache is invisible to the next. A push to main writes the shared cache.
