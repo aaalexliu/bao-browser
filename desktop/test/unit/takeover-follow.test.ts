@@ -131,11 +131,11 @@ function parseInto(parent: El, html: string): void {
       if (stack.length > 1) stack.pop();
       continue;
     }
-    const child = element(match[1]);
+    const child = element(match[1]!);
     const className = /class="([^"]*)"/.exec(match[2] ?? "")?.[1];
     if (className) child.className = className;
     if (/(?:^|\s)hidden(?:\s|=|$)/.test(match[2] ?? "")) child.hidden = true;
-    stack[stack.length - 1].append(child);
+    stack[stack.length - 1]!.append(child);
     if (!raw.endsWith("/>")) stack.push(child);
   }
 }
@@ -216,7 +216,7 @@ function followFake(): {
     if (method === "Page.addScriptToEvaluateOnNewDocument") return { identifier: "script" };
     if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
     if (method === "Page.removeScriptToEvaluateOnNewDocument") return {};
-    const page = pages[sessions.indexOf(sessionId ?? "")];
+    const page = pages[sessions.indexOf(sessionId ?? "")]!;
     if (method === "Runtime.evaluate") {
       const api = vm.runInContext(String(params?.expression ?? ""), page.context) as { apply(view: OverlayView): void; dispose(): void };
       const objectId = `obj-${++seq}`;
@@ -257,11 +257,11 @@ test("following another tab retires the old shield and keeps the run chart", asy
   try {
     await takeover.attachShared(fake.cdp, "tab-a");
     await takeover.activityLine("Clicking Add to cart");
-    const old = fake.pages[0];
+    const old = fake.pages[0]!;
     assert.equal(old.host?.isConnected, true);
     assert.ok(old.listeners.length > 0);
     await takeover.follow("tab-b");
-    const next = fake.pages[1];
+    const next = fake.pages[1]!;
     assert.equal(old.host?.isConnected, false);
     assert.equal(old.listeners.length, 0);
     assert.equal(old.documentListeners.length, 0);

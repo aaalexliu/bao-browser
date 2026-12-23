@@ -254,7 +254,7 @@ test("a swallowed tab switch drives an unselected tab and does not forward the r
     const { width, height, channels } = decoded.info;
     assert.ok(width > 400 && height > 300 && channels >= 3, `png ${width}x${height} channels ${channels}`);
     const i = (300 * width + 400) * channels;
-    const pixel = [decoded.data[i]!, decoded.data[i + 1]!, decoded.data[i + 2]!];
+    const pixel: [number, number, number] = [decoded.data[i]!, decoded.data[i + 1]!, decoded.data[i + 2]!];
     assert.ok(pixel[0] > 160 && pixel[1] < 60 && pixel[2] < 60, `the screenshot shows the page, got ${pixel.join(",")}`);
     await windowStays("click, typing, and the screenshot");
   } finally {

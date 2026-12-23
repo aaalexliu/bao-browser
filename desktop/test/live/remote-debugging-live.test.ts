@@ -19,7 +19,7 @@ function browserPids(text: string, dir: string): number[] {
   const pids: number[] = [];
   for (const line of text.split("\n")) {
     const match = /^\s*(\d+)\s+(.*)$/.exec(line);
-    if (!match || !match[2].includes(dir) || /\s--type=/.test(match[2])) continue;
+    if (!match || !match[2]!.includes(dir) || /\s--type=/.test(match[2]!)) continue;
     pids.push(Number(match[1]));
   }
   return pids;

@@ -132,7 +132,7 @@ test("the running app keeps navigation, details, keyboard focus and narrow layou
       for (const [screen, place] of routes) {
         await navigate(screen, place);
         if (screen === "settings") await page.locator("#set-perm").waitFor();
-        else await page.waitForFunction((text) => document.querySelector("#main h2")?.textContent?.startsWith(text), headings[screen]);
+        else await page.waitForFunction((text) => document.querySelector("#main h2")?.textContent?.startsWith(text), headings[screen]!);
         await checkTitle("Bao");
         assert.equal(await page.locator("#screen-list [aria-current=page]").count(), place === "runs" || screen === "settings" ? 0 : 1);
         if (screen === "settings") {

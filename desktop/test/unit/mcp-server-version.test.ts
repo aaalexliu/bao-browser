@@ -24,7 +24,7 @@ async function serverInfo(cli: string, scratch: string, env: NodeJS.ProcessEnv =
   child.stdin.end(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
   const [code] = await once(child, "exit") as [number | null];
   assert.equal(code, 0, errors);
-  return (JSON.parse(output.split("\n")[0]) as { result: { serverInfo: { name: string; version: string } } }).result.serverInfo;
+  return (JSON.parse(output.split("\n")[0]!) as { result: { serverInfo: { name: string; version: string } } }).result.serverInfo;
 }
 
 function cliVersion(cli: string, scratch: string, env: NodeJS.ProcessEnv = {}): string {

@@ -290,7 +290,7 @@ test("a rejected cookie does not drop the rest of the import", async () => {
         async newCDPSession() {
           return {
             async send(_method: string, params: { cookies: { name: string; path: string }[] }) {
-              const cookie = params.cookies[0];
+              const cookie = params.cookies[0]!;
               if (cookie.name === "bad") throw new Error("Invalid cookie fields");
               sent.push(`${cookie.name}:${cookie.path}`);
             },

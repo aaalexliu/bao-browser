@@ -1062,7 +1062,7 @@ function runCommand(item?: CommandItem): void {
 function placeShotBox(host: HTMLElement, box: string): void {
   host.querySelectorAll(".shot-box").forEach((mark) => mark.remove());
   if (!box) return;
-  const [x, y, width, height, viewW, viewH] = box.split(",").map(Number);
+  const [x = NaN, y = NaN, width = NaN, height = NaN, viewW = NaN, viewH = NaN] = box.split(",").map(Number);
   if (![x, y, width, height, viewW, viewH].every((n) => Number.isFinite(n)) || viewW <= 0 || viewH <= 0 || width <= 0 || height <= 0) return;
   const mark = document.createElement("div");
   mark.className = "shot-box";

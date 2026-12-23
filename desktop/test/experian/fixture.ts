@@ -25,7 +25,7 @@ export async function startExperianFixture(t: TestContext, options: { loopbackHt
     };
   });
   const handler: RequestListener = (req, res) => {
-    const host = (req.headers.host || "").split(":")[0];
+    const host = (req.headers.host || "").split(":")[0]!;
     const url = new URL(req.url || "/", "https://fixture");
     requests.push({ host, path: url.pathname });
     const send = (title: string, body: string, status = 200) => {

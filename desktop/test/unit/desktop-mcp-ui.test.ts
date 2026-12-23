@@ -48,7 +48,7 @@ test("Settings previews and confirms desktop config changes on an isolated HOME"
       document.documentElement.dataset.theme = 'dark';
       const luminance = (rgb: string): number => {
         const [r, g, b] = rgb.match(/[\d.]+/g)!.slice(0, 3).map(Number).map((n) => n / 255).map((n) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
-        return r * 0.2126 + g * 0.7152 + b * 0.0722;
+        return r! * 0.2126 + g! * 0.7152 + b! * 0.0722;
       };
       const ratio = (a: string, b: string): number => {
         const x = luminance(a), y = luminance(b);
