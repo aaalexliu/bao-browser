@@ -8,7 +8,8 @@
 - An open receipt is not rebuilt by a redraw. `loadRun` replaces the receipt or the evidence viewer, whichever changed.
 - A redraw puts focus back on a Settings control by its id, so every Settings control that takes focus needs an id.
 - WebKit scrolls the pane to the top when a redraw replaces it while `#main` holds focus. `render` puts the scroll back.
-- The agent rows and saved logins redraw only when they changed, so a control in Settings keeps focus.
+- The agent rows and saved logins redraw only when they changed, so a control in Settings keeps focus. After a check or an import, `loadSaved(true)` redraws even with the same list, because something else on the Logins screen changed.
+- A ready release stays ready when a later check fails. The Updates row then shows both the release and that check's error.
 - The tour's draft task and copy note live outside the page, so a redraw keeps them.
 - An open step section shows its last copy at once and reads the record again, because a live run can still rewrite it.
 - A receipt that could not load has no Details row, so the evidence viewer follows the error.
@@ -34,7 +35,7 @@
 - Step numbers count from 1.
 - `views.ts` uses no network and no DOM.
 - `esc` rewrites loopback addresses for people: Fixture, a path, or "the fixture". Use `htmlEsc` for a value that must stay exact, such as a form field or a control's key.
-- A later record of the same file replaces the earlier one. A page saved twice shows its last step, and a file the agent named at the end shows the size Bao read then.
+- Each file is listed once, where it first appears, with the facts of its last record. A page saved twice shows its last step, and a file the agent named at the end shows the size Bao read then.
 - A screenshot whose command names no path lands in agent-browser's temp folder. The receipt leaves it out, because the agent did not choose that place.
 - Bao's own copy of a screenshot opens full size. On another Mac it is the only picture of the file.
 - A run that changed pages and saved no files leads with the agent's list. The missing files get one quiet line after it.
