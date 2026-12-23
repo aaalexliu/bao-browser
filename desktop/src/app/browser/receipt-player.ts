@@ -1,9 +1,4 @@
-// The receipt's step player. It shows one step's picture at a time and moves to the next by itself,
-// and keeps the step list on the step it shows.
-// The markup comes from receiptPlayerHtml in views.ts.
-
-/** How long the player shows each step at 1×. */
-const STEP_MS = 1200;
+const STEP_MS_AT_1X = 1200;
 const SPEEDS = [1, 2, 4];
 
 interface Playback {
@@ -11,19 +6,14 @@ interface Playback {
   step: number;
   playing: boolean;
   speed: number;
-  /** Set once the player has started by itself or the owner has used it, so a redraw does not start it again. */
   started: boolean;
-  /** Whether the step list scrolls with the player. The reader's own scrolling turns it off until they use the player again. */
   following: boolean;
 }
 
-// One receipt is open at a time. This outlives a redraw of that receipt, so the player goes on where it was.
-// Opening another run starts that run's player from its first step.
 let playback: Playback | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let watcher: IntersectionObserver | undefined;
 
-/** Binds the player in a freshly drawn receipt. A receipt with no player only clears the last one's timer. */
 export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
   clearTimeout(timer);
   watcher?.disconnect();
@@ -51,13 +41,11 @@ export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const follow = (row: HTMLElement, smooth: boolean) => {
-    // Scroll the pane, never the page: scrollIntoView would move the receipt under the reader.
     const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
     list.scrollTo({ top: top - (list.clientHeight - row.offsetHeight) / 2, behavior: smooth && !calm ? "smooth" : "instant" });
   };
 
   const pictured = [...rows].flatMap(([n, row]) => row.dataset.picture ? [n] : []);
-  /** The step whose picture the stage shows: the step's own, else the last one before it, else the run's first. */
   const standIn = (step: number) => pictured.filter((n) => n <= step).pop() ?? pictured[0];
 
   const show = (step: number, scroll: "smooth" | "instant" | "none") => {
@@ -108,7 +96,7 @@ export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
       }
       show(state.step + 1, "smooth");
       schedule();
-    }, STEP_MS / state.speed);
+    }, STEP_MS_AT_1X / state.speed);
   };
 
   const paint = () => {
@@ -126,7 +114,6 @@ export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
     schedule();
   };
 
-  /** A step the owner picked: show it, and give it a full turn before the player moves on. */
   const pick = (step: number) => {
     state.started = true;
     state.following = true;
@@ -145,7 +132,6 @@ export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
     schedule();
   };
   seek.oninput = () => pick(Number(seek.value));
-  // A wheel, a touch or a press in the pane is the reader looking for a step. A press on a row then picks it, which follows again.
   list.onwheel = list.ontouchmove = list.onpointerdown = () => { state.following = false; };
   host.querySelectorAll<HTMLElement>("[data-receipt-step]").forEach((button) => {
     button.onclick = () => pick(Number(button.dataset.receiptStep));
@@ -155,7 +141,6 @@ export function bindReceiptPlayer(host: HTMLElement, runId: string): void {
   paint();
   schedule();
   if (state.started || calm) return;
-  // Start once the reader can see most of the stage. The proof shot above pushes the player down when it loads, so wait for it.
   const watch = () => {
     if (!stage.isConnected) return;
     watcher = new IntersectionObserver((entries) => {

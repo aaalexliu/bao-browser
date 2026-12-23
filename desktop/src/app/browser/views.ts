@@ -1,10 +1,6 @@
-// HTML for the desktop window. The browser script fills these strings in.
-// No network, no DOM.
-
 import { importErrorView } from "./import-error";
 import type { inspectRunView } from "../../mcp/run-view";
 
-/** The receipt fields Bao desktop draws. The live goal fields are for the MCP run card. */
 type ReceiptView = Omit<ReturnType<typeof inspectRunView>, "live" | "latest" | "ask" | "finish">;
 import type { BrowserPick, RunRoute } from "../../profiles/browser-pick";
 import type { FileTransfer } from "../../engines/agent-browser-files";
@@ -26,7 +22,6 @@ import { AGENT_CLOSED_ASK, AGENT_DISCONNECTED, AGENT_IDLE_REASON, AGENT_STEP_FAI
 import { receiptOutline, type OutlineRun, type ReceiptChapter, type ReceiptFile, type ReceiptOutline } from "./receipt-outline";
 import type { ConsoleLine, IdentityView, NetworkLine, SnapshotNode, StepView } from "./view-types";
 
-/** Chromium app mode uses the document title as the window title. */
 export function productWindowTitle(): string {
   return "Bao";
 }
@@ -36,13 +31,10 @@ export interface RunSummary {
   kind?: "replay" | "capture";
   pageEngine?: "old" | "agent-browser" | undefined;
   browser?: BrowserPick;
-  /** Every route this run used, oldest first. Absent on an older run, which stores only `browser`. */
   routes?: RunRoute[];
   workflowId: string;
   task?: string;
-  /** The user's own messages for this task, word for word, as the agent passed them. */
   prompts?: string[];
-  /** The agent's changes against a past run of the same task. */
   plan?: RunPlan;
   status: string;
   at?: number;
@@ -79,11 +71,9 @@ export interface ShellState {
     screenCapture?: boolean;
     capabilities?: { id: string; status: string; optional?: boolean }[];
   };
-  /** Whether the app can read Google Chrome's folder, the app macOS asks, and whether this build is signed with a certificate. */
   chromeAccess?: import("../../chrome-access").ChromeAccess & { app?: string; certSigned?: boolean };
   runs?: RunSummary[];
   pendingImport?: ImportPending | null;
-  /** In-app updates: the Update pill shows its ready release, and Settings the rest. */
   update?: UpdateStatus;
 }
 
@@ -99,12 +89,10 @@ export function htmlEsc(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] || ch));
 }
 
-/** Visible copy. Loopback addresses read as Fixture, a path, or "the fixture". */
 export function esc(value: unknown): string {
   return htmlEsc(visibleCopy(String(value ?? "")));
 }
 
-/** A URL for a page PNG or JPEG. Reject paths and other data formats. */
 export function imageRef(runId: string, value: string | undefined): string {
   if (!value) return "";
   if (value.startsWith("iVBORw0KGgo") && /^[A-Za-z0-9+/=]+$/.test(value)) return `data:image/png;base64,${value}`;
@@ -160,7 +148,6 @@ export function baoMark(id = "bao-mark"): string {
   return `<svg class="bao-mark" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}-bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFB86B"/><stop offset="1" stop-color="#E8813A"/></linearGradient><radialGradient id="${id}-dough" cx="42%" cy="32%" r="78%"><stop stop-color="#FFFDF8"/><stop offset=".66" stop-color="#FFF1DE"/><stop offset="1" stop-color="#F8DEBE"/></radialGradient></defs><rect x="4" y="4" width="92" height="92" rx="24" fill="url(#${id}-bg)"/><g stroke="#FFE6C4" stroke-width="2" stroke-linecap="round" fill="none" opacity=".6"><path d="M41 27C39.2 24.3 42.8 23 41 20.3M50 26C48.2 23.3 51.8 22 50 19.3M59 27C57.2 24.3 60.8 23 59 20.3"/></g><path d="M50 34C70 34 79 48 79 62C79 78 65 84 50 84C35 84 21 78 21 62C21 48 30 34 50 34Z" fill="url(#${id}-dough)" stroke="#EBD3B2" stroke-width="1.4"/><ellipse cx="50" cy="36.5" rx="6.5" ry="3.9" fill="#FCEED8" stroke="#EBD3B2"/><path d="M36 60Q41 52.5 46 60M54 60Q59 52.5 64 60" stroke="#3A302A" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M44 72Q50 77 56 72" stroke="#3A302A" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>`;
 }
 
-/** Needs-you items: each run attention item, plus a sign-in import that waits on the owner. */
 export function attentionCount(input: { runs: number; importPhase?: string | null | undefined }): number {
   const phase = input.importPhase;
   return input.runs + (phase === "confirm" || phase === "pick" || phase === "running" || phase === "error" ? 1 : 0);
@@ -193,11 +180,6 @@ export function rail(state: ShellState, screen: Screen = "runs"): string {
     ${updatePill(state.update?.off === null ? state.update.ready : null)}<div class="rail-foot-row"><button type="button" class="rail-foot"${action}>${baoMark()}<span><strong>Bao</strong><span id="attention-label">${esc(footer)}</span></span></button></div>`;
 }
 
-/**
- * The Update pill in the sidebar's bottom left corner, above the footer, once a newer release is downloaded and
- * checked, with the note a refused click writes under it. While installing it stays focusable, so a keyboard owner
- * keeps their place; the client ignores its clicks.
- */
 function updatePill(update: ReadyUpdate | null): string {
   if (!update) return "";
   const installing = update.phase === "installing";
@@ -729,7 +711,6 @@ function plainAgentReason(run: RunSummary): string | undefined {
     || (reason ? ownerStopText(reason) : undefined);
 }
 
-/** A run's name in Runs. A run of a saved workflow, from before replay was removed, has no name Bao still reads. */
 export function runName(run: RunSummary): string {
   if (isAgentBrowserSession(run)) return agentSessionTitle(run);
   return run.workflowId === "agent-browser" ? "Browser session" : run.kind === "capture" ? "Browser capture" : "Saved workflow run";
@@ -848,7 +829,6 @@ export function runsWelcome(hasRuns: boolean): string {
   return `<section id="runs-welcome"><h2>Runs</h2>${hasRuns ? `<h3>Every run leaves a receipt.</h3><p>Select a run to see what happened, what needs you, and the steps Bao took.</p>` : `<h3>No runs yet.</h3><p>When an agent finishes a browser task with Bao, its receipt shows here. Bao keeps runs that need you above your history.</p>`}</section>`;
 }
 
-/** `reason` is the error Bao's server answered with. Without one, the server did not answer. */
 export function connectionError(reason = ""): string {
   const body = reason
     ? `<h2 id="connection-heading">Can’t load Bao</h2><p role="alert">${esc(reason)}</p><p>Your saved work stays on this Mac.</p>`
@@ -861,7 +841,6 @@ export function receiptError(): string {
 }
 
 function receiptRouteLabel(route: BrowserPick["route"]): string {
-  // Receipt keeps the shorter "Running Chrome". MCP lines keep the longer remote-debugging name in ROUTE_LABELS.
   return { ...ROUTE_LABELS, current: "Running Chrome" }[route];
 }
 
@@ -870,7 +849,6 @@ function receiptBrowserLine(browser: BrowserPick, fromStep?: number): string {
   return `<p class="receipt-browser"><strong>Browser:</strong> ${esc(receiptRouteLabel(browser.route))}<br><strong>Why:</strong> ${esc(browser.why)}.${step}</p>`;
 }
 
-/** A route history names each route and the step it started at. An older run with only `browser` keeps the single line. */
 export function receiptBrowsers(run: RunSummary): string {
   if (run.routes?.length) return run.routes.map((route) => receiptBrowserLine(route.browser, route.fromStep)).join("");
   return run.browser ? receiptBrowserLine(run.browser) : "";
@@ -896,7 +874,6 @@ function privateReceiptField(label: string): boolean {
   return /password|e-?mail|secret|ssn|social security|card number|cvv|cvc|\bpin\b|token/i.test(label);
 }
 
-/** A command's arguments as a receipt prints them: the value typed into a field whose label names a secret reads Hidden. */
 export function shownArgs(label: string, native: StepView["native"]): string[] {
   const args = native?.args || [];
   const secretIndex = native?.command === "fill" ? 1 : args.length - 1;
@@ -930,12 +907,10 @@ function receiptPageSentence(title: string): string {
   return /[.!?\u2026]$/.test(text) ? text : `${text}.`;
 }
 
-/** The last recorded page, smaller than the receipt. A click opens it full size in a dialog. */
 function receiptProofHtml(runId: string, outline: ReceiptOutline): string {
   const line = outline.pageTitle ? keepStreet(`Last recorded page: ${receiptPageSentence(outline.pageTitle)}`) : "";
   const shot = outline.shot;
   const src = shot ? imageRef(runId, shot.file) : "";
-  // With no picture of it, the last page is still named.
   if (!shot || !src) return line ? `<p class="receipt-recorded">${esc(line)}</p>` : "";
   const alt = keepStreet(plainPictureNote(shot.label));
   const page = line ? `<span class="receipt-proof-page">${esc(line)}</span>` : "";
@@ -949,13 +924,11 @@ function fileName(file: string): string {
   return file.split("/").filter(Boolean).pop() || file;
 }
 
-/** The folder as Finder's path bar reads it, with the home folder as `~`. */
 function fileFolder(file: string): string {
   const folder = file.slice(0, Math.max(0, file.lastIndexOf("/"))) || "/";
   return folder.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
 }
 
-/** How the record holds a file, in one line: who wrote it, at which step, and the size Bao read. */
 function fileHow(file: ReceiptFile): string {
   const made = file.how === "screenshot" ? `Page screenshot, step ${file.step}`
     : file.how === "download" ? `Downloaded, step ${file.step}`
@@ -966,12 +939,10 @@ function fileHow(file: ReceiptFile): string {
 
 const FILE_ICON = `<svg viewBox="0 0 24 30" aria-hidden="true"><path d="M3 1.5h12l7.5 7.5v18a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 27V3A1.5 1.5 0 0 1 3 1.5z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 1.5V9h7.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
 
-/** One file. `onDisk` is false when it is not on this Mac now; `allMissing` says so once for the list instead of on every row. */
 function receiptFileHtml(runId: string, file: ReceiptFile, index: number, onDisk: boolean | undefined, allMissing: boolean): string {
   const name = fileName(file.path);
   const missing = onDisk === false;
   const copy = file.copy ? imageRef(runId, file.copy) : "";
-  // Bao's copy of a screenshot opens full size: on another Mac it is the only picture of the file.
   const thumb = copy
     ? `<button type="button" class="receipt-thumb has-picture" data-full-picture="${copy}" data-full-label="${esc(name)}" aria-label="${esc(`Open Bao's copy of ${name}`)}"><img src="${copy}" alt="" loading="lazy"><span class="receipt-thumb-icon">${FILE_ICON}</span></button>`
     : `<span class="receipt-thumb"><span class="receipt-thumb-icon">${FILE_ICON}</span></span>`;
@@ -981,7 +952,6 @@ function receiptFileHtml(runId: string, file: ReceiptFile, index: number, onDisk
   return `<li class="receipt-output${missing ? " missing" : ""}">${thumb}<span class="receipt-output-text"><span class="receipt-output-name" id="receipt-file-${index}">${esc(name)}</span><span class="receipt-output-how">${esc(`${fileFolder(file.path)} · ${fileHow(file)}`)}</span></span>${action}</li>`;
 }
 
-/** Every file the record holds, then the agent's own list, kept apart: Bao checked the files, not the list. */
 function receiptDoneHtml(run: RunSummary, outline: ReceiptOutline, onDisk: readonly boolean[] | undefined): string {
   const count = outline.files.length;
   const allMissing = count > 1 && onDisk?.length === count && onDisk.every((found) => !found);
@@ -995,7 +965,6 @@ function receiptDoneHtml(run: RunSummary, outline: ReceiptOutline, onDisk: reado
   const listed = outline.listed.length
     ? `<h4>Agent listed</h4><p class="receipt-quiet">The agent's own list. Bao did not check it.</p><ul class="receipt-listed">${outline.listed.map((item) => `<li>${esc(keepStreet(item))}</li>`).join("")}</ul>`
     : "";
-  // A run that changed pages rather than saving files leads with the agent's list; the missing files get one quiet line after it.
   const none = count ? "" : `<p class="receipt-quiet receipt-no-files">The record holds no files from this run.</p>`;
   return `<section class="receipt-done" aria-labelledby="receipt-done-heading"><h3 id="receipt-done-heading">What got done</h3>${files}${listed}${none}</section>`;
 }
@@ -1004,20 +973,17 @@ function chapterRange(chapter: ReceiptChapter): string {
   return chapter.start === chapter.end ? `Step ${chapter.start}` : `Steps ${chapter.start}-${chapter.end}`;
 }
 
-/** The step's picture and the note kept with it, as the player reads them from the step's row. */
 function stepPicture(run: RunSummary, step: number): { src: string; note: string } {
   const stored = run.steps?.[step - 1] as InspectorStep | undefined;
   const src = imageRef(run.id, stored?.afterShot);
   return { src, note: src && stored?.shotNote?.trim() ? plainPictureNote(stored.shotNote.trim()) : "" };
 }
 
-/** A run plays when it has more than one step and a picture of at least one step. */
 function receiptPlays(run: RunSummary): boolean {
   const steps = run.steps || [];
   return steps.length > 1 && steps.some((step) => imageRef(run.id, step.afterShot));
 }
 
-/** Every step in order, each under the page it ran on. Steps before the first recorded page have no heading. With a player, a row or a chapter title is a button that shows that step there. */
 function receiptStepsHtml(run: RunSummary, outline: ReceiptOutline): string {
   if (!outline.chapters.length) return "";
   const plays = receiptPlays(run);
@@ -1036,10 +1002,6 @@ function receiptStepsHtml(run: RunSummary, outline: ReceiptOutline): string {
   return `<div class="receipt-chapters"><div class="receipt-list">${chapters}</div></div>`;
 }
 
-/**
- * The step player: one step's picture at a time, with a mark on the bar where each chapter starts. receipt-player.ts runs it and reads each step from its row in the step list.
- * A step with no picture shows the last one before it, dimmed, under the notch Bao shows in Chrome.
- */
 function receiptPlayerHtml(run: RunSummary, outline: ReceiptOutline): string {
   if (!receiptPlays(run)) return "";
   const total = run.steps!.length;
@@ -1073,20 +1035,17 @@ interface InspectorStep {
   why?: string;
 }
 
-/** Which steps of a run have a stored step record, and which of those sections the owner has open. */
 export interface ReceiptRecord {
   index: RunRecordIndex;
   open: ReadonlySet<string>;
 }
 
-/** Decimal units, as Finder shows a file: a KB is 1,000 bytes and an MB 1,000,000. */
 export function byteSize(bytes: number): string {
   if (bytes < 1000) return `${bytes} bytes`;
   if (bytes < 999_500) return `${Math.round(bytes / 1000)} KB`;
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-/** The run.har download, and one note on what the step records cannot hold, so no step repeats it. */
 function receiptHar(runId: string, record: ReceiptRecord | undefined): string {
   if (!record) return "";
   const trace = record.index.steps.length
@@ -1105,14 +1064,12 @@ function receiptStepRecord(stepId: string | undefined, record: ReceiptRecord | u
   return `<details class="receipt-record" data-record-step="${esc(stepId)}"${record.open.has(stepId) ? " open" : ""}><summary>Network, page, and console</summary><div class="record-body"></div></details>`;
 }
 
-/** A download's address without its query, which on a signed link runs to many lines. The run file keeps the whole URL. */
 function fileAddress(value: string): string {
   let url: URL;
   try { url = new URL(value); } catch { return value; }
   return url.search ? `${url.origin}${url.pathname}?… (query left out)` : value;
 }
 
-/** The files an upload or download moved, each with its full path, size, and SHA-256, and how Bao moved them. */
 export function receiptFiles(transfer: FileTransfer | undefined): string {
   if (!transfer) return "";
   const how = transfer.source === "download" ? `Chrome downloaded it${transfer.url ? ` from ${fileAddress(transfer.url)}` : ""}.`
@@ -1122,7 +1079,6 @@ export function receiptFiles(transfer: FileTransfer | undefined): string {
         : "Bao clicked the target, caught the file chooser it opened, and set it there. No file panel opened.";
   const count = transfer.files.length;
   const verb = transfer.command === "download" ? "Saved" : "Attached";
-  // Rows are divs: the step list styles every nested li and every direct div of a step.
   const rows = transfer.files.map((file) => `<div class="receipt-file"><span class="receipt-file-path">${esc(file.path)}</span><span class="receipt-file-facts">${"sha256" in file
     ? `${esc(file.bytes.toLocaleString("en-US"))} bytes · SHA-256 <code>${esc(file.sha256)}</code>`
     : `Bao could not read it after the step: ${esc(file.unread)}`}</span></div>`).join("");
@@ -1159,31 +1115,24 @@ function receiptInspector(view: ReceiptView, run: RunSummary, record?: ReceiptRe
   return `<h3 id="receipt-step-heading" tabindex="-1">Command inspector</h3><input id="receipt-search" type="search" aria-label="Search commands" placeholder="Search commands, targets, and values"><ol class="receipt-steps" start="1">${rows}</ol>`;
 }
 
-/** "10 min 32 s", or "4 s" under a minute. */
 function spanWords(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   const minutes = Math.floor(seconds / 60);
   return minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
 }
 
-/** 310k, 1.2k, or 940. */
 function tokenWords(count: number): string {
   if (count >= 9_950) return `${Math.round(count / 1000)}k`;
   if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
   return String(count);
 }
 
-/** One measured row: the past run's number, this run's, and how far apart, in the same words. A number Bao does not have reads "not counted". */
 function compareRow(label: string, past: number | null, now: number | null, words: (value: number) => string, unit = ""): string {
   const shown = (value: number | null) => value === null ? "not counted" : `${words(value)}${unit}`;
   const apart = past === null || now === null ? "" : past === now ? "same" : `${words(Math.abs(past - now))}${unit} ${now < past ? (label === "Time" ? "less" : "fewer") : "more"}`;
   return `<tr><th scope="row">${esc(label)}</th><td>${esc(shown(past))}</td><td aria-hidden="true">→</td><td>${esc(shown(now))}</td><td class="receipt-apart">${esc(apart)}</td></tr>`;
 }
 
-/**
- * The agent's changes against a past run of the same task, sent before it started, under a heading that links that run. Each
- * change opens to its detail and the past steps it names, with their pictures; above them, time, steps and tool output of both runs.
- */
 function receiptPlanHtml(run: RunSummary, past: RunSummary | null | undefined): string {
   const plan = run.plan;
   if (!plan?.changes.length) return "";
@@ -1191,7 +1140,6 @@ function receiptPlanHtml(run: RunSummary, past: RunSummary | null | undefined): 
   const link = past
     ? `<a href="/?run=${esc(encodeURIComponent(past.id))}">${esc(pastName)}</a>`
     : esc(pastName);
-  // The clock alone: "that run from 6 min ago · Nov 30 at 8:55 PM" reads as two times.
   const when = past && typeof past.at === "number" ? `, from ${esc(formatClock(past.at))},` : "";
   const before = past ? runTotals(past) : undefined;
   const now = runTotals(run);
@@ -1222,21 +1170,12 @@ function receiptPlanHtml(run: RunSummary, past: RunSummary | null | undefined): 
   </section>`;
 }
 
-/** What the receipt shows beside the run itself: which saved files are on this Mac now, and whether Details is open. */
 export interface ReceiptShown {
-  /** The past run the agent's plan names, when it has one: the stored run, or null when Bao could not read it. */
   past?: RunSummary | null | undefined;
-  /** By file, in the order the outline lists them. Absent when Bao could not check. */
   onDisk?: readonly boolean[] | undefined;
-  /** Whether the details under the steps are open. */
   detailsOpen?: boolean;
 }
 
-/**
- * A run's receipt, in reading order: the goal, what got done, the last recorded page, the step player and list, then
- * the closed Details row after the receipt section, which also takes the evidence viewer.
- * The agent's words are labelled as its words, apart from the files the record holds.
- */
 export function runReceipt(view: ReceiptView, name: string, run: RunSummary, record?: ReceiptRecord, shown: ReceiptShown = {}): string {
   const kind = runListKind(run);
   const at = view.run.at === null ? "Time unknown" : formatWhen(view.run.at);
@@ -1247,7 +1186,6 @@ export function runReceipt(view: ReceiptView, name: string, run: RunSummary, rec
   const skipUnlabeled = Boolean(outline.claim);
   const recordedKind = kind === "failed" || kind === "timed-out" ? kind : "";
   const said = outline.claim ? `<p class="receipt-claim"><span class="receipt-label">Agent said</span> ${esc(keepStreet(outline.claim))}</p>` : "";
-  // Shown as recorded, word for word. A message of only spaces has nothing to show.
   const prompts = (run.prompts || []).filter((item) => item.trim());
   const asked = prompts.length
     ? `<details class="receipt-asked"><summary>What you asked</summary><p class="receipt-quiet">Your messages, as the agent passed them to Bao.</p>${prompts.map((item) => `<blockquote>${esc(item)}</blockquote>`).join("")}</details>`

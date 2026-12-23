@@ -1,7 +1,3 @@
-// bao setup: find the coding agents and desktop apps on this Mac, let the owner pick which ones
-// start Bao, and write each pick through the writers `bao agent config` and Settings already use.
-// The one-command installer runs it through Contents/MacOS/bao-cli right after it places Bao.app.
-
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -26,17 +22,12 @@ function isTargetId(name: string): name is TargetId {
 export interface Target {
   id: TargetId;
   label: string;
-  /** The file Bao edits for this target. */
   file: string;
-  /** What setup saw on this Mac, or "" when it saw nothing. */
   found: string;
-  /** The command the file's bao entry starts, or "" when it has none. */
   command: string;
-  /** Why setup cannot write this target now, or "". */
   blocked: string;
 }
 
-/** Apps Bao cannot configure yet. Setup names them with the entry to add by hand. */
 export interface Other {
   label: string;
   found: string;
@@ -45,17 +36,11 @@ export interface Other {
 export interface Probe {
   home: string;
   env: NodeJS.ProcessEnv;
-  /** Directories searched for an executable, normally PATH. */
   pathDirs: string[];
-  /** Directories searched for an app bundle, normally /Applications and ~/Applications. */
   appDirs: string[];
-  /** Google Chrome's folder, for the optional Files & Folders step. Unset skips the step. */
   chromeRoot?: string | undefined;
-  /** Opens a System Settings pane. */
   openUrl?: (url: string) => void;
-  /** Opens Bao's permission window. Tests pass this so setup does not spawn a window. */
   openPermissions?: (app: string) => { opened: boolean; line: string } | Promise<{ opened: boolean; line: string }>;
-  /** The two Mac grants, when a test already knows them. */
   macGrants?: () => { accessibility: boolean; chromeFolder: "allowed" | "denied" | "missing" } | undefined;
 }
 
@@ -81,7 +66,6 @@ function onPath(probe: Probe, name: string): string {
         return file;
       }
     } catch {
-      // Not in this directory.
     }
   }
   return "";
@@ -95,7 +79,6 @@ function sameFile(a: string, b: string): boolean {
   }
 }
 
-/** How to run this app's bao from this shell: bao when PATH finds this app's bao-cli, else the full path of the installer's link to this app, else the app's own bao-cli. */
 export function baoCommand(probe: Probe, app: string): string {
   const cli = path.join(app, "Contents", "MacOS", "bao-cli");
   const found = onPath(probe, "bao");
@@ -151,7 +134,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Claude Code keeps user-scope MCP servers in ~/.claude.json, or in $CLAUDE_CONFIG_DIR/.claude.json. */
 function claudeCodeServersFile(probe: Probe): string {
   return path.join(probe.env.CLAUDE_CONFIG_DIR || probe.home, ".claude.json");
 }
@@ -235,7 +217,6 @@ export function parseSetup(argv: readonly string[], selfFile: string = __filenam
     else if (arg === "--app" || arg === "--agents") {
       const value = argv[i + 1];
       if (!value || value.startsWith("-")) throw new Error(`${arg} needs a value`);
-      // The real path, so /tmp and /private/tmp name one app, as the launcher sees itself.
       if (arg === "--app") app = existsSync(value) ? realpathSync(value) : path.resolve(value);
       else agents = [...(agents || []), ...value.split(",").map((part) => part.trim()).filter(Boolean)];
       i += 1;
@@ -245,7 +226,6 @@ export function parseSetup(argv: readonly string[], selfFile: string = __filenam
   return { app: app || appBundleOf(selfFile) || DEFAULT_APP, agents, yes, none };
 }
 
-/** The targets the flags pick, or undefined when the owner should pick in the terminal. */
 export function chosenByFlags(targets: readonly Target[], options: SetupOptions): Target[] | undefined {
   if (options.none) return [];
   if (options.yes) return targets.filter((target) => target.found && !target.blocked);
@@ -266,13 +246,11 @@ export interface SetupIo extends AgentIo {
   stdout: NodeJS.WriteStream;
 }
 
-/** Text cut to fit room columns, so no drawn line wraps. */
 function clip(text: string, room: number): string {
   if (text.length <= room) return text;
   return room > 0 ? `${text.slice(0, room - 1)}…` : "";
 }
 
-/** One line in at most width columns: plain then dim, clipped as one. */
 function line(plain: string, dim: string, width: number): string {
   const text = clip(plain + dim, width);
   return `${text.slice(0, plain.length)}\u001b[2m${text.slice(plain.length)}\u001b[0m`;
@@ -285,7 +263,6 @@ function row(target: Target, checked: boolean, here: boolean, launcher: string, 
   return `${here ? "\u001b[36m›\u001b[0m" : " "} ${line(`${box} ${target.label.padEnd(30)} `, `${state}${note}`, width - 2)}`;
 }
 
-/** A keyboard multi-select in the terminal. Resolves null when the owner cancels. */
 export function pickInTerminal(targets: readonly Target[], launcher: string, io: SetupIo): Promise<Target[] | null> {
   const checked = targets.map((target) => !!target.found && !target.blocked);
   let at = 0;
@@ -336,7 +313,6 @@ async function permissionWindowStep(app: string, io: SetupIo, probe: Probe): Pro
   if (line) io.out(`${line}\n`);
 }
 
-/** Cursor reads the same mcpServers shape as Claude Desktop, so the Claude Desktop edit writes it. */
 function writeCursor(file: string, launcher: string, io: AgentIo): boolean {
   let before = "";
   try {
@@ -405,7 +381,6 @@ export function applyTarget(target: Target, app: string, home: string, io: Agent
   }
 }
 
-/** What the owner restarts so a newly configured agent starts Bao. */
 export const RESTART: Record<TargetId, string> = {
   "claude-code": "start a new Claude Code session",
   codex: "restart Codex or ChatGPT",

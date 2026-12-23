@@ -11,7 +11,6 @@ interface SettingsView {
   helper?: ShellState["helper"];
   chromeAccess?: ShellState["chromeAccess"];
   sites: SavedSite[];
-  /** From /api/agents. Undefined until it answers. */
   agents?: readonly AgentRow[] | undefined;
   update?: UpdateStatus;
 }
@@ -75,23 +74,17 @@ function updateSummary(update: UpdateStatus | undefined): string {
   return update.last ? `${version}, up to date` : version;
 }
 
-/** 5:40 PM today, or Dec 6, 5:40 PM on another day. */
 function checkedAt(at: number): string {
   const when = new Date(at);
   const time = when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return when.toDateString() === new Date().toDateString() ? time : `${when.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
 }
 
-/**
- * The installed version, what the last check found, and Check for updates, like a Mac app's Check for Updates. A ready
- * release gets the same Update action as the sidebar pill. A build that never updates itself says why and has no button.
- */
 function updateRow(update: UpdateStatus | undefined): string {
   if (!update) return "";
   const title = `<b id="update-version">${update.version ? `Bao ${esc(update.version)}` : "Bao"}</b>`;
   if (update.off !== null) return row(`${title}<p id="update-result">${updateOff[update.off]}</p>`, "", "update");
   const { checking, last, ready } = update;
-  // A ready release stays after a later check, so its line carries that check's time and any failure too.
   const lastLine = !last ? "" : last.error ? `The last check failed at ${checkedAt(last.at)}: ${esc(last.error)}.` : `Checked at ${checkedAt(last.at)}.`;
   const result = ready?.phase === "installing" ? `Installing Bao ${esc(ready.version)}…`
     : checking ? checking.downloading ? `Downloading Bao ${esc(checking.downloading)}…` : "Checking for updates…"
@@ -99,7 +92,6 @@ function updateRow(update: UpdateStatus | undefined): string {
     : last?.error ? lastLine
     : last ? `Bao is up to date. ${lastLine}`
     : "Bao has not checked for updates yet.";
-  // aria-disabled, not disabled, so a click keeps keyboard focus on the button while the check runs.
   const busy = Boolean(checking) || ready?.phase === "installing";
   const install = ready?.phase === "ready" ? '<button id="settings-update" type="button">Update</button>' : "";
   return row(`${title}<p id="update-result">${result}</p>`,
@@ -110,13 +102,11 @@ function chromeDenied(view: SettingsView): boolean {
   return view.chromeAccess?.state === "denied" || view.chromeAccess?.state === "unreadable";
 }
 
-/** Files & Folders > Bao > Google Chrome: why Bao asks, whether it can read the folder now, and the pane that turns it on. */
 function chromeFolderRow(view: SettingsView): string {
   const access = view.chromeAccess;
   if (view.helper?.platform !== "darwin" || !access || access.state === "missing") return "";
   const allowed = access.state === "allowed";
   const app = access.app ?? "Bao";
-  // An ad-hoc grant names one build, so after an update the switch can look on and not apply.
   const again = app === "Bao" && !access.certSigned ? " If it is on, turn it off and on again: macOS ties it to one build of Bao." : "";
   const fix = allowed ? "" : `<p>Turn on ${esc(app)} &gt; Google Chrome in Files &amp; Folders.${again}</p>`;
   const agents = access.certSigned ? "Agents that start Bao use this switch too." : app === "Bao" ? "Agents use their own app's switch, such as ChatGPT for Codex." : "";

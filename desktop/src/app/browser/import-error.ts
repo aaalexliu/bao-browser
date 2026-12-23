@@ -1,5 +1,3 @@
-// Renders an import failure. Does not decide whether the import succeeded.
-
 import type { ImportLoginError } from "../../login-import/site-login-error";
 
 const KNOWN: Record<string, ImportLoginError> = {
@@ -68,7 +66,6 @@ function structured(value: unknown): ImportLoginError | null {
   };
 }
 
-/** Accepts the structured object, or today's string from `safeImportError`. */
 export function importErrorView(error: unknown): ImportLoginError {
   const direct = structured(error);
   if (direct) return direct;

@@ -1,5 +1,3 @@
-// Desktop window. Talks only to this machine's bao server.
-
 import { activePolling, createStatePoller, GRANTS_SHOWN_HEADER } from "./state-poll";
 import { shellScreen, shellScreens, type Screen } from "./shell-navigation";
 import type { OpenedView } from "../host/deeplink";
@@ -45,7 +43,6 @@ let receiptSearchSelection: { start: number; end: number } | null = null;
 let evidenceOpen = false;
 let receiptDetailsOpen = false;
 let runRequest = 0;
-/** The HTML each run host shows now, so that loadRun redraws only the part that changed. */
 const shownRun = new WeakMap<HTMLElement, { receipt: string; evidence: string }>();
 let renderedDetail = "";
 let railHtmlKey = "";
@@ -56,21 +53,15 @@ let paletteActive = 0;
 let theme: "light" | "dark" = "light";
 let login: LoginForm = emptyLogin();
 let seenOpen = "";
-/** The welcome tour page on screen in place of the Runs page, or empty while the tour is closed. */
 let tourPage = "";
-/** Grants whose Allow the tour sent to System Settings, so the row offers Open Settings next. */
 const tourAsked = new Set<MacGrant>();
-/** The task the owner is writing on the tour's last page, kept when a state poll redraws the page. */
 let tourTask = "";
-/** The note under the tour's last Copy, kept when a state poll redraws the page. */
 let tourNote: { box: "sample" | "task"; text: string } | undefined;
-/** Why the last Update click did not start the update, shown under the footer until the next click. */
 let updateNote = "";
-/** The agent rows the tour's Connect page and Settings show, read when either opens. */
 let agents: AgentRow[] | undefined;
 try {
   theme = localStorage.getItem("bao-theme") === "dark" ? "dark" : "light";
-} catch { /* private mode */ }
+} catch {}
 const railEl = () => document.getElementById("rail")!;
 const actEl = () => document.getElementById("act")!;
 const mainEl = () => document.getElementById("main")!;
@@ -121,9 +112,8 @@ async function loadState(): Promise<void> {
   try {
     const stored = localStorage.getItem("bao-theme");
     if (stored === "dark" || stored === "light") theme = stored;
-  } catch { /* private mode */ }
+  } catch {}
   stateError = "";
-  // Settings and the tour's Permissions page draw the Mac grants. Elsewhere the server answers with the grants it last read.
   const grantsShown = screen === "settings" || (screen === "runs" && tourPage === "permissions");
   const response = await fetch("/api/state", grantsShown ? { headers: { [GRANTS_SHOWN_HEADER]: "1" } } : undefined);
   if (!response.ok) {
@@ -144,11 +134,9 @@ async function loadState(): Promise<void> {
       selectRun(opened.id);
     }
   }
-  // `/?run=<id>` opens that run's receipt. The trace view links back with it.
   const asked = firstLoad ? new URLSearchParams(location.search).get("run") : null;
   if (asked && state.runs?.some((run) => run.id === asked)) selectRun(asked);
   else if (screen === "runs" && !opened && !tourPage) selectDefaultRun();
-  // First open: a Library that never finished or skipped the tour, with no runs yet.
   if (firstLoad && screen === "runs" && !opened && !asked && !state.settings?.welcomeTour && !state.runs?.length) {
     tourPage = shownTourPages(tourGrants(state))[0]!.id;
   }
@@ -158,7 +146,6 @@ async function loadState(): Promise<void> {
   if (recovering) focusMain({ preventScroll: true });
 }
 
-/** What the screen draws from the state poll and the agent list. A poll redraws only when this changed since the last render. */
 function drawnKey(): string {
   return JSON.stringify({
     connectionError: initialConnectionError,
@@ -175,7 +162,6 @@ function drawnKey(): string {
     agents,
     live: state.liveSession ? { status: state.liveSession.status, updatedAt: state.liveSession.updatedAt, n: state.liveSession.audit.length } : null,
     update: state.update,
-    // Step selection stays out of this key. The run viewer owns it.
     screen,
     openRun,
     opened: state.opened,
@@ -188,7 +174,6 @@ function render(focusDetail = true): void {
   if (screen === "logins") readLoginForm();
   const railHtml = rail(state, screen);
   const focused = document.activeElement as HTMLElement | null;
-  // A rebuild refocuses a Settings control by its id, so every focusable Settings control needs one.
   const settingsFocus = screen === "settings" && focused?.closest("#settings") ? focused.id : "";
   const settingsFocusVisible = Boolean(settingsFocus && focused?.matches(":focus-visible"));
   const settingsDetails = screen === "settings" ? [...document.querySelectorAll<HTMLDetailsElement>("#settings details[id][open]")].map((details) => details.id) : [];
@@ -202,7 +187,6 @@ function render(focusDetail = true): void {
   const focusedRunGroup = focused?.closest("section")?.getAttribute("aria-label");
   const focusSelector = !focusedNav ? "" : focused?.id ? `#${focused.id}` : focused?.dataset.screen ? `#${focusedNav.id} button[data-screen="${focused.dataset.screen}"]` : "";
   const runsScroll = document.getElementById("runs")?.scrollTop || 0;
-  // WebKit, Bao's window, scrolls the pane to the top when a rebuild replaces it while #main holds focus.
   const settingsScroll = screen === "settings" && document.getElementById("settings") ? document.getElementById("content")!.scrollTop : 0;
   const runsPlace = shellScreens[shellScreen(screen)].place === "runs";
   const touring = screen === "runs" && Boolean(tourPage) && !initialConnectionError;
@@ -232,7 +216,6 @@ function render(focusDetail = true): void {
   document.getElementById("screen-title")!.textContent = shellScreens[shellScreen(screen)].label;
   const importAsk = screen === "logins" ? loginAct(login) : "";
   actEl().innerHTML = (importAsk || actBar(state)) + importCard(state.pendingImport);
-  // The open receipt stays: loadRun redraws it only when what it shows changed.
   const keepRun = screen === "run" && document.getElementById("run-host")?.dataset.run === openRun;
   if (!keepRun) {
     const body = initialConnectionError ? connectionError(stateError)
@@ -345,7 +328,6 @@ function bindSettings(): void {
   if (feedback) feedback.textContent = settingsFeedback;
 }
 
-/** Shows a tour page and moves focus to its title, so a screen reader reads the new page. */
 function showTourPage(id: string): void {
   tourPage = id;
   if (id === "agents") void loadAgents();
@@ -353,7 +335,6 @@ function showTourPage(id: string): void {
   document.getElementById("tour-title")?.focus({ preventScroll: true });
 }
 
-/** Reads the agent rows, and redraws only when they changed, so a Settings visit keeps its focused control. */
 async function loadAgents(): Promise<void> {
   const body = await fetch("/api/agents").then((response) => response.json() as Promise<{ agents?: AgentRow[] }>).catch(() => undefined);
   if (!body?.agents || JSON.stringify(body.agents) === JSON.stringify(agents)) return;
@@ -362,7 +343,6 @@ async function loadAgents(): Promise<void> {
   render();
 }
 
-/** Connect writes the agent's config. The row then reads Connected, or says why it could not. */
 function bindAgents(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-agent-connect]").forEach((button) => {
     button.onclick = async () => {
@@ -378,7 +358,6 @@ function bindAgents(): void {
   });
 }
 
-/** Finish or Skip: hide the tour and save how it ended, so the next open goes straight to Runs. */
 async function endTour(how: "finished" | "skipped"): Promise<void> {
   tourPage = "";
   if (screen === "runs") selectDefaultRun();
@@ -421,7 +400,6 @@ function bindTour(): void {
     task.value = tourTask;
     task.oninput = () => { tourTask = task.value; };
   }
-  // Each Copy's note shows under its own box, and only the last one shows. A redraw keeps it.
   const showNote = () => {
     for (const box of ["sample", "task"] as const) {
       const note = document.getElementById(`tour-${box}-copied`);
@@ -474,7 +452,6 @@ function bind(): void {
     if (note) note.textContent = "";
     updateNote = await startUpdate();
     if (note) note.textContent = updateNote;
-    // The server's state says Updating… once it starts, and drops a pill whose update is gone.
     renderKey = "";
     await refresh().catch(() => undefined);
   };
@@ -489,7 +466,6 @@ function bind(): void {
     if (checkUpdates.getAttribute("aria-disabled") === "true") return;
     const asked = await fetch("/api/update/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ manual: true }) }).catch(() => null);
     settingsFeedback = asked?.ok ? "" : "Bao could not check for updates. Try again.";
-    // The state poll then shows the check running and what it found.
     renderKey = "";
     await refresh().catch(() => undefined);
   };
@@ -576,7 +552,6 @@ function bindReceipt(host: HTMLElement): void {
   }
 }
 
-/** Fills each open "Network, page, and console" section. It shows the last copy at once and reads the step record again, which a live run can still rewrite. */
 function bindStepRecords(host: HTMLElement, runId: string): void {
   host.querySelectorAll<HTMLDetailsElement>("details[data-record-step]").forEach((details) => {
     const stepId = details.dataset.recordStep || "";
@@ -630,7 +605,6 @@ async function loadRun(id: string, request: number): Promise<void> {
   const onDisk = filesResponse?.ok ? await filesResponse.json().catch(() => undefined) as boolean[] | undefined : undefined;
   if (!runResponse.ok) throw new Error("Run unavailable");
   const run = await runResponse.json() as RunSummary;
-  // A run whose agent named a past run shows that run's steps and numbers beside its own; null when Bao cannot read it now.
   const past = run.plan ? await fetch("/api/runs/" + encodeURIComponent(run.plan.pastRunId))
     .then((response) => response.ok ? response.json() as Promise<RunSummary> : null).catch(() => null) : undefined;
   const receipt = receiptResponse?.ok ? await receiptResponse.json().catch(() => null) as ReturnType<typeof inspectRunView> | null : null;
@@ -646,13 +620,11 @@ async function loadRun(id: string, request: number): Promise<void> {
     receipt: receipt ? runReceipt(receipt, workflow.name, run, record, { onDisk, detailsOpen: receiptDetailsOpen, past }) : receiptError(),
     evidence: `<details id="run-evidence"${evidenceOpen ? " open" : ""}><summary>Detailed evidence</summary>${runViewer(run, workflow, selectedStep)}</details>`,
   };
-  // A poll that changes only the evidence viewer redraws that part and leaves the receipt as it is.
   const shown = host.dataset.run === id ? shownRun.get(host) : undefined;
   const evidence = host.querySelector<HTMLElement>("#run-evidence");
   if (shown?.receipt !== html.receipt || !evidence) {
     rememberReceiptSearch();
     host.innerHTML = html.receipt;
-    // The evidence viewer sits inside the receipt's closed Details row; a receipt that could not load has none, so it follows the error.
     const slot = host.querySelector("#run-evidence-slot");
     if (slot) slot.outerHTML = html.evidence;
     else host.insertAdjacentHTML("beforeend", html.evidence);
@@ -689,7 +661,6 @@ function bindRunReceipt(host: HTMLElement, id: string): void {
         dialog.showModal();
       };
     });
-    // A click on the backdrop lands on the dialog itself and closes it.
     dialog.onclick = (event) => { if (event.target === dialog) dialog.close(); };
   }
   host.querySelectorAll<HTMLImageElement>(".receipt-thumb img").forEach((img) => {
@@ -795,7 +766,6 @@ function selectRun(id: string, stepId = ""): void {
   receiptOffset = 0;
   receiptQuery = "";
   evidenceOpen = Boolean(stepId);
-  // A debug result shows its step in the evidence viewer, which sits inside Details.
   if (stepId) receiptDetailsOpen = true;
   screen = "run";
 }
@@ -822,7 +792,7 @@ function paintDockBadge(): void {
 
 function applyTheme(): void {
   document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem("bao-theme", theme); } catch { /* ignore */ }
+  try { localStorage.setItem("bao-theme", theme); } catch {}
 }
 
 function readLoginForm(): void {
@@ -850,7 +820,6 @@ function loginPayload(): Record<string, unknown> {
   };
 }
 
-/** Reads the saved logins, and redraws when they changed or when `redraw` says the caller changed what Logins shows. */
 async function loadSaved(redraw = false): Promise<void> {
   const listed = await (await fetch("/api/login-sites")).json() as { sites?: SavedSite[] };
   const saved = listed.sites || [];
@@ -981,8 +950,6 @@ function claimPaletteInput(): void {
   if (input && document.activeElement !== input) input.focus();
 }
 
-// A modal close focuses the pre-dialog control, and that focus can be queued
-// until the close event's animation frame. Hold the palette input across that frame.
 function holdPaletteFocus(): void {
   const token = ++paletteHoldToken;
   if (!releasePaletteHold) {
@@ -1157,19 +1124,16 @@ const statePoller = createStatePoller({
   visible: () => document.visibilityState === "visible",
 });
 document.addEventListener("visibilitychange", statePoller.visibilityChanged);
-/** Asks the server to install the ready update: "" once it started, or why it did not. */
 async function startUpdate(): Promise<string> {
   const response = await fetch("/api/update", { method: "POST" }).catch(() => null);
   if (response?.ok) return "";
   const body = await response?.json().catch(() => null) as { error?: string } | null;
   return body?.error || "Bao could not start the update. Try again.";
 }
-/** The window came to the front: the server looks for a newer release, at most once every five minutes. */
 function windowShown(): void {
   if (document.visibilityState === "visible") void fetch("/api/update/check", { method: "POST" }).catch(() => undefined);
 }
 window.addEventListener("focus", windowShown);
 document.addEventListener("visibilitychange", windowShown);
 void refresh().catch(() => undefined);
-// Read the agents once at open, so the Connect page and Settings draw with them.
 void loadAgents();

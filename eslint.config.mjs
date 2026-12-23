@@ -60,6 +60,7 @@ export default defineConfig([
   },
   {
     files: [
+      "desktop/src/app/**/*.ts",
       "desktop/src/engines/**/*.ts",
       "desktop/src/extension/**/*.ts",
       "desktop/src/login-import/**/*.ts",

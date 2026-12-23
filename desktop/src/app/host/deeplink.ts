@@ -1,5 +1,3 @@
-// bao://receipt/<runId> opens a saved run's receipt in Runs.
-
 export interface BaoLink {
   kind: "receipt";
   id: string;

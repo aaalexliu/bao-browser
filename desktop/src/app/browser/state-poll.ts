@@ -1,6 +1,5 @@
 import type { ShellState } from "./views";
 
-/** A state poll sends this header set to "1" while the window shows the Mac grants, so the server reads them fresh. */
 export const GRANTS_SHOWN_HEADER = "bao-grants-shown";
 
 export function activePolling(state: ShellState): boolean {

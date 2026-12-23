@@ -1,5 +1,3 @@
-// Fields the run viewer renders for a step and its failure.
-
 interface AttrCompare {
   attr: string;
   recorded: string;
@@ -48,7 +46,6 @@ export interface IdentityView {
   lead?: number;
   reason?: string;
   brokenAttr?: string;
-  /** Recorded value and the live value, when they differ. */
   changed?: string;
   candidates: CandidateView[];
 }
@@ -70,7 +67,6 @@ export interface StepView {
   afterShot?: string;
   beforeShotError?: string;
   afterShotError?: string;
-  /** Why auto-heal did not run. Absent when the step was not sorted out of healing. */
   triage?: string;
   snapshot?: StepSnapshot;
 }

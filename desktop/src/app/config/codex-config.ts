@@ -1,16 +1,3 @@
-// Codex reads its MCP servers from ~/.codex/config.toml. `codex mcp add` cannot set a tool
-// timeout or an approval mode, so bao writes its own [mcp_servers.bao] table. bao owns command, args, env,
-// tool_timeout_sec, and default_tools_approval_mode in that table, and an
-// [mcp_servers.bao.env] sub-table. The edit replaces those, or appends the table, and leaves
-// every other line as it was, including the user's own keys in the table and the tool
-// approvals Codex saves in [mcp_servers.bao.tools.*].
-// A bao entry in any other TOML form is refused, not rewritten.
-
-/**
- * Codex gives up on a tool call after 60 s unless tool_timeout_sec says otherwise. A profile copy
- * and Chrome startup can take longer, a Running Chrome call waits for the helper to press Chrome's
- * Allow prompt, and wait_for_owner can wait up to 120 s.
- */
 export const CODEX_TOOL_TIMEOUT_SEC = 180;
 
 class CodexConfigError extends Error {
@@ -20,12 +7,6 @@ class CodexConfigError extends Error {
   }
 }
 
-/**
- * Codex asks before each call to a server's tools unless default_tools_approval_mode says
- * otherwise, and `codex exec` with approval_policy never refuses every call it would ask about.
- * "approve" covers bao's server only. A per-tool approval_mode in [mcp_servers.bao.tools.*]
- * still wins. This setting changes Codex's approval only, not Bao's human workflow steps.
- */
 export const CODEX_APPROVAL_MODE = "approve";
 
 export function codexOwnedSettings(command: string): Record<string, unknown> {
@@ -63,11 +44,9 @@ interface Edit {
   start: number;
   end: number;
   insert: string;
-  /** A removed table. The blank lines on both sides of it become one. */
   table: boolean;
 }
 
-/** config.toml text whose [mcp_servers.bao] runs command, with every key and sub-table bao does not own kept. */
 export function upsertCodexServer(text: string, command: string): string {
   const items = scan(text);
   const lines = ownedLines(command);
@@ -133,14 +112,11 @@ function isBao(key: readonly string[]): boolean {
 
 interface Item {
   kind: "table" | "key";
-  /** Offset of the line the header or key starts on. */
   start: number;
-  /** Offset just past the header line, or past the last line of the key's value. */
   end: number;
   key: string[];
 }
 
-/** Table headers and top-level keys in order. Strings, comments, and multi-line arrays are skipped. */
 function scan(text: string): Item[] {
   const items: Item[] = [];
   let i = 0;
@@ -208,7 +184,6 @@ function lineOf(text: string, offset: number): number {
   return text.slice(0, offset).split("\n").length;
 }
 
-/** The end of a table's last line that is not blank or a comment, so the next table keeps its leading comments. */
 function contentEnd(text: string, start: number, end: number): number {
   const headerEnd = Math.min(lineEnd(text, start) + 1, end);
   let cut = end;
@@ -261,7 +236,6 @@ function stringEnd(text: string, at: number): number {
   return fail();
 }
 
-/** Length of the key before "=", outside quotes. -1 when the line has no "=". */
 function keyLength(line: string): number {
   let quote = "";
   for (let j = 0; j < line.length; j++) {
@@ -298,7 +272,6 @@ function headerKey(line: string): string[] | undefined {
   return parseKey(line.slice(open, j));
 }
 
-/** A dotted key of bare, "basic", and 'literal' parts. */
 function parseKey(text: string): string[] | undefined {
   const parts: string[] = [];
   let i = 0;
