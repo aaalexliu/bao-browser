@@ -6,10 +6,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { baoAgentProfileDir } from "../../src/profiles/bao-profile";
 import { closeRetainedChrome, pidsForDataDir } from "../../src/launch";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 interface Result { isError?: boolean; content?: { text: string }[] }
@@ -62,9 +62,7 @@ function client(env: NodeJS.ProcessEnv) {
 }
 
 async function gone(profile: string): Promise<void> {
-  const deadline = Date.now() + scaledMs(20_000);
-  while (pidsForDataDir(profile).length && Date.now() < deadline) await delay(50);
-  assert.deepEqual(pidsForDataDir(profile), [], "Bao's Chrome exited");
+  await until("Bao's Chrome to exit", () => pidsForDataDir(profile).length === 0);
 }
 
 test("a process list over 1 MiB never breaks open, close, or finish_task, and an unreadable list never breaks close or finish_task", { timeout: scaledMs(180_000) }, async (t) => {

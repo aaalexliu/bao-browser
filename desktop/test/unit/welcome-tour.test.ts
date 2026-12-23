@@ -6,6 +6,7 @@ import test, { type TestContext } from "node:test";
 import type { Page } from "playwright";
 import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 async function openApp(t: TestContext, name: string): Promise<{ root: string; app: Awaited<ReturnType<typeof startApp>>; page: Page; url: string }> {
@@ -48,7 +49,7 @@ test("first open shows the welcome tour in place of Runs; Skip saves that and th
   await page.locator('#welcome-tour [data-tour="skip"]').click();
   await page.locator("#runs-welcome").waitFor();
   assert.equal(await page.locator("#welcome-tour").count(), 0);
-  await waitFor(() => app.library.settings().welcomeTour === "skipped");
+  await until("Skip to be saved", () => app.library.settings().welcomeTour === "skipped", 10_000);
   const waiting = page.locator("#runs-welcome");
   assert.match(await waiting.innerText(), /Waiting for your first run\s+Copy this prompt and paste it in your agent\. Its receipt shows up here\.\s+Use Bao to open example\.com and tell me the page title\.\s+Copy$/);
   await page.setViewportSize({ width: 1200, height: 800 });
@@ -111,7 +112,7 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
   assert.equal(await access.locator("p").innerText(), "Turn on Bao in System Settings, then come back here.");
   assert.match(await chrome.locator("p").innerText(), /^Finds your Chrome profiles/);
   assert.deepEqual(await orangeButtons(page), []);
-  await waitFor(async () => (await readFile(argsFile, "utf8").catch(() => "")).includes(`--permissions --guide --dock accessibility --from ${[allow.x, allow.y, allow.width, allow.height].join(",")}`));
+  await until("the guide to open", async () => (await readFile(argsFile, "utf8").catch(() => "")).includes(`--permissions --guide --dock accessibility --from ${[allow.x, allow.y, allow.width, allow.height].join(",")}`), 10_000);
 
   grants.accessibility = true;
   await access.getByText("✓ Allowed").waitFor({ timeout: scaledMs(10_000) });
@@ -187,12 +188,12 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   assert.ok((await span(shown)).top >= (await span(ownBox)).bottom, "the note is under your own box");
   await page.getByLabel("Or write your own").fill("use Bao to find my last Uber receipt!");
   await copyTask.click();
-  await waitFor(async () => await clipboard() === "Use Bao to find my last Uber receipt!");
+  await until("the prompt on the clipboard", async () => await clipboard() === "Use Bao to find my last Uber receipt!", 10_000);
 
   await next.click();
   await page.locator("#runs-welcome").waitFor();
   assert.equal(await page.locator("#welcome-tour").count(), 0);
-  await waitFor(() => app.library.settings().welcomeTour === "finished");
+  await until("Done to be saved", () => app.library.settings().welcomeTour === "finished", 10_000);
   await page.reload();
   const waiting = page.locator("#runs-welcome");
   await waiting.waitFor();
@@ -200,7 +201,7 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   assert.match(await waiting.innerText(), /Waiting for your first run\s+Paste the prompt in your agent\. Its receipt shows up here\.\s+Use Bao to find my last Uber receipt!\s+Copy again/, "Runs shows the prompt copied last, after a reload too");
   await page.evaluate(() => navigator.clipboard.writeText("something else"));
   await waiting.getByRole("button", { name: "Copy again" }).click();
-  await waitFor(async () => await clipboard() === "Use Bao to find my last Uber receipt!");
+  await until("the prompt on the clipboard", async () => await clipboard() === "Use Bao to find my last Uber receipt!", 10_000);
 
   app.library.saveRun({ id: "first-run", workflowId: "agent-browser", status: "passed", at: 1, steps: [] });
   await page.locator("#run-receipt").waitFor({ timeout: scaledMs(10_000) });
@@ -280,11 +281,3 @@ test("the tour has no sidebar, and its buttons and dots stay in one place on eve
   assert.equal(await page.locator("#rail").isVisible(), true);
   assert.deepEqual(await page.evaluate(() => (window as unknown as { views: string[] }).views), ["tour", "app"], "the page tells Bao's window when the tour starts and ends");
 });
-
-async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
-  const end = Date.now() + scaledMs(10_000);
-  while (!(await check())) {
-    if (Date.now() > end) throw new Error("timed out");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}

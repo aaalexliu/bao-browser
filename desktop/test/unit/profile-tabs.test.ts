@@ -21,6 +21,8 @@ import { profileQuestionResult } from "../../src/mcp/tool-card";
 import { getRun } from "../../src/mcp/catalog";
 import { testChromium } from "../../src/test-browser.js";
 import { Library } from "../../src/v1/store";
+import { trapPort } from "../support/trap-port";
+import { inTime, until } from "../support/wait";
 
 const secret = "secret-oauth-code";
 
@@ -256,11 +258,9 @@ test("a hermetic run does not connect even when a port file names a listener", a
   const prior = process.env.BAO_LANE;
   process.env.BAO_LANE = "hermetic";
   try {
-    await writeFile(path.join(root, "DevToolsActivePort"), "9333\n/devtools/browser/fixture\n");
-    const started = Date.now();
+    await writeFile(path.join(root, "DevToolsActivePort"), `${await trapPort()}\n/devtools/browser/fixture\n`);
     const listing = await readListeningProfileTabs(root);
     assert.equal(listing.unread, "remote debugging is off");
-    assert.ok(Date.now() - started < 500, "a connect to the port file would take seconds");
   } finally {
     if (prior === undefined) delete process.env.BAO_LANE;
     else process.env.BAO_LANE = prior;
@@ -280,11 +280,9 @@ test("a vanished listener is unread and does not start a debugging hold", async 
     process.env.BAO_CHROME_HOLD_FIXTURE = JSON.stringify({
       port: 1, browserPath: "/devtools/browser/gone", chromePid: process.pid, executable: process.execPath,
     });
-    const started = Date.now();
-    const listing = await listProfileTabs(root, ["Default"]);
+    const listing = await inTime("a listing that does not wait for Chrome to open", listProfileTabs(root, ["Default"]), 8_000);
     assert.equal(listing.unread, "remote debugging is off");
     assert.equal(listing.byDirectory.Default, undefined);
-    assert.ok(Date.now() - started < 8_000, "a vanished listener must not wait for Chrome to be opened");
     await assert.rejects(readFile(path.join(holdDir(root), "hold.json"), "utf8"));
     await assert.rejects(readFile(path.join(holdDir(root), "starting.json"), "utf8"));
   } finally {
@@ -473,24 +471,14 @@ async function stopHold(dir: string): Promise<void> {
 }
 
 async function waitForHost(cdp: Awaited<ReturnType<typeof connectCdp>>, host: string): Promise<void> {
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
+  await until(`fixture page ${host}`, async () => {
     const { targetInfos } = await cdp.send<{ targetInfos: { url?: string }[] }>("Target.getTargets", {}, undefined, 2000);
-    if (targetInfos.some((target) => target.url?.includes(`${host}:`))) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error(`fixture page ${host} did not appear`);
+    return targetInfos.some((target) => target.url?.includes(`${host}:`));
+  }, 5_000);
 }
 
-async function waitForEndpoint(file: string) {
-  const deadline = Date.now() + 15_000;
-  let last: unknown;
-  while (Date.now() < deadline) {
-    try { return await readDevToolsActivePort(file); }
-    catch (error) { last = error; }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw last instanceof Error ? last : new Error("fixture Chrome did not write DevToolsActivePort");
+function waitForEndpoint(file: string) {
+  return until(`fixture Chrome to write ${file}`, () => readDevToolsActivePort(file).catch(() => undefined), 15_000);
 }
 
 test("the opening call's profile and reason are on the run and in get_run", async () => {
@@ -737,19 +725,11 @@ async function writeProfileSession(root: string, profile: string, children: Chil
 }
 
 async function waitForSavedUrl(dir: string, url: string): Promise<void> {
-  const deadline = Date.now() + 8_000;
-  let last = "no session file";
-  while (Date.now() < deadline) {
+  await until(`Chrome to write ${url} to ${dir}`, async () => {
     const names = await readdir(dir).catch(() => []);
     const session = names.filter((name) => name.startsWith("Session_")).sort().at(-1);
-    if (session) {
-      const open = openTabsFromSnss(await readFile(path.join(dir, session)));
-      last = open ? open.map((tab) => tab.url).join(" ") : "unreadable session file";
-      if (open?.some((tab) => tab.url === url)) return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`Chrome did not write ${url} to ${dir}: ${last}`);
+    return session && openTabsFromSnss(await readFile(path.join(dir, session)))?.some((tab) => tab.url === url);
+  }, 8_000);
 }
 
 function stopBrowser(child: ChildProcess): void {

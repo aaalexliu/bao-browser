@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 const MACOS = path.join(process.cwd(), "desktop/packaging/macos");
@@ -223,7 +224,7 @@ test("in a certificate build, bao-mcp answers as Bao and passes on exit codes an
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => { out += chunk.toString("utf8"); });
     const exited = once(child, "exit");
-    while (out.split("\n").length < 3) await new Promise((resolve) => setTimeout(resolve, 20));
+    await until("the server to say it started", () => out.split("\n").length >= 3);
     const started = JSON.parse(out.split("\n")[0]!) as { launcher: number };
     process.kill(started.launcher, "SIGTERM");
     const [code] = await exited as [number | null];

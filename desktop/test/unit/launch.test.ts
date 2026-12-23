@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ACCOUNT_CHROME_MAC, ChromeMissing, LAUNCH_SERVICES_RESTART, LINUX_CHROME, accountLaunchArgs, assertChromeProfileAvailable, assessOwnedCommand, discardRestoredTabs, guiChromeBrowserPid, guiChromeLaunchArgs, killCommandToken, killStalledProfile, launchServicesStalled, ownedChromeLaunchArgs, ownedChromeStalled, pidsForDataDir, pinTestBrowser, readOwnedCommand, resolveNormalChrome, stopOwnedChrome, testLaneBrowser, testLaneKeychainArgs, testLaneMediaArgs } from "../../src/launch";
+import { holds, until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 const processes = require("node:child_process") as typeof import("node:child_process");
@@ -38,20 +39,10 @@ test("a LaunchServices marker is a stall only when that profile's Chrome is stop
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "--", "chrome", `--user-data-dir=${profile}`], { stdio: "ignore" });
   try {
     await once(child, "spawn");
-    let listed = false;
-    for (let i = 0; i < 40 && !listed; i++) {
-      listed = pidsForDataDir(profile).includes(child.pid!);
-      if (!listed) await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    assert.ok(listed, "the running process is listed by its profile");
+    await until("the running process to be listed by its profile", () => pidsForDataDir(profile).includes(child.pid!));
     assert.equal(ownedChromeStalled(marker, profile), false, "a running Chrome keeps the exit detail");
     process.kill(child.pid!, "SIGSTOP");
-    let stat = "";
-    for (let i = 0; i < 40 && !stat.startsWith("T"); i++) {
-      stat = spawnSync("ps", ["-o", "stat=", "-p", String(child.pid)], { encoding: "utf8" }).stdout.trim();
-      if (!stat.startsWith("T")) await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    assert.ok(stat.startsWith("T"), "ps reports the process stopped");
+    await until("ps to report the process stopped", () => spawnSync("ps", ["-o", "stat=", "-p", String(child.pid)], { encoding: "utf8" }).stdout.trim().startsWith("T"));
     assert.equal(ownedChromeStalled(marker, profile), true);
     assert.equal(ownedChromeStalled("", profile), false, "a stopped Chrome without the marker is not this stall");
   } finally {
@@ -66,12 +57,7 @@ test("a stopped Chrome for the owned profile is killed", async () => {
   try {
     await once(child, "spawn");
     process.kill(child.pid!, "SIGSTOP");
-    let listed: number[] = [];
-    for (let i = 0; i < 20 && !listed.includes(child.pid!); i++) {
-      listed = pidsForDataDir(profile);
-      if (!listed.includes(child.pid!)) await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    assert.ok(listed.includes(child.pid!), "the stopped process is listed by its profile");
+    await until("the stopped process to be listed by its profile", () => pidsForDataDir(profile).includes(child.pid!));
     killStalledProfile(profile);
     await once(child, "exit");
     assert.equal(child.signalCode, "SIGKILL");
@@ -248,9 +234,7 @@ test("GUI profile preflight refuses an existing owner without terminating it", a
   });
   await once(owner, "message");
   assert.throws(() => assertChromeProfileAvailable(profile), /Chrome profile already open/);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(owner.exitCode, null);
-  assert.equal(owner.signalCode, null);
+  await holds("the owner's process keeps running", () => owner.exitCode === null && owner.signalCode === null, 50);
   assert.doesNotThrow(() => process.kill(owner.pid!, 0));
   assert.doesNotThrow(() => assertChromeProfileAvailable(`${profile}-unused`));
 });

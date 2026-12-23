@@ -20,6 +20,7 @@ import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browse
 import { browserToolResult } from "../../src/mcp/tool-card";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
 
@@ -67,11 +68,7 @@ test("Bao imports one site's cookies and localStorage and keeps its renewed logi
       const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId: targetInfos.find((target) => target.type === "page")!.targetId, flatten: true });
       const evaluate = async <T>(expression: string) => (await cdp.send<{ result: { value: T } }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId)).result.value;
       await cdp.send("Page.navigate", { url: site }, sessionId);
-      const deadline = Date.now() + scaledMs(5000);
-      while (await evaluate("document.querySelector('h1')?.textContent") !== "Signed in") {
-        if (Date.now() >= deadline) throw new Error("site did not receive the imported login");
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
+      await until("the site to receive the imported login", async () => await evaluate("document.querySelector('h1')?.textContent") === "Signed in", 5_000);
       return { cdp, evaluate, sessionId };
     };
     assert.deepEqual((await readLocalStorage(path.join(sourceRoot, "Default"), [site, "https://storage.test"])).sort((a, b) => a.origin.localeCompare(b.origin)), [

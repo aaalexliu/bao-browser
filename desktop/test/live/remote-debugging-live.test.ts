@@ -7,7 +7,7 @@ import test from "node:test";
 import { chromeHelper, closeInspectTab, openInspect } from "../../src/cdp-live/ax";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { setRemoteDebugging } from "../../src/cdp-live/remote-debugging";
-import { scaledMs } from "../runtime";
+import { until } from "../support/wait";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const enabled = process.env.BAO_REMOTE_DEBUGGING_LIVE === "1";
@@ -78,12 +78,6 @@ test("throwaway Chrome remote debugging turns on and off by pid with a decoy", {
   }
 });
 
-async function waitForPid(dir: string): Promise<number> {
-  const deadline = Date.now() + scaledMs(20_000);
-  for (;;) {
-    const pids = browserPids(await ps(), dir);
-    if (pids[0]) return pids[0];
-    if (Date.now() > deadline) throw new Error(`Chrome did not start for ${dir}`);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
+function waitForPid(dir: string): Promise<number> {
+  return until(`Chrome to start for ${dir}`, async () => browserPids(await ps(), dir)[0]);
 }

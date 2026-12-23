@@ -7,6 +7,7 @@ import ts from "typescript";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp-live/socket";
 import { launchOwnedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
+import { holds } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 pinTestBrowser();
@@ -49,8 +50,7 @@ test("retaining the endpoint keeps Chrome alive after its control socket disconn
     void chrome.closed.then(() => { closed = true; });
     chrome.keepOpen();
     chrome.keepOpen();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(closed, false);
+    await holds("Chrome stays up after its control socket closes", () => !closed, 100);
     assert.equal(chrome.isClosed(), false);
     assert.ok(pidsForDataDir(userDataDir).length > 0);
     await chrome.close();

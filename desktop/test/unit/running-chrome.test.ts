@@ -12,6 +12,7 @@ import { openRunningChrome, RUNNING_CHROME_EXTENSION_OFF, RUNNING_CHROME_NEEDS_A
 import { pinTestBrowser } from "../../src/launch";
 import { Library } from "../../src/v1/store";
 import { ownerChrome, stripWhen, type Strip } from "../support/owner-chrome";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
 
@@ -90,11 +91,11 @@ test("Bao's tabs open in the background in one collapsed Bao group, and only the
   assert.equal(active(strip)?.id, chrome.ownerTabId);
   assert.equal(group(strip)?.collapsed, true);
   const leased = async () => (await cdp.send<Targets>("Target.getTargets")).targetInfos.map((target) => target.url).sort();
-  for (let tries = 0; tries < 50 && !(await leased()).some((url) => url.endsWith("/popup")); tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+  await until("the popup to join Bao's tabs", async () => (await leased()).some((url) => url.endsWith("/popup")));
   assert.deepEqual(await leased(), ["about:blank", `${chrome.base}/popup`, `${chrome.base}/task`]);
 
   await chrome.inWorker(`chrome.tabs.ungroup(${blankTab}).then(() => undefined)`);
-  for (let tries = 0; tries < 50 && (await leased()).includes("about:blank"); tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+  await until("the ungrouped tab to leave Bao's tabs", async () => !(await leased()).includes("about:blank"));
   assert.deepEqual(await leased(), [`${chrome.base}/popup`, `${chrome.base}/task`]);
 
   await cdp.send("Bao.closeTabs");

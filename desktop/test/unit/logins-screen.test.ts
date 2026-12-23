@@ -6,6 +6,7 @@ import { startApp } from "../../src/app/server";
 import type { PublicImportResult } from "../../src/login-import/types";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 import { testChromium } from "../../src/test-browser";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 test("Logins shows Show profiles, Import and Re-check answers that arrive after a state poll", { timeout: scaledMs(60_000) }, async (t) => {
@@ -23,7 +24,7 @@ test("Logins shows Show profiles, Import and Re-check answers that arrive after 
     page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/state") statePolls += 1; });
     async function afterAPollRedraws(): Promise<void> {
       const polled = statePolls;
-      while (statePolls < polled + 2) await new Promise((resolve) => setTimeout(resolve, 20));
+      await until("two more state polls", () => statePolls >= polled + 2);
     }
     const profile = { directory: "Default", name: "First profile", email: "", avatarDataUrl: null, avatarColor: null, matching: 1, expired: 0, botManager: 0, willImport: 1, localStorageItems: 0, indexedDbOrigins: 0, cookieDb: "network" };
     const report: PublicImportResult = {

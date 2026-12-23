@@ -9,7 +9,7 @@ import test from "node:test";
 
 const mac = path.resolve("desktop/packaging/macos");
 
-test("reopen recovers a crashed window's server without killing other listeners", { skip: process.platform !== "darwin" }, async () => {
+test("reopen recovers a crashed window's server without killing other listeners", { skip: process.platform !== "darwin", timeout: 60_000 }, async () => {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "bao-recovery-")));
   const children = [];
   let unrelated;
@@ -89,10 +89,8 @@ test("reopen recovers a crashed window's server without killing other listeners"
     unrelated = undefined;
 
     const first = run({ BAO_TEST_PAUSE: "1" });
-    const deadline = Date.now() + 10000;
-    while ((!first.out().includes("window\n") || !/server \d+/.test(first.out())) && Date.now() < deadline && first.child.exitCode === null) {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
+    const started = () => first.out().includes("window\n") && /server \d+/.test(first.out());
+    while (!started() && first.child.exitCode === null) await Promise.race([once(first.child.stdout, "data"), first.done]);
     assert.match(first.out(), /window\n/, first.err());
     orphan = Number(first.out().match(/server (\d+)/)?.[1]);
     assert.ok(orphan > 0);
