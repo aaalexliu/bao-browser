@@ -20,7 +20,7 @@ Run one root `npm ci` in every new worktree, detached and throwaway ones include
 
 On the Mac, run `.agents/verify` and the test files you work on. `npm run test:focused -- <file> ...` compiles with `tsc -p tsconfig.desktop.json`, then `desktop/test/run-v1.mjs` runs only the named files from `desktop/test/unit`. A non-zero exit fails this pass. The runner drops `CI`, the vendor model keys, and every inherited name that starts with `BAO` except `BAO_TEST_TIME_SCALE`. The suite does not request public hosts. Tests that may reach public hosts are in `desktop/test/live`. They run only through `desktop/test/run-live.mjs`, which sets `BAO_LIVE_TESTS=1`. `desktop/test/README.md` describes both runners.
 
-CI runs the rest. Every PR gets the static gates and the tests in `test/essential.json`. The `full-suite` label runs all of `desktop/test/unit`. Read that run on the PR's head; do not run the full suite on the Mac. `docs/TESTING.md` says when to add the label. Tests that need macOS skip in CI, so name their files in a focused run when you change what they cover.
+CI runs the rest. Every PR gets the static gates and the tests in `test/essential.json`. The `full-suite` label runs all of `desktop/test/unit` on Linux, and the files that check for macOS on a GitHub Mac. Read that run on the PR's head; do not run the full suite on the Mac. `docs/TESTING.md` says when to add the label. The PR checks without the label run on Linux, where tests that need macOS skip, so add it when you change what those tests cover.
 
 The old root extension and `npm test` entry point are retired. Current test commands are in `docs/TESTING.md`.
 
