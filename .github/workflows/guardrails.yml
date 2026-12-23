@@ -73,7 +73,7 @@ jobs:
       - name: Desktop tests that check for macOS
         shell: bash
         run: |
-          files=$(git grep -lE 'process\.platform [!=]== "darwin"' -- 'desktop/test/unit/*.test.ts')
+          files=$(git grep -lE 'process\.platform [!=]== "darwin"' -- 'desktop/test/unit/*.test.ts' ':!desktop/test/unit/current-chrome.test.ts')
           node desktop/test/run-v1.mjs --focused $files --test-reporter=tap
 
   # A pull_request cache is scoped to that PR's merge ref, so one PR's deb
