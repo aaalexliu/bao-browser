@@ -45,6 +45,7 @@ How to run them is in [Desktop tests](../README.md). This page says why some of 
 - A Settings window on macOS 27.2 in a 1440 by 900 screen is 740 by 624 at x 350, and its sidebar ends at x 582 ([ALE-552](https://linear.app/aaalexliu/issue/ALE-552)).
 - A grant check puts Bao in the Settings list, so it comes before the pane opens. macOS's own prompt would open beside the pane, and the pane would cover it.
 - In an `.icns` file, `ic10` is the 1024 px picture and `ic07` the 128 px one Finder lists use.
+- On GitHub's slow Mac, `ps` can read a renderer that is starting at a low priority once, up to 0.2 s. One that Chrome puts in the background drops to 4 and stays there, so only a low priority that lasts fails `agent-chrome-priority.test.ts`.
 - In `open`, `-n` starts a new instance, `-g` keeps it in the background and `-b` names the app by bundle id.
 - The installer refuses an Intel Mac, and CI's Mac is one, so the installer tests load `force-apple-silicon.cjs`. The app they install is shell scripts, which run on either.
 
