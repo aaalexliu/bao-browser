@@ -36,10 +36,11 @@ int bao_note_responsible(void);
 int bao_run_helper(const char *self, int argc, char *argv[]);
 
 /* bao --permissions [--owned] [--check] [--seam denied|allowed] [--dock accessibility|chrome]
- * [--guide] [--appearance light|dark]
+ * [--guide] [--from x,y,w,h] [--appearance light|dark]
  * The copy that answers for itself shows the permission window, or prints a
  * line and exits 0 when this process has no window server. --guide (with --dock)
- * shows only the pane and the drag guide, for the window's welcome tour. */
+ * shows only the pane and the drag guide, for the window's welcome tour. --from is the
+ * Allow button Bao's icon flies from, in points from the top left of Bao's window. */
 int bao_permissions_main(const char *self, int argc, char *argv[]);
 
 #endif

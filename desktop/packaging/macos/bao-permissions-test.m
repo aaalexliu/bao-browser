@@ -9,7 +9,12 @@
  *                                   check), "prompt" (macOS's prompt) or "open URL". Nothing reaches
  *                                   macOS: this file stands in for both calls and for openURL.
  *   bao-permissions-test place X Y W H   prints where the guide card goes over a System Settings window with
- *                                   that frame (Cocoa screen points), as "x y w h". */
+ *                                   that frame (Cocoa screen points), as "x y w h".
+ *   bao-permissions-test fly motion|reduce   presses the tour's Allow with a Bao and a System Settings window on
+ *                                   screen, and prints each place Bao's icon had in front of the card as "icon <middle x> <middle y> <size>",
+ *                                   then "card <text alpha> <x> <y> <w> <h>", all in Cocoa screen points, half a second after it
+ *                                   landed. No card line means the guide quit. Both windows,
+ *                                   and the Reduce Motion setting, are this file's stand-ins. */
 #import "bao-permissions.m"
 #import <objc/runtime.h>
 
@@ -26,6 +31,22 @@ Boolean AXIsProcessTrustedWithOptions(CFDictionaryRef options) {
   [asked addObject:prompt ? @"prompt" : @"check"];
   return false;
 }
+
+static BOOL windowsStandIn;
+
+CFArrayRef CGWindowListCopyWindowInfo(CGWindowListOption option, CGWindowID relativeTo) {
+  (void)option;
+  (void)relativeTo;
+  NSDictionary *(^window)(NSString *, int, int, int, int) = ^(NSString *owner, int x, int y, int w, int h) {
+    return @{(__bridge NSString *)kCGWindowOwnerName: owner, (__bridge NSString *)kCGWindowOwnerPID: @1,
+             (__bridge NSString *)kCGWindowBounds: @{@"X": @(x), @"Y": @(y), @"Width": @(w), @"Height": @(h)}};
+  };
+  NSArray *windows = windowsStandIn ? @[window(@"System Settings", 350, 90, 740, 624), window(@"Bao", 360, 54, 720, 700)] : @[];
+  return CFBridgingRetain(windows);
+}
+
+static BOOL yes(id self, SEL cmd) { (void)self; (void)cmd; return YES; }
+static BOOL no(id self, SEL cmd) { (void)self; (void)cmd; return NO; }
 
 @interface NSWorkspace (BaoOpenProbe)
 - (BOOL)bao_openURL:(NSURL *)url;
@@ -79,9 +100,43 @@ int main(int argc, char *argv[]) {
       tour.appPath = @"/Applications/Bao.app";
       tour.guideOnly = YES;
       tour.dock = 1;
-      [tour openGuide];
+      [tour openGuideFrom:NSZeroRect];
       [tour.guide close];
       for (NSString *line in asked) printf("%s\n", line.UTF8String);
+    }
+    return 0;
+  }
+  if (argc > 2 && strcmp(argv[1], "fly") == 0) {
+    @autoreleasepool {
+      windowsStandIn = YES;
+      method_exchangeImplementations(
+        class_getInstanceMethod(NSWorkspace.class, @selector(openURL:)),
+        class_getInstanceMethod(NSWorkspace.class, @selector(bao_openURL:)));
+      method_setImplementation(class_getInstanceMethod(NSWorkspace.class, @selector(accessibilityDisplayShouldReduceMotion)),
+                               strcmp(argv[2], "reduce") == 0 ? (IMP)yes : (IMP)no);
+      BaoPermissions *tour = [BaoPermissions new];
+      tour.appPath = @"/Applications/Bao.app";
+      tour.guideOnly = YES;
+      tour.dock = 1;
+      NSApplication.sharedApplication.delegate = tour;
+      [tour openGuideFrom:NSMakeRect(594, 232, 76, 32)];
+      __block NSRect last = NSZeroRect;
+      __block NSDate *landed = nil;
+      [NSTimer scheduledTimerWithTimeInterval:0.005 repeats:YES block:^(NSTimer *timer) {
+        (void)timer;
+        [tour refreshGuide:NO];
+        NSArray<NSNumber *> *front = [NSWindow windowNumbersWithOptions:0];
+        BOOL seen = tour.flyer.visible && [front indexOfObject:@(tour.flyer.windowNumber)] < [front indexOfObject:@(tour.guide.windowNumber)];
+        NSRect icon = seen ? NSInsetRect(tour.flyer.frame, kFlyingShadow, kFlyingShadow) : last;
+        if (!NSEqualRects(icon, last)) printf("icon %.1f %.1f %.1f\n", NSMidX(icon), NSMidY(icon), NSWidth(icon));
+        last = icon;
+        if (!landed && !tour.flight && tour.guide.visible) landed = NSDate.date;
+        if (!landed || landed.timeIntervalSinceNow > -0.5) return;
+        NSRect card = tour.guide.frame;
+        printf("card %g %g %g %g %g\n", ((BaoGuideView *)tour.guide.contentView).textAlpha, NSMinX(card), NSMinY(card), NSWidth(card), NSHeight(card));
+        exit(0);
+      }];
+      [NSApp run];
     }
     return 0;
   }
@@ -109,6 +164,6 @@ int main(int argc, char *argv[]) {
     }
     return 0;
   }
-  BaoPermissionsOpts opts = {0, 1, 0, 0, NULL, 0};
+  BaoPermissionsOpts opts = {0, 1, 0, 0, NULL, 0, NULL};
   return bao_permissions_show(&opts);
 }

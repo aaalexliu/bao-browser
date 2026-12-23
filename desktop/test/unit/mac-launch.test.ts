@@ -37,7 +37,9 @@ test("node discovery and the single-instance lock", { skip: macCompileSkip() }, 
 });
 
 test("the launcher recovers an orphan server and preserves unrelated listeners", { skip: launcherSkip() }, () => {
-  execFileSync(process.execPath, ["--test", "desktop/test/native-recovery.test.mjs"], { stdio: "inherit", timeout: scaledMs(30_000) });
+  const { NODE_TEST_CONTEXT: _outer, ...env } = process.env;
+  const out = execFileSync(process.execPath, ["--test", "desktop/test/native-recovery.test.mjs"], { env, encoding: "utf8", timeout: scaledMs(30_000) });
+  assert.match(out, /pass 1\b/);
 });
 
 function launcherSkip(): string | false {
@@ -119,6 +121,36 @@ test("the guide card sits in System Settings' right pane along its bottom, clear
     assert.ok(card.right - card.left >= 440, `the card is narrower than the list: ${JSON.stringify(card)}`);
     const narrow = place(100, 100, 500, 400);
     assert.ok(narrow.left >= 100 && narrow.right <= 600 && narrow.right - narrow.left >= 440, JSON.stringify(narrow));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("after the tour's Allow, Bao's icon flies from the button to its place in the guide card, and with Reduce Motion on the card shows with no flight", { skip: launcherSkip() }, () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-perm-fly-")));
+  try {
+    const bin = path.join(root, "bao-permissions-test");
+    execFileSync("cc", [
+      "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
+      "-framework", "Foundation", "-framework", "AppKit", "-framework", "ApplicationServices",
+      path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
+    ], { stdio: "inherit", timeout: scaledMs(60_000) });
+    const press = (setting: string) => {
+      const lines = execFileSync(bin, ["fly", setting], { encoding: "utf8", timeout: scaledMs(20_000) }).trim().split("\n").map((line) => line.split(" "));
+      const [textAlpha, left, bottom] = lines.at(-1)!.slice(1).map(Number);
+      return { icons: lines.slice(0, -1).map((line) => line.slice(1).map(Number)), card: { textAlpha, left: left!, bottom: bottom! } };
+    };
+    const { icons, card } = press("motion");
+    const [start, end] = [icons[0]!, icons.at(-1)!];
+    assert.ok(icons.length >= 5, `the icon moved in ${icons.length} places`);
+    const settingsLeft = 350, baoLeft = 360;
+    assert.deepEqual([start[0], start[2]], [baoLeft + 594 + 38, 48], "it takes off from the middle of Allow, at 48 points");
+    assert.ok(Math.abs(end[0]! - (card.left + 16 + 12 + 15)) <= 3 && Math.abs(end[1]! - (card.bottom + 16 + 22)) <= 3, `it lands on the card's icon: ${end.join(" ")} on ${JSON.stringify(card)}`);
+    assert.ok(Math.abs(end[2]! - 30) <= 1, `it lands at the card's icon size: ${end[2]}`);
+    assert.ok(card.left > settingsLeft && card.textAlpha === 1, JSON.stringify(card));
+
+    const reduced = press("reduce");
+    assert.deepEqual(reduced, { icons: [], card });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

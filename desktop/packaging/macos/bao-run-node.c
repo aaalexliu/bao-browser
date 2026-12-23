@@ -147,7 +147,7 @@ int bao_permissions_main(const char *self, int argc, char *argv[]) {
     args[n] = NULL;
     return spawn_and_wait(self, args, 1);
   }
-  BaoPermissionsOpts opts = {0, 0, 0, 0, NULL, 0};
+  BaoPermissionsOpts opts = {0, 0, 0, 0, NULL, 0, NULL};
   for (int i = 2; i < argc; i++) {
     if (strcmp(argv[i], "--check") == 0) opts.check = 1;
     else if (strcmp(argv[i], "--seam") == 0 && i + 1 < argc) {
@@ -160,6 +160,8 @@ int bao_permissions_main(const char *self, int argc, char *argv[]) {
       opts.appearance = strcmp(argv[++i], "dark") == 0 ? 2 : 1;
     } else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) {
       opts.shot = argv[++i];
+    } else if (strcmp(argv[i], "--from") == 0 && i + 1 < argc) {
+      opts.from = argv[++i];
     }
   }
   return bao_permissions_show(&opts);

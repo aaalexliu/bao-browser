@@ -424,7 +424,8 @@ function bindTour(): void {
     button.onclick = async () => {
       const grant = button.dataset.tourAllow as MacGrant;
       tourAsked.add(grant);
-      await fetch("/api/mac-permissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grant }) }).catch(() => undefined);
+      const { x, y, width, height } = button.getBoundingClientRect();
+      await fetch("/api/mac-permissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grant, from: [x, y, width, height] }) }).catch(() => undefined);
       render();
     };
   });
