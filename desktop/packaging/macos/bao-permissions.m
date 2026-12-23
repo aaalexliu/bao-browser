@@ -457,12 +457,10 @@ static void drawBaoIcon(NSString *appPath, NSRect rect) {
 }
 - (void)flyFor:(NSTimeInterval)seconds {
   BaoGuideView *view = (BaoGuideView *)self.guide.contentView;
-  if (seconds < kFlightSeconds) {
-    NSRect target = [self.guide convertRectToScreen:[view convertRect:[view iconRect] toView:nil]];
-    NSRect icon = flightRect(self.takeoff, target, seconds / kFlightSeconds);
-    [self.flyer setFrame:NSInsetRect(icon, -kFlyingShadow, -kFlyingShadow) display:YES];
-    return;
-  }
+  NSRect target = [self.guide convertRectToScreen:[view convertRect:[view iconRect] toView:nil]];
+  NSRect icon = flightRect(self.takeoff, target, seconds / kFlightSeconds);
+  [self.flyer setFrame:NSInsetRect(icon, -kFlyingShadow, -kFlyingShadow) display:YES];
+  if (seconds < kFlightSeconds) return;
   view.iconAway = NO;
   view.textAlpha = MIN(1, (seconds - kFlightSeconds) / kTextFadeSeconds);
   [view display];

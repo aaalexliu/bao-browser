@@ -11,10 +11,10 @@
  *   bao-permissions-test place X Y W H   prints where the guide card goes over a System Settings window with
  *                                   that frame (Cocoa screen points), as "x y w h".
  *   bao-permissions-test fly motion|reduce   presses the tour's Allow with a Bao and a System Settings window on
- *                                   screen, and prints each place Bao's icon had in front of the card as "icon <middle x> <middle y> <size>",
- *                                   then "card <text alpha> <x> <y> <w> <h>", all in Cocoa screen points, half a second after it
- *                                   landed. No card line means the guide quit. Both windows,
- *                                   and the Reduce Motion setting, are this file's stand-ins. */
+ *                                   screen, and prints each place Bao's icon moves to as "icon <middle x> <middle y>
+ *                                   <size> <card's text alpha> <clear|behind the card>", then "card <text alpha> <x> <y>
+ *                                   <w> <h>" half a second after it landed, all in Cocoa screen points. No card line means
+ *                                   the guide quit. Both windows, and the Reduce Motion setting, are stand-ins. */
 #import "bao-permissions.m"
 #import <objc/runtime.h>
 
@@ -56,6 +56,19 @@ static BOOL no(id self, SEL cmd) { (void)self; (void)cmd; return NO; }
 - (BOOL)bao_openURL:(NSURL *)url {
   [asked addObject:[@"open " stringByAppendingString:url.absoluteString]];
   return YES;
+}
+@end
+
+static void (^windowMoved)(NSWindow *);
+
+@interface NSWindow (BaoMoveProbe)
+- (void)bao_setFrame:(NSRect)frame display:(BOOL)display;
+@end
+
+@implementation NSWindow (BaoMoveProbe)
+- (void)bao_setFrame:(NSRect)frame display:(BOOL)display {
+  [self bao_setFrame:frame display:display];
+  if (windowMoved) windowMoved(self);
 }
 @end
 
@@ -119,17 +132,23 @@ int main(int argc, char *argv[]) {
       tour.guideOnly = YES;
       tour.dock = 1;
       NSApplication.sharedApplication.delegate = tour;
+      method_exchangeImplementations(
+        class_getInstanceMethod(NSWindow.class, @selector(setFrame:display:)),
+        class_getInstanceMethod(NSWindow.class, @selector(bao_setFrame:display:)));
       [tour openGuideFrom:NSMakeRect(594, 232, 76, 32)];
       __block NSRect last = NSZeroRect;
       __block NSDate *landed = nil;
+      windowMoved = ^(NSWindow *window) {
+        NSRect icon = NSInsetRect(tour.flyer.frame, kFlyingShadow, kFlyingShadow);
+        if (window != tour.flyer || NSEqualRects(icon, last)) return;
+        last = icon;
+        NSArray<NSNumber *> *front = [NSWindow windowNumbersWithOptions:0];
+        BOOL behind = window.visible && [front indexOfObject:@(window.windowNumber)] > [front indexOfObject:@(tour.guide.windowNumber)];
+        printf("icon %.1f %.1f %.1f %g %s\n", NSMidX(icon), NSMidY(icon), NSWidth(icon), ((BaoGuideView *)tour.guide.contentView).textAlpha, behind ? "behind" : "clear");
+      };
       [NSTimer scheduledTimerWithTimeInterval:0.005 repeats:YES block:^(NSTimer *timer) {
         (void)timer;
         [tour refreshGuide:NO];
-        NSArray<NSNumber *> *front = [NSWindow windowNumbersWithOptions:0];
-        BOOL seen = tour.flyer.visible && [front indexOfObject:@(tour.flyer.windowNumber)] < [front indexOfObject:@(tour.guide.windowNumber)];
-        NSRect icon = seen ? NSInsetRect(tour.flyer.frame, kFlyingShadow, kFlyingShadow) : last;
-        if (!NSEqualRects(icon, last)) printf("icon %.1f %.1f %.1f\n", NSMidX(icon), NSMidY(icon), NSWidth(icon));
-        last = icon;
         if (!landed && !tour.flight && tour.guide.visible) landed = NSDate.date;
         if (!landed || landed.timeIntervalSinceNow > -0.5) return;
         NSRect card = tour.guide.frame;

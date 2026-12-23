@@ -138,16 +138,15 @@ test("after the tour's Allow, Bao's icon flies from the button to its place in t
     const press = (setting: string) => {
       const lines = execFileSync(bin, ["fly", setting], { encoding: "utf8", timeout: scaledMs(20_000) }).trim().split("\n").map((line) => line.split(" "));
       const [textAlpha, left, bottom] = lines.at(-1)!.slice(1).map(Number);
-      return { icons: lines.slice(0, -1).map((line) => line.slice(1).map(Number)), card: { textAlpha, left: left!, bottom: bottom! } };
+      return { icons: lines.slice(0, -1), card: { textAlpha, left: left!, bottom: bottom! } };
     };
     const { icons, card } = press("motion");
-    const [start, end] = [icons[0]!, icons.at(-1)!];
-    assert.ok(icons.length >= 5, `the icon moved in ${icons.length} places`);
-    const settingsLeft = 350, baoLeft = 360;
-    assert.deepEqual([start[0], start[2]], [baoLeft + 594 + 38, 48], "it takes off from the middle of Allow, at 48 points");
-    assert.ok(Math.abs(end[0]! - (card.left + 16 + 12 + 15)) <= 3 && Math.abs(end[1]! - (card.bottom + 16 + 22)) <= 3, `it lands on the card's icon: ${end.join(" ")} on ${JSON.stringify(card)}`);
-    assert.ok(Math.abs(end[2]! - 30) <= 1, `it lands at the card's icon size: ${end[2]}`);
-    assert.ok(card.left > settingsLeft && card.textAlpha === 1, JSON.stringify(card));
+    assert.deepEqual([card.textAlpha, card.left], [1, 350 + 232 + 12], "the card sits past Settings' sidebar, with its text shown");
+    const allow = 360 + 594 + 38;
+    assert.deepEqual([icons[0]![1], icons[0]![3]], [allow.toFixed(1), "48.0"], "it takes off from the middle of Allow, at 48 points");
+    const row = { x: card.left + 16 + 12 + 15, y: card.bottom + 16 + 22 };
+    assert.deepEqual(icons.at(-1)!.slice(1, 4), [row.x.toFixed(1), row.y.toFixed(1), "30.0"], "it lands on the card's own icon, at its size");
+    assert.deepEqual([...new Set(icons.map((icon) => icon.slice(4).join(" ")))], ["0 clear"], "until it lands, the card has no text and never covers the icon");
 
     const reduced = press("reduce");
     assert.deepEqual(reduced, { icons: [], card });
