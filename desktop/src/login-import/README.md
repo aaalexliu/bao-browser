@@ -18,7 +18,7 @@
 
 ## Site storage, `storage.ts`
 
-- A profile with no store has zero items. A store that is there but cannot be read throws, so the import does not report zero.
+- A profile with no store has zero items, and so does a SQLite store that has no `maps` tables yet. A store that is there but cannot be read throws, so the import does not report zero.
 - LevelDB's open error says only `Database failed to open`, so Bao's error adds the store's path and the cause.
 - Open LevelDB before you read it. Without that call a failed open shows only as `Iterator is not open`.
 - Chrome can leave a `LOCK` file behind after a clean exit, and it blocks the next open.
