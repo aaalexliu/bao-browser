@@ -112,4 +112,4 @@ The `cdp-live` driver no longer runs. See [retirement behavior](cdp-live.md). Fo
 
 ## Checks
 
-`npm run typecheck` runs two passes: desktop (including `shared/`) and extension. `npm run check` runs that typecheck and the desktop unit suite. `npm run test:v1` runs the desktop unit suite alone. Run `npm ci` before `npx playwright install chromium`. Install that browser before running desktop tests. For desktop live files, run `npm run build:desktop && node desktop/test/run-live.mjs`. See [Testing](TESTING.md) for focused checks and isolation rules.
+`npm run typecheck` runs two passes: desktop (including `shared/`) and extension. `npm run test:focused -- <file> ...` runs the desktop test files you name. CI runs them all with the `full-suite` PR label. Run `npm ci` before `npx playwright install chromium`. Install that browser before running desktop tests. For desktop live files, run `npm run build:desktop && node desktop/test/run-live.mjs`. See [Testing](TESTING.md) for focused checks and isolation rules.

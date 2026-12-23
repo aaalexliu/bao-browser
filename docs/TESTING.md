@@ -65,9 +65,11 @@ such as `--test-name-pattern=login`.
 
 ## Run broader checks remotely
 
-`npm run check` checks types and runs desktop units. Prefer the opt-in remote Full suite to a full local
-pass on the shared Mac. Live browser checks run through
-`node desktop/test/run-live.mjs` after `npm run build:desktop`.
+CI runs the full suite, through the `full-suite` label. Read that run on the PR's
+head; do not run the full suite on the shared Mac. Tests that need macOS skip in
+CI, so name their files in a focused run when you change what they cover. Live
+browser checks run through `node desktop/test/run-live.mjs` after
+`npm run build:desktop`.
 
 [Desktop test guidance](../desktop/test/README.md) owns the hermetic/live lane
 rules, media isolation, concurrency, and stale-output checks. Tests use temp

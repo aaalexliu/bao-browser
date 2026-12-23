@@ -16,9 +16,11 @@ Use architect before a big shape decision, arena when one attempt would lock in 
 
 Run one root `npm ci` in every new worktree, detached and throwaway ones included. It installs `node_modules` in about 10 seconds. Do not link `node_modules` from another checkout.
 
-`npm run typecheck` runs two passes: `typecheck:desktop` (including shared code) and `typecheck:extension`. `npm run check` runs `npm run typecheck`, then the desktop unit suite.
+`npm run typecheck` runs two passes: `typecheck:desktop` (including shared code) and `typecheck:extension`.
 
-`npm run test:v1` is the desktop unit suite. It compiles with `tsc -p tsconfig.desktop.json`, then `desktop/test/run-v1.mjs` runs the files in `desktop/test/unit`. `npm run test:focused -- <file> ...` builds, then runs only the named files the same way. A non-zero exit fails this pass. The runner drops `CI`, the vendor model keys, and every inherited name that starts with `BAO` except `BAO_TEST_TIME_SCALE`. The suite does not request public hosts. Tests that may reach public hosts are in `desktop/test/live`. They run only through `desktop/test/run-live.mjs`, which sets `BAO_LIVE_TESTS=1`. `desktop/test/README.md` describes both runners.
+On the Mac, run `.agents/verify` and the test files you work on. `npm run test:focused -- <file> ...` compiles with `tsc -p tsconfig.desktop.json`, then `desktop/test/run-v1.mjs` runs only the named files from `desktop/test/unit`. A non-zero exit fails this pass. The runner drops `CI`, the vendor model keys, and every inherited name that starts with `BAO` except `BAO_TEST_TIME_SCALE`. The suite does not request public hosts. Tests that may reach public hosts are in `desktop/test/live`. They run only through `desktop/test/run-live.mjs`, which sets `BAO_LIVE_TESTS=1`. `desktop/test/README.md` describes both runners.
+
+CI runs the rest. Every PR gets the static gates and the tests in `test/essential.json`. The `full-suite` label runs all of `desktop/test/unit`. Read that run on the PR's head; do not run the full suite on the Mac. `docs/TESTING.md` says when to add the label. Tests that need macOS skip in CI, so name their files in a focused run when you change what they cover.
 
 The old root extension and `npm test` entry point are retired. Current test commands are in `docs/TESTING.md`.
 
