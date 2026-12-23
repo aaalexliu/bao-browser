@@ -31,9 +31,13 @@ gh-axi pr edit <number> --add-label full-suite
 ```
 
 `check:static` runs the baseline budget check, both TypeScript checks, typed
-ESLint, and the import gate. It never starts Bao or a browser. Enable the same
-fast checks before each push with `npm run hooks:enable`. Hooks are bypassable;
-CI is the gate. Run `npm ci` first; the static checks need its packages.
+ESLint, and the import gate. It never starts Bao or a browser. Run `npm ci`
+first; the static checks need its packages.
+
+`npm run hooks:enable` turns on two hooks. `pre-commit` runs
+[gitleaks](https://github.com/gitleaks/gitleaks) on the staged changes and
+refuses a commit that holds a secret, or any commit while `gitleaks` is not
+installed. `pre-push` runs `check:static`. Hooks are bypassable; CI is the gate.
 
 The PR check keeps typecheck, typed lint, architecture, baseline budgets, and
 all guardrail self-tests. [Coverage and selection evidence](ci-test-selection.md)
