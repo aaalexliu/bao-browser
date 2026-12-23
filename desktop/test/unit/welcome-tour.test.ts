@@ -51,6 +51,12 @@ test("first open shows the welcome tour in place of Runs; Skip saves that and th
   await waitFor(() => app.library.settings().welcomeTour === "skipped");
   const waiting = page.locator("#runs-welcome");
   assert.match(await waiting.innerText(), /Waiting for your first run\s+Copy this prompt and paste it in your agent\. Its receipt shows up here\.\s+Use Bao to open example\.com and tell me the page title\.\s+Copy$/);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  assert.equal(await waiting.locator("code").evaluate((code) => {
+    const lines = document.createRange();
+    lines.selectNodeContents(code);
+    return lines.getClientRects().length;
+  }), 1, "the sample prompt fits on one line in the size Bao's window opens at");
   await waiting.getByRole("button", { name: "Copy", exact: true }).click();
   await waiting.getByText("Copied. Paste it in your agent.").waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Use Bao to open example.com and tell me the page title.");
