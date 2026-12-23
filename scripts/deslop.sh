@@ -20,12 +20,14 @@ dir=node_modules/.cache/deslop-please-$version
 bin=$dir/deslop-please
 if [ ! -x "$bin" ]; then
   mkdir -p "$dir"
-  archive=$dir/deslop-please.tar.gz
+  fresh=$(mktemp -d "$dir/fresh.XXXXXX")
+  archive=$fresh/deslop-please.tar.gz
   curl -fsSL -o "$archive" "https://github.com/deterministic-machines/deslop-please/releases/download/v$version/deslop-please-$target-v$version.tar.gz"
   if command -v sha256sum >/dev/null; then actual=$(sha256sum "$archive" | cut -d ' ' -f 1); else actual=$(shasum -a 256 "$archive" | cut -d ' ' -f 1); fi
-  if [ "$actual" != "$sha" ]; then echo "deslop: $archive has sha256 $actual, not $sha" >&2; rm -f "$archive"; exit 1; fi
-  tar -xzf "$archive" -C "$dir" deslop-please
-  rm -f "$archive"
+  if [ "$actual" != "$sha" ]; then echo "deslop: $archive has sha256 $actual, not $sha" >&2; rm -rf "$fresh"; exit 1; fi
+  tar -xzf "$archive" -C "$fresh" deslop-please
+  mv "$fresh/deslop-please" "$bin"
+  rm -rf "$fresh"
 fi
 
 if [ "${1:-}" = allow ]; then exec "$bin" --lang ts --update-allow "$list"; fi
