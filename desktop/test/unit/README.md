@@ -44,6 +44,7 @@ How to run them is in [Desktop tests](../README.md). This page says why some of 
 - Bao's permission window keeps its lock file under `TMPDIR`, so a test that moves `TMPDIR` stays clear of a real Bao window.
 - A Settings window on macOS 27.2 in a 1440 by 900 screen is 740 by 624 at x 350, and its sidebar ends at x 582 ([ALE-552](https://linear.app/aaalexliu/issue/ALE-552)).
 - A grant check puts Bao in the Settings list, so it comes before the pane opens. macOS's own prompt would open beside the pane, and the pane would cover it.
+- In an `.icns` file, `ic10` is the 1024 px picture and `ic07` the 128 px one Finder lists use.
 - In `open`, `-n` starts a new instance, `-g` keeps it in the background and `-b` names the app by bundle id.
 
 ## Chat hosts
@@ -58,6 +59,7 @@ How to run them is in [Desktop tests](../README.md). This page says why some of 
 
 - The overlay's shadow root is closed. Only `DOM` commands with `pierce` reach its buttons.
 - A sign-in page Bao knows stays `waiting`. A page that is no wall returns `recording` at the deadline, which also folds the tab group.
+- A 1 ms wait can end before the first poll reaches the banner, so a test gives that poll room to run.
 - A Mac that slept past the limit never ran the timer, so the next open checks the limit itself.
 
 ## Fixtures

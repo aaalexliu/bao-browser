@@ -9,7 +9,7 @@ What the files at the top of `desktop/src` cannot show in code. Each folder belo
 - `BAO_TEST_BROWSER` makes every launch start that browser with a mock keychain, with camera and microphone denied inside Chrome. Both test lanes set it; product launches never do. A path to an installed Google Chrome is refused, even through a link.
 - Only tests, and launches that ask for a mock keychain, may carry keychain switches. A caller's own arguments never do.
 - Linux CI cannot start the sandbox. `BAO_CHROME_NO_SANDBOX=1` turns it off on Linux only.
-- A Mac launch has a window unless asked otherwise. Linux stays headless until `BAO_HEADED=1`. A test outside the live lane stays headless even when the caller asked for a window, and a pinned test browser counts as a test, so a child without `BAO_HEADED=0` is headless too.
+- A Mac launch has a window unless asked otherwise. Linux stays headless until `BAO_HEADED=1`. Outside the live lane, a launch with `BAO_HEADED=0` or a pinned test browser stays headless even when the caller asked for a window. With a pinned test browser, `BAO_HEADED=1` still gives one.
 
 ## Starting it
 

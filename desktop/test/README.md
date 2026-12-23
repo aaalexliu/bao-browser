@@ -62,6 +62,8 @@ Name compiled files after the runner to select them; an unknown name fails. The 
 
 The login-import live test decrypts only cookies written by the test browser. `cookieKeys` in `runtime.ts` uses the mock keychain's fixed key on macOS and the Linux `peanuts` key elsewhere. IndexedDB copy tests disable `IdbSqliteBackingStore,IdbSqliteOnDiskRollout` because import supports the LevelDB layout, not Chromium's SQLite field trial.
 
+`agent-browser-proxy.test.ts` runs Bao and the raw native agent-browser side by side. Chromium 159 hides the window behind the other and drops its input, so the raw one starts Chrome with a switch that stops that. Its socket sits in a short folder, because macOS limits a Unix socket path to 103 bytes and a deep worktree passes that.
+
 `remote-debugging-live.test.ts` also starts throwaway copies of the installed Google Chrome, so it needs its own opt-in: `BAO_REMOTE_DEBUGGING_LIVE=1` and `BAO_OS_HELPER=<signed BaoOSHelper.app>`, with `node --test --test-timeout=120000 --test-force-exit` on the compiled file.
 
 A Linux fixture pass does not prove macOS keychain relaunch. Product Chrome launches omit mock-keychain/password-store flags and default to headed on macOS. While `BAO_HEADED=0`, or while `BAO_TEST_BROWSER` is set and `BAO_HEADED` is not `1`, an owned launch stays headless even if the caller asked for a window, unless the process is in the live lane. A test that builds a fresh env for `bao mcp` therefore stays headless. A headed browser spawn outside that lane still fails. Tests must not remove the browser pin or use installed Chrome without an explicit authorization. Shutdown logs report browser close, child exit, and killed profile PIDs.
