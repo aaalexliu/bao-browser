@@ -13,7 +13,7 @@ export function formatClock(at: number): string {
   }).format(new Date(at)).replace(/\u202f/g, " ");
 }
 
-export function formatRelative(at: number, now = Date.now()): string {
+function formatRelative(at: number, now = Date.now()): string {
   const min = Math.round((now - at) / 60000);
   if (!Number.isFinite(min) || min < 1) return "just now";
   if (min < 60) return `${min} min ago`;

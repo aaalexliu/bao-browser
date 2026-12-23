@@ -726,7 +726,7 @@ function pngChunk(type: string, data: Buffer): Buffer {
 
 test("probe times use the machine zone", () => {
   const at = Date.parse("2026-10-22T04:04:00.000Z");
-  const compiled = require.resolve("../../src/login-import/time");
+  const compiled = path.resolve(__dirname, "../../src/login-import/time.js");
   const eastern = probeTime(compiled, at, "America/New_York");
   assert.equal(eastern, "Oct 22, 12:04 AM EDT");
   const utc = probeTime(compiled, at, "UTC");
