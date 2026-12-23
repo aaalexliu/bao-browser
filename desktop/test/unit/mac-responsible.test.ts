@@ -70,6 +70,7 @@ function bundle(root: string, cert: boolean): { bao: string; mcp: string; cli: s
     process.stdout.write(JSON.stringify(seen) + "\\n");
     const exit = process.argv.indexOf("--exit");
     if (exit > 0) process.exit(Number(process.argv[exit + 1]));
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
     process.on("SIGTERM", () => { process.stdout.write("term\\n"); process.exit(0); });
     process.stdin.pipe(process.stdout);
   `);
