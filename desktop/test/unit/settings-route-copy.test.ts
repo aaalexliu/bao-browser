@@ -11,7 +11,7 @@ test("Settings technical details names Running Chrome as the default route", asy
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-route-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: false, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: false, accessibility: false }));
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   t.after(async () => {

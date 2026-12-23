@@ -51,8 +51,8 @@ for (const { mode, force, deny } of [
   fakeTaskTab(t);
   t.mock.method(currentChrome, "openCurrentChrome", async () => ({
     pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root: path.join(root, "source"), endpoint: { port: await trapPort(), browserPath: "/fixture" },
-    cdp: { get isOpen() { return !detached; }, send: async (method: string) =>
-      method === "Target.createTarget" ? { targetId: "task" } : method === "Target.getTargets" ? { targetInfos: [] } : {},
+    cdp: { get isOpen() { return !detached; }, send: (method: string) =>
+      Promise.resolve(method === "Target.createTarget" ? { targetId: "task" } : method === "Target.getTargets" ? { targetInfos: [] } : {}),
       sendUntilProgress(this: { send: (method: string) => Promise<unknown> }, method: string) { return this.send(method); } },
     closed: new Promise<void>(resolve => { resolveClosed = resolve; }),
     isClosed: () => detached,
@@ -126,8 +126,8 @@ test("a close after the owner's Chrome ended still names the owner's Chrome", { 
   fakeTaskTab(t);
   t.mock.method(currentChrome, "openCurrentChrome", async () => ({
     pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root: path.join(root, "source"), endpoint: { port: await trapPort(), browserPath: "/fixture" },
-    cdp: { get isOpen() { return !detached; }, send: async (method: string) =>
-      method === "Target.createTarget" ? { targetId: "task" } : method === "Target.getTargets" ? { targetInfos: [] } : {},
+    cdp: { get isOpen() { return !detached; }, send: (method: string) =>
+      Promise.resolve(method === "Target.createTarget" ? { targetId: "task" } : method === "Target.getTargets" ? { targetInfos: [] } : {}),
       sendUntilProgress(this: { send: (method: string) => Promise<unknown> }, method: string) { return this.send(method); } },
     closed: new Promise<void>(resolve => { resolveClosed = resolve; }),
     isClosed: () => detached,

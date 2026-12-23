@@ -1121,7 +1121,7 @@ export class AgentBrowserProxy {
         this.call.notOpened = error instanceof RoutesFailed ? error.line
           : failedPickLine(plan!.route, plan!.why, chromeApp(), plan!.route === "extension" ? undefined : plan!.profile);
         step!.failedToStart = true;
-        await recording.complete(step!, [], this.options.home, async () => { throw error; }, error);
+        await recording.complete(step!, [], this.options.home, () => Promise.reject(error), error);
         await recording.finish();
         throw error;
       } finally {
@@ -1631,7 +1631,7 @@ export class AgentBrowserProxy {
     await this.completeStep(session, step, opened ? [opened] : [], failure, {
       readLog: true,
       privatePage: failure === undefined && this.waitOf(session) !== "off",
-      screenshot: failure === undefined ? () => this.screenshot(session, "open") : async () => { throw failure; },
+      screenshot: failure === undefined ? () => this.screenshot(session, "open") : () => Promise.reject(failure),
       context: failure === undefined ? { moved: this.call.moved!.line } : {},
       before,
     });
@@ -2806,7 +2806,7 @@ export class AgentBrowserProxy {
     if (decision === "run") return undefined;
     if (decision === "handback") return handbackResult();
     this.takenDuringCommand = true;
-    const gate = await holdCommand(true, command, async () => undefined, () => this.takeover!.waitHandback(session.abort.signal, OWNER_WAIT_LIMIT_MS), args);
+    const gate = await holdCommand(true, command, () => Promise.resolve(undefined), () => this.takeover!.waitHandback(session.abort.signal, OWNER_WAIT_LIMIT_MS), args);
     if (gate.held && gate.outcome === "done") return handbackResult();
     if (gate.held && gate.outcome !== "disconnect") this.markOwnerTimeout(session);
     return this.ownerResult("closed", session)[0];

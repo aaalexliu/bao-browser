@@ -12,7 +12,7 @@ test("Logins shows Show profiles, Import and Re-check answers that arrive after 
   const home = await mkdtemp(path.join(tmpdir(), "bao-logins-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: true, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {

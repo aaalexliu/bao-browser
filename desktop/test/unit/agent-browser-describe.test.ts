@@ -115,7 +115,7 @@ test("a page change that lands after a click's check is not credited to the next
   try {
     const run = new AgentBrowserRun(home);
     const next = { url: "https://shop.example/edit", title: "Edit subscription" };
-    const noPicture = async () => { throw new Error("no picture"); };
+    const noPicture = () => Promise.reject(new Error("no picture"));
     const click = run.begin("click", ["@e5"]);
     await run.complete(click, ok("✓ Done\n"), home, noPicture, undefined, false, { previousPage: page, page });
     assert.equal(click.summary!.text, "Clicked the element.");
@@ -257,7 +257,7 @@ test("a read names only what no earlier read of the page showed since the last o
     const run = new AgentBrowserRun(home);
     const read = async (stdout: string) => {
       const step = run.begin("snapshot", ["-i"]);
-      await run.complete(step, ok(stdout), home, async () => { throw new Error("no picture"); }, undefined, false, { page });
+      await run.complete(step, ok(stdout), home, () => Promise.reject(new Error("no picture")), undefined, false, { page });
       return step.summary!;
     };
     const dialog = "- heading \"Subscription details\" [level=2, ref=e40]\n- link \"Cancel subscription\" [ref=e41]\n";
@@ -267,7 +267,7 @@ test("a read names only what no earlier read of the page showed since the last o
     assert.doesNotMatch((await read(list)).text, /\(new /, "the page coming back after a dialog closes is not new");
     assert.doesNotMatch((await read(dialog)).text, /\(new /, "the same dialog again on the same page is not new");
     const open = run.begin("open", [page.url]);
-    await run.complete(open, ok(`✓ ${page.title}\n  ${page.url}\n`), home, async () => { throw new Error("no picture"); }, undefined, false, { page });
+    await run.complete(open, ok(`✓ ${page.title}\n  ${page.url}\n`), home, () => Promise.reject(new Error("no picture")), undefined, false, { page });
     await read(list);
     assert.match((await read(dialog)).text, /\(new heading\)/, "a fresh open starts a new page visit");
   } finally { await rm(home, { recursive: true, force: true }); }

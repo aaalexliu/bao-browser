@@ -254,18 +254,18 @@ test("one Running Chrome session makes one browser connection to Chrome, whateve
   await writeFile(executable, NATIVE, { mode: 0o700 });
   const polls: string[][] = [];
   const helper = {
-    async permissions(): Promise<AxHit> { return { ok: true, accessibility: true }; },
-    async screenLocked() { return false; },
-    async exec(args: string[]): Promise<AxHit> {
+    permissions(): Promise<AxHit> { return Promise.resolve({ ok: true, accessibility: true }); },
+    screenLocked() { return Promise.resolve(false); },
+    exec(args: string[]): Promise<AxHit> {
       polls.push(args);
-      return { ok: true, found: false, pressed: false };
+      return Promise.resolve({ ok: true, found: false, pressed: false });
     },
   };
   const realOpen = currentChrome.openCurrentChrome;
   t.mock.method(profileCopy, "chromeProfilesRoot", () => f.userDataDir);
   t.mock.method(currentChrome, "openCurrentChrome", (options: Parameters<typeof realOpen>[0]) => realOpen(options, {
-    helper, findChrome: async () => [7], executable: () => pinTestBrowser(),
-    readPort: async () => f.endpoint, listener: async () => 7,
+    helper, findChrome: () => Promise.resolve([7]), executable: () => pinTestBrowser(),
+    readPort: () => Promise.resolve(f.endpoint), listener: () => Promise.resolve(7),
   }));
   const proxy = new AgentBrowserProxy({ home, sourceRoot: f.userDataDir, executable });
   t.after(() => proxy.end());

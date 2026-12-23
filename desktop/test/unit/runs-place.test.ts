@@ -204,7 +204,7 @@ test("the footer and Dock badge follow a pending import", { timeout: scaledMs(30
     const state = await (await fetch(`${url}/api/state`)).json() as Record<string, unknown>;
     let extra: Record<string, unknown> = {};
     await page.addInitScript(() => {
-      Object.defineProperty(navigator, "setAppBadge", { value: async (count: number) => { document.documentElement.dataset.badge = String(count); } });
+      Object.defineProperty(navigator, "setAppBadge", { value: (count: number) => { document.documentElement.dataset.badge = String(count); return Promise.resolve(); } });
     });
     await page.route("**/api/state", (route) => route.fulfill({ json: { ...state, ...extra } }));
     await page.goto(url);

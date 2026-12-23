@@ -39,7 +39,7 @@ test("a click or fill on a CSS selector names the element the page matched, not 
   await page.goto("about:blank");
   await page.setContent('<!doctype html><title>List</title><button id="add">Add note</button><textarea aria-label="Note"></textarea><div class="plain"></div>');
   await page.focus("textarea");
-  t.mock.method(profiles, "openCopiedChromeForProxy", async () => ({
+  t.mock.method(profiles, "openCopiedChromeForProxy", () => Promise.resolve({
     target: { kind: "bao" as const, portFile }, closed, bytes: 0, copyMs: 0, isClosed, keepOpen: async () => {}, close,
   }));
   const executable = path.join(home, "native");

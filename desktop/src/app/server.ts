@@ -87,7 +87,7 @@ export async function startApp(opts: {
   const shellProbe = windowProbe();
   // Ask the login shell now, so the first look for agents does not wait on it.
   if (!agentProbe) void shellProbe();
-  const agents = new AgentConnector(opts.agents?.app ?? (appBundleOf(__filename) || DEFAULT_APP), agentProbe ? async () => agentProbe : shellProbe);
+  const agents = new AgentConnector(opts.agents?.app ?? (appBundleOf(__filename) || DEFAULT_APP), agentProbe ? () => Promise.resolve(agentProbe) : shellProbe);
   const librarySplits = showOnce(opts.home, opts.libraryNotices || []);
   const sites = new SiteStore(path.join(opts.home, "login-sites.json"));
   const chromeUserData = opts.chromeUserData ?? defaultChromeUserData();

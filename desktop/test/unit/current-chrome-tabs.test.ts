@@ -139,7 +139,7 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
   const endpoint = createServer(socket => socket.destroy());
   await new Promise<void>(resolve => endpoint.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>(resolve => endpoint.close(() => resolve())));
-  t.mock.method(currentChrome, "openCurrentChrome", async () => ({ pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root,
+  t.mock.method(currentChrome, "openCurrentChrome", () => Promise.resolve({ pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root,
     endpoint: { port: (endpoint.address() as AddressInfo).port, browserPath: "/devtools/browser/fake" }, cdp, admitted: options.admitted, closed: cdp.disconnected, isClosed: () => !cdp.isOpen, detach: () => cdp.close() }));
   t.mock.method(childProcess, "execFile", (_file: string, argv: string[], options: childProcess.ExecFileOptionsWithStringEncoding,
     callback: (error: childProcess.ExecFileException | null, stdout: string, stderr: string) => void) => {
@@ -341,8 +341,8 @@ test("finish shows the outcome pill on the task tab before Bao closes it", async
     async activityLine() {},
     async hideForShot<T>(fn: () => Promise<T>) { return fn(); },
     async bracket<T>(fn: () => Promise<T>) { return fn(); },
-    async finish(outcome: string) { seen.push(`finish ${outcome}, task ${f.closed.includes("task") ? "closed" : "open"}`); },
-    async dispose() { seen.push(`dispose, task ${f.closed.includes("task") ? "closed" : "open"}`); },
+    finish(outcome: string) { seen.push(`finish ${outcome}, task ${f.closed.includes("task") ? "closed" : "open"}`); return Promise.resolve(); },
+    dispose() { seen.push(`dispose, task ${f.closed.includes("task") ? "closed" : "open"}`); return Promise.resolve(); },
   };
   assert.ok((await f.proxy.finishTask({ outcome: "failed", reason: "fixture" }, f.proxy.activeRunId)).runId);
   assert.deepEqual(seen, ["finish failed, task open", "dispose, task open"]);
@@ -453,16 +453,16 @@ test("a sign-in popup opened while moving to Running Chrome is followed, and fin
   const portFile = path.join(f.home, "DevToolsActivePort");
   await mkdir(f.home, { recursive: true });
   await writeFile(portFile, "9222\n/devtools/browser/bao\n");
-  t.mock.method(bao, "openBaoChromeForProxy", async () => ({
+  t.mock.method(bao, "openBaoChromeForProxy", () => Promise.resolve({
     target: { kind: "bao" as const, portFile }, targetId: "bao-page", closed: new Promise<void>(() => undefined),
-    isClosed: () => false, close: async () => undefined, keepOpen: async () => undefined,
-    importLogin: async () => ({ origin: "https://example.com", found: 0, cookies: 0, storage: 0 }),
+    isClosed: () => false, close: () => Promise.resolve(undefined), keepOpen: () => Promise.resolve(undefined),
+    importLogin: () => Promise.resolve({ origin: "https://example.com", found: 0, cookies: 0, storage: 0 }),
   }));
-  t.mock.method(socket, "connectCdp", async () => ({
-    async send() { return { targetInfo: { url: "https://example.com/", title: "Example" }, sessionId: "copy", result: { value: undefined } }; },
+  t.mock.method(socket, "connectCdp", () => Promise.resolve(({
+    send() { return Promise.resolve({ targetInfo: { url: "https://example.com/", title: "Example" }, sessionId: "copy", result: { value: undefined } }); },
     sendUntilProgress(this: { send: () => Promise<unknown> }) { return this.send(); },
     close() {}, on() { return this; },
-  }) as unknown as CdpSocket);
+  }) as unknown as CdpSocket));
   await replyOf(f.proxy.execute("open", ["https://example.com/"], { browser: "bao" }));
   f.daemon.observe = (command) => {
     if (command === "open") f.targets.push({ targetId: "signin", type: "page", url: "https://accounts.google.com/o/oauth2/v2/auth", title: "Choose an account", openerId: "task", inWindow: true });
@@ -828,9 +828,9 @@ async function sharedClient(query: string) {
   const cdp = {
     isOpen: true,
     disconnected: new Promise<void>(() => undefined),
-    async send(method: string) {
-      if (method === "Target.attachToBrowserTarget") return { sessionId: "browser-session" };
-      return {};
+    send(method: string) {
+      if (method === "Target.attachToBrowserTarget") return Promise.resolve({ sessionId: "browser-session" });
+      return Promise.resolve({});
     },
     sendUntilProgress(method: string) { return this.send(method); },
     write(message: CdpMessage, route: CdpRoute) {
@@ -890,8 +890,8 @@ test("a snapshot while the owner holds a sign-in tab says so and keeps the takeo
     async follow() {},
     async noteOwned() {},
     async waitConfirm() {},
-    async showAsk(text: string) { asks.push(text); },
-    async clearAsk() { asks.push("clear"); },
+    showAsk(text: string) { asks.push(text); return Promise.resolve(); },
+    clearAsk() { asks.push("clear"); return Promise.resolve(); },
     async hideForShot<T>(fn: () => Promise<T>) { return fn(); },
     async activityLine() {},
     async finish() {},

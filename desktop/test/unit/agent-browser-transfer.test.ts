@@ -44,16 +44,16 @@ function fakeCdp(handlers: {
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const cdp = {
     on: () => () => undefined,
-    async send(method: string, params: Record<string, unknown> = {}) {
+    send(method: string, params: Record<string, unknown> = {}) {
       calls.push({ method, params });
-      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "tab", type: "page", url: "http://work.example/files" }] };
-      if (method === "Target.attachToTarget") return { sessionId: "page" };
-      if (method === "Target.getTargetInfo") return { targetInfo: { targetId: params.targetId, type: "page", url: "about:blank", ...handlers.targetInfo?.(String(params.targetId)) } };
-      if (method === "Target.getBrowserContexts") return { browserContextIds: ["work"], defaultBrowserContextId: "personal" };
-      if (method === "Runtime.evaluate") return handlers.onEvaluate(String(params.expression ?? ""));
-      if (method === "Target.createTarget") return handlers.onCreate?.(params) ?? { targetId: "stray" };
-      if (method === "Page.navigate") return handlers.onNavigate?.(params) ?? {};
-      return {};
+      if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [{ targetId: "tab", type: "page", url: "http://work.example/files" }] });
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "page" });
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { targetId: params.targetId, type: "page", url: "about:blank", ...handlers.targetInfo?.(String(params.targetId)) } });
+      if (method === "Target.getBrowserContexts") return Promise.resolve({ browserContextIds: ["work"], defaultBrowserContextId: "personal" });
+      if (method === "Runtime.evaluate") return Promise.resolve(handlers.onEvaluate(String(params.expression ?? "")));
+      if (method === "Target.createTarget") return Promise.resolve(handlers.onCreate?.(params) ?? { targetId: "stray" });
+      if (method === "Page.navigate") return Promise.resolve(handlers.onNavigate?.(params) ?? {});
+      return Promise.resolve({});
     },
   } as unknown as CdpSocket;
   return { cdp, calls };
@@ -70,7 +70,7 @@ test("a cross-origin download does not navigate when the tab's browser context i
     targetInfo: () => ({}),
   });
   try {
-    const outcome = await downloadByClick(cdp, "tab", path.join(root, "statement.pdf"), async () => ({ stdout: "", stderr: "", exitCode: 0 }));
+    const outcome = await downloadByClick(cdp, "tab", path.join(root, "statement.pdf"), () => Promise.resolve({ stdout: "", stderr: "", exitCode: 0 }));
     assert.equal(outcome.result.exitCode, 1);
     assert.match(outcome.result.stderr, /this tab's Chrome profile/);
     assert.equal(calls.some((call) => call.method === "Target.createTarget" || call.method === "Page.navigate"), false);
@@ -90,7 +90,7 @@ test("a cross-origin download does not navigate when the new tab is in another b
     targetInfo: (targetId) => targetId === "tab" ? { browserContextId: "work" } : { browserContextId: "personal" },
   });
   try {
-    const outcome = await downloadByClick(cdp, "tab", path.join(root, "statement.pdf"), async () => ({ stdout: "", stderr: "", exitCode: 0 }));
+    const outcome = await downloadByClick(cdp, "tab", path.join(root, "statement.pdf"), () => Promise.resolve({ stdout: "", stderr: "", exitCode: 0 }));
     assert.equal(outcome.result.exitCode, 1);
     assert.match(outcome.result.stderr, /this tab's Chrome profile/);
     assert.deepEqual(calls.filter((call) => call.method === "Target.createTarget").map((call) => call.params.url), ["about:blank"]);
@@ -113,7 +113,7 @@ test("a failed background navigation closes the tab and does not save", async ()
     onNavigate: () => ({ errorText: "net::ERR_NAME_NOT_RESOLVED" }),
   });
   try {
-    const outcome = await downloadByClick(cdp, "tab", path.join(root, "missing.pdf"), async () => ({ stdout: "", stderr: "", exitCode: 0 }));
+    const outcome = await downloadByClick(cdp, "tab", path.join(root, "missing.pdf"), () => Promise.resolve({ stdout: "", stderr: "", exitCode: 0 }));
     assert.equal(outcome.result.exitCode, 1);
     assert.match(outcome.result.stderr, /this tab's Chrome profile/);
     assert.equal(calls.some((call) => call.method === "Page.navigate"), true);

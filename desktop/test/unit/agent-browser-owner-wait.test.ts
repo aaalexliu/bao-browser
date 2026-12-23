@@ -109,7 +109,7 @@ async function ownerProxy(t: TestContext) {
     };
   });
   let attaches = 0;
-  t.mock.method(currentChrome, "openCurrentChrome", async () => { attaches++; throw new Error("Chrome is not open. Open Google Chrome, then try again."); });
+  t.mock.method(currentChrome, "openCurrentChrome", () => { attaches++; return Promise.reject(new Error("Chrome is not open. Open Google Chrome, then try again.")); });
   const importCalls: string[] = [];
   let startSite: string | undefined;
   const openBao = bao.openBaoChromeForProxy;

@@ -53,27 +53,27 @@ async function fixture(t: TestContext) {
   const page = { url: "http://127.0.0.1/", title: "Fixture" };
   const cdpCalls: string[] = [];
   const failing = new Set<string>();
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const cdp = new sockets.CdpSocket(new Socket());
-    t.mock.method(cdp, "send", async (method: string, params?: Record<string, unknown>) => {
+    t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>) => {
       cdpCalls.push(method);
-      if (failing.has(method)) throw new Error(`${method} failed`);
-      if (method === "Target.attachToTarget") return { sessionId: "fixture" };
+      if (failing.has(method)) return Promise.reject(new Error(`${method} failed`));
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
       if (method === "Runtime.evaluate") {
-        return String(params?.expression).includes("location.href")
+        return Promise.resolve(String(params?.expression).includes("location.href")
           ? { result: { value: { url: page.url, title: page.title, x: 0, y: 12 } } }
-          : { result: { value: 1 } };
+          : { result: { value: 1 } });
       }
-      if (method === "Page.getLayoutMetrics") return { cssLayoutViewport: { pageX: 0, pageY: 12, clientWidth: 800, clientHeight: 600 } };
-      if (method === "DOMSnapshot.captureSnapshot") return { documents: [{ documentURL: page.url, nodes: { inputValue: { index: [3], value: [1] } } }], strings: [page.url, "quarterly"] };
-      if (method === "Accessibility.getFullAXTree") return { nodes: [{ nodeId: "1", role: { value: "button" }, name: { value: "Upload statement" } }] };
-      if (method === "Page.captureSnapshot") return { data: `MHTML ${page.url}` };
-      if (method === "Target.getTargetInfo") return { targetInfo: { ...page } };
-      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "ABC123", url: page.url, title: page.title, type: "page" }] };
-      return { data: png.toString("base64") };
+      if (method === "Page.getLayoutMetrics") return Promise.resolve({ cssLayoutViewport: { pageX: 0, pageY: 12, clientWidth: 800, clientHeight: 600 } });
+      if (method === "DOMSnapshot.captureSnapshot") return Promise.resolve({ documents: [{ documentURL: page.url, nodes: { inputValue: { index: [3], value: [1] } } }], strings: [page.url, "quarterly"] });
+      if (method === "Accessibility.getFullAXTree") return Promise.resolve({ nodes: [{ nodeId: "1", role: { value: "button" }, name: { value: "Upload statement" } }] });
+      if (method === "Page.captureSnapshot") return Promise.resolve({ data: `MHTML ${page.url}` });
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { ...page } });
+      if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [{ targetId: "ABC123", url: page.url, title: page.title, type: "page" }] });
+      return Promise.resolve({ data: png.toString("base64") });
     });
     t.mock.method(cdp, "sendUntilProgress", (method: string, params?: Record<string, unknown>, sessionId?: string) => cdp.send(method, params ?? {}, sessionId));
-    return cdp;
+    return Promise.resolve(cdp);
   });
   const executable = path.join(root, "native");
   const log = path.join(root, "calls.jsonl");

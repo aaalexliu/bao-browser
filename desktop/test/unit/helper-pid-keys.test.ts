@@ -11,11 +11,11 @@ test("inspect open and close leave focus ownership to the pid-addressed helper",
   try {
     const calls: string[][] = [];
     const helper = {
-      exec: async (args: string[]): Promise<AxHit> => {
+      exec: (args: string[]): Promise<AxHit> => {
         calls.push(args);
-        if (args[0] === "ae-open") return { ok: true, tabId: "tab-9", restored: 1, windowId: "window-4", frame: [10, 20, 800, 600] };
-        if (args[0] === "ae-close") return { ok: true };
-        throw new Error(`unexpected focus command ${args[0]}`);
+        if (args[0] === "ae-open") return Promise.resolve({ ok: true, tabId: "tab-9", restored: 1, windowId: "window-4", frame: [10, 20, 800, 600] });
+        if (args[0] === "ae-close") return Promise.resolve({ ok: true });
+        return Promise.reject(new Error(`unexpected focus command ${args[0]}`));
       },
     };
     assert.deepEqual(await openInspect(helper, path.join(dir, "ae.jsonl"), 5151), { windowId: "window-4", frame: [10, 20, 800, 600] });

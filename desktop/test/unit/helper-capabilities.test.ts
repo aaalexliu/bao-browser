@@ -63,9 +63,9 @@ test("Chrome helper refuses nodes outside stable Chrome before launching the hel
 
 test("Chrome helper accepts stable Chrome nodes and skips ScreenCapture preflight", async (t) => {
   const sent: string[][] = [];
-  t.mock.method(MacOsHelper.prototype, "exec", async (args: string[]) => {
+  t.mock.method(MacOsHelper.prototype, "exec", (args: string[]) => {
     sent.push(args);
-    return { ok: true };
+    return Promise.resolve({ ok: true });
   });
   const live = chromeHelper();
   await live.nodes("com.google.Chrome", 42);
@@ -80,9 +80,9 @@ test("Chrome helper accepts stable Chrome nodes and skips ScreenCapture prefligh
 
 test("Chrome helper leaves other commands' bundle handling to the native helper", async (t) => {
   const sent: string[][] = [];
-  t.mock.method(MacOsHelper.prototype, "exec", async (args: string[]) => {
+  t.mock.method(MacOsHelper.prototype, "exec", (args: string[]) => {
     sent.push(args);
-    return { ok: true };
+    return Promise.resolve({ ok: true });
   });
   const live = chromeHelper();
   for (const bundle of ["com.google.Chrome", "com.google.chrome.for.testing", "com.example.test", ""]) {

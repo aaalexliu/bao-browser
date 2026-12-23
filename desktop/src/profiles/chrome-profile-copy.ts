@@ -161,10 +161,11 @@ export async function copyChromeProfile(options: {
   writeLease("claimed");
   const started = Date.now();
   let bytes = 0;
-  const keepOpen = async () => {
+  const keepOpen = () => new Promise<void>((resolve) => {
     const lease = readLease();
     if (lease && lease.state !== "releasing") writeLease("retained");
-  };
+    resolve();
+  });
   const close = async () => {
     if (!readLease()) return;
     writeLease("releasing");

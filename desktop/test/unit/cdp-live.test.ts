@@ -152,17 +152,17 @@ test("the browser lock is exclusive and a stale lock can be taken", async () => 
   assert.equal(lockIsStale(1, 20 * 60 * 1000 + 2), true);
   let now = 1_000;
   let tries = 0;
-  await acquireCdpLock("agent-a", { file, now: () => now, timeoutMs: 1_000, sleep: async () => undefined });
+  await acquireCdpLock("agent-a", { file, now: () => now, timeoutMs: 1_000, sleep: () => Promise.resolve(undefined) });
   await assert.rejects(acquireCdpLock("agent-b", {
     file,
     now: () => now + tries,
     timeoutMs: 0,
-    sleep: async () => { tries += 1; },
+    sleep: () => { tries += 1; return Promise.resolve(); },
   }), /held/);
   releaseCdpLock("agent-b", file);
   assert.equal(parseLock(readFileSync(file, "utf8"))?.agentId, "agent-a");
   now = 1_000 + 20 * 60 * 1000 + 5;
-  await acquireCdpLock("agent-b", { file, now: () => now, timeoutMs: 1_000, sleep: async () => undefined });
+  await acquireCdpLock("agent-b", { file, now: () => now, timeoutMs: 1_000, sleep: () => Promise.resolve(undefined) });
   releaseCdpLock("agent-b", file);
 });
 

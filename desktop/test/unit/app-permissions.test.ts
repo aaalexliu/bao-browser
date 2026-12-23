@@ -18,9 +18,9 @@ test("app status and UI never ask for retired Chrome helper permissions", { time
   process.env.HOME = home;
   process.env.BAO_OS_HELPER = __filename;
   const calls: string[][] = [];
-  t.mock.method(MacOsHelper.prototype, "exec", async (args: string[]) => {
+  t.mock.method(MacOsHelper.prototype, "exec", (args: string[]) => {
     calls.push(args);
-    return { ok: true, accessibility: false };
+    return Promise.resolve({ ok: true, accessibility: false });
   });
   const app = await startApp({ home, port: 0, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
@@ -104,7 +104,7 @@ test("Settings shows whether Bao can read Google Chrome's folder and offers Set 
   const previous = { HOME: process.env.HOME, BAO_RESPONSIBLE_EXE: process.env.BAO_RESPONSIBLE_EXE, BAO_CERT_SIGNED: process.env.BAO_CERT_SIGNED };
   Object.assign(process.env, { HOME: home, BAO_RESPONSIBLE_EXE: "/Applications/Bao.app/Contents/MacOS/bao" });
   delete process.env.BAO_CERT_SIGNED;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: true, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), port: 0, extensionHost: false, chromeProfilesRoot: profiles });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
@@ -153,9 +153,9 @@ test("an open window does not start the Mac helper on each state poll, and Setti
   // Each exec is one BaoOSHelper process and one TCC check. The test flips the grant the way System Settings would.
   let accessibility = false;
   let launches = 0;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => {
+  t.mock.method(MacOsHelper.prototype, "exec", () => {
     launches += 1;
-    return { ok: true, accessibility };
+    return Promise.resolve({ ok: true, accessibility });
   });
   const app = await startApp({ home: path.join(home, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });

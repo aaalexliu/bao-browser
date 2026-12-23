@@ -64,42 +64,44 @@ test("a Chrome whose argv says /tmp or /var/folders matches the /private path a 
 function fakeChrome(start: { on: boolean; inspectOpen: boolean }) {
   const state = { ...start, presses: 0, opened: 0, closed: 0, pids: [7], openError: "", reads: 0, missingReads: 0, boxMissing: false, portStuck: false, gate: { ok: true, permitted: true } as AxHit, asked: { ok: true, permitted: true } as AxHit, calls: [] as string[][] };
   const helper: RemoteDebuggingDeps["helper"] = {
-    exec: async (args: string[]): Promise<AxHit> => {
+    exec: (args: string[]): Promise<AxHit> => {
       state.calls.push(args);
-      if (args[0] === "ae-permission") return args.includes("--ask") ? state.asked : state.gate;
-      if (args[0] === "ae-url") return { ok: true, url: state.inspectOpen ? "chrome://inspect/#remote-debugging" : "about:blank" };
-      if (args[0] === "checkbox-read") return { ok: true, found: state.inspectOpen && !state.boxMissing && state.reads++ >= state.missingReads, value: state.on ? "1" : "0" };
+      if (args[0] === "ae-permission") return Promise.resolve(args.includes("--ask") ? state.asked : state.gate);
+      if (args[0] === "ae-url") return Promise.resolve({ ok: true, url: state.inspectOpen ? "chrome://inspect/#remote-debugging" : "about:blank" });
+      if (args[0] === "checkbox-read") return Promise.resolve({ ok: true, found: state.inspectOpen && !state.boxMissing && state.reads++ >= state.missingReads, value: state.on ? "1" : "0" });
       if (args[0] === "checkbox-set") {
-        if (state.boxMissing) return { ok: true, found: false };
+        if (state.boxMissing) return Promise.resolve({ ok: true, found: false });
         state.presses += 1;
         state.on = args.includes("1");
-        return { ok: true, found: true, value: state.on ? "1" : "0" };
+        return Promise.resolve({ ok: true, found: true, value: state.on ? "1" : "0" });
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     },
   };
   const deps: RemoteDebuggingDeps = {
     helper,
     portFile: PORT_FILE,
     axLog: path.join(logDir, "ax.jsonl"),
-    openInspect: async (pid: number) => {
+    openInspect: (pid: number) => {
       assert.equal(pid, 7);
-      if (state.openError) throw new Error(state.openError);
+      if (state.openError) return Promise.reject(new Error(state.openError));
       state.opened += 1;
       state.inspectOpen = true;
+      return Promise.resolve();
     },
-    closeOpenedTab: async (pid) => {
+    closeOpenedTab: (pid) => {
       assert.equal(pid, 7);
       state.closed += 1;
       state.inspectOpen = false;
+      return Promise.resolve();
     },
-    findChrome: async (dir) => {
+    findChrome: (dir) => {
       assert.equal(dir, DIR);
-      return state.pids;
+      return Promise.resolve(state.pids);
     },
     readPort: async () => ({ port: await trapPort(), browserPath: "/devtools/browser/x" }),
     listener: async (port) => (state.on && !state.portStuck && port === await trapPort() ? 7 : undefined),
-    sleep: async () => undefined,
+    sleep: () => Promise.resolve(undefined),
     timeoutMs: 1_000,
   };
   return { state, deps };
@@ -176,7 +178,7 @@ test("off when the port is already closed changes nothing", async () => {
 
 test("a locked screen fails before any key or press", async () => {
   const { state, deps } = fakeChrome({ on: false, inspectOpen: false });
-  deps.screenLocked = async () => true;
+  deps.screenLocked = () => Promise.resolve(true);
   await assert.rejects(setRemoteDebugging(true, deps), new RegExp(SCREEN_LOCKED.replace(/[.]/g, "\\.")));
   assert.equal(state.opened, 0);
   assert.equal(state.presses, 0);
@@ -206,11 +208,11 @@ test("unknown helper commands are explained once at the process boundary", async
 test("a checkbox that does not move times out instead of reporting on", async () => {
   const { deps } = fakeChrome({ on: false, inspectOpen: true });
   deps.helper = {
-    exec: async (args: string[]) => {
-      if (args[0] === "ae-permission") return { ok: true, permitted: true };
-      if (args[0] === "ae-url") return { ok: true, url: "chrome://inspect/#remote-debugging" };
-      if (args[0] === "checkbox-read") return { ok: true, found: true, value: "0" };
-      return { ok: true, found: true, value: "0" };
+    exec: (args: string[]) => {
+      if (args[0] === "ae-permission") return Promise.resolve({ ok: true, permitted: true });
+      if (args[0] === "ae-url") return Promise.resolve({ ok: true, url: "chrome://inspect/#remote-debugging" });
+      if (args[0] === "checkbox-read") return Promise.resolve({ ok: true, found: true, value: "0" });
+      return Promise.resolve({ ok: true, found: true, value: "0" });
     },
   };
   await assert.rejects(setRemoteDebugging(true, { ...deps, timeoutMs: 0 }), /timed out waiting for Chrome to listen on its DevTools port/);

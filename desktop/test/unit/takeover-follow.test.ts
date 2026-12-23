@@ -200,34 +200,34 @@ function followFake(): {
   const dropped: string[] = [];
   const log: string[] = [];
   let seq = 0;
-  const send = async (method: string, params?: Record<string, unknown>, sessionId?: string) => {
+  const send = (method: string, params?: Record<string, unknown>, sessionId?: string) => {
     if (method === "Target.attachToTarget") {
       const session = `s-${++seq}`;
       sessions.push(session);
       pages.push(makePage());
-      return { sessionId: session };
+      return Promise.resolve({ sessionId: session });
     }
     if (method === "Target.detachFromTarget") {
       log.push("detach");
-      return {};
+      return Promise.resolve({});
     }
-    if (method === "Target.getTargets") return { targetInfos: [] };
-    if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "frame" } } };
-    if (method === "Page.addScriptToEvaluateOnNewDocument") return { identifier: "script" };
-    if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
-    if (method === "Page.removeScriptToEvaluateOnNewDocument") return {};
+    if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [] });
+    if (method === "Page.getFrameTree") return Promise.resolve({ frameTree: { frame: { id: "frame" } } });
+    if (method === "Page.addScriptToEvaluateOnNewDocument") return Promise.resolve({ identifier: "script" });
+    if (method === "Page.createIsolatedWorld") return Promise.resolve({ executionContextId: 1 });
+    if (method === "Page.removeScriptToEvaluateOnNewDocument") return Promise.resolve({});
     const page = pages[sessions.indexOf(sessionId ?? "")]!;
     if (method === "Runtime.evaluate") {
       const api = vm.runInContext(String(params?.expression ?? ""), page.context) as { apply(view: OverlayView): void; dispose(): void };
       const objectId = `obj-${++seq}`;
       apis.set(objectId, { page, api });
-      return { result: { objectId } };
+      return Promise.resolve({ result: { objectId } });
     }
     if (method === "Runtime.callFunctionOn") {
       const found = apis.get(String(params?.objectId ?? ""));
       const name = /this\.(\w+)\(/.exec(String(params?.functionDeclaration ?? ""))?.[1];
       const arg = (params?.arguments as { value?: OverlayView }[] | undefined)?.[0]?.value;
-      if (!found || !name) return { result: {} };
+      if (!found || !name) return Promise.resolve({ result: {} });
       if (name === "apply" && arg) {
         found.api.apply(arg);
         found.page.applies.push(arg);
@@ -237,9 +237,9 @@ function followFake(): {
       } else {
         (found.api as unknown as Record<string, (value?: OverlayView) => void>)[name]?.(arg);
       }
-      return { result: {} };
+      return Promise.resolve({ result: {} });
     }
-    return {};
+    return Promise.resolve({});
   };
   const cdp = {
     send,

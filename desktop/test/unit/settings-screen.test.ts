@@ -24,7 +24,7 @@ test("main-pane navigation shows a focus ring only for keyboard input", { timeou
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-focus-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: false, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: false, accessibility: false }));
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
@@ -150,7 +150,7 @@ async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): P
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-focus-refresh-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: false, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: false, accessibility: false }));
   // A Mac with no agents, so the Agents rows hold no Connect button.
   const agents = { app: path.join(home, "Bao.app"), probe: { home, env: { HOME: home, PATH: "" }, pathDirs: [], appDirs: [] } };
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles"), agents });
@@ -263,7 +263,7 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: true, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
@@ -357,7 +357,7 @@ test("the first Settings visit keeps the saved Chrome profile", { timeout: scale
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-profile-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: true, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   let release: (() => void) | undefined;
@@ -438,7 +438,7 @@ test("pending CLI imports and the Logins profile picker keep separate handlers",
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-import-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
-  t.mock.method(MacOsHelper.prototype, "exec", async () => ({ ok: true, accessibility: false }));
+  t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: true, accessibility: false }));
   const app = await startApp({ home: path.join(home, "library"), extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {

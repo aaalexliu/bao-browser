@@ -4,10 +4,10 @@ import { controlState, HANDED_BACK, holdCommand, staleHold, stepControl } from "
 
 test("an acting command while the owner holds the tab waits and does not run", async () => {
   let ran = false;
-  const gate = await holdCommand(true, "click", async () => {
+  const gate = await holdCommand(true, "click", () => {
     ran = true;
-    return "clicked";
-  }, async () => "done");
+    return Promise.resolve("clicked");
+  }, () => Promise.resolve("done"));
   assert.equal(ran, false);
   assert.equal(gate.held, true);
   if (gate.held) assert.equal(gate.outcome, "done");
@@ -17,7 +17,7 @@ test("an acting command while the owner holds the tab waits and does not run", a
 test("an open or a tab close while the owner holds the tab waits, and a session close does not", async () => {
   const waited = async (command: string, args: string[] = []) => {
     let ran = false;
-    const gate = await holdCommand(true, command, async () => { ran = true; return "ran"; }, async () => "done", args);
+    const gate = await holdCommand(true, command, () => { ran = true; return Promise.resolve("ran"); }, () => Promise.resolve("done"), args);
     return { ran, held: gate.held };
   };
   assert.deepEqual(await waited("open", ["https://shop.example"]), { ran: false, held: true });
@@ -30,7 +30,7 @@ test("an open or a tab close while the owner holds the tab waits, and a session 
 test("an acting find or an eval while the owner holds the tab waits, and a find that reads text or a wait does not", async () => {
   const waited = async (command: string, args: string[] = []) => {
     let ran = false;
-    const gate = await holdCommand(true, command, async () => { ran = true; return "ran"; }, async () => "done", args);
+    const gate = await holdCommand(true, command, () => { ran = true; return Promise.resolve("ran"); }, () => Promise.resolve("done"), args);
     return { ran, held: gate.held };
   };
   for (const action of ["click", "fill", "check", "hover"]) {
@@ -48,10 +48,10 @@ test("an acting find or an eval while the owner holds the tab waits, and a find 
 
 test("a snapshot while the owner holds the tab is not an acting command", async () => {
   let ran = false;
-  const gate = await holdCommand(true, "snapshot", async () => {
+  const gate = await holdCommand(true, "snapshot", () => {
     ran = true;
-    return "tree";
-  }, async () => "done");
+    return Promise.resolve("tree");
+  }, () => Promise.resolve("done"));
   assert.equal(ran, true);
   assert.equal(gate.held, false);
   if (!gate.held) assert.equal(gate.value, "tree");

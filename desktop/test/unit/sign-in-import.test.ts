@@ -43,15 +43,15 @@ function fixture(t: TestContext) {
   const page = {
     isClosed: () => false,
     context: () => ({
-      async newCDPSession() {
-        return {
-          async send(_method: string, params: { cookies: { value: string }[] }) { written.push(params.cookies[0]!.value); },
+      newCDPSession() {
+        return Promise.resolve({
+          send(_method: string, params: { cookies: { value: string }[] }) { written.push(params.cookies[0]!.value); return Promise.resolve(); },
           async detach() {},
-        };
+        });
       },
     }),
   };
-  t.mock.method(launch, "launchOwnedChrome", async () => ({ pages: () => [page], close: async () => {} }) as unknown as BrowserContext);
+  t.mock.method(launch, "launchOwnedChrome", () => Promise.resolve(({ pages: () => [page], close: async () => {} }) as unknown as BrowserContext));
 
   const imports = new SignInImport({
     home,

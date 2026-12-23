@@ -380,8 +380,8 @@ test("retained reclaim terminates its exact browser even when CDP acknowledges c
   const chrome = await launchOwnedChromeEndpoint({ userDataDir: profile, headless: true });
   t.after(async () => { await chrome.close(); await rm(root, { recursive: true, force: true }); });
   let acknowledged = false;
-  t.mock.method(cdpSocket, "connectCdp", async () => ({
-    async send(method: string) { assert.equal(method, "Browser.close"); acknowledged = true; return {}; },
+  t.mock.method(cdpSocket, "connectCdp", () => Promise.resolve({
+    send(method: string) { assert.equal(method, "Browser.close"); acknowledged = true; return Promise.resolve({}); },
     close() {},
   }));
   assert.ok(pidsForDataDir(profile).length);
@@ -403,8 +403,8 @@ test("retained reclaim terminates a stalled exact-profile browser before returni
     await chrome.close();
     await rm(root, { recursive: true, force: true });
   });
-  t.mock.method(cdpSocket, "connectCdp", async () => ({
-    async send() { return {}; },
+  t.mock.method(cdpSocket, "connectCdp", () => Promise.resolve({
+    send() { return Promise.resolve({}); },
     close() {},
   }));
   const pids = pidsForDataDir(profile);

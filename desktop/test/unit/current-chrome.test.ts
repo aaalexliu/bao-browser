@@ -86,36 +86,36 @@ async function fixture(on = false) {
     },
   } as unknown as sockets.CdpSocket;
   const helper = {
-    async permissions(prompt: boolean): Promise<AxHit> { assert.equal(prompt, false); return { ok: true, accessibility: state.accessibility }; },
-    async screenLocked() { return state.locked; },
-    async exec(args: string[]): Promise<AxHit> {
+    permissions(prompt: boolean): Promise<AxHit> { assert.equal(prompt, false); return Promise.resolve({ ok: true, accessibility: state.accessibility }); },
+    screenLocked() { return Promise.resolve(state.locked); },
+    exec(args: string[]): Promise<AxHit> {
       state.helperCalls.push(args);
       assert.ok(!args[0]!.startsWith("ae-") && !["shot", "windows", "permissions"].includes(args[0]!), "no Automation, Screen Recording, or grant prompt");
       assert.equal(args[args.indexOf("--pid") + 1], "7");
-      if (args[0] === "checkbox-read") return { ok: true, found: true, value: state.on ? "1" : "0" };
+      if (args[0] === "checkbox-read") return Promise.resolve({ ok: true, found: true, value: state.on ? "1" : "0" });
       if (args[0] === "checkbox-set") {
         if (state.checkboxFound) state.on = true;
-        return { ok: true, found: state.checkboxFound, pressed: state.checkboxFound && state.checkboxPressed };
+        return Promise.resolve({ ok: true, found: state.checkboxFound, pressed: state.checkboxFound && state.checkboxPressed });
       }
       if (args[0] === "debug-allow") {
         if (args.includes("--press") && state.pending) {
           state.pending = false;
           approved();
-          return { ok: true, found: true, pressed: true };
+          return Promise.resolve({ ok: true, found: true, pressed: true });
         }
-        return { ok: true, found: state.pending, pressed: false };
+        return Promise.resolve({ ok: true, found: state.pending, pressed: false });
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     },
   };
   const options = { root, axLog: path.join(root, "ax.jsonl") };
   const deps: NonNullable<Parameters<typeof currentChrome.openCurrentChrome>[1]> = {
-    helper, findChrome: async () => state.pids, executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    helper, findChrome: () => Promise.resolve(state.pids), executable: () => "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     readPort: async () => ({ port: await trapPort(), browserPath: "/devtools/browser/fixture" }),
-    listener: async () => state.on ? 7 : undefined,
-    listenPorts: async () => [],
-    probeVersion: async () => undefined,
-    connect: async () => { state.connected = true; return socket; },
+    listener: () => Promise.resolve(state.on ? 7 : undefined),
+    listenPorts: () => Promise.resolve([]),
+    probeVersion: () => Promise.resolve(undefined),
+    connect: () => { state.connected = true; return Promise.resolve(socket); },
   };
   return { root, state, options, deps, socket };
 }
@@ -140,10 +140,10 @@ test("a sheet that stays up is pressed again after a second, not on every poll",
   const f = await fixture(true);
   try {
     const polls: string[][] = [];
-    f.deps.helper!.exec = async (args) => {
+    f.deps.helper!.exec = (args) => {
       polls.push(args);
-      if (args[0] === "debug-allow") return { ok: true, found: true, pressed: args.includes("--press") };
-      return { ok: true };
+      if (args[0] === "debug-allow") return Promise.resolve({ ok: true, found: true, pressed: args.includes("--press") });
+      return Promise.resolve({ ok: true });
     };
     f.deps.connect = async () => {
       await new Promise((resolve) => setTimeout(resolve, 1_600));
@@ -151,7 +151,7 @@ test("a sheet that stays up is pressed again after a second, not on every poll",
         get isOpen() { return true; },
         disconnected: new Promise<void>(() => undefined),
         close() {},
-        async send() { return { targetInfos: [] }; },
+        send() { return Promise.resolve({ targetInfos: [] }); },
         sendUntilProgress() { return Promise.resolve({}); },
       } as unknown as sockets.CdpSocket;
     };
@@ -171,17 +171,17 @@ test("a leftover sheet does not block the next one, and a hold presses at most t
     let firstPressAt = 0;
     let approve: () => void = () => undefined;
     const ready = new Promise<void>((resolve) => { approve = resolve; });
-    f.deps.helper!.exec = async (args) => {
-      if (args[0] !== "debug-allow") return { ok: true };
+    f.deps.helper!.exec = (args) => {
+      if (args[0] !== "debug-allow") return Promise.resolve({ ok: true });
       polls += 1;
-      if (polls <= 4) return { ok: true, found: false, pressed: false };
+      if (polls <= 4) return Promise.resolve({ ok: true, found: false, pressed: false });
       if (args.includes("--press")) {
         presses += 1;
         if (presses === 1) firstPressAt = Date.now();
         else if (Date.now() - firstPressAt >= 1_000) approve();
-        return { ok: true, found: true, pressed: true };
+        return Promise.resolve({ ok: true, found: true, pressed: true });
       }
-      return { ok: true, found: true, pressed: false };
+      return Promise.resolve({ ok: true, found: true, pressed: false });
     };
     f.deps.connect = async () => {
       const opened = await Promise.race([
@@ -193,7 +193,7 @@ test("a leftover sheet does not block the next one, and a hold presses at most t
         get isOpen() { return true; },
         disconnected: new Promise<void>(() => undefined),
         close() {},
-        async send() { return { targetInfos: [] }; },
+        send() { return Promise.resolve({ targetInfos: [] }); },
         sendUntilProgress() { return Promise.resolve({}); },
       } as unknown as sockets.CdpSocket;
     };
@@ -234,10 +234,10 @@ test("when the owner's Chrome is not running, Bao starts it plainly and attaches
   try {
     f.state.pids = [];
     const started: string[] = [];
-    const chrome = await currentChrome.openCurrentChrome(f.options, { ...f.deps, startChrome: async (root) => {
+    const chrome = await currentChrome.openCurrentChrome(f.options, { ...f.deps, startChrome: (root) => {
       started.push(root);
       setTimeout(() => { f.state.pids = [7]; }, 300);
-      return true;
+      return Promise.resolve(true);
     } });
     assert.deepEqual(started, [f.root]);
     assert.equal(f.state.connected, true);
@@ -256,7 +256,7 @@ test("Bao starts Chrome only for the owner's own Chrome folder", async () => {
 
 test("a port wait failure closes the inspect tab Bao opened", async () => {
   const f = await fixture();
-  f.deps.listener = async () => undefined;
+  f.deps.listener = () => Promise.resolve(undefined);
   const exec = f.deps.helper!.exec;
   f.deps.helper!.exec = async (args, timeout) => {
     if (args[0] === "nodes") {
@@ -444,10 +444,10 @@ test("a recovered consent poll does not taint a later connection failure", async
     let recovered!: () => void;
     const recovery = new Promise<void>(resolve => { recovered = resolve; });
     let polls = 0;
-    f.deps.helper!.exec = async () => {
-      if (++polls === 1) throw new Error("transient helper error");
+    f.deps.helper!.exec = () => {
+      if (++polls === 1) return Promise.reject(new Error("transient helper error"));
       recovered();
-      return { ok: true, found: false, pressed: false };
+      return Promise.resolve({ ok: true, found: false, pressed: false });
     };
     const failure = new Error("unrelated connection failure");
     f.deps.connect = async () => {
@@ -606,19 +606,19 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
     get isOpen() { return !state.closed; },
     disconnected: new Promise<void>(resolve => { disconnected = resolve; }),
     close() { state.closed = true; disconnected(); },
-    async send(method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs = 30_000) {
+    send(method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs = 30_000) {
       if (method === "Target.createTarget") {
         assert.deepEqual(params, { url: "about:blank", background: true, newWindow: true });
         state.tabs++;
-        return { targetId: "task" };
+        return Promise.resolve({ targetId: "task" });
       }
-      if (method === "Emulation.setFocusEmulationEnabled" && state.setupFails) throw new Error("setup failed");
+      if (method === "Emulation.setFocusEmulationEnabled" && state.setupFails) return Promise.reject(new Error("setup failed"));
       if (method === "Target.activateTarget") {
         state.activations.push(params);
-        if (state.failActivate) throw new Error("activate failed");
+        if (state.failActivate) return Promise.reject(new Error("activate failed"));
       }
-      if (method === "Browser.getWindowForTarget" && state.windowState) return { windowId: 4 };
-      if (method === "Browser.getWindowBounds" && state.windowState) return { bounds: { windowState: state.windowState } };
+      if (method === "Browser.getWindowForTarget" && state.windowState) return Promise.resolve({ windowId: 4 });
+      if (method === "Browser.getWindowBounds" && state.windowState) return Promise.resolve({ bounds: { windowState: state.windowState } });
       if (method === "Browser.setWindowBounds") {
         const bounds = params.bounds as Record<string, unknown>;
         const next = String(bounds.windowState);
@@ -626,38 +626,38 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
         state.windowStates.push(next);
         if (state.failBoundsOnce) {
           state.failBoundsOnce = false;
-          throw new Error("window not ready");
+          return Promise.reject(new Error("window not ready"));
         }
-        if (state.failMaximize && next === "maximized") throw new Error("To maximize a minimized or fullscreen window, restore it to normal state first.");
+        if (state.failMaximize && next === "maximized") return Promise.reject(new Error("To maximize a minimized or fullscreen window, restore it to normal state first."));
       }
       if (method === "Target.getTargets") {
-        if (state.cleanupFails) throw new Error("cleanup failed");
-        return { targetInfos: state.taskGone ? [] : [{ targetId: "task", url: "https://fixture.invalid/", title: "Task" }] };
+        if (state.cleanupFails) return Promise.reject(new Error("cleanup failed"));
+        return Promise.resolve({ targetInfos: state.taskGone ? [] : [{ targetId: "task", url: "https://fixture.invalid/", title: "Task" }] });
       }
       if (method === "Target.closeTarget") {
         state.closes++;
-        if (state.closeTargetFails) throw new Error("target already gone");
+        if (state.closeTargetFails) return Promise.reject(new Error("target already gone"));
       }
       if (method === "Target.getTargetInfo") {
         const id = String(params.targetId || "");
-        if (state.missActive && id === state.activeTarget) throw new Error("cdp timeout Target.getTargetInfo");
-        if (state.failInfoAfter && id === state.activeTarget && ++state.infoReads > state.failInfoAfter) throw new Error("cdp timeout Target.getTargetInfo");
-        if (id === "glic") return { targetInfo: { url: "https://gemini.google.com/glic?hl=en-US", type: "page", title: "Gemini" } };
-        if (id === "login") return { targetInfo: { url: "https://fixture.invalid/login", type: "page", title: "Sign in" } };
-        if (id === "task") return { targetInfo: { url: state.taskUrl, type: "page", title: state.taskTitle } };
-        return { targetInfo: { url: "https://fixture.invalid/other", type: "page", title: "Other" } };
+        if (state.missActive && id === state.activeTarget) return Promise.reject(new Error("cdp timeout Target.getTargetInfo"));
+        if (state.failInfoAfter && id === state.activeTarget && ++state.infoReads > state.failInfoAfter) return Promise.reject(new Error("cdp timeout Target.getTargetInfo"));
+        if (id === "glic") return Promise.resolve({ targetInfo: { url: "https://gemini.google.com/glic?hl=en-US", type: "page", title: "Gemini" } });
+        if (id === "login") return Promise.resolve({ targetInfo: { url: "https://fixture.invalid/login", type: "page", title: "Sign in" } });
+        if (id === "task") return Promise.resolve({ targetInfo: { url: state.taskUrl, type: "page", title: state.taskTitle } });
+        return Promise.resolve({ targetInfo: { url: "https://fixture.invalid/other", type: "page", title: "Other" } });
       }
-      if (method === "Page.getLayoutMetrics") return { cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: 800, clientHeight: 600 } };
-      if (method === "Runtime.evaluate") return { result: { value: 1 } };
-      if (method === "Target.attachToTarget") return { sessionId: String(params.targetId || "page") };
+      if (method === "Page.getLayoutMetrics") return Promise.resolve({ cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: 800, clientHeight: 600 } });
+      if (method === "Runtime.evaluate") return Promise.resolve({ result: { value: 1 } });
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: String(params.targetId || "page") });
       if (method === "Page.captureScreenshot") {
         state.captures.push(sessionId || "");
-        if (sessionId && sessionId === state.failCapture) throw new Error("side panel did not answer");
+        if (sessionId && sessionId === state.failCapture) return Promise.reject(new Error("side panel did not answer"));
         // A picture that takes captureMs answers within any budget at least that long, as CdpSocket's timeout does.
-        if (state.captureMs > timeoutMs) throw new Error("cdp timeout Page.captureScreenshot");
-        return { data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6S8AAAAASUVORK5CYII=" };
+        if (state.captureMs > timeoutMs) return Promise.reject(new Error("cdp timeout Page.captureScreenshot"));
+        return Promise.resolve({ data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6S8AAAAASUVORK5CYII=" });
       }
-      return {};
+      return Promise.resolve({});
     },
     sendUntilProgress(this: { send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown> }, method: string, params: Record<string, unknown> = {}, sessionId?: string) {
       return this.send(method, params, sessionId);
@@ -668,9 +668,9 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
     return { pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root, endpoint: { port: await trapPort(), browserPath: "/browser" },
       cdp, closed: cdp.disconnected, isClosed: () => !cdp.isOpen, detach: () => cdp.close() };
   });
-  t.mock.method(profileCopy, "openCopiedChromeForProxy", async () => ({ target: { portFile: "unused" },
+  t.mock.method(profileCopy, "openCopiedChromeForProxy", () => Promise.resolve({ target: { portFile: "unused" },
     closed: cdp.disconnected, isClosed: () => !cdp.isOpen,
-    close: async () => { state.closes++; await state.onClose?.(); cdp.close(); }, keepOpen: async () => { state.kept++; } }));
+    close: async () => { state.closes++; await state.onClose?.(); cdp.close(); }, keepOpen: () => { state.kept++; return Promise.resolve(); } }));
   t.mock.method(childProcess, "execFile", (_file: string, args: string[], options: childProcess.ExecFileOptionsWithStringEncoding,
     callback: (error: childProcess.ExecFileException | null, stdout: string, stderr: string) => void) => {
     const command = args[args.indexOf("--idle-timeout") + 2]!;
@@ -688,7 +688,7 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
     return new EventEmitter();
   });
   const front = { ok: true, calls: 0 };
-  t.mock.method(copyFront, "bringCopyFront", async () => { front.calls++; return front.ok; });
+  t.mock.method(copyFront, "bringCopyFront", () => { front.calls++; return Promise.resolve(front.ok); });
   const proxy = new AgentBrowserProxy({ home, sourceRoot: root, executable, keepOpen: () => keepOpen });
   t.after(async () => {
     state.cleanupFails = false;
@@ -813,7 +813,7 @@ test("a failed active-tab lookup stops the command", async (t) => {
 test("a failed active-tab lookup stops a copy command", async (t) => {
   const f = await lifecycleFixture(t);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   f.state.missActive = true;
   f.state.activeTarget = "task";
@@ -868,7 +868,7 @@ test("a halted open does not add the owner-privacy picture line", async (t) => {
 for (const keepOpen of [false, true]) test(`idle backstop releases an owned session with keep-open=${keepOpen}`, async (t) => {
   const f = await lifecycleFixture(t, keepOpen);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   await replyOf(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }));
@@ -1106,7 +1106,7 @@ test("a command during a handoff records none of its arguments after the task ta
 for (const keepOpen of [false, true]) test(`a copied session whose waiting tab closed still expires with keep-open=${keepOpen}`, async (t) => {
   const f = await lifecycleFixture(t, keepOpen);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   await replyOf(f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId }));
   assert.deepEqual(f.state.activations, [{ targetId: "task" }], "the owner's handoff brings Bao's window forward");
@@ -1132,7 +1132,7 @@ for (const [windowState, uncover] of [["normal", []], ["minimized", ["normal"]],
     t.after(() => { Object.defineProperty(process, "platform", platform); });
     const f = await lifecycleFixture(t);
     t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-    t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+    t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
     f.state.windowState = windowState;
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     // A recognized sign-in stays waiting, which is the result that says the window came forward. A page that is not a wall returns recording at this deadline and does not.
@@ -1166,7 +1166,7 @@ test("a Mac copy's handoff does not claim a raise when that copy's process stays
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   f.state.windowState = "normal";
   f.front.ok = false;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1185,7 +1185,7 @@ test("a Mac copy's handoff does not zoom or minimize a maximized window", async 
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   f.state.windowState = "maximized";
   f.state.failMaximize = true;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1203,7 +1203,7 @@ test("a Mac copy's handoff still raises when selecting the waiting tab fails", a
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   f.state.windowState = "normal";
   f.state.failActivate = true;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1221,7 +1221,7 @@ test("a Mac copy's handoff retry restores normal state and does not move or resi
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   f.state.windowState = "fullscreen";
   f.state.failBoundsOnce = true;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1239,12 +1239,12 @@ test("a Mac Bao profile handoff still misses the raise when Chrome refuses to zo
   Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
-  f.openCurrentChrome.mock.mockImplementation(async () => { throw new Error("Chrome is not open. Open Google Chrome, then try again."); });
-  t.mock.method(baoProfile, "openBaoChromeForProxy", async () => ({ target: { portFile: "unused" },
+  f.openCurrentChrome.mock.mockImplementation(() => Promise.reject(new Error("Chrome is not open. Open Google Chrome, then try again.")));
+  t.mock.method(baoProfile, "openBaoChromeForProxy", () => Promise.resolve({ target: { portFile: "unused" },
     closed: f.cdp.disconnected, isClosed: () => !f.state.closed,
-    close: async () => { f.state.closes++; f.cdp.close(); }, keepOpen: async () => { f.state.kept++; } }));
+    close: () => { f.state.closes++; f.cdp.close(); return Promise.resolve(); }, keepOpen: () => { f.state.kept++; return Promise.resolve(); } }));
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   f.state.windowState = "maximized";
   f.state.failMaximize = true;
   await replyOf(f.proxy.execute("open", [], { browser: "bao" }));
@@ -1262,12 +1262,12 @@ test("a Mac Bao profile handoff still leaves a full-screen window on its Space",
   Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
-  f.openCurrentChrome.mock.mockImplementation(async () => { throw new Error("Chrome is not open. Open Google Chrome, then try again."); });
-  t.mock.method(baoProfile, "openBaoChromeForProxy", async () => ({ target: { portFile: "unused" },
+  f.openCurrentChrome.mock.mockImplementation(() => Promise.reject(new Error("Chrome is not open. Open Google Chrome, then try again.")));
+  t.mock.method(baoProfile, "openBaoChromeForProxy", () => Promise.resolve({ target: { portFile: "unused" },
     closed: f.cdp.disconnected, isClosed: () => !f.state.closed,
-    close: async () => { f.state.closes++; f.cdp.close(); }, keepOpen: async () => { f.state.kept++; } }));
+    close: () => { f.state.closes++; f.cdp.close(); return Promise.resolve(); }, keepOpen: () => { f.state.kept++; return Promise.resolve(); } }));
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   f.state.windowState = "fullscreen";
   await replyOf(f.proxy.execute("open", [], { browser: "bao" }));
   f.state.taskUrl = "https://fixture.invalid/login";
@@ -1281,7 +1281,7 @@ test("a Mac Bao profile handoff still leaves a full-screen window on its Space",
 test("finish_task during async window cleanup applies the same session's checked outcome", async (t) => {
   const f = await lifecycleFixture(t);
   t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   const runId = f.proxy.activeRunId!;
   let release!: () => void;
@@ -1401,8 +1401,8 @@ test("unexpected current disconnect requires a browser choice, unlike fresh or e
   let copies = 0;
   let lasting = 0;
   t.mock.method(profileCopy, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
-  t.mock.method(profileCopy, "openCopiedChromeForProxy", async () => { copies++; throw new Error("copy startup reached"); });
-  t.mock.method(baoProfile, "openBaoChromeForProxy", async () => { lasting++; throw new Error("Bao startup reached"); });
+  t.mock.method(profileCopy, "openCopiedChromeForProxy", () => { copies++; return Promise.reject(new Error("copy startup reached")); });
+  t.mock.method(baoProfile, "openBaoChromeForProxy", () => { lasting++; return Promise.reject(new Error("Bao startup reached")); });
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     const f = await fixture(true);
     fixtures.push(f);
@@ -1495,7 +1495,7 @@ test("a refused Chrome folder names the block and does not open chrome://inspect
   f.state.pids = [];
   const started: string[] = [];
   try {
-    await assert.rejects(currentChrome.openCurrentChrome(f.options, { ...f.deps, startChrome: async (root) => { started.push(root); return true; } }),
+    await assert.rejects(currentChrome.openCurrentChrome(f.options, { ...f.deps, startChrome: (root) => { started.push(root); return Promise.resolve(true); } }),
       (error: Error) => error.name === "ChromeFolderDenied" && error.message.startsWith(`macOS blocked the app that started Bao from reading Chrome's data (EACCES on ${f.root}).`) && !/Turn on|Files & Folders/.test(error.message));
     assert.deepEqual(f.state.helperCalls, []);
     assert.deepEqual(started, [], "Chrome is not started when the folder is blocked and nothing listens");
@@ -1509,10 +1509,10 @@ test("a refused DevToolsActivePort read still connects when Chrome already liste
   const seen: { port?: number; path?: string } = {};
   try {
     const chrome = await currentChrome.openCurrentChrome(f.options, { ...f.deps,
-      readPort: async () => { throw Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: "EPERM", path: file }); },
-      listenPorts: async () => [9222],
-      probeVersion: async () => ({ status: 404, body: "" }),
-      connect: async (port, browserPath) => { seen.port = port; seen.path = browserPath; f.state.connected = true; return f.socket; },
+      readPort: () => { return Promise.reject(Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: "EPERM", path: file })); },
+      listenPorts: () => Promise.resolve([9222]),
+      probeVersion: () => Promise.resolve({ status: 404, body: "" }),
+      connect: (port, browserPath) => { seen.port = port; seen.path = browserPath; f.state.connected = true; return Promise.resolve(f.socket); },
     });
     assert.equal(seen.port, 9222);
     assert.equal(seen.path, "/devtools/browser", "approval mode has no guid");
@@ -1528,10 +1528,10 @@ test("a command-line debugging port is taken from /json/version when the port fi
   const seen: { path?: string } = {};
   try {
     const chrome = await currentChrome.openCurrentChrome(f.options, { ...f.deps,
-      readPort: async () => { throw Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: "EPERM", path: file }); },
-      listenPorts: async () => [9222],
-      probeVersion: async () => ({ status: 200, body: JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/browser/fixture-guid" }) }),
-      connect: async (_port, browserPath) => { seen.path = browserPath; f.state.connected = true; return f.socket; },
+      readPort: () => { return Promise.reject(Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: "EPERM", path: file })); },
+      listenPorts: () => Promise.resolve([9222]),
+      probeVersion: () => Promise.resolve({ status: 200, body: JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/browser/fixture-guid" }) }),
+      connect: (_port, browserPath) => { seen.path = browserPath; f.state.connected = true; return Promise.resolve(f.socket); },
     });
     assert.equal(seen.path, "/devtools/browser/fixture-guid");
     assert.equal(f.state.helperCalls.some(call => call[0] === "inspect-open-ax"), false);
@@ -1544,9 +1544,9 @@ test("a refused port file with no debug listener names the block and does not op
   const file = path.join(f.root, "DevToolsActivePort");
   try {
     await assert.rejects(currentChrome.openCurrentChrome(f.options, { ...f.deps,
-      readPort: async () => { throw Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: "EPERM", path: file }); },
-      listenPorts: async () => [9222],
-      probeVersion: async () => ({ status: 404, body: "<html>not the debug server</html>" }),
+      readPort: () => { return Promise.reject(Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: "EPERM", path: file })); },
+      listenPorts: () => Promise.resolve([9222]),
+      probeVersion: () => Promise.resolve({ status: 404, body: "<html>not the debug server</html>" }),
     }), (error: Error) => error.name === "ChromeFolderDenied" && error.message.startsWith(`macOS blocked the app that started Bao from reading Chrome's data (EPERM on ${file}).`) && !/debugging port|Turn on/.test(error.message));
     assert.deepEqual(f.state.helperCalls, []);
   } finally { await rm(f.root, { recursive: true, force: true }); }
@@ -1554,7 +1554,7 @@ test("a refused port file with no debug listener names the block and does not op
 
 test("Bao starts the owner's closed Chrome in the background as a new instance, and only on his own Chrome folder", async () => {
   const runs: { file: string; args: string[]; home?: string | undefined }[] = [];
-  const run = async (file: string, args: string[], env: NodeJS.ProcessEnv) => { runs.push({ file, args, home: env.HOME }); };
+  const run = (file: string, args: string[], env: NodeJS.ProcessEnv) => { runs.push({ file, args, home: env.HOME }); return Promise.resolve(); };
   const ready = async () => {};
   const owner = path.join(tmpdir(), "owner-chrome");
   assert.equal(await currentChrome.startOwnerChrome(owner, owner, run, ready), true);
@@ -1562,7 +1562,7 @@ test("Bao starts the owner's closed Chrome in the background as a new instance, 
   assert.deepEqual(runs, [{ file: "/usr/bin/open", args: ["-n", "-g", "-b", "com.google.Chrome"], home: userInfo().homedir }]);
   assert.equal(await currentChrome.startOwnerChrome(path.join(tmpdir(), "bao-profile"), owner, run, ready), false, "a Bao-owned folder never starts Chrome");
   assert.equal(runs.length, 1);
-  await assert.rejects(currentChrome.startOwnerChrome(owner, owner, async () => { throw new Error("exit 1"); }, ready), { message: "Bao could not start Google Chrome: exit 1" });
+  await assert.rejects(currentChrome.startOwnerChrome(owner, owner, () => Promise.reject(new Error("exit 1")), ready), { message: "Bao could not start Google Chrome: exit 1" });
 });
 
 test("a stalled LaunchServices probe does not open the owner's Chrome", async () => {
@@ -1570,8 +1570,8 @@ test("a stalled LaunchServices probe does not open the owner's Chrome", async ()
   const owner = path.join(tmpdir(), "owner-chrome");
   const stalled = "Unable to block on application (GetProcessPID() returned 18446744073709551016)\n";
   let probed: string[] | undefined;
-  await assert.rejects(currentChrome.startOwnerChrome(owner, owner, async () => { runs.push("open"); }, async () => {
-    await currentChrome.assertLaunchServicesReady(async (args) => { probed = args; return { stderr: stalled }; });
+  await assert.rejects(currentChrome.startOwnerChrome(owner, owner, () => { runs.push("open"); return Promise.resolve(); }, async () => {
+    await currentChrome.assertLaunchServicesReady((args) => { probed = args; return Promise.resolve({ stderr: stalled }); });
   }), { message: LAUNCH_SERVICES_RESTART });
   assert.deepEqual(runs, [], "Chrome is not opened");
   assert.ok(probed?.includes("-W"), "the probe waits, so a stall is visible");
@@ -1583,7 +1583,7 @@ test("an open probe that already wrote its result is not a LaunchServices stall"
   const runs: string[] = [];
   const owner = path.join(tmpdir(), "owner-chrome");
   const stalled = "Unable to block on application (GetProcessPID() returned 18446744073709551016)\n";
-  assert.equal(await currentChrome.startOwnerChrome(owner, owner, async () => { runs.push("open"); }, async () => {
+  assert.equal(await currentChrome.startOwnerChrome(owner, owner, () => { runs.push("open"); return Promise.resolve(); }, async () => {
     await currentChrome.assertLaunchServicesReady(async (args) => {
       const token = args[args.indexOf("--result") + 1];
       if (!token) throw new Error("probe did not pass --result");

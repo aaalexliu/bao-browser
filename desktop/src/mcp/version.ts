@@ -19,21 +19,17 @@ export function createMcpVersionCheck(entry: string): () => Promise<void> {
   const loaded = identity();
   let replacement: string | undefined;
   let seenAt = 0;
-  return async () => {
-    let installed: string;
+  return () => {
+    let installed: string | undefined;
     try { installed = identity(); }
-    catch { replacement = undefined; return; }
-    if (installed === loaded) {
-      replacement = undefined;
-      return;
-    }
-    if (installed !== replacement) {
+    catch { installed = undefined; }
+    if (installed === undefined || installed === loaded) replacement = undefined;
+    else if (installed !== replacement) {
       replacement = installed;
       seenAt = performance.now();
-      return;
+    } else if (performance.now() - seenAt >= MCP_UPDATE_POLL_MS) {
+      return Promise.reject(new McpVersionError("Bao was updated. The Bao tool server is restarting on the new build."));
     }
-    if (performance.now() - seenAt >= MCP_UPDATE_POLL_MS) {
-      throw new McpVersionError("Bao was updated. The Bao tool server is restarting on the new build.");
-    }
+    return Promise.resolve();
   };
 }

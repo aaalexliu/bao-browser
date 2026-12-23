@@ -242,7 +242,7 @@ test("a failed copy reclaim restores a retained lease and the next copy removes 
     privateRoot = path.dirname(previous.userDataDir);
     const leaseFile = path.join(previous.userDataDir, "lease.json");
     const retained = JSON.parse(await readFile(leaseFile, "utf8")) as { token: string };
-    t.mock.method(launches, "closeRetainedChrome", async () => undefined);
+    t.mock.method(launches, "closeRetainedChrome", () => Promise.resolve(undefined));
     t.mock.method(launches, "pidsForDataDir", () => { throw new Error("synthetic process list failure"); });
     await assert.rejects(copyChromeProfile({ ...f, directory: "Default" }), /synthetic process list failure/);
     const restored = JSON.parse(await readFile(leaseFile, "utf8")) as { state: string; pid: number; token: string };

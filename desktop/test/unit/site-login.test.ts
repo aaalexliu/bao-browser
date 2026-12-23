@@ -287,15 +287,16 @@ test("a rejected cookie does not drop the rest of the import", async () => {
   const page = {
     context() {
       return {
-        async newCDPSession() {
-          return {
-            async send(_method: string, params: { cookies: { name: string; path: string }[] }) {
+        newCDPSession() {
+          return Promise.resolve({
+            send(_method: string, params: { cookies: { name: string; path: string }[] }) {
               const cookie = params.cookies[0]!;
-              if (cookie.name === "bad") throw new Error("Invalid cookie fields");
+              if (cookie.name === "bad") return Promise.reject(new Error("Invalid cookie fields"));
               sent.push(`${cookie.name}:${cookie.path}`);
+              return Promise.resolve();
             },
             async detach() {},
-          };
+          });
         },
       };
     },
@@ -312,13 +313,14 @@ test("a rejected cookie does not drop the rest of the import", async () => {
 
 test("bao import-login never writes a Google sign-in, a Times cookie, or a device-bound site's cookie", async () => {
   const sent: string[] = [];
-  const page = { context() { return { async newCDPSession() { return {
-    async send(_method: string, params: { cookies: { name: string; url: string; domain?: string }[] }) {
+  const page = { context() { return { newCDPSession() { return Promise.resolve({
+    send(_method: string, params: { cookies: { name: string; url: string; domain?: string }[] }) {
       const cookie = params.cookies[0]!;
       sent.push(`${cookie.domain ?? new URL(cookie.url).hostname} ${cookie.name}`);
+      return Promise.resolve();
     },
     async detach() {},
-  }; } }; } };
+  }); } }; } };
   const cookie = (domain: string, name: string) => ({ name, value: "fixture", domain, hostOnly: false, path: "/", secure: true, httpOnly: true });
   const count = await injectCookies(page, [cookie("google.com", "SID"), cookie("google.com", "__Secure-1PSIDTS"), cookie("google.com", "NID"),
     cookie("nytimes.com", "NYT-S"), cookie("app.bound.example", "session"), cookie("news.example", "session")], ["bound.example"]);

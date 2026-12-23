@@ -52,17 +52,17 @@ async function fixture(t: TestContext, keepOpen = false) {
       isClosed: () => gone, keepOpen: () => copy.keepOpen() };
   });
   const targetReads: unknown[] = [];
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const cdp = new sockets.CdpSocket(new Socket());
-    t.mock.method(cdp, "send", async (method: string, params?: Record<string, unknown>) => {
+    t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>) => {
       if (method === "Target.getTargetInfo") {
         targetReads.push(params?.targetId);
-        return { targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } };
+        return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } });
       }
-      return method === "Target.attachToTarget" ? { sessionId: "fixture" } : { data: png.toString("base64") };
+      return Promise.resolve(method === "Target.attachToTarget" ? { sessionId: "fixture" } : { data: png.toString("base64") });
     });
     followSend(t, cdp);
-    return cdp;
+    return Promise.resolve(cdp);
   });
   const executable = path.join(root, "native");
   const log = path.join(root, "calls.jsonl");
@@ -150,7 +150,7 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
     await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" }));
     if (ending === "no-active") await writeFile(path.join(f.root, "no-active"), "");
     else {
-      t.mock.method(sockets, "connectCdp", async () => {
+      t.mock.method(sockets, "connectCdp", () => {
         const cdp = new sockets.CdpSocket(new Socket());
         t.mock.method(cdp, "send", async (method: string) => {
           const page = { targetId: "ABC123", url: "http://127.0.0.1/login", title: "Sign in" };
@@ -176,7 +176,7 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
           return {};
         });
         followSend(t, cdp);
-        return cdp;
+        return Promise.resolve(cdp);
       });
       await replyOf(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }));
     }
@@ -206,19 +206,19 @@ for (const failure of ["connect", "metadata", "poll"]) test(`owner wait keeps it
   const f = await fixture(t);
   try {
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
-    t.mock.method(sockets, "connectCdp", async () => {
-      if (failure === "connect") throw new Error("temporary connection failure");
+    t.mock.method(sockets, "connectCdp", () => {
+      if (failure === "connect") return Promise.reject(new Error("temporary connection failure"));
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
+      t.mock.method(cdp, "send", (method: string) => {
         if (method === "Target.getTargetInfo") {
-          if (failure === "metadata") throw new Error("temporary metadata failure");
-          return { targetInfo: { url: "http://127.0.0.1/login", title: "Sign in" } };
+          if (failure === "metadata") return Promise.reject(new Error("temporary metadata failure"));
+          return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/login", title: "Sign in" } });
         }
-        if (method === "Target.getTargets") throw new Error("temporary target read failure");
-        return { sessionId: "fixture" };
+        if (method === "Target.getTargets") return Promise.reject(new Error("temporary target read failure"));
+        return Promise.resolve({ sessionId: "fixture" });
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     const result = (await replyOf(f.proxy.execute("wait_for_owner", ["350"], { runId: f.proxy.activeRunId }))).results;
     const readWall = failure === "poll";
@@ -251,15 +251,15 @@ for (const failure of ["connect", "metadata"] as const) test(`a close during an 
   const f = await fixture(t);
   try {
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
-    t.mock.method(sockets, "connectCdp", async () => {
-      if (failure === "connect") throw new Error("temporary connection failure");
+    t.mock.method(sockets, "connectCdp", () => {
+      if (failure === "connect") return Promise.reject(new Error("temporary connection failure"));
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
-        if (method === "Target.getTargetInfo") throw new Error("temporary metadata failure");
-        return { sessionId: "fixture" };
+      t.mock.method(cdp, "send", (method: string) => {
+        if (method === "Target.getTargetInfo") return Promise.reject(new Error("temporary metadata failure"));
+        return Promise.resolve({ sessionId: "fixture" });
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     const runId = f.proxy.activeRunId!;
     const library = new Library(path.join(f.root, "home"));
@@ -285,25 +285,25 @@ for (const failure of ["connect", "metadata", "poll"]) test(`owner wait resumes 
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     let polls = 0;
     let failed = false;
-    t.mock.method(sockets, "connectCdp", async () => {
-      if (failure === "connect" && !failed) { failed = true; throw new Error("temporary connection failure"); }
+    t.mock.method(sockets, "connectCdp", () => {
+      if (failure === "connect" && !failed) { failed = true; return Promise.reject(new Error("temporary connection failure")); }
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
+      t.mock.method(cdp, "send", (method: string) => {
         if (method === "Target.getTargetInfo") {
-          if (failure === "metadata" && !failed) { failed = true; throw new Error("temporary metadata failure"); }
-          return { targetInfo: polls > 1
+          if (failure === "metadata" && !failed) { failed = true; return Promise.reject(new Error("temporary metadata failure")); }
+          return Promise.resolve({ targetInfo: polls > 1
             ? { url: "http://127.0.0.1/member", title: "Dashboard" }
-            : { url: "http://127.0.0.1/login", title: "Sign in" } };
+            : { url: "http://127.0.0.1/login", title: "Sign in" } });
         }
         if (method === "Target.getTargets") {
           polls++;
-          if (failure === "poll" && !failed) { failed = true; throw new Error("one temporary poll error"); }
-          return { targetInfos: [{ targetId: "ABC123", url: "http://127.0.0.1/member", title: "Dashboard" }] };
+          if (failure === "poll" && !failed) { failed = true; return Promise.reject(new Error("one temporary poll error")); }
+          return Promise.resolve({ targetInfos: [{ targetId: "ABC123", url: "http://127.0.0.1/member", title: "Dashboard" }] });
         }
-        return { sessionId: "fixture", data: png.toString("base64") };
+        return Promise.resolve({ sessionId: "fixture", data: png.toString("base64") });
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     const library = new Library(path.join(f.root, "home"));
     const id = library.listRuns()[0]!.id;
@@ -563,19 +563,19 @@ test("closing the Bao window during an owner poll finishes the wait record", asy
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     const runId = f.proxy.activeRunId!;
     let polls = 0;
-    t.mock.method(sockets, "connectCdp", async () => {
+    t.mock.method(sockets, "connectCdp", () => {
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
-        if (method === "Target.getTargetInfo") return { targetInfo: { targetId: "ABC123", url: "http://127.0.0.1/login", title: "Sign in" } };
+      t.mock.method(cdp, "send", (method: string) => {
+        if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { targetId: "ABC123", url: "http://127.0.0.1/login", title: "Sign in" } });
         if (method === "Target.getTargets") {
           polls += 1;
           if (polls === 1) f.closeWindow();
-          return { targetInfos: [{ targetId: "ABC123", url: "http://127.0.0.1/login", title: "Sign in" }] };
+          return Promise.resolve({ targetInfos: [{ targetId: "ABC123", url: "http://127.0.0.1/login", title: "Sign in" }] });
         }
-        return { sessionId: "fixture" };
+        return Promise.resolve({ sessionId: "fixture" });
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     const { results: [result] } = await replyOf(f.proxy.execute("wait_for_owner", ["5000"], { runId }));
     assert.equal((JSON.parse(result!.stdout) as { outcome: string }).outcome, "closed");
@@ -621,7 +621,7 @@ for (const command of ["open", "click", "close"]) {
       f.proxy.disconnect();
       assert.equal((await outcome as Error).name, "AbortError");
       await f.proxy.close();
-      await waitFor(async () => !alive(daemon) && !alive(child));
+      await waitFor(() => Promise.resolve(!alive(daemon) && !alive(child)));
       await assert.rejects(access(copy), /ENOENT/);
       await assert.rejects(access(stateDir), /ENOENT/);
       assert.equal(f.closeCount(), 1);
@@ -676,7 +676,7 @@ test("startup persists a pending open before copying and keeps its failure in on
   const library = new Library(path.join(f.root, "home"));
   const failure = new Error("Chrome launch failed before attachment");
   const openChrome = profiles.openCopiedChromeForProxy;
-  t.mock.method(profiles, "openCopiedChromeForProxy", async () => {
+  t.mock.method(profiles, "openCopiedChromeForProxy", () => {
     const runs = library.listRuns();
     assert.equal(runs.length, 1);
     assert.equal(runs[0]!.status, "recording");
@@ -685,7 +685,7 @@ test("startup persists a pending open before copying and keeps its failure in on
     assert.equal(pending!.native.command, "open");
     assert.deepEqual(pending!.native.args, ["http://127.0.0.1/"]);
     assert.equal(pending!.endedAt, undefined);
-    throw failure;
+    return Promise.reject(failure);
   });
   try {
     await assert.rejects(replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" })), (error) => error === failure);
@@ -737,7 +737,7 @@ test("a missing native executable is recorded before Chrome startup", async (t) 
 test("recording write failures preserve the original startup error", async (t) => {
   const f = await fixture(t);
   const failure = new Error("Chrome launch failed");
-  t.mock.method(profiles, "openCopiedChromeForProxy", async () => { throw failure; });
+  t.mock.method(profiles, "openCopiedChromeForProxy", () => Promise.reject(failure));
   t.mock.method(Library.prototype, "saveRun", () => { throw new Error("disk full"); });
   const warnings: string[] = [];
   t.mock.method(process.stderr, "write", (text: string) => { warnings.push(text); return true; });
@@ -787,14 +787,14 @@ test("recording write and screenshot failures do not change native command resul
   const warnings: string[] = [];
   t.mock.method(process.stderr, "write", (text: string) => { warnings.push(text); return true; });
   t.mock.method(Library.prototype, "saveRun", () => { throw new Error("disk full"); });
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const cdp = new sockets.CdpSocket(new Socket());
-    t.mock.method(cdp, "send", async (method: string) => {
-      if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } };
-      throw new Error("screenshot unavailable");
+    t.mock.method(cdp, "send", (method: string) => {
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } });
+      return Promise.reject(new Error("screenshot unavailable"));
     });
     followSend(t, cdp);
-    return cdp;
+    return Promise.resolve(cdp);
   });
   try {
     assert.deepEqual((await replyOf(f.proxy.execute("open", [], { browser: "copy" }))).results, [
@@ -813,7 +813,7 @@ test("missing privacy metadata refuses the fill and keeps the failed step", asyn
   const f = await fixture(t);
   try {
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
-    t.mock.method(sockets, "connectCdp", async () => { throw new Error("privacy metadata unavailable"); });
+    t.mock.method(sockets, "connectCdp", () => Promise.reject(new Error("privacy metadata unavailable")));
     await assert.rejects(replyOf(f.proxy.execute("fill", ["#password", "private-owner-value"], { runId: f.proxy.activeRunId })), /privacy metadata unavailable/);
     const calls = await f.calls();
     assert.equal(calls.some((call) => call.args.includes("fill")), false);
@@ -825,7 +825,7 @@ test("missing privacy metadata refuses the fill and keeps the failed step", asyn
 
 test("a stalled recording CDP connection times out without failing the forwarded command", { timeout: scaledMs(60_000) }, async (t) => {
   const f = await fixture(t);
-  t.mock.method(sockets, "connectCdp", async () => {
+  t.mock.method(sockets, "connectCdp", () => {
     const socket = new Socket();
     t.mock.method(socket, "write", () => true);
     const cdp = new sockets.CdpSocket(socket);
@@ -833,7 +833,7 @@ test("a stalled recording CDP connection times out without failing the forwarded
     t.mock.method(cdp, "send", (method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs?: number) => method === "Target.getTargetInfo"
       ? Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } }) : send(method, params, sessionId, timeoutMs));
     followSend(t, cdp);
-    return cdp;
+    return Promise.resolve(cdp);
   });
   try {
     assert.equal((await replyOf(f.proxy.execute("open", [], { browser: "copy" }))).results[0]!.stdout, "open unchanged\n");
@@ -899,11 +899,11 @@ test("upload and download through the Bao extension are refused before anything 
   try {
     const relay = {
       get isOpen() { return true; }, disconnected: new Promise<void>(() => {}), close() {},
-      async send(method: string) {
-        if (method === "Target.createTarget") return { targetId: "task" };
-        if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } };
-        if (method === "Target.attachToTarget") return { sessionId: "task" };
-        return { data: png.toString("base64") };
+      send(method: string) {
+        if (method === "Target.createTarget") return Promise.resolve({ targetId: "task" });
+        if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } });
+        if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "task" });
+        return Promise.resolve({ data: png.toString("base64") });
       },
       sendUntilProgress(this: { send: (method: string) => Promise<unknown> }, method: string) { return this.send(method); },
     } as unknown as sockets.CdpSocket;
@@ -955,17 +955,17 @@ test("several Chrome profiles and no named one open nothing and record no run; a
 test("a copy that stops for sign-in names the Running Chrome fallback on the same profile, and that open says it is the fallback", async (t) => {
   const f = await fixture(t);
   try {
-    t.mock.method(sockets, "connectCdp", async () => {
+    t.mock.method(sockets, "connectCdp", () => {
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
+      t.mock.method(cdp, "send", (method: string) => {
         const page = { targetId: "ABC123", url: "http://127.0.0.1/login", title: "Confirm your account" };
-        if (method === "Target.getTargetInfo") return { targetInfo: page };
-        if (method === "Target.attachToTarget") return { sessionId: "fixture" };
-        if (method === "Target.getTargets") return { targetInfos: [page] };
-        return {};
+        if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: page });
+        if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
+        if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [page] });
+        return Promise.resolve({});
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     const { results: [halted] } = await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" }));
     const reply = JSON.parse(halted!.stdout) as { outcome: string; instruction: string };
@@ -980,12 +980,12 @@ test("a copy that stops for sign-in names the Running Chrome fallback on the sam
     let detached = false;
     const owner = {
       get isOpen() { return !detached; }, disconnected: new Promise<void>(() => {}), close() { detached = true; },
-      async send(method: string) {
-        if (method === "Target.createTarget") return { targetId: "task" };
-        if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } };
-        if (method === "Target.attachToTarget") return { sessionId: "task" };
-        if (method === "Target.getTargets") return { targetInfos: [{ targetId: "task" }] };
-        return {};
+      send(method: string) {
+        if (method === "Target.createTarget") return Promise.resolve({ targetId: "task" });
+        if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } });
+        if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "task" });
+        if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [{ targetId: "task" }] });
+        return Promise.resolve({});
       },
       sendUntilProgress(this: { send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown> }, method: string, params?: Record<string, unknown>, sessionId?: string) {
         return this.send(method, params ?? {}, sessionId);
@@ -1007,12 +1007,12 @@ function fakeOwnerChrome(t: TestContext, root: string) {
   let detached = false;
   const owner = {
     get isOpen() { return !detached; }, disconnected: new Promise<void>(() => {}), close() { detached = true; },
-    async send(method: string) {
-      if (method === "Target.createTarget") return { targetId: "task" };
-      if (method === "Target.getTargetInfo") return { targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } };
-      if (method === "Target.attachToTarget") return { sessionId: "task" };
-      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "task" }] };
-      return {};
+    send(method: string) {
+      if (method === "Target.createTarget") return Promise.resolve({ targetId: "task" });
+      if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } });
+      if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "task" });
+      if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [{ targetId: "task" }] });
+      return Promise.resolve({});
     },
     sendUntilProgress(this: { send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown> }, method: string, params?: Record<string, unknown>, sessionId?: string) {
       return this.send(method, params ?? {}, sessionId);
@@ -1027,16 +1027,16 @@ test("a click stop names the page before the wall on the holding line and after 
   try {
     let page = { targetId: "ABC123", url: "http://127.0.0.1/article", title: "Article" };
     let windowGone = false;
-    t.mock.method(sockets, "connectCdp", async () => {
+    t.mock.method(sockets, "connectCdp", () => {
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
-        if (method === "Target.getTargetInfo") return { targetInfo: page };
-        if (method === "Target.attachToTarget") return { sessionId: "fixture" };
-        if (method === "Target.getTargets") return { targetInfos: windowGone ? [] : [page] };
-        return { data: png.toString("base64") };
+      t.mock.method(cdp, "send", (method: string) => {
+        if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: page });
+        if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
+        if (method === "Target.getTargets") return Promise.resolve({ targetInfos: windowGone ? [] : [page] });
+        return Promise.resolve({ data: png.toString("base64") });
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     assert.equal((await replyOf(f.proxy.execute("open", ["http://127.0.0.1/article"], { browser: "copy" }))).results[0]!.exitCode, 0);
     page = { targetId: "ABC123", url: "http://127.0.0.1/menu", title: "Menu" };
@@ -1068,17 +1068,17 @@ test("a wall that clears before finish_task is not a fallback; every wait_for_ow
   const f = await fixture(t);
   try {
     let signedIn = false;
-    t.mock.method(sockets, "connectCdp", async () => {
+    t.mock.method(sockets, "connectCdp", () => {
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
+      t.mock.method(cdp, "send", (method: string) => {
         const page = signedIn ? { targetId: "ABC123", url: "http://127.0.0.1/home", title: "Home" } : { targetId: "ABC123", url: "http://127.0.0.1/login", title: "Confirm your account" };
-        if (method === "Target.getTargetInfo") return { targetInfo: page };
-        if (method === "Target.attachToTarget") return { sessionId: "fixture" };
-        if (method === "Target.getTargets") return { targetInfos: [page] };
-        return { data: png.toString("base64") };
+        if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: page });
+        if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
+        if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [page] });
+        return Promise.resolve({ data: png.toString("base64") });
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     const { results: [halted] } = await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" }));
     assert.equal((JSON.parse(halted!.stdout) as { outcome: string }).outcome, "halted");
@@ -1105,7 +1105,7 @@ test("a wall that clears before finish_task is not a fallback; every wait_for_ow
 test("an open that fails names the route, Chrome app, and profile folder Bao tried", async (t) => {
   const f = await fixture(t);
   try {
-    t.mock.method(currentChrome, "openCurrentChrome", async () => { throw new Error("Could not open Chrome's debugging port"); });
+    t.mock.method(currentChrome, "openCurrentChrome", () => Promise.reject(new Error("Could not open Chrome's debugging port")));
     const current = await f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "current", profile: "Profile 2" });
     assert.ok(!current.ok);
     assert.match(String(current.cause), /Could not open Chrome's debugging port/);
@@ -1331,17 +1331,17 @@ test("a snapshot sign-in dialog stays waiting at the deadline, with the fallback
 test("a wall wait at its deadline still returns waiting and the next click does not run", async (t) => {
   const f = await fixture(t);
   try {
-    t.mock.method(sockets, "connectCdp", async () => {
+    t.mock.method(sockets, "connectCdp", () => {
       const cdp = new sockets.CdpSocket(new Socket());
-      t.mock.method(cdp, "send", async (method: string) => {
+      t.mock.method(cdp, "send", (method: string) => {
         const page = { targetId: "ABC123", url: "http://127.0.0.1/login", title: "Sign in" };
-        if (method === "Target.getTargetInfo") return { targetInfo: page };
-        if (method === "Target.getTargets") return { targetInfos: [page] };
-        if (method === "Target.attachToTarget") return { sessionId: "fixture" };
-        return { data: png.toString("base64") };
+        if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: page });
+        if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [page] });
+        if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
+        return Promise.resolve({ data: png.toString("base64") });
       });
       followSend(t, cdp);
-      return cdp;
+      return Promise.resolve(cdp);
     });
     await replyOf(f.proxy.execute("open", ["http://127.0.0.1/login"], { browser: "copy" }));
     const runId = f.proxy.activeRunId!;

@@ -225,9 +225,9 @@ test("bot-manager names are recognized and one rejection does not drop the next 
   const bad: DecryptedCookie = { ...good, id: 2, name: "__Host-bad", hostKey: ".example.com", value: SESSION };
   const calls: string[] = [];
   const outcomes = await setCookiesOneAtATime({
-    async setOne(cookie) {
+    setOne(cookie) {
       calls.push(cookie.name);
-      return { success: true };
+      return Promise.resolve({ success: true });
     },
   }, [bad, good], []);
   assert.deepEqual(calls, ["sid"]);
@@ -236,9 +236,9 @@ test("bot-manager names are recognized and one rejection does not drop the next 
   assertNoValue(JSON.stringify(outcomes), SESSION);
 
   const methods: string[] = [];
-  const setter = cdpCookieSetter(async (method) => {
+  const setter = cdpCookieSetter((method) => {
     methods.push(method);
-    return { success: true };
+    return Promise.resolve({ success: true });
   });
   await setter.setOne({ name: "sid", value: "x", url: "https://example.com/", path: "/", secure: true, httpOnly: false });
   assert.deepEqual(methods, ["Network.setCookie"]);
@@ -341,15 +341,15 @@ test("import sets one cookie at a time, restores storage counts, and omits value
       origins: [],
     },
     keys: { platform: "linux" },
-    restoreStorage: async () => 2,
+    restoreStorage: () => Promise.resolve(2),
     indexedDbOrigins: 1,
-    setOne: async (cookie) => {
+    setOne: (cookie) => {
       calls.push({ name: cookie.name, value: cookie.value });
-      return { success: cookie.name !== "__Host-bad" };
+      return Promise.resolve({ success: cookie.name !== "__Host-bad" });
     },
-    observe: async () => {
+    observe: () => {
       observed += 1;
-      return { finalUrl: "https://www.example.com/home", selectorFound: true, bodyText: "" };
+      return Promise.resolve({ finalUrl: "https://www.example.com/home", selectorFound: true, bodyText: "" });
     },
   });
   assert.equal(observed, 1);
@@ -372,8 +372,8 @@ test("import sets one cookie at a time, restores storage counts, and omits value
       profileDirectory: "../Default",
       config: { origin: "https://www.example.com", probeUrl: "", signedInSelector: "", signedInText: "", botCookies: "skip", origins: [] },
       keys: { platform: "linux" },
-      setOne: async () => { throw new Error("setter called"); },
-      observe: async () => { throw new Error("probe called"); },
+      setOne: () => Promise.reject(new Error("setter called")),
+      observe: () => Promise.reject(new Error("probe called")),
     }),
     /Unknown Chrome profile/,
   );
@@ -387,8 +387,8 @@ test("a missed keychain prompt does not decrypt, set cookies, or probe", async (
     profileDirectory: "Default",
     config: { origin: "https://example.com", probeUrl: "https://example.com/home", signedInSelector: "", signedInText: "", botCookies: "skip", origins: [] },
     keys: { platform: "darwin", secretError: "prompt-missed" },
-    setOne: async () => { called = true; return { success: true }; },
-    observe: async () => { called = true; return { finalUrl: "", selectorFound: false, bodyText: "" }; },
+    setOne: () => { called = true; return Promise.resolve({ success: true }); },
+    observe: () => { called = true; return Promise.resolve({ finalUrl: "", selectorFound: false, bodyText: "" }); },
   });
   assert.equal(called, false);
   assert.equal(result.headline, "Imported 0. Signed in: no.");
@@ -402,18 +402,18 @@ test("a missed keychain prompt does not decrypt, set cookies, or probe", async (
 test("keychain failures are classified from stderr, and the secret stays out of the copy", async () => {
   const missed = await readPlatformKeys({
     platform: "darwin",
-    run: async () => ({ code: 1, stdout: "LEAKED-SECRET", stderr: "interaction is not allowed", timedOut: true }),
+    run: () => Promise.resolve({ code: 1, stdout: "LEAKED-SECRET", stderr: "interaction is not allowed", timedOut: true }),
   });
   assert.equal(missed.secret, undefined);
   assert.equal(missed.secretError, "prompt-missed");
   const denied = await readPlatformKeys({
     platform: "darwin",
-    run: async () => ({ code: 1, stdout: "LEAKED-SECRET", stderr: "user canceled", timedOut: false }),
+    run: () => Promise.resolve({ code: 1, stdout: "LEAKED-SECRET", stderr: "user canceled", timedOut: false }),
   });
   assert.equal(denied.secretError, "denied");
   const missing = await readPlatformKeys({
     platform: "darwin",
-    run: async () => ({ code: 44, stdout: "", stderr: "The specified item could not be found in the keychain.", timedOut: false }),
+    run: () => Promise.resolve({ code: 44, stdout: "", stderr: "The specified item could not be found in the keychain.", timedOut: false }),
   });
   assert.equal(missing.secretError, "not-found");
   const described = describeKeys({ platform: "darwin", secret: "LEAKED-SECRET" });
@@ -424,9 +424,9 @@ test("keychain failures are classified from stderr, and the secret stays out of 
   assert.equal(linuxSecretLookups[0]?.includes("chrome_libsecret_os_crypt_password_v2"), true);
   const linux = await readPlatformKeys({
     platform: "linux",
-    run: async (_command, args) => args.includes("chrome_libsecret_os_crypt_password_v2")
+    run: (_command, args) => Promise.resolve(args.includes("chrome_libsecret_os_crypt_password_v2")
       ? { code: 0, stdout: "keyring-secret\n", stderr: "" }
-      : { code: 1, stdout: "", stderr: "" },
+      : { code: 1, stdout: "", stderr: "" }),
   });
   assert.equal(linux.secret, "keyring-secret");
   assertNoValue(JSON.stringify(describeKeys(linux)), "keyring-secret");
@@ -493,23 +493,26 @@ test("the signed-in probe waits out DOMContentLoaded for network idle and 5 seco
   const events: string[] = [];
   let settled = false;
   const page = {
-    async goto(_url: string, opts: { waitUntil: string }) {
+    goto(_url: string, opts: { waitUntil: string }) {
       events.push(`goto:${opts.waitUntil}`);
+      return Promise.resolve();
     },
-    async waitForLoadState(state: string) {
+    waitForLoadState(state: string) {
       events.push(`idle:${state}`);
+      return Promise.resolve();
     },
-    async waitForTimeout(ms: number) {
+    waitForTimeout(ms: number) {
       assert.ok(ms >= PROBE_SETTLE_MS - 50, `settle wait was ${ms}`);
       events.push("wait");
       settled = true;
+      return Promise.resolve();
     },
     url() {
       events.push(settled ? "url:settled" : "url:early");
       return settled ? "https://member.example/home" : "https://member.example/login";
     },
     locator() {
-      return { count: async () => 0, innerText: async () => "" };
+      return { count: () => Promise.resolve(0), innerText: () => Promise.resolve("") };
     },
   };
   const obs = await observePage(page as never, "https://member.example/home", "", "");
@@ -520,22 +523,23 @@ test("the signed-in probe waits out DOMContentLoaded for network idle and 5 seco
   const chatty: string[] = [];
   let chattySettled = false;
   const busy = {
-    async goto() { chatty.push("goto"); },
-    async waitForLoadState() {
+    goto() { chatty.push("goto"); return Promise.resolve(); },
+    waitForLoadState() {
       chatty.push("idle-timeout");
-      throw new Error("timeout");
+      return Promise.reject(new Error("timeout"));
     },
-    async waitForTimeout(ms: number) {
+    waitForTimeout(ms: number) {
       assert.ok(ms >= PROBE_SETTLE_MS - 50);
       chatty.push("wait");
       chattySettled = true;
+      return Promise.resolve();
     },
     url() {
       chatty.push(chattySettled ? "url:settled" : "url:early");
       return "https://member.example/login";
     },
     locator() {
-      return { count: async () => 0, innerText: async () => "" };
+      return { count: () => Promise.resolve(0), innerText: () => Promise.resolve("") };
     },
   };
   const late = await observePage(busy as never, "https://member.example/account", "", "");
@@ -575,9 +579,10 @@ test("localStorage leveldb and sqlite keep the clicked origins, including latin1
   const fromSql = await readLocalStorage(sqliteProfile, [clicked]);
   assert.deepEqual(fromSql.map((item) => [item.origin, item.key, item.value]).sort(), [[clicked, "cache", large], [clicked, "device", STORAGE]]);
   const sends: string[] = [];
-  const stored = await setLocalStorageItems(async (method, params) => {
+  const stored = await setLocalStorageItems((method, params) => {
     sends.push(method);
-    if (params.key === "device") throw new Error("set failed");
+    if (params.key === "device") return Promise.reject(new Error("set failed"));
+    return Promise.resolve();
   }, fromSql.filter((item) => item.key === "device").concat([{ origin: clicked, key: "ok", value: "yes" }]));
   assert.equal(stored, 1);
   assert.deepEqual(sends, ["DOMStorage.enable", "DOMStorage.setDOMStorageItem", "DOMStorage.setDOMStorageItem"]);
@@ -828,9 +833,9 @@ test("an unreadable localStorage store fails the preview and the import, and a p
       profileDirectory: "Default",
       config: { origin, probeUrl: "", signedInSelector: "", signedInText: "", botCookies: "skip", origins: [] },
       keys: { platform: "linux" },
-      restoreStorage: async () => { throw new Error("localStorage restore failed"); },
-      setOne: async () => ({ success: true }),
-      observe: async () => ({ finalUrl: origin, selectorFound: false, bodyText: "" }),
+      restoreStorage: () => Promise.reject(new Error("localStorage restore failed")),
+      setOne: () => Promise.resolve({ success: true }),
+      observe: () => Promise.resolve({ finalUrl: origin, selectorFound: false, bodyText: "" }),
     }),
     /localStorage restore failed/,
   );
