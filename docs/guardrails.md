@@ -145,12 +145,15 @@ other file imports, an unused or undeclared dependency, and an import cycle.
 There is no list of old findings, and the gate ignores a Knip suppressions file.
 
 `knip.json` names as entries only the files something outside the import graph
-starts: the app, the extension, the installer, packaging, scripts, test files
-and test preloads. When Knip reports code you use only in its own file, drop
-the `export`. When it reports code nothing uses, delete it. Add an entry only
-for a file that a shell script, a manifest, `esbuild` or `spawn` names by path.
-Knip does not check exports of an entry file. `fixtures/` stays outside it: the
-Electron app there has its own dependencies.
+starts: the app, the extension, the installer, test files, and each script or
+preload that a shell script, a workflow, a manifest or a doc names by path. Name
+a new one by its path; a glob over `scripts/` would let an orphan pass. Exports
+of an entry file count too. `ignoreIssues` lists the four JavaScript files whose
+exports are read through a path Knip cannot follow. `fixtures/` stays outside:
+the Electron app there has its own dependencies.
+
+When Knip reports code you use only in its own file, drop the `export`. When it
+reports code nothing uses, delete it.
 
 ## Secrets
 

@@ -7,18 +7,12 @@ import { connect, type Socket } from "node:net";
 import { EXTENSION_ID, extensionOrigin } from "./protocol";
 import { FrameDecoder, MAX_FROM_CHROME_BYTES, encodeFrame } from "./frames";
 
-export function originArg(argv: readonly string[], extensionId = EXTENSION_ID): { ok: true } | { ok: false; reason: string } {
+function originArg(argv: readonly string[], extensionId = EXTENSION_ID): { ok: true } | { ok: false; reason: string } {
   const want = extensionOrigin(extensionId);
   const mentioned = argv.filter((arg) => arg.includes("chrome-extension://"));
   if (mentioned.length === 0) return { ok: true };
   const good = mentioned.every((arg) => arg.includes(want));
   return good ? { ok: true } : { ok: false, reason: "origin" };
-}
-
-export function acceptAuth(message: unknown, token: string, extensionId: string): boolean {
-  if (!message || typeof message !== "object") return false;
-  const body = message as { type?: string; token?: string; extensionId?: string };
-  return body.type === "auth" && body.token === token && body.extensionId === extensionId;
 }
 
 interface HostArgs {
@@ -27,7 +21,7 @@ interface HostArgs {
   extensionId: string;
 }
 
-export function parseHostArgs(argv: readonly string[]): HostArgs {
+function parseHostArgs(argv: readonly string[]): HostArgs {
   const read = (name: string): string => {
     const index = argv.indexOf(name);
     const value = index >= 0 ? argv[index + 1] : "";
@@ -41,7 +35,7 @@ export function parseHostArgs(argv: readonly string[]): HostArgs {
   };
 }
 
-export function runHost(argv: readonly string[], stdin = process.stdin, stdout = process.stdout): void {
+function runHost(argv: readonly string[], stdin = process.stdin, stdout = process.stdout): void {
   const origin = originArg(argv);
   if (!origin.ok) {
     process.stderr.write(`bao host refused ${origin.reason}\n`);

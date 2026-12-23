@@ -63,7 +63,7 @@ export function claudeScenarioPrompt({ id, site, browser }) {
   return `Read-only Bao test ${id}. Use only Bao agent_browser. Call open args=[${JSON.stringify(site.url)}] browser=${JSON.stringify(browser)} explicitly, then snapshot and screenshot. Read ${site.read}. Say the page title. Do not use browser="current". Do not click, fill, press, post, like, follow, send, buy, change settings, or enter credentials. Do not call wait_for_owner. On error or sign-in, record blocked or sign_in_required. Always finish with agent_browser command="close".${closeNote} Report signed_in, sign_in_required, or blocked, the reason, and the run ID. End with BAO_E2E_DONE, a space, then this test's identifier.`;
 }
 
-export function snapshotElements(text) {
+function snapshotElements(text) {
   const elements = [];
   for (const line of String(text || '').split('\n')) {
     const match = line.match(/^\s*-\s+([A-Za-z][\w-]*)(?:\s+"((?:\\.|[^"\\])*)")?(.*)$/);
@@ -79,43 +79,43 @@ export function macConnected(snapshot) {
   return snapshotElements(snapshot).some(element => element.role === 'button' && (element.name === 'Connected' || /\bConnected\b/.test(element.name) && /computer|device|Mac|files and apps/i.test(element.name)));
 }
 
-export function deviceChipRef(snapshot) {
+function deviceChipRef(snapshot) {
   const buttons = snapshotElements(snapshot).filter(element => element.role === 'button' && element.ref);
   return buttons.find(element => element.name === 'Connected' || /\bConnected\b/.test(element.name) && /computer|device|Mac/i.test(element.name))?.ref
     || buttons.find(element => /\b(device|computer)\b/i.test(element.name) && !/manage devices/i.test(element.name))?.ref;
 }
 
-export function composerRef(snapshot) {
+function composerRef(snapshot) {
   const boxes = snapshotElements(snapshot).filter(element => element.role === 'textbox' && element.ref);
   const named = boxes.filter(element => /reply|message|claude|ask|help/i.test(element.name || ''));
   const pool = named.length ? named : boxes;
   return pool.at(-1)?.ref;
 }
 
-export function composerHolds(snapshot, prompt) {
+function composerHolds(snapshot, prompt) {
   return snapshotElements(snapshot).some(element => element.role === 'textbox' && (element.value === prompt || element.name === prompt || (element.value || '').includes(prompt)));
 }
 
-export function sendRef(snapshot) {
+function sendRef(snapshot) {
   const matches = snapshotElements(snapshot).filter(element => element.role === 'button' && element.ref && /^send( message)?$/i.test(element.name || ''));
   return matches.length === 1 ? matches[0].ref : undefined;
 }
 
-export function needsInputRef(snapshot) {
+function needsInputRef(snapshot) {
   const matches = snapshotElements(snapshot).filter(element => element.role === 'button' && element.ref && element.name === 'Needs your input');
   return matches.length === 1 ? matches[0].ref : undefined;
 }
 
-export function stillGenerating(snapshot) {
+function stillGenerating(snapshot) {
   return snapshotElements(snapshot).some(element => element.role === 'button' && /^Stop\b/.test(element.name || ''));
 }
 
-export function claudeSignInWall(snapshot) {
+function claudeSignInWall(snapshot) {
   if (composerRef(snapshot)) return false;
   return snapshotElements(snapshot).some(element => element.role === 'button' && /^(sign in|log in|continue with google)$/i.test(element.name || ''));
 }
 
-export function allowOnceRef(snapshot) {
+function allowOnceRef(snapshot) {
   const matches = snapshotElements(snapshot).filter(element => element.role === 'button' && element.ref && element.name === 'Allow once');
   return matches.length === 1 ? matches[0].ref : undefined;
 }
@@ -863,7 +863,7 @@ async function runClaude(options) {
   if (results.some(result => result.status !== 'captured' || result.clientReportedOutcome !== 'signed_in')) process.exitCode = 1;
 }
 
-export async function main(args) {
+async function main(args) {
   const options = parseArgs(args);
   if (options.help) {
     console.log('Usage: node scripts/test-desktop-clients.mjs --output /absolute/local/evidence [--site x.com|github.com|mail.google.com|linkedin.com] [--client chatgpt|claude]\nTests ChatGPT desktop in Codex mode with installed Bao. Creates real chats and Library runs. Keep evidence local. Claude Desktop rejects CDP launch flags, so --client claude drives claude.ai with the connected Mac instead of that window.');

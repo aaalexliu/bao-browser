@@ -186,12 +186,7 @@ if (require.main === module) main();
 module.exports = {
   acceptHelper,
   parseCodesign,
-  readBundle,
   helperCertHash,
-  expectedRequirement,
-  appleTeamRequirement,
   signingPlan,
-  ADHOC,
-  BUNDLE_ID,
   PINNED_CERT_HASH,
 };
