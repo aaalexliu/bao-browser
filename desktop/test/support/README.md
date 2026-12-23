@@ -1,5 +1,6 @@
 # Test helpers
 
+- `cleanup(t).defer(...)` runs a test's cleanups last-registered first. Use it when one helper makes a temp home and a later one starts a browser there. Node runs `t.after` hooks first-registered first, so with those the home goes while Chrome still writes to it: on Linux the delete can fail with `ENOTEMPTY` on `.local/share/pki/nssdb`, and `browser.close()` then never runs ([ALE-1915](https://linear.app/aaalexliu/issue/ALE-1915)). Once `browser.close()` returns, Chrome has exited and writes nothing more, so the delete needs no retry.
 - `trapPort` holds a loopback port for a fake Chrome endpoint, so no real Chrome can own it. A connection to it means a mock fell through to a real socket, and fails the test process.
 - `owner-chrome.ts` is the owner's running Chrome on the extension route: Chrome for Testing on a throwaway profile, with the unpacked extension linked to a throwaway app. Its checks attach only to the extension's worker, and to a page for one read, so the owner's tab has real visibility and focus events.
   - Headless Chrome with a debugging port can hold the extension's worker paused until a debugger lets it go.

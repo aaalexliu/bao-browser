@@ -10,6 +10,7 @@ import { writeStepRecord, type HarEntry, type StepNetworkRecord } from "../../sr
 import { PAGE_STATE_SCHEMA, writePageState, type PageState } from "../../src/recording/step-page";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
+import { cleanup } from "../support/cleanup";
 import { ARCHIVE_PICTURE, sampleArchive } from "../support/mhtml";
 import { openReceiptDetails } from "../run-evidence";
 
@@ -57,7 +58,7 @@ function pageState(): PageState {
 
 async function fixture(t: test.TestContext): Promise<string> {
   const home = await mkdtemp(path.join(tmpdir(), "bao-trace-view-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
+  cleanup(t).defer(() => rm(home, { recursive: true, force: true }));
   await mkdir(path.join(home, "shots", "runs", RUN), { recursive: true });
   for (const name of ["command-2-before.png", "command-2-after.png"]) await writeFile(path.join(home, "shots", "runs", RUN, name), Buffer.from(ARCHIVE_PICTURE, "base64"));
   const before = await writePageState(home, RUN, "command-2", "before", { state: pageState(), ms: 4 });
@@ -177,7 +178,7 @@ test("the receipt opens the trace view, which loads each step from its stored fi
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  t.after(async () => {
+  cleanup(t).defer(async () => {
     await browser.close();
     await app.close();
     if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
