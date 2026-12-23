@@ -53,8 +53,7 @@ npx playwright install chromium
 | Run desktop | `npm run bao` after building; see the isolation warning below |
 | Check types | `npm run typecheck` checks desktop/shared and extension |
 | Check static gates | `npm run check:static`; see [guardrails](docs/guardrails.md) |
-| Run desktop tests | `npm run test:desktop:unit` (`npm run test:v1` is an alias) |
-| Run aggregate | `npm run check` checks types and runs desktop units |
+| Run desktop tests | `npm run test:focused -- <file> ...`; CI runs them all with the `full-suite` PR label |
 | Build Mac app | `npm run package:mac`; see [Mac build](docs/mac-build.md) |
 | Check Mac app | Follow [Mac acceptance](docs/mac-test.md) |
 

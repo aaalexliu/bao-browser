@@ -17,7 +17,7 @@ Do not request Screen Recording, Accessibility, Automation, keychain access, App
 
 ## Focused executable checks
 
-Run the affected test files with `npm run test:focused -- <file> ...`, such as `npm run test:focused -- unit/mcp.test.js agent-browser-startup.test.js`. It builds `desktop/dist`, then runs only those files under the lane's sanitized environment and exits. Do not run a whole local suite for a focused change.
+Run the affected test files with `npm run test:focused -- <file> ...`, such as `npm run test:focused -- unit/mcp.test.js agent-browser-startup.test.js`. It builds `desktop/dist`, then runs only those files under the lane's sanitized environment and exits. Do not run the whole suite on the shared Mac; CI runs it.
 
 - Command forwarding: `agent-browser-proxy.test.js` and `unit/mcp.test.js`.
 - Browser startup: `agent-browser-startup.test.js`.
@@ -148,4 +148,4 @@ Use this only when the owner asks for the final check on his own account. Claude
 
 ## Choose remote checks
 
-Every PR runs static gates and `test/essential.json`. Add `full-suite` for shared engine, lifecycle, recording, storage, packaging, or test-infrastructure changes that the essential set does not cover. State the choice and reason in the PR body. Prefer the opt-in remote check over a whole local suite on the shared Mac. See [guardrails](../../../docs/guardrails.md).
+Every PR runs static gates and `test/essential.json`. Add `full-suite` for shared engine, lifecycle, recording, storage, packaging, or test-infrastructure changes that the essential set does not cover. State the choice and reason in the PR body. Read that run instead of running the suite on the shared Mac. See [guardrails](../../../docs/guardrails.md).
