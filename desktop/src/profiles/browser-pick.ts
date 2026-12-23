@@ -13,66 +13,44 @@ export { ROUTE_LABELS };
 export type ProfileWhy = "named by the agent" | "the only profile" | "picked in Bao Settings";
 const RUNNING_CHROME_FALLBACK = "fallback when running Chrome could not be used";
 const FILES_IN_BAO = "the workflow moves files, which running Chrome cannot do yet";
-/** The owner picked this route in the Bao app's Run picker. Not an agent call. */
 const PICKED_IN_APP = "picked in the Bao app";
 export type RouteWhy = "the default" | "named by the agent" | "fallback after a sign-in wall" | typeof BOUND_REASON
   | typeof RUNNING_CHROME_FALLBACK | typeof FILES_IN_BAO | typeof PICKED_IN_APP;
 
-/** One of the owner's Chrome profiles, and why Bao uses it. */
 export interface ChosenProfile extends ChromeProfileChoice {
-  /** Chrome's user-data-dir, which holds the profile folder. */
   root: string;
   why: ProfileWhy;
 }
 
-/** What a session runs on and why. Every open result and the saved run record carry it; later results carry shortPickLine. */
 export type BrowserPick = { why: RouteWhy } & (
-  /** With `unread`, Bao imports no sign-ins and it says why: Bao could not read Chrome's profiles, or could not use running Chrome. */
   | { route: "bao"; chrome: string; userDataDir: string; profile?: ChosenProfile; unread?: string }
   | { route: "copy" | "current"; chrome: string; userDataDir: string; profile: ChosenProfile; background?: boolean }
   | { route: "extension" }
 );
 
-/** One route a run used, and the 1-based receipt step where that route started. */
 export interface RunRoute {
   fromStep: number;
   browser: BrowserPick;
 }
 
-/** The route and Chrome profile for a new session or workflow run, settled before Bao opens anything. */
 export type BrowserPlan = { why: RouteWhy } & (
-  /** With `unread`, Bao imports no sign-ins and says why. `missed` is why running Chrome failed; the import still runs, and the line is separate from the saved pick. */
   | { route: "bao"; profile: ChosenProfile; unread?: string; missed?: string } | { route: "bao"; profile?: undefined; unread: string }
-  /** `from` is the named route a bound site left, so a running-Chrome failure can open that route again. `missed` is why, on its own line. */
   | { route: "copy" | "current"; profile: ChosenProfile; from?: "bao" | "copy"; missed?: string } | { route: "extension" });
 
-/**
- * A site that ties its sign-in to the owner's Chrome runs there, whatever route was named, unless the run moves files, which
- * running Chrome cannot do yet. `profileDir` is the Chrome profile whose device-bound sessions count.
- */
 export function boundRoute(route: string, site: string | undefined, profileDir: string | undefined, movesFiles = false): boolean {
   return route !== "current" && !movesFiles && !!site && boundSite(site, profileDir);
 }
 
-/**
- * The plan for a bound site. The extension gate sends it through the Bao extension. Otherwise it opens in running Chrome, and a
- * named Bao profile or copy is remembered so a failure there keeps that route.
- */
 export function boundOpenPlan(route: "bao" | "copy" | "current", profile: ChosenProfile, extension: boolean): BrowserPlan {
   if (extension) return { route: "extension", why: BOUND_REASON };
   const from = route === "bao" || route === "copy" ? route : undefined;
   return { route: "current", why: BOUND_REASON, profile, ...(from ? { from } : {}) };
 }
 
-/**
- * Running Chrome that the agent did not name gives way to Bao's own profile when Bao cannot use it: the default route, and a site
- * sent there because it ties its sign-in to the owner's Chrome.
- */
 export function fallsBack(route: string, why: RouteWhy): boolean {
   return route === "current" && (why === "the default" || why === BOUND_REASON);
 }
 
-/** The Bao-profile plan that replaces running Chrome. It imports no sign-ins, and `unread` says why. */
 export function fallbackPlan(unread: string, profile?: ChosenProfile): Extract<BrowserPlan, { route: "bao" }> {
   return profile ? { route: "bao", why: RUNNING_CHROME_FALLBACK, profile, unread } : { route: "bao", why: RUNNING_CHROME_FALLBACK, unread };
 }
@@ -81,7 +59,6 @@ function failureText(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).replace(/\.$/, "");
 }
 
-/** Why running Chrome could not be used, for an unread pick and for the separate line on a named fallback. */
 function runningChromeMissed(error: unknown): string {
   return `Bao could not use your running Chrome: ${failureText(error)}.`;
 }
@@ -91,7 +68,6 @@ function planProfile(plan: BrowserPlan): { directory: string; root: string } | u
   return { directory: plan.profile.directory, root: plan.profile.root };
 }
 
-/** A running-Chrome open and its fallback both failed. The message is the two reasons. The line names both routes, both reasons, and the Chrome app and profile, once. */
 export class RoutesFailed extends Error {
   readonly line: string;
   constructor(first: BrowserPlan, firstError: unknown, second: BrowserPlan, secondError: unknown) {
@@ -102,7 +78,6 @@ export class RoutesFailed extends Error {
   }
 }
 
-/** A bound reroute from a named Bao profile or copy falls back to that route. The default falls back to an unread Bao profile. */
 function namedBoundFallback(plan: BrowserPlan, missed: string): BrowserPlan | undefined {
   if (plan.route !== "current" || plan.why !== BOUND_REASON || !plan.from) return undefined;
   return plan.from === "copy"
@@ -110,7 +85,6 @@ function namedBoundFallback(plan: BrowserPlan, missed: string): BrowserPlan | un
     : { route: "bao", why: RUNNING_CHROME_FALLBACK, profile: plan.profile, missed };
 }
 
-/** Opens the plan. When it is running Chrome that gives way and Bao cannot use it, opens the named route, or Bao's own profile. */
 export async function openOrFallBack<T>(plan: BrowserPlan, open: (plan: BrowserPlan) => Promise<T>, aborted: () => boolean = () => false): Promise<T> {
   if (plan.route !== "current" || !fallsBack(plan.route, plan.why)) return open(plan);
   try { return await open(plan); }
@@ -126,13 +100,11 @@ export async function openOrFallBack<T>(plan: BrowserPlan, open: (plan: BrowserP
   }
 }
 
-/** Where a Bao-profile plan reads sign-ins from, or why it reads none. */
 export function signInSource(plan: Extract<BrowserPlan, { route: "bao" }>): { sourceRoot: string; directory: string } | { unread: string } {
   return plan.profile && plan.unread === undefined ? { sourceRoot: plan.profile.root, directory: plan.profile.directory }
     : { unread: plan.unread ?? "it could not read Chrome's profiles" };
 }
 
-/** The pick of a Bao-profile plan. */
 export function baoPick(plan: Extract<BrowserPlan, { route: "bao" }>, userDataDir: string): BrowserPick {
   return { route: "bao", why: plan.why, chrome: resolveNormalChrome(), userDataDir, ...plan.profile ? { profile: plan.profile } : {},
     ...plan.unread !== undefined ? { unread: plan.unread } : {} };
@@ -161,20 +133,17 @@ export function pickLine(pick: BrowserPick): string {
   }
 }
 
-/** The route and profile of the open session, for every result after its open. */
 export function shortPickLine(pick: BrowserPick): string {
   if (pick.route === "extension") return `Browser: ${ROUTE_LABELS.extension}.`;
   return `Browser: ${ROUTE_LABELS[pick.route]}, ${pick.profile ? `Chrome profile "${pick.profile.directory}"` : "no Chrome profile"}.`;
 }
 
-/** An open that did not start a session: what Bao tried. The error beside it says why. */
 export function failedPickLine(route: BrowserPick["route"], why: RouteWhy, chrome: string, profile: { directory: string; root: string } | undefined): string {
   const head = `Browser: ${ROUTE_LABELS[route]}, ${why}, did not open.`;
   if (route === "extension") return `${head} It runs in the Chrome profile where the Bao extension is linked.`;
   return `${head} Chrome app: ${chrome}. Profile: ${profile ? `"${profile.directory}" in ${profile.root}` : "none chosen"}.`;
 }
 
-/** What a sign-in import read from the Chrome profile and wrote into Bao's profile, or why it could not. */
 export function signInLine(report: SignInImport, profile: string): string {
   const head = `Sign-in import for ${report.origin} from Chrome profile "${profile}"${report.retry ? ", again at the sign-in wall" : ""}`;
   if (report.bound) return `${head}: skipped, because ${BOUND_REASON}.`;
@@ -183,11 +152,8 @@ export function signInLine(report: SignInImport, profile: string): string {
   return `${head}: read ${report.found} site ${report.found === 1 ? "cookie" : "cookies"}, wrote ${report.cookies} new or changed ${report.cookies === 1 ? "cookie" : "cookies"} and ${report.storage} storage ${report.storage === 1 ? "item" : "items"} into Bao's profile.`;
 }
 
-/** The call named no Chrome profile and Chrome has more than one, so Bao opens nothing and asks. */
 export class ChromeProfileQuestion extends Error {
-  /** Open tabs for the agent_browser list. Absent until the proxy adds them. */
   listing?: ProfileTabListing;
-  /** Each profile's cookies for the site the open asks for. Absent where listing is, and when the open names no web page. */
   sites?: ProfileSiteListing;
 
   constructor(readonly root: string, readonly profiles: ChromeProfileChoice[], readonly settings: string | undefined) {
@@ -195,7 +161,6 @@ export class ChromeProfileQuestion extends Error {
     super(`Chrome has ${profiles.length} profiles in ${root}, so Bao opened nothing. Choose one: ${marked.join("; ")}.`);
   }
 
-  /** A copy with tabs attached. The shared message stays the profile list without tabs. */
   withListing(listing: ProfileTabListing, sites?: ProfileSiteListing): ChromeProfileQuestion {
     const next = new ChromeProfileQuestion(this.root, this.profiles, this.settings);
     next.listing = listing;
@@ -203,19 +168,12 @@ export class ChromeProfileQuestion extends Error {
     return next;
   }
 
-  /** The exact retry, with the Settings pick or else the first profile filled in. */
   retry(call: Record<string, unknown>, tool = "agent_browser"): string {
     const example = this.settings && this.profiles.some((profile) => profile.directory === this.settings) ? this.settings : this.profiles[0]!.directory;
     return `To continue, call ${tool} again with the folder of the profile you choose: ${JSON.stringify({ ...call, profile: example })}`;
   }
 }
 
-/**
- * The Chrome profile a session reads sign-ins from or runs on. A named folder must be one Chrome has. With no name, the only
- * profile is used; with more than one, Bao asks. It never falls back to "Default". When the folder cannot be read and `fromListener`
- * is set, the profile is the one the listening browser reports. A named profile that report does not confirm, or a report that
- * fails, stops with that refusal.
- */
 export async function chooseChromeProfile(root: string, named: { directory: string; by: "agent" | "settings" } | undefined, settings?: string, fromListener = false, axLog?: string): Promise<ChosenProfile> {
   let profiles: ChromeProfileChoice[];
   try { profiles = await listChromeProfiles(root); }

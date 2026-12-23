@@ -1,6 +1,3 @@
-// The hold process is the only writer of this claim. It records that Bao turned the switch on.
-// There is no lease file and no switch lock: a session is a connection to that process, and a crash cannot leave a lock.
-
 import { closeSync, constants, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import path from "node:path";
 import { INSPECT_URL, inspectTabCloseArgs, logAx, type ChromeAx } from "./ax";
@@ -11,7 +8,6 @@ import type { CdpSocket } from "./socket";
 const CLAIM = "switch.json";
 
 export interface SwitchClaim {
-  /** True when Bao turned the switch on and has not turned it off since. */
   owned: boolean;
 }
 
@@ -54,7 +50,6 @@ export function claimOwned(dir: string): boolean {
   return readClaim(dir)?.owned === true;
 }
 
-/** Writes the claim exactly. A false observation must not be stored as owned. */
 export function writeClaim(dir: string, owned: boolean): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writePrivate(path.join(dir, CLAIM), JSON.stringify({ owned }));
@@ -62,14 +57,9 @@ export function writeClaim(dir: string, owned: boolean): void {
 
 export function clearClaim(dir: string): void {
   try { unlinkSync(path.join(dir, CLAIM)); }
-  catch { /* already gone */ }
+  catch {}
 }
 
-/**
- * What to record before any press. Undefined means the checkbox has not been read and nothing is listening:
- * a missing endpoint is not a claim. A listener, or a checkbox that is already on, keeps an earlier claim and
- * does not start a new one. A checkbox that reads off is Bao's to turn on, so the claim is written before the press.
- */
 export function claimForEnable(prior: boolean, checkboxOn: boolean | undefined, listenerUp: boolean): boolean | undefined {
   if (listenerUp) return prior;
   if (checkboxOn === undefined) return undefined;
@@ -77,7 +67,6 @@ export function claimForEnable(prior: boolean, checkboxOn: boolean | undefined, 
   return true;
 }
 
-/** Clears the claim only when the off finished. A dead Chrome or a failed press leaves the claim for the next start. */
 export async function finishOwnedSwitch(
   dir: string,
   off: () => Promise<"done" | "unavailable" | "failed">,
@@ -105,14 +94,9 @@ async function closeInspect(helper: Pick<ChromeAx, "exec">, pid: number): Promis
     const args = inspectTabCloseArgs(tree.nodes || [], pid);
     if (args) await helper.exec(args, 15_000);
   } catch {
-    // The switch result stands. A later start can close a leftover inspect tab.
   }
 }
 
-/**
- * Turns the checkbox by pid through Accessibility. Never opens Chrome by Apple Event.
- * Done only when a checkbox read matches. A dead pid is unavailable and must not clear the claim.
- */
 export async function setSwitchByAx(
   helper: Pick<ChromeAx, "exec">,
   pid: number,
@@ -137,7 +121,6 @@ export async function setSwitchByAx(
     } catch {
       return alive(pid) ? "failed" : "unavailable";
     }
-    // An unreadable value is a page still loading: read again until the deadline, never press on it.
     if (box.found) {
       value = String(box.value ?? "");
       if (checkboxKnown(value) !== null) break;
@@ -189,15 +172,6 @@ export async function setSwitchByAx(
 
 const READ_BOX = "(() => { const box = document.getElementById('remote-debugging-enabled'); return box ? { checked: box.checked, disabled: box.disabled } : null; })()";
 
-/**
- * Clears the checkbox from inside Chrome, on the debugging connection the hold already has, in a background
- * chrome://inspect tab: nothing typed, no window, no focus. The page draws the checkbox disabled until it has Chrome's real state.
- * The click closes this connection, so its reply may never come, and the tab closes itself.
- * Never a hidden target: Chrome frees one with the connection that made it, so the click would free the page running it,
- * and Chrome 158 crashes (ALE-831).
- * Done only when `stopped` sees Chrome stop listening. An error before the click, or from `stopped`, is a failure,
- * and `failed` says which step it was, for the audit.
- */
 async function switchOffByCdp(
   cdp: Pick<CdpSocket, "send">,
   stopped: () => Promise<boolean>,
@@ -214,7 +188,6 @@ async function switchOffByCdp(
     const deadline = Date.now() + 10_000;
     let last: unknown;
     for (;;) {
-      // A read can get no answer while the new tab swaps from about:blank to the inspect page's process: read again.
       const value = await cdp.send<{ result: { value?: { checked?: unknown; disabled?: unknown } | null } }>(
         "Runtime.evaluate", { expression: READ_BOX, returnByValue: true }, sessionId, 2_000)
         .then(({ result }) => result.value ?? null, (error: unknown) => new Error(message(error)));
@@ -243,16 +216,11 @@ async function switchOffByCdp(
   }
 }
 
-/** The hold's own Chrome connection, and a check that resolves true only on a definite read that a running Chrome stopped listening. */
 export interface HeldConnection {
   cdp: Pick<CdpSocket, "send">;
   stopped: () => Promise<boolean>;
 }
 
-/**
- * The off. A hold that still has its Chrome connection clears the checkbox through it, so nothing is typed into the owner's
- * screen. The helper's typed path runs only when there is no connection or its off did not finish.
- */
 export async function switchOff(
   helper: Pick<ChromeAx, "exec">,
   pid: number,
@@ -277,7 +245,6 @@ export async function switchOff(
   return result;
 }
 
-/** The hold calls this. A test process throws before any platform check, on every platform. */
 export async function turnSwitchOff(
   pid: number,
   axLog: string,
@@ -288,4 +255,3 @@ export async function turnSwitchOff(
   const { chromeHelper } = await import("./ax");
   return switchOff(chromeHelper(), pid, axLog, held);
 }
-

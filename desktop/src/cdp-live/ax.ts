@@ -13,17 +13,12 @@ export interface AxClick {
   role?: string;
   name?: string;
   window?: string;
-  /** Why an open of the inspect page ran: "turn on" or "turn off". */
   why?: string;
-  /** How an off ended: "done", "failed", or "unavailable" (Chrome is gone). */
   result?: string;
-  /** Which step of the off through the hold's connection failed, and why, before the helper's typed off ran. */
   connectionFailed?: string;
-  /** Who acted: BaoOSHelper's typing and presses, or the hold's own Chrome connection. */
   via: "BaoOSHelper" | "Chrome connection";
 }
 
-/** Helper interface for Chrome consent and remote-debugging controls. Tests pass a fake. */
 export type ChromeAx = Pick<MacOsHelper, "permissions" | "nodes" | "press" | "exec" | "screenLocked">;
 
 export function helperApp(): string {
@@ -45,7 +40,6 @@ class LiveChromeHelper extends MacOsHelper {
     if (command === "windows" || (command === "permissions" && args.includes("--prompt"))) {
       return Promise.reject(new Error(`live Chrome helper refuses ${command}: Screen Recording is not used`));
     }
-    // A distinct command makes old helpers fail closed instead of ignoring a new flag.
     if (command === "permissions") args = ["permissions-ax"];
     return super.exec(args, timeoutMs);
   }
@@ -70,11 +64,6 @@ export const INSPECT_URL = "chrome://inspect/#remote-debugging";
 
 const openedTabs = new Map<number, { tabId: string; windowId?: string | undefined; restored?: number | undefined }>();
 
-/**
- * Opens chrome://inspect/#remote-debugging in a new tab of this Chrome pid.
- * An Apple Event inside BaoOSHelper, addressed by pid, not by bundle id.
- * Remembers the new tab id so closeInspectTab closes only that tab.
- */
 export async function openInspect(helper: Pick<MacOsHelper, "exec">, logFile: string, pid: number): Promise<{ windowId?: string | undefined; frame?: number[] | undefined }> {
   const hit = await helper.exec(["ae-open", "--pid", String(pid)], 40_000);
   const tabId = hit.tabId;
@@ -86,7 +75,6 @@ export async function openInspect(helper: Pick<MacOsHelper, "exec">, logFile: st
   return { windowId, frame };
 }
 
-/** Closes only the inspect tab this run opened, by tab id. Chrome may come forward; Bao gives focus back. */
 export async function closeInspectTab(helper: Pick<MacOsHelper, "exec">, logFile: string, pid: number): Promise<void> {
   const opened = openedTabs.get(pid);
   if (!opened) throw new Error("Bao has no inspect tab id to close for that Chrome");
@@ -108,7 +96,6 @@ function inspectTabs(nodes: AxNode[]): AxNode[] {
   return nodes.filter((node) => node.role === "AXRadioButton" && node.subrole === "AXTabButton" && labeled(node).includes(INSPECT_TAB));
 }
 
-/** Press arguments for the only inspect tab. No press when another inspect tab is open, and never the window close button. */
 export function inspectTabCloseArgs(nodes: AxNode[], pid: number): string[] | undefined {
   const tabs = inspectTabs(nodes);
   if (tabs.length !== 1) return undefined;

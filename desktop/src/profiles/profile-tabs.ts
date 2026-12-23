@@ -3,15 +3,10 @@ import { withListeningConnection } from "../cdp-live/current-chrome";
 import { siteText, type ProfileSiteListing } from "./profile-sites";
 import { readSavedProfileTabs, type ProfileSessions, type SessionFailure } from "./snss-tabs";
 
-/**
- * Ten tabs is enough to spot the site the task needs, such as robinhood.com.
- * Five profiles at that size stay a small tool reply.
- */
 const PROFILE_TAB_CAP = 10;
 const PROFILE_TAB_TITLE_MAX = 80;
 const PROFILE_TAB_HOST_MAX = 80;
 
-/** A tab the model may see. Host only: a full URL can carry an OAuth code or a mail id in its query. */
 export interface ProfileTab {
   title: string;
   host: string;
@@ -24,11 +19,8 @@ export interface ProfileTabGroup {
 
 export interface ProfileTabListing {
   byDirectory: Record<string, ProfileTabGroup>;
-  /** Set when the live tab list was not read. A fixed phrase, never an error that might contain a URL. */
   unread?: string;
-  /** Live tabs whose profile folder could not be matched. Titles and hosts only, never under a folder. */
   unmatched?: ProfileTabGroup;
-  /** A profile whose session file could not be used to match live tabs. A fixed phrase, never a URL. */
   unavailable?: Record<string, string>;
 }
 
@@ -46,12 +38,10 @@ interface TargetInfo {
   browserContextId?: string;
 }
 
-/** The socket methods this read uses. A test can pass a fake. */
 export interface TabSocket {
   send<T>(method: string, params?: Record<string, unknown>, sessionId?: string, timeoutMs?: number): Promise<T>;
 }
 
-/** One live page, still carrying its URL so a context can be matched. The URL is not a model-facing field. */
 export interface LivePage {
   targetId: string;
   url: string;
@@ -73,7 +63,6 @@ export function trimField(value: string, max: number): string {
   return `${flat.slice(0, Math.max(0, max - 3))}...`;
 }
 
-/** The site name only. Drops userinfo, path, port, fragment, and query. */
 export function tabHost(url: string): string | undefined {
   let parsed: URL;
   try { parsed = new URL(url); }
@@ -88,23 +77,18 @@ export function capTabs(tabs: ProfileTab[]): ProfileTabGroup {
   return { tabs: tabs.slice(0, PROFILE_TAB_CAP), omitted: Math.max(0, tabs.length - PROFILE_TAB_CAP) };
 }
 
-/** A title that is itself a URL, or that carries a query, must not reach the model. A question mark in ordinary words stays. */
 function safeTitle(title: string): string {
   const flat = title.replace(/\s+/g, " ").trim();
   if (!flat) return "";
   try {
     const parsed = new URL(flat);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") return "";
-  } catch { /* a title, not an address */ }
+  } catch {}
   const query = flat.indexOf("?");
   const cut = query >= 0 && flat.includes("=", query) ? flat.slice(0, query) : flat;
   return trimField(cut, PROFILE_TAB_TITLE_MAX);
 }
 
-/**
- * Live page targets grouped by browser context. Does not open a tab and does not assign a profile folder.
- * Does not close the caller's socket.
- */
 export async function readLivePages(cdp: TabSocket): Promise<LiveContext[]> {
   const { targetInfos } = await cdp.send<{ targetInfos: TargetInfo[] }>("Target.getTargets", {}, undefined, 2000);
   const byContext = new Map<string, LivePage[]>();
@@ -119,11 +103,6 @@ export async function readLivePages(cdp: TabSocket): Promise<LiveContext[]> {
   return [...byContext.values()].map((tabs) => ({ tabs }));
 }
 
-/**
- * Open tabs for the profile question. Session URLs only name which profile a live context belongs to.
- * The listed tabs are that context's live tabs. A saved tab with no live match is not listed.
- * When the live list is unavailable, no saved tab is shown as open.
- */
 export async function listProfileTabs(root: string, directories: readonly string[]): Promise<ProfileTabListing> {
   const sessions = await readSavedProfileTabs(root, directories).catch(() => ({
     urls: {},
@@ -132,11 +111,6 @@ export async function listProfileTabs(root: string, directories: readonly string
   return confirmOpenTabs(sessions, await readListeningProfileTabs(root));
 }
 
-/**
- * Match each live context to one profile only when that profile's session URLs cover most of its live tabs exactly
- * and no other profile comes close. A weak match, including one while another session could not be read, stays unassigned.
- * URLs are stripped here, at the output boundary.
- */
 export function confirmOpenTabs(sessions: ProfileSessions, live: LivePages): ProfileTabListing {
   const unavailable: Record<string, string> = {};
   for (const [directory, reason] of Object.entries(sessions.failed)) unavailable[directory] = UNAVAILABLE_TEXT[reason];
@@ -193,11 +167,6 @@ function pagesToTabs(pages: LivePage[]): ProfileTab[] {
   return tabs;
 }
 
-/**
- * Live pages from a debugger that is already listening on this Chrome folder.
- * A hermetic run does not scan or connect: a test that did would raise the owner's Allow sheet.
- * This joins the approved connection when one is already up. Otherwise it attaches and presses Allow. It does not start a hold, turn debugging on, open Inspect, or launch Chrome.
- */
 export async function readListeningProfileTabs(root: string): Promise<LivePages> {
   const contexts = await withListeningConnection(root, (cdp) => readLivePages(cdp));
   if (!contexts) return { contexts: [], unread: "remote debugging is off" };
@@ -212,7 +181,6 @@ function tabText(tab: ProfileTab): string {
   return tab.title ? `"${tab.title}" ${tab.host}` : tab.host;
 }
 
-/** The agent_browser sentence. ChromeProfileQuestion.message is the plain question. */
 export function agentProfileText(root: string, profiles: { directory: string; name: string; email: string }[], settings: string | undefined, listing?: ProfileTabListing, sites?: ProfileSiteListing): string {
   const read = listing ?? { byDirectory: {}, unread: "remote debugging is off" };
   const hint = sites ? ` A profile with ${sites.site} cookies has used that site and may be signed in there.` : "";
@@ -242,7 +210,6 @@ function unmatchedText(group: ProfileTabGroup): string {
   return `open in a profile Bao could not match: ${group.tabs.map(tabText).join("; ")}${more}`;
 }
 
-/** The example folder is a call shape, not the profile the model should pick. */
 export function agentProfileRetry(call: Record<string, unknown>, example: string): string {
   const retry = { ...call, profile: example, profile_reason: "why this profile" };
   return `Pick the folder yourself. Ask the person only if no profile fits the task. The example folder is a call shape, not the answer. Then call agent_browser again with that folder and a short profile_reason: ${JSON.stringify(retry)}`;

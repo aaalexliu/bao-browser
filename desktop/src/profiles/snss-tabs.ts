@@ -1,7 +1,3 @@
-/**
- * The newest Sessions/Session_* file maps a profile folder to the URLs Chrome last wrote for it.
- * Those URLs are not the open tabs. Tabs_ and Current Session are not read.
- */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -69,10 +65,6 @@ function newest(names: string[], prefix: string): string | undefined {
   return best?.name;
 }
 
-/**
- * Selected http(s) entries in one Session_* file. Undefined means the file is not a current session file or a command is cut off.
- * Command 6 is a session navigation. Command 24 deletes navigation entries and shifts the indexes that follow.
- */
 export function openTabsFromSnss(buf: Buffer): SavedTab[] | undefined {
   if (buf.length < 8 || buf.subarray(0, 4).toString("latin1") !== "SNSS") return undefined;
   if (buf.readUInt32LE(4) !== 3) return undefined;

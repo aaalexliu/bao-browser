@@ -26,25 +26,17 @@ interface LoginState {
 interface SourceLoginState {
   cookies?: LoginCookie[];
   storage: StorageItem[];
-  /** Why Bao could not read the Chrome profile. */
   error?: string;
-  /** The site ties its sign-in to the owner's Chrome, so Bao did not read it. */
   bound?: true;
 }
 
-/** One sign-in import from the owner's Chrome profile into the Bao profile. */
 export interface SignInImport {
   origin: string;
-  /** The site's cookies Bao read from the Chrome profile. */
   found: number;
-  /** Cookies and storage items Bao wrote into its profile. Cookies it already had are not written again. */
   cookies: number;
   storage: number;
-  /** Why the import read or wrote nothing. Bao's profile keeps its saved sign-ins. */
   error?: string;
-  /** Bao ran the import again because the opened page asked for a sign-in. */
   retry?: true;
-  /** The site ties its sign-in to the owner's Chrome, so Bao read and wrote nothing for it. */
   bound?: true;
 }
 
@@ -62,7 +54,6 @@ interface ChromeCookie {
 }
 
 export function baoAgentProfileDir(home: string): string {
-  // Keep mock-keychain cookies separate from the older replay profile's OS-keychain cookies.
   return path.join(home, "agent-browser-profile");
 }
 
@@ -95,7 +86,6 @@ async function connect(portFile: string): Promise<CdpSocket> {
   return connectCdp(endpoint.port, endpoint.browserPath);
 }
 
-/** The import's Chrome reaches no host, so it cannot use the copied sign-ins with any site. */
 const OFFLINE_IMPORT_ARGS = ["--disable-background-networking", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"];
 
 async function readChromeLogin(options: { sourceRoot: string; directory: string }, site: string, destination?: string): Promise<SourceLoginState> {
@@ -112,8 +102,6 @@ async function readChromeLogin(options: { sourceRoot: string; directory: string 
 
 async function readSourceLogin(options: { sourceRoot: string; directory: string }, site: string, destination?: string): Promise<SourceLoginState> {
   const profile = path.join(options.sourceRoot, options.directory);
-  // A refused profile stops here as ChromeFolderDenied, which readChromeLogin presents as the Files & Folders ask.
-  // The localStorage reader and the IndexedDB copy would fail with a wrapped error.
   assertChromeReadable(profile, options.sourceRoot);
   const origins = [new URL(site).origin];
   const storage = await readLocalStorage(profile, origins);
@@ -133,7 +121,6 @@ async function readSourceLogin(options: { sourceRoot: string; directory: string 
     for (const suffix of ["-wal", "-shm"]) {
       await copyFile(db.file + suffix, target + suffix).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
     }
-    // Chrome decrypts every row it loads, so the copy keeps only the site's own cookies.
     deleteCookieRows(path.join(temporary, "Default"), { keepHost: new URL(site).hostname });
     const updates = cookieUpdates(path.join(temporary, "Default"));
     source = await launchOwnedChromeEndpoint({ userDataDir: temporary, childHome: userInfo().homedir, headless: false,
@@ -215,13 +202,8 @@ async function seedLogin(portFile: string, login: LoginState, boundSites: readon
   }
 }
 
-/**
- * Opens Bao's lasting profile. Sign-ins come from Chrome profile `directory` in `sourceRoot`. With `unread` instead, Bao could not
- * read Chrome's profiles, so it imports nothing and every import reports that reason.
- */
 export async function openBaoChromeForProxy(options: ({ sourceRoot: string; directory: string } | { unread: string }) & {
   home: string; site?: string | undefined; detached?: boolean;
-  /** Device-bound sites to purge even when the open imports nothing. */
   boundSites?: readonly string[];
 }) {
   const profile = baoAgentProfileDir(options.home);
@@ -268,7 +250,6 @@ export async function openBaoChromeForProxy(options: ({ sourceRoot: string; dire
     writeLease("releasing");
     try { await chrome?.close(); }
     finally {
-      // An unreadable process list keeps the marker, so the next session reclaims whatever is left.
       if (ownsProfile()) {
         try {
           if (listedPids(profile)?.length === 0) unlinkSync(keptWindow);
@@ -302,7 +283,6 @@ export async function openBaoChromeForProxy(options: ({ sourceRoot: string; dire
     };
     const login = options.site ? await snapshot(options.site, profile) : undefined;
     if (!ownsProfile()) throw busy();
-    // Read saved timestamps while Chrome is stopped; observe live changes through CDP.
     const updates = cookieUpdates(path.join(profile, "Default"));
     launchAttempted = true;
     chrome = await launchOwnedChromeEndpoint({ userDataDir: profile, keychain: "mock", headless: false,
@@ -343,7 +323,6 @@ export async function openBaoChromeForProxy(options: ({ sourceRoot: string; dire
         await liveCookies();
         return { ...report, ...written };
       } catch {
-        // A failed write can echo a cookie or storage value, so the report names the step, not the message.
         console.error("Bao sign-in seed unavailable; continuing without import.");
         return { ...report, error: "Bao could not write the sign-in into its profile" };
       }
@@ -361,7 +340,6 @@ export async function openBaoChromeForProxy(options: ({ sourceRoot: string; dire
         }
         resolve();
       }),
-      /** The import for the site the session opened with. */
       signIn,
       async importLogin(site: string, preferSource = false): Promise<SignInImport> {
         if (!ownsProfile()) throw busy();

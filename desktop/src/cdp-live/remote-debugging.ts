@@ -1,10 +1,3 @@
-// Turns the daily Chrome's remote debugging on or off the way a person does. BaoOSHelper opens
-// chrome://inspect/#remote-debugging in a new tab (openInspect in ax.ts: an Apple Event to that pid),
-// then presses the checkbox "Allow remote debugging for this browser instance" in that Chrome,
-// found by pid. Chrome drops chrome:// urls given on its command line, so a window handoff cannot
-// open the page. No debugging switch and no Chrome preference file. The only profile file read is
-// DevToolsActivePort.
-
 import { userInfo } from "node:os";
 import path from "node:path";
 import { chromeDenied } from "../chrome-access";
@@ -13,13 +6,8 @@ import { closeInspectTab, logAx, openInspect, type ChromeAx, INSPECT_URL } from 
 import { REMOTE_CHECKBOX } from "./consent";
 import { listenPid, readDevToolsActivePort, type DevToolsEndpoint } from "./endpoint";
 
-/** The end of Google Chrome's executable path on a Mac. */
 export const CHROME_APP_EXE = "/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-/**
- * One directory's path and its macOS /private twin. path.resolve does not follow the /tmp or /var symlink,
- * and a refused folder must not be realpathed. Callers compare these keys instead.
- */
 export function pathKeys(file: string): Set<string> {
   const resolved = path.resolve(file);
   const keys = new Set([resolved]);
@@ -33,12 +21,6 @@ function sameDirectory(left: string, right: string): boolean {
   return false;
 }
 
-/**
- * Browser processes of Google Chrome on this user-data dir, from `pid args` lines.
- * A renderer or helper has `--type=`. A headless Chrome, or one on another
- * --user-data-dir, such as a test or an agent's own Chrome, is not the daily Chrome.
- * A path and its /private twin are the same directory, so a hold that realpathed /tmp still finds the Chrome.
- */
 export function chromePidsFromPs(text: string, userDataDir: string, defaultDir: string): number[] {
   const pids: number[] = [];
   for (const line of text.split("\n")) {
@@ -55,11 +37,6 @@ export function chromePidsFromPs(text: string, userDataDir: string, defaultDir: 
   return pids;
 }
 
-/**
- * The folder a Google Chrome started without --user-data-dir uses: the passwd home's Chrome folder.
- * BAO_CHROME_USER_DATA does not move it, so a test that points Bao at a throwaway Chrome never
- * counts the owner's Chrome as that throwaway one.
- */
 export function bareChromeRoot(): string {
   return path.join(userInfo().homedir, "Library", "Application Support", "Google", "Chrome");
 }
@@ -73,19 +50,13 @@ export function dailyChromePids(userDataDir: string): Promise<number[]> {
 
 export interface RemoteDebuggingDeps {
   helper: Pick<ChromeAx, "exec">;
-  /** The DevToolsActivePort of the daily Chrome. Its folder is the user-data dir. */
   portFile: string;
   axLog: string;
-  /** Opens the inspect page in the Chrome pid. Returns the script window id when it has one. */
   openInspect: (pid: number) => Promise<void | Awaited<ReturnType<typeof openInspect>>>;
-  /** True when the screen is locked. Checked before Automation or checkbox actions. */
   screenLocked?: () => Promise<boolean>;
-  /** Closes the inspect tab this call opened. Omitted in unit tests. */
   closeOpenedTab?: (pid: number) => Promise<void>;
   onNotice?: ((message: string) => void) | undefined;
-  /** Browser pids of the Chrome on that user-data dir. Default: from ps. */
   findChrome?: (userDataDir: string) => Promise<number[]>;
-  /** Pid listening on a port. Default: lsof. */
   listener?: (port: number) => Promise<number | undefined>;
   readPort?: (file: string) => Promise<DevToolsEndpoint>;
   sleep?: (ms: number) => Promise<void>;
@@ -94,13 +65,9 @@ export interface RemoteDebuggingDeps {
 
 export interface RemoteDebuggingResult {
   pid: number;
-  /** True when Bao pressed the checkbox. False when it was already as asked. */
   pressed: boolean;
-  /** True when Bao opened the inspect page. */
   opened: boolean;
-  /** The port Chrome listens on once on. Null once off. */
   port: number | null;
-  /** True when the port was already in the asked state, so Bao changed nothing. */
   already: boolean;
 }
 
@@ -110,7 +77,6 @@ export const AUTOMATION_DENIED = "Bao is not allowed to control Google Chrome. T
 export const AUTOMATION_PROMPT = "A macOS prompt is on screen. Allow Bao to control Google Chrome.";
 export const ACCESSIBILITY_MISSING = "Device Control and Data Access is not on for Bao. On this Mac, run bao setup.";
 
-/** Null when the checkbox value does not say on or off. An empty value is not off. */
 export function checkboxKnown(value: string): boolean | null {
   const text = value.trim().toLowerCase();
   if (text === "1" || text === "true" || text === "yes") return true;
@@ -204,11 +170,6 @@ async function within<T>(deps: RemoteDebuggingDeps, what: string, read: () => Pr
   }
 }
 
-/**
- * Sets the remote-debugging checkbox of the running daily Chrome, then waits until Chrome
- * listens on its DevTools port (on) or stops listening (off). Refuses when that Chrome is
- * not running, or when more than one browser process runs on its user-data dir.
- */
 export async function setRemoteDebugging(on: boolean, deps: RemoteDebuggingDeps): Promise<RemoteDebuggingResult> {
   const userDataDir = path.dirname(deps.portFile);
   const findChrome = deps.findChrome ?? dailyChromePids;

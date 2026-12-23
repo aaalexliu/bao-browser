@@ -1,8 +1,3 @@
-// Chrome asks the owner to allow every new debugging connection to his running Chrome: in its approval mode each WebSocket
-// upgrade to /devtools/browser opens an "Allow remote debugging?" sheet (DevToolsHttpHandler::OnWebSocketRequest in
-// content/browser/devtools/devtools_http_handler.cc). Bao makes one connection per running Chrome. The native agent, workflow
-// capture, replay, and every later session connect to this local endpoint instead, so a later session asks none while that connection is up.
-
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { Duplex } from "node:stream";
@@ -12,7 +7,6 @@ import { CDP_PROGRESS_CEILING_MS, serverFrame, ServerFrameDecoder, type CdpMessa
 
 const MAX_FRAME = 256 * 1024 * 1024;
 
-/** Query on the native daemon's `--cdp` URL. Only that client stays behind. A handoff client does not send it. */
 export const DAEMON_BEHIND_QUERY = "background=1";
 
 function daemonStaysBehind(resource: string | undefined): boolean {
@@ -29,21 +23,11 @@ export interface SharedConnection {
   close(): void;
 }
 
-/**
- * Joins one client to Bao's connection. The client gets its own browser session (Target.attachToBrowserTarget), so the
- * targets it discovers, the sessions it attaches, and their events stay its own. Its browser-level messages travel on that
- * session. When the client's URL has `background=1`, Page.bringToFront and Target.activateTarget are answered here and
- * Target.createTarget is forced into the background, so the native daemon's tab switch does not raise the owner's Chrome.
- * A client without that marker is forwarded unchanged, so a handoff's Target.activateTarget still brings the task tab forward.
- * Bao's own socket, the one passed into shareConnection, is not a client. Other messages pass through. Its commands travel
- * under ids of Bao's connection.
- */
 async function join(cdp: CdpSocket, client: Duplex, head: Buffer, key: string, behind: boolean): Promise<void> {
   let browser: string;
   const ceiling = new AbortController();
   const timer = setTimeout(() => ceiling.abort(), CDP_PROGRESS_CEILING_MS);
   timer.unref();
-  // A client that leaves sends FIN. That is "end" until this side finishes, so "close" alone holds the attach.
   const onLeave = () => ceiling.abort();
   client.on("close", onLeave);
   client.on("end", onLeave);
@@ -114,7 +98,6 @@ async function join(cdp: CdpSocket, client: Duplex, head: Buffer, key: string, b
           }
           cdp.write(message.sessionId === undefined ? { ...message, sessionId: browser } : message, deliver);
         } else if (frame.opcode === 8) {
-          // Answer the close, as the WebSocket closing handshake asks, before letting the client go.
           client.end(serverFrame(8, frame.payload ?? Buffer.alloc(0)));
           release();
         } else if (frame.opcode === 9) client.write(serverFrame(10, frame.payload ?? Buffer.alloc(0)));
@@ -125,11 +108,9 @@ async function join(cdp: CdpSocket, client: Duplex, head: Buffer, key: string, b
   if (head.length) take(head);
 }
 
-/** A local endpoint whose clients share `cdp`, Bao's one connection to the owner's Chrome. It closes with that connection. */
 export async function shareConnection(cdp: CdpSocket): Promise<SharedConnection> {
   const browserPath = `/devtools/browser/${randomUUID()}`;
   const clients = new Set<Duplex>();
-  // Plain HTTP gets nothing, as Chrome's own endpoint answers in approval mode.
   const server = createServer((_request, response) => response.writeHead(404).end());
   server.on("upgrade", (request, client: Duplex, head: Buffer) => {
     const key = request.headers["sec-websocket-key"];
