@@ -70,10 +70,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/desktop-suite-setup
-      - name: Desktop tests that check for macOS
+      - name: Desktop test files that skip a test off macOS
         shell: bash
         run: |
-          files=$(git grep -lE 'process\.platform [!=]== "darwin"' -- 'desktop/test/unit/*.test.ts' ':!desktop/test/unit/current-chrome.test.ts')
+          files=$(git grep -lE 'skip(:| =) process\.platform !== "darwin"|process\.platform !== "darwin"\) return "' -- 'desktop/test/unit/*.test.ts')
           node desktop/test/run-v1.mjs --focused $files --test-reporter=tap
 
   # A pull_request cache is scoped to that PR's merge ref, so one PR's deb
