@@ -2,7 +2,7 @@ import type { Settings } from "../../v1/store";
 import type { UpdateOff, UpdateStatus } from "../host/update";
 import { controlKey } from "../../v1/visible-copy";
 import type { AgentRow } from "../config/agents";
-import { agentControl, agentName, agentStatus } from "./agents-view";
+import { agentControl, agentIcon, agentName, agentStatus } from "./agents-view";
 import type { SavedSite } from "./logins-view";
 import { esc, htmlEsc, icon as shellIcon, type ShellState } from "./views";
 
@@ -83,7 +83,7 @@ function checkedAt(at: number): string {
 function updateRow(update: UpdateStatus | undefined): string {
   if (!update) return "";
   const title = `<b id="update-version">${update.version ? `Bao ${esc(update.version)}` : "Bao"}</b>`;
-  if (update.off !== null) return row(`${title}<p id="update-result">${updateOff[update.off]}</p>`, "", "update");
+  if (update.off !== null) return row(`${title}<p id="update-result">${updateOff[update.off]}</p>`, "", icon("update"));
   const { checking, last, ready } = update;
   const lastLine = !last ? "" : last.error ? `The last check failed at ${checkedAt(last.at)}: ${esc(last.error)}.` : `Checked at ${checkedAt(last.at)}.`;
   const result = ready?.phase === "installing" ? `Installing Bao ${esc(ready.version)}…`
@@ -95,7 +95,7 @@ function updateRow(update: UpdateStatus | undefined): string {
   const busy = Boolean(checking) || ready?.phase === "installing";
   const install = ready?.phase === "ready" ? '<button id="settings-update" type="button">Update</button>' : "";
   return row(`${title}<p id="update-result">${result}</p>`,
-    `${install}<button id="check-updates" type="button"${busy ? ' aria-disabled="true"' : ""}>Check for updates</button>`, "update");
+    `${install}<button id="check-updates" type="button"${busy ? ' aria-disabled="true"' : ""}>Check for updates</button>`, icon("update"));
 }
 
 function chromeDenied(view: SettingsView): boolean {
@@ -112,11 +112,11 @@ function chromeFolderRow(view: SettingsView): string {
   const agents = access.certSigned ? "Agents that start Bao use this switch too." : app === "Bao" ? "Agents use their own app's switch, such as ChatGPT for Codex." : "";
   return row(
     `<b>Google Chrome's folder</b><p>Optional. Lets Bao import a site's sign-in from Chrome and use Running Chrome. macOS 27 and later ask first.${agents ? ` ${agents}` : ""}</p>${fix}`,
-    `<span class="settings-permission${allowed ? " allowed" : ""}">${allowed ? "✓ Allowed" : "Not allowed"}</span><button id="chrome-folder-setup" type="button" class="mac-permissions-setup">Set up</button>`, "folder");
+    `<span class="settings-permission${allowed ? " allowed" : ""}">${allowed ? "✓ Allowed" : "Not allowed"}</span><button id="chrome-folder-setup" type="button" class="mac-permissions-setup">Set up</button>`, icon("folder"));
 }
 
-function row(copy: string, control: string, glyph = ""): string {
-  return `<div class="settings-row">${glyph ? icon(glyph) : ""}<div class="settings-copy">${copy}</div><div class="settings-control">${control}</div></div>`;
+function row(copy: string, control: string, lead = ""): string {
+  return `<div class="settings-row">${lead}<div class="settings-copy">${copy}</div><div class="settings-control">${control}</div></div>`;
 }
 
 function group(id: string, title: string, rows: string): string {
@@ -129,21 +129,21 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
   const accessibility = mac && helper ? view.helper?.accessibility ? "Allowed" : "Not allowed" : mac ? "Helper unavailable" : "Mac only";
   const sites = view.sites.map((site) => row(
     `<b>${esc(site.origin.replace(/^https?:\/\//, ""))}</b><p>${site.signedIn === false ? "Needs sign-in." : site.lastProbeLabel ? `Last checked ${esc(site.lastProbeLabel)}.` : "Saved login."} Bao reads this site's login only.</p>`,
-    `<button id="remove-login-${htmlEsc(controlKey(site.origin))}" type="button" data-remove="${htmlEsc(controlKey(site.origin))}" aria-label="Remove the ${esc(site.origin)} login">Remove…</button>`, "globe")).join("");
+    `<button id="remove-login-${htmlEsc(controlKey(site.origin))}" type="button" data-remove="${htmlEsc(controlKey(site.origin))}" aria-label="Remove the ${esc(site.origin)} login">Remove…</button>`, icon("globe"))).join("");
   return `<section id="settings" aria-label="Settings">
     ${group("perm", "Mac permissions", chromeFolderRow(view) + row(
       `<b>Device Control and Data Access</b><p>${mac ? "Ticks Chrome's remote-debugging box and presses Chrome's Allow, so agents can use the Chrome you're signed in to. Bao profiles and Chrome copies do not need it." : "Native Mac app control uses this permission on macOS. It does not apply on Linux."}</p>`,
-      `<span class="settings-permission${view.helper?.accessibility && mac ? " allowed" : ""}">${view.helper?.accessibility && mac ? "✓ " : ""}${accessibility}</span>${mac ? '<button id="device-control-setup" type="button" class="mac-permissions-setup">Set up</button>' : ''}`, "hand")
+      `<span class="settings-permission${view.helper?.accessibility && mac ? " allowed" : ""}">${view.helper?.accessibility && mac ? "✓ " : ""}${accessibility}</span>${mac ? '<button id="device-control-setup" type="button" class="mac-permissions-setup">Set up</button>' : ''}`, icon("hand"))
       + row(`<b>Screen Recording</b><p>${mac ? "Lets Bao's helper capture app windows for pictures and native-app control. Chrome screenshots do not need it." : "Mac window capture uses this permission on macOS. It does not apply on Linux."}</p>`,
-        `<span class="settings-permission">${mac ? "Not checked" : "Mac only"}</span>${mac ? '<a id="screen-recording-settings" class="button" href="x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture">Open System Settings</a>' : ""}`, "eye"))}
+        `<span class="settings-permission">${mac ? "Not checked" : "Mac only"}</span>${mac ? '<a id="screen-recording-settings" class="button" href="x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture">Open System Settings</a>' : ""}`, icon("eye")))}
     ${group("agents", "Agents", view.agents
-      ? view.agents.map((agent) => row(`${agentName(agent)}${agentStatus(agent)}`, agentControl(agent), "agent")).join("")
+      ? view.agents.map((agent) => row(`${agentName(agent)}${agentStatus(agent)}`, agentControl(agent), agentIcon(agent))).join("")
       : row(`<p role="status">Looking for agents on this Mac…</p>`, ""))}
     ${group("logins", "Logins", sites + row(`<p>Bring in one site's login from your Chrome, so runs start signed in.</p>`, `<button id="import-login" type="button" data-screen="logins">Import a login…</button>`))}
     ${group("updates", "Updates", updateRow(view.update))}
     ${group("tour", "Welcome tour", row(
       `<p>What Bao does, the Mac permissions it needs, and connecting your agent.</p>`,
-      `<button id="show-welcome-tour" type="button">Show the welcome tour</button>`, "flag"))}
+      `<button id="show-welcome-tour" type="button">Show the welcome tour</button>`, icon("flag")))}
     <p id="settings-feedback" role="status"></p>
     <details class="settings-advanced" id="settings-advanced"><summary id="settings-advanced-summary">Technical details</summary>${advanced}</details>
   </section>`;

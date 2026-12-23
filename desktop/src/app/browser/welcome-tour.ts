@@ -1,5 +1,5 @@
 import type { AgentRow } from "../config/agents";
-import { agentControl, agentName, agentStatus } from "./agents-view";
+import { agentControl, agentIcon, agentName, agentStatus } from "./agents-view";
 import type { MacGrant } from "../host/mac-permissions";
 import { baoMark, esc, type ShellState } from "./views";
 import { firstPrompt } from "../first-prompt";
@@ -97,7 +97,7 @@ const welcomeTourPages: readonly TourPage[] = [
     body: (grants) => `<h2 id="tour-title" tabindex="-1">Connect your agent</h2>
       <p class="tour-lede">Connect lets that agent use Bao. Connect the ones you use, now or later in Settings.</p>
       ${grants.agents
-        ? `<ul class="tour-rows" id="tour-agents">${grants.agents.map((row) => `<li class="tour-row" data-agent="${row.id}">${glyph("agent")}<div>${agentName(row)}${agentStatus(row)}</div>${agentControl(row)}</li>`).join("")}</ul>`
+        ? `<ul class="tour-rows" id="tour-agents">${grants.agents.map((row) => `<li class="tour-row" data-agent="${row.id}">${agentIcon(row)}<div>${agentName(row)}${agentStatus(row)}</div>${agentControl(row)}</li>`).join("")}</ul>`
         : `<p class="tour-note" role="status">Looking for agents on this Mac…</p>`}`,
   },
   {

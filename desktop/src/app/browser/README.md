@@ -30,6 +30,12 @@
 - Every page fits [the size Bao's window takes for the tour](../../../../docs/mac-build.md#launch) with no scrolling. A taller page scrolls above the buttons, which stay put.
 - `chrome` is undefined when Chrome has no data folder, because there is nothing to allow yet.
 
+## Agent rows, `agents-view.ts`
+
+- `MARKS` holds each agent's own logo as one path on a 24 by 24 grid, from [`@lobehub/icons-static-svg`](https://github.com/lobehub/lobe-icons) 1.107.0 (MIT): `claudecode`, `openai`, `claude` and `cursor`. The logos belong to Anthropic, OpenAI and Cursor. Bao shows each one only to name the agent it connects to.
+- Codex and ChatGPT share a row, so that row shows OpenAI's logo.
+- An agent that is not on this Mac keeps its own icon, greyed.
+
 ## The receipt, `receipt-outline.ts` and `views.ts`
 
 - The outline says only what the record holds. A missing record stays missing.
