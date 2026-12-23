@@ -7,6 +7,7 @@ import type { Page } from "playwright";
 import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
+import { cleanup } from "../support/cleanup";
 
 interface Mac {
   home: string;
@@ -17,7 +18,7 @@ interface Mac {
 
 async function emptyMac(t: TestContext): Promise<Mac> {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "bao-agents-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  cleanup(t).defer(() => rm(root, { recursive: true, force: true }));
   const home = path.join(root, "home");
   const apps = path.join(root, "Applications");
   const bin = path.join(root, "bin");
@@ -36,7 +37,7 @@ async function openApp(t: TestContext, mac: Mac): Promise<{ app: Awaited<ReturnT
     agents: { app: path.join(mac.apps, "Bao.app"), probe: { home: mac.home, env: { HOME: mac.home, PATH: mac.bin }, pathDirs: [mac.bin], appDirs: [mac.apps] } },
   });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  t.after(async () => {
+  cleanup(t).defer(async () => {
     await browser.close();
     await app.close();
     if (saved === undefined) delete process.env.HOME; else process.env.HOME = saved;
@@ -141,7 +142,7 @@ test("Bao's window finds an agent on the login shell's PATH, which Finder does n
   const saved = { HOME: process.env.HOME, PATH: process.env.PATH, SHELL: process.env.SHELL };
   Object.assign(process.env, { HOME: mac.home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", SHELL: shell });
   const app = await startApp({ home: path.join(mac.home, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(mac.home, "profiles") });
-  t.after(async () => {
+  cleanup(t).defer(async () => {
     await app.close();
     for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   });
