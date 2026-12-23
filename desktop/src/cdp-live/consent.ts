@@ -134,4 +134,3 @@ export function checkboxReach(summary: { checkbox: { found: boolean }; roles: Re
   if ((summary.roles.AXWindow || 0) > 0) return "open-inspect";
   return "stop";
 }
-

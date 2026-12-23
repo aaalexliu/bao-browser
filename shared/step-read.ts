@@ -97,4 +97,3 @@ export function targetRole(target: StepTargetRead | undefined): string | undefin
   const locator = target?.locators?.find((item) => item.kind === "role");
   return locator?.role || target?.hint?.role;
 }
-

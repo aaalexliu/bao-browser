@@ -13,4 +13,3 @@ function closeServer(server: Server): Promise<void> {
 export function holdServer(t: TestContext, server: Server): void {
   t.after(() => closeServer(server));
 }
-

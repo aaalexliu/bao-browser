@@ -31,7 +31,7 @@ gh-axi pr edit <number> --add-label full-suite
 ```
 
 `check:static` runs the baseline budget check, both TypeScript checks, typed
-ESLint, and the import gate. It never starts Bao or a browser. Run `npm ci`
+ESLint, the import gate, and Knip. It never starts Bao or a browser. Run `npm ci`
 first; the static checks need its packages.
 
 `npm run hooks:enable` turns on two hooks. `pre-commit` runs
@@ -136,6 +136,21 @@ use relative imports.
 removed. Runtime cycles have no baseline and must stay at zero. Type-only
 cycles are not runtime initialization bugs and are not banned here. Static
 imports do not cover HTTP calls, subprocess links, or dynamically built paths.
+
+## Dead code
+
+The `dead-code` gate runs `npm run dead-code:check`: [Knip](https://knip.dev)
+with every issue type an error. It fails on a file nothing reaches, an export no
+other file imports, an unused or undeclared dependency, and an import cycle.
+There is no list of old findings, and the gate ignores a Knip suppressions file.
+
+`knip.json` names as entries only the files something outside the import graph
+starts: the app, the extension, the installer, packaging, scripts, test files
+and test preloads. When Knip reports code you use only in its own file, drop
+the `export`. When it reports code nothing uses, delete it. Add an entry only
+for a file that a shell script, a manifest, `esbuild` or `spawn` names by path.
+Knip does not check exports of an entry file. `fixtures/` stays outside it: the
+Electron app there has its own dependencies.
 
 ## Secrets
 

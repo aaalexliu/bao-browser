@@ -49,4 +49,3 @@ export function blankPng(width: number, height: number): Buffer {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
-

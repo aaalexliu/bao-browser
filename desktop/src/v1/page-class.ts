@@ -346,4 +346,3 @@ function clip(value: string, max = 140): string {
   const clean = value.replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
-

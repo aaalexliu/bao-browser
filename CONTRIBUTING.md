@@ -20,7 +20,7 @@ included. It installs `node_modules` in about 10 seconds. Skip it when the
 tree already exists. Do not link `node_modules` from another checkout.
 Use the Node version in `.nvmrc`. Run `.agents/verify` before review: it runs
 the same static gates as Guardrails' required `static` jobs (types, lint,
-architecture, secrets), then checks the diff against `origin/main` for whitespace
+architecture, secrets, dead code), then checks the diff against `origin/main` for whitespace
 errors. It takes about 30 seconds. The `test/essential.json` groups and the
 full suite run in CI. [Testing](docs/TESTING.md) describes safe browser and Library isolation.
 Use focused test files while working, and the PR `full-suite` label for the full

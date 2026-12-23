@@ -86,4 +86,3 @@ export async function launchIfDown(app: string, processName: string): Promise<nu
   }
   throw new Error(`${app} did not start`);
 }
-

@@ -120,4 +120,3 @@ export function inspectTabCloseArgs(nodes: AxNode[], pid: number): string[] | un
   if (!button?.path.length) return undefined;
   return ["press", "--bundle", CHROME_BUNDLE, "--pid", String(pid), "--role", "AXButton", "--name", "Close", "--path", JSON.stringify(button.path)];
 }
-
