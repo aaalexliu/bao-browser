@@ -1,19 +1,11 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { existsSync } from "node:fs";
-import type { OsTarget } from "../../../shared/types";
 import { forbidScreenRecording } from "../helper-capabilities";
 import { MacOsHelper, type AxNode } from "../proxy/os-macos";
-import {
-  ALLOW_BUTTON,
-  checkboxOn,
-  publishWindow,
-  summarizeAx,
-  type AxSummary,
-} from "./consent";
 
 export const CHROME_BUNDLE = "com.google.Chrome";
-export const HELPER_APP = "/Applications/Bao.app/Contents/Resources/BaoOSHelper.app";
+const HELPER_APP = "/Applications/Bao.app/Contents/Resources/BaoOSHelper.app";
 
 export interface AxClick {
   at: string;
@@ -33,13 +25,6 @@ export interface AxClick {
 
 /** Helper interface for Chrome consent and remote-debugging controls. Tests pass a fake. */
 export type ChromeAx = Pick<MacOsHelper, "permissions" | "nodes" | "press" | "exec" | "screenLocked">;
-
-export class AxUnavailable extends Error {
-  constructor(message: string, readonly summary: AxSummary) {
-    super(message);
-    this.name = "AxUnavailable";
-  }
-}
 
 export function helperApp(): string {
   const fromEnv = process.env.BAO_OS_HELPER;
@@ -75,20 +60,6 @@ export function chromeHelper(): MacOsHelper {
 export async function logAx(file: string, event: AxClick): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   await appendFile(file, `${JSON.stringify(event)}\n`);
-}
-
-function target(role: string, name: string): OsTarget {
-  return { platform: "macos", app: CHROME_BUNDLE, role, name, path: [] };
-}
-
-function windowOf(node: AxNode | undefined): string {
-  const named = node?.path?.find((seg) => seg.role === "AXWindow")?.name || "";
-  return publishWindow(named);
-}
-
-export async function chromeTree(helper: Pick<ChromeAx, "nodes">, pid?: number): Promise<{ pid?: number; summary: AxSummary }> {
-  const hit = await helper.nodes(CHROME_BUNDLE, pid);
-  return { pid: hit.pid || pid, summary: summarizeAx(hit.nodes || []) };
 }
 
 async function note(file: string, event: Omit<AxClick, "at" | "via">): Promise<void> {
@@ -148,18 +119,4 @@ export function inspectTabCloseArgs(nodes: AxNode[], pid: number): string[] | un
     && node.path.some((seg) => seg.role === "AXRadioButton" && seg.name === label));
   if (!button?.path.length) return undefined;
   return ["press", "--bundle", CHROME_BUNDLE, "--pid", String(pid), "--role", "AXButton", "--name", "Close", "--path", JSON.stringify(button.path)];
-}
-
-/** Read the checkbox. Does not type and does not press. */
-export async function checkboxState(helper: Pick<ChromeAx, "nodes">, pid?: number): Promise<{ pid?: number; summary: AxSummary; on: boolean | null }> {
-  const tree = await chromeTree(helper, pid);
-  if (!tree.summary.checkbox.found) return { pid: tree.pid, summary: tree.summary, on: null };
-  return { pid: tree.pid, summary: tree.summary, on: checkboxOn(tree.summary.checkbox.value) };
-}
-
-export async function pressAllow(helper: Pick<ChromeAx, "press">, pid: number | undefined, logFile: string): Promise<{ at: number; window: string }> {
-  const hit = await helper.press(target("AXButton", ALLOW_BUTTON), pid);
-  const window = windowOf(hit.element) || "Allow remote debugging?";
-  await note(logFile, { what: "AXPress", role: "AXButton", name: ALLOW_BUTTON, window });
-  return { at: Date.now(), window };
 }

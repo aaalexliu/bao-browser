@@ -16,7 +16,7 @@ export interface FilmSpan {
 }
 
 /** Idle longer than this is collapsed. A 2s pause stays. A 12s pause becomes "skipped 12s". */
-export const IDLE_GAP_MS = 3000;
+const IDLE_GAP_MS = 3000;
 
 export function skipLabel(ms: number): string {
   const seconds = Math.max(1, Math.round(ms / 1000));

@@ -4,7 +4,7 @@ import path from "node:path";
 import { guiChromeBrowserPid, processesNaming, type ProcessRow } from "../launch";
 
 /** The packaged app keeps this beside bao-mcp. A checkout proof can set BAO_FRONT_TOOL. */
-export function frontTool(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string | undefined {
+function frontTool(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string | undefined {
   const fromEnv = env.BAO_FRONT_TOOL?.trim();
   if (fromEnv && existsSync(fromEnv)) return fromEnv;
   const beside = path.resolve(cwd, "../../MacOS/bao-front");

@@ -391,7 +391,7 @@ export class CdpSocket {
 }
 
 /** How long a progress wait stays open after the last frame from the peer. */
-export const CDP_SILENCE_MS = 120_000;
+const CDP_SILENCE_MS = 120_000;
 
 /** A capture, active-page read, or shared-endpoint join stops here even when the peer keeps answering pings. */
 export const CDP_PROGRESS_CEILING_MS = 30_000;

@@ -54,7 +54,7 @@ export function parseListenPid(text: string, port: number): number | null {
 }
 
 /** Absolute on macOS: a background agent PATH of /usr/bin:/bin cannot see /usr/sbin/lsof. */
-export function listenPidBin(platform: string): string {
+function listenPidBin(platform: string): string {
   return platform === "darwin" ? "/usr/sbin/lsof" : "lsof";
 }
 
@@ -92,7 +92,7 @@ export interface VersionProbe {
 }
 
 /** The browser path from a /json/version body, when that body names one. */
-export function browserPathFromVersion(body: string): string | undefined {
+function browserPathFromVersion(body: string): string | undefined {
   let parsed: unknown;
   try { parsed = JSON.parse(body); }
   catch { return undefined; }

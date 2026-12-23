@@ -96,7 +96,7 @@ async function connect(portFile: string): Promise<CdpSocket> {
 }
 
 /** The import's Chrome reaches no host, so it cannot use the copied sign-ins with any site. */
-export const OFFLINE_IMPORT_ARGS = ["--disable-background-networking", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"];
+const OFFLINE_IMPORT_ARGS = ["--disable-background-networking", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND"];
 
 async function readChromeLogin(options: { sourceRoot: string; directory: string }, site: string, destination?: string): Promise<SourceLoginState> {
   try { return await readSourceLogin(options, site, destination); }

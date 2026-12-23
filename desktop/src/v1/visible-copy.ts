@@ -5,7 +5,7 @@
 
 const LOOPBACK_URL = /https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/[^\s"'<>]*)?/gi;
 
-export function isLoopbackHost(host: string): boolean {
+function isLoopbackHost(host: string): boolean {
   const name = host.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   return name === "127.0.0.1" || name === "localhost" || name === "::1";
 }
@@ -20,20 +20,6 @@ export function loopbackPlace(raw: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** A hostname in an ask. Loopback is the fixture, not an address. */
-export function publicSite(site: string): string {
-  const raw = site.trim();
-  if (!raw) return "the site";
-  if (isLoopbackHost(raw.split(":")[0] || raw)) return "the fixture";
-  try {
-    const host = new URL(raw.includes("://") ? raw : `http://${raw}`).hostname;
-    if (isLoopbackHost(host)) return "the fixture";
-  } catch {
-    return raw;
-  }
-  return raw;
 }
 
 export function visibleCopy(value: string): string {

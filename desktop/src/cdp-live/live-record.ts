@@ -1,6 +1,6 @@
 /** Browser-safe types and display helpers for historical live-session records. */
 
-export interface AuditRow {
+interface AuditRow {
   action: string;
   label: string;
   path: string;
@@ -11,13 +11,13 @@ export interface AuditRow {
   via: "ax" | "cdp";
 }
 
-export interface LiveStep {
+interface LiveStep {
   name: string;
   status: string;
   ms: number;
 }
 
-export interface LiveToolTiming {
+interface LiveToolTiming {
   id: string;
   name: string;
   startedAt: number;
@@ -25,7 +25,7 @@ export interface LiveToolTiming {
   spans: Record<string, number>;
 }
 
-export interface LiveNavigationBlock {
+interface LiveNavigationBlock {
   url: string;
   reason: "login_wall" | "stop-path";
 }
@@ -43,10 +43,6 @@ export interface LiveSessionRecord {
   note: string;
   navigationFailure?: { url: string; errorCode: string };
   navigationBlock?: LiveNavigationBlock;
-}
-
-export function shotName(index: number): string {
-  return `shot-${String(index).padStart(3, "0")}.png`;
 }
 
 export function shotNameOk(name: string): boolean {

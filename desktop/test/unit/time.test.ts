@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 import test from "node:test";
 import { emptyLogin, loginsScreen } from "../../src/app/browser/logins-view";
 import { consolePane, importCard, networkPane, runsList } from "../../src/app/browser/views";
@@ -12,14 +13,14 @@ const ISO_DAY = /\b\d{4}-\d{2}-\d{2}\b/;
 const BARE_CLOCK = /\b\d{1,2}:\d{2}\s*(?:AM|PM)\b(?!\s*(?:[A-Z]{2,5}|GMT[+-]?\d{0,2}|UTC))/;
 
 test("clock times use the machine zone and a recent row says how long ago", () => {
-  const compiled = require.resolve("../../src/v1/time");
+  const compiled = path.resolve(__dirname, "../../src/v1/time.js");
   assert.equal(zoned(compiled, `formatClock(${AT})`, "America/New_York"), "Oct 22, 12:50 AM EDT");
   const utc = zoned(compiled, `formatClock(${AT})`, "UTC");
   assert.match(utc, /4:50 AM/);
   assert.match(utc, /UTC|GMT/);
   assert.equal(utc.includes("12:50"), false);
-  assert.equal(zoned(compiled, `formatRelative(${AT - 3 * 60 * 1000}, ${AT})`, "America/New_York"), "3 min ago");
-  assert.equal(zoned(compiled, `formatRelative(${AT - 20 * 1000}, ${AT})`, "America/New_York"), "just now");
+  assert.equal(zoned(compiled, `formatWhen(${AT - 3 * 60 * 1000}, ${AT})`, "America/New_York"), "3 min ago · Oct 22, 12:47 AM EDT");
+  assert.equal(zoned(compiled, `formatWhen(${AT - 20 * 1000}, ${AT})`, "America/New_York"), "just now · Oct 22, 12:49 AM EDT");
   assert.equal(zoned(compiled, `formatWhen(${AT}, ${NOW})`, "America/New_York"), "23 min ago · Oct 22, 12:50 AM EDT");
 });
 

@@ -17,7 +17,7 @@ function chromeRoots(home: string): string[] {
 }
 
 /** Daily-driver profile roots. Launch refuses anything inside these. The passwd home is included because $HOME can be a temp directory. */
-export function dailyChromeProfileRoots(): string[] {
+function dailyChromeProfileRoots(): string[] {
   const homes = [homedir()];
   const passwd = userInfo().homedir;
   if (passwd && !homes.includes(passwd)) homes.push(passwd);

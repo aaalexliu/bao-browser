@@ -8,7 +8,7 @@ import { readdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { chromeAccessSwitch, FILES_AND_FOLDERS_PANE } from "./chrome-switch";
 
-export { chromeAccessSwitch, FILES_AND_FOLDERS_PANE } from "./chrome-switch";
+export {  FILES_AND_FOLDERS_PANE } from "./chrome-switch";
 
 const DENIED = new Set(["EPERM", "EACCES"]);
 
@@ -19,16 +19,6 @@ export function askedApp(env: NodeJS.ProcessEnv = process.env): string | undefin
   return /\/([^/]+)\.app\/Contents\/MacOS\/[^/]+$/.exec(exe)?.[1] ?? path.basename(exe);
 }
 
-/** What to turn on so Bao can read Google Chrome's folder, for the app macOS asks. */
-export function chromeAccessFix(env: NodeJS.ProcessEnv = process.env): string {
-  const app = askedApp(env);
-  if (!app) return "Turn on Google Chrome for the app that started Bao, such as your terminal or agent app, under System Settings > Privacy & Security > Files & Folders, then try again.";
-  const asked = app === "Bao" ? "" : `macOS asks ${app}, the app that started Bao. `;
-  // An ad-hoc grant names one build, so after an update the switch can look on and not apply.
-  const again = app === "Bao" && env.BAO_CERT_SIGNED !== "1" ? " If it is already on, turn it off and on again: macOS ties the switch to one build of an ad-hoc signed Bao." : "";
-  return `${asked}Turn on ${chromeAccessSwitch(app)}, then try again.${again}`;
-}
-
 /** Whose switch agents use, for setup, doctor and Settings. Empty outside Bao.app. */
 export function agentsNote(env: NodeJS.ProcessEnv = process.env): string {
   if (env.BAO_CERT_SIGNED === "1") return "Agents that start Bao use this switch too.";
@@ -37,7 +27,7 @@ export function agentsNote(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** The app macOS blocked. A certificate-signed Bao also names its own Files & Folders switch. */
-export function chromeFolderDeniedMessage(reason: string, file: string, env: NodeJS.ProcessEnv = process.env): string {
+function chromeFolderDeniedMessage(reason: string, file: string, env: NodeJS.ProcessEnv = process.env): string {
   const app = askedApp(env) ?? "the app that started Bao";
   const blocked = `macOS blocked ${app} from reading Chrome's data (${reason} on ${file}).`;
   if (env.BAO_CERT_SIGNED !== "1") return blocked;

@@ -66,7 +66,7 @@ interface SnapshotLine {
 const LINE = /^(\s*)- ([A-Za-z][\w-]*)(?: "((?:[^"\\]|\\.)*)")?(.*)$/;
 const NAME_LIMIT = 60;
 
-export function parseSnapshot(text: string | undefined): SnapshotLine[] {
+function parseSnapshot(text: string | undefined): SnapshotLine[] {
   if (!text) return [];
   return text.split("\n").flatMap((row, index) => {
     const match = LINE.exec(row);
@@ -93,7 +93,7 @@ const ROLE_WORDS: Record<string, string> = {
   treeitem: "tree item", alertdialog: "dialog", StaticText: "text",
 };
 
-export function roleWord(role: string): string {
+function roleWord(role: string): string {
   return ROLE_WORDS[role] ?? role;
 }
 
@@ -138,7 +138,7 @@ export function landmarkKeys(snapshot: string | undefined): string[] {
 }
 
 /** The first heading or dialog this read shows that no earlier read of the same page showed. */
-export function newInRead(seen: ReadonlySet<string> | undefined, current: string | undefined): SnapshotLine | undefined {
+function newInRead(seen: ReadonlySet<string> | undefined, current: string | undefined): SnapshotLine | undefined {
   if (!seen?.size) return undefined;
   return landmarks(current).find((line) => line.ref && !seen.has(`${line.role}\n${line.name}`));
 }
@@ -162,7 +162,7 @@ function firstLine(text: string | undefined): string {
   return text?.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
 }
 
-export function failureText(results: readonly AgentBrowserCommandResult[], error?: string): string {
+function failureText(results: readonly AgentBrowserCommandResult[], error?: string): string {
   const failed = results.find((result) => result.exitCode !== 0);
   return firstLine(failed?.stderr) || firstLine(failed?.stdout) || firstLine(error) || "The command failed.";
 }
@@ -232,14 +232,14 @@ export function sessionEnd(results: readonly AgentBrowserCommandResult[]): Sessi
   return reply?.outcome === "closed" ? reply.ended : undefined;
 }
 
-export function ownerHandoff(page: OwnerWaitPage | undefined, at = Date.now()): OwnerHandoff | undefined {
+function ownerHandoff(page: OwnerWaitPage | undefined, at = Date.now()): OwnerHandoff | undefined {
   if (!page) return undefined;
   return { kind: ownerAsk(page), site: ownerSite(page.url), url: page.url, title: page.title,
     ...(page.since !== undefined ? { waitedMs: Math.max(0, at - page.since) } : {}) };
 }
 
 /** How long the owner has had the turn, in words: "45 s", "4 min", "9 h 53 min". */
-export function waited(ms: number): string {
+function waited(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   if (seconds < 60) return `${seconds} s`;
   const minutes = Math.floor(seconds / 60);
@@ -254,7 +254,7 @@ function openedPage(results: readonly AgentBrowserCommandResult[], page: OwnerPa
   return arg ? { title: "", url: arg } : undefined;
 }
 
-export function summaryText(parts: readonly SummaryPart[]): string {
+function summaryText(parts: readonly SummaryPart[]): string {
   return parts.map((part) => typeof part === "string" ? part : "cite" in part ? `"${part.cite}"` : `"${part.value}"`).join("");
 }
 

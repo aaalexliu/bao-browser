@@ -14,9 +14,9 @@ import { agentMain, codexConfigFile, writeConfig, type AgentIo } from "./agent-c
 import { appBundleOf, DEFAULT_APP, mcpLauncher } from "../host/bundle";
 import { DesktopMcpInstaller, desktopMcpFile, editClaude } from "./desktop-mcp-config";
 
-export const SETUP_USAGE = "usage: bao setup [--app /Applications/Bao.app] [--agents claude-code,codex,claude-desktop,cursor | --yes | --none]";
+const SETUP_USAGE = "usage: bao setup [--app /Applications/Bao.app] [--agents claude-code,codex,claude-desktop,cursor | --yes | --none]";
 
-export const TARGET_IDS = ["claude-code", "codex", "claude-desktop", "cursor"] as const;
+const TARGET_IDS = ["claude-code", "codex", "claude-desktop", "cursor"] as const;
 export type TargetId = (typeof TARGET_IDS)[number];
 
 function isTargetId(name: string): name is TargetId {
@@ -152,11 +152,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Claude Code keeps user-scope MCP servers in ~/.claude.json, or in $CLAUDE_CONFIG_DIR/.claude.json. */
-export function claudeCodeServersFile(probe: Probe): string {
+function claudeCodeServersFile(probe: Probe): string {
   return path.join(probe.env.CLAUDE_CONFIG_DIR || probe.home, ".claude.json");
 }
 
-export function cursorConfigFile(home: string): string {
+function cursorConfigFile(home: string): string {
   return path.join(home, ".cursor", "mcp.json");
 }
 

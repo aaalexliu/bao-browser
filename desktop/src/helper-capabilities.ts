@@ -1,8 +1,8 @@
 import { HELPER_SHOT_COMMAND, LIVE_CHROME_SHOT_ERROR, MacOsHelper } from "./proxy/os-macos";
 
-export type HelperGrant = "accessibility" | "screen-recording";
+type HelperGrant = "accessibility" | "screen-recording";
 
-export interface Capability {
+interface Capability {
   id: "window-capture" | "mcp-ax";
   ready: string;
   blocked: string;
@@ -10,7 +10,7 @@ export interface Capability {
   optional: true;
 }
 
-export const CAPABILITIES: readonly Capability[] = [
+const CAPABILITIES: readonly Capability[] = [
   {
     id: "window-capture",
     ready: "window capture ready",

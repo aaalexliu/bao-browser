@@ -193,7 +193,7 @@ function isKeychainFlag(arg: string): boolean {
   return KEYCHAIN_FLAG_NAMES.has(chromeFlagName(arg));
 }
 
-export function chromeExecutable(file: string): boolean {
+function chromeExecutable(file: string): boolean {
   try {
     if (!statSync(file).isFile()) return false;
     accessSync(file, constants.X_OK);
@@ -270,7 +270,7 @@ export function launchServicesStalled(text: string): boolean {
   return text.includes("Unable to block on application");
 }
 
-export function processStopped(pid: number): boolean {
+function processStopped(pid: number): boolean {
   if (!pid) return false;
   const listed = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
   if (listed.error) return false;

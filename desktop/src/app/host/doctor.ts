@@ -45,7 +45,7 @@ function signatureCheck(name: string, bundle: string): Check {
 }
 
 /** One MCP exchange through the launcher an agent starts: initialize, then tools/list. */
-export function mcpHandshake(launcher: string, env: NodeJS.ProcessEnv, timeoutMs = 30_000): Promise<{ tools: number; ms: number }> {
+function mcpHandshake(launcher: string, env: NodeJS.ProcessEnv, timeoutMs = 30_000): Promise<{ tools: number; ms: number }> {
   const started = Date.now();
   return new Promise((resolve, reject) => {
     const child = spawn(launcher, [], { env, stdio: ["pipe", "pipe", "pipe"] });

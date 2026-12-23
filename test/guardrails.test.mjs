@@ -5,6 +5,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { acceptHelper, helperCertHash, parseCodesign, PINNED_CERT_HASH, signingPlan } from "../desktop/packaging/helper-identity.js";
+import { baoUserHome, resolveLibraryHome, resolveLibraryIdentity, serverHomes, showOnce, tildePath } from "../desktop/src/library-home.cjs";
+import { scaledMs, testTimeScale } from "../desktop/test/time-scale.cjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 function fixture(t) {
@@ -20,6 +23,7 @@ function fixture(t) {
     writeFileSync(path.join(dir, file), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "bundler", strict: true, types: ["node"] }, include: ["**/*.ts"] }));
   }
   return {
+    dir,
     write(file, text) {
       mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
       writeFileSync(path.join(dir, file), text);
@@ -133,4 +137,30 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges a
   f.write(".gitleaksignore", "# reason\n");
   expect(check(), 0);
   expect(f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "missing-ref" }), 1, /missing-ref/);
+});
+
+test("dead-code gate rejects an unused export, in an entry file too, and a file or script nothing reaches", (t) => {
+  const f = fixture(t);
+  for (const file of ["knip.json", "package.json"]) copyFileSync(path.join(root, file), path.join(f.dir, file));
+  const knip = () => f.tool("knip", ["--no-progress", "--no-suppressions", "--no-config-hints", "--exclude", "dependencies,devDependencies,unlisted,unresolved,binaries"]);
+  f.write("shared/used.ts", "export const used = 1;\n");
+  f.write("desktop/src/app/cli.ts", 'import { used } from "../../../shared/used";\nconsole.log(used);\n');
+  expect(knip(), 0);
+  f.write("shared/used.ts", "export const used = 1;\nexport const planted = 2;\nexport type Planted = string;\n");
+  expect(knip(), 1, /planted[\s\S]*Planted/);
+  f.write("shared/used.ts", "export const used = 1;\n");
+  f.write("desktop/src/app/cli.ts", 'import { used } from "../../../shared/used";\nexport const plantedInEntry = used;\n');
+  expect(knip(), 1, /plantedInEntry/);
+  f.write("desktop/src/app/cli.ts", 'import { used } from "../../../shared/used";\nconsole.log(used);\n');
+  f.write("shared/used.ts", "export const used = 1;\n");
+  f.write("shared/orphan.ts", "console.log(1);\n");
+  f.write("scripts/orphan.mjs", "console.log(1);\n");
+  expect(knip(), 1, /scripts\/orphan\.mjs[\s\S]*shared\/orphan\.ts/);
+});
+
+test("each name TypeScript reads from a file it loads by path is there, since tsc cannot check it", () => {
+  for (const read of [acceptHelper, helperCertHash, parseCodesign, signingPlan, baoUserHome, resolveLibraryHome, resolveLibraryIdentity, serverHomes, showOnce, tildePath, scaledMs, testTimeScale]) {
+    assert.equal(typeof read, "function");
+  }
+  assert.match(PINNED_CERT_HASH, /^[0-9A-F]{40}$/i);
 });

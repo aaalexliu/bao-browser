@@ -2,7 +2,7 @@
 
 export const RUN_SCHEMA_ID = "bao.run/v4";
 
-export type CitationSource = "text" | "name" | "label" | "aria-label" | "placeholder" | "alt" | "title";
+type CitationSource = "text" | "name" | "label" | "aria-label" | "placeholder" | "alt" | "title";
 
 export interface WorkflowReceipt {
   id: string;
@@ -25,7 +25,7 @@ export interface TargetBox {
   viewport: { width: number; height: number };
 }
 
-export interface AnchorRef {
+interface AnchorRef {
   role: string;
   name?: string;
   text?: string;

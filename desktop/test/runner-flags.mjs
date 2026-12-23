@@ -2,9 +2,9 @@ import { createRequire } from "node:module";
 
 const { scaledMs } = createRequire(import.meta.url)("./time-scale.cjs");
 
-export const TEST_TIMEOUT_MS = 120_000;
+const TEST_TIMEOUT_MS = 120_000;
 
-export function testTimeoutMs(env = process.env) {
+function testTimeoutMs(env = process.env) {
   return scaledMs(TEST_TIMEOUT_MS, env);
 }
 

@@ -6,9 +6,9 @@ import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import * as endpoints from "../../src/cdp-live/endpoint";
 import { shareConnection } from "../../src/cdp-live/shared-connection";
-import { connectCdp, type CdpSocket } from "../../src/cdp-live/socket";
+import * as sockets from "../../src/cdp-live/socket";
 import { inspectTabCloseArgs, INSPECT_URL } from "../../src/cdp-live/ax";
 import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import * as baoProfile from "../../src/profiles/bao-profile";
@@ -84,7 +84,7 @@ async function fixture(on = false) {
     sendUntilProgress(this: { send: (method: string, params?: Record<string, unknown>) => Promise<unknown> }, method: string, params: Record<string, unknown> = {}) {
       return this.send(method, params);
     },
-  } as unknown as CdpSocket;
+  } as unknown as sockets.CdpSocket;
   const helper = {
     async permissions(prompt: boolean): Promise<AxHit> { assert.equal(prompt, false); return { ok: true, accessibility: state.accessibility }; },
     async screenLocked() { return state.locked; },
@@ -153,7 +153,7 @@ test("a sheet that stays up is pressed again after a second, not on every poll",
         close() {},
         async send() { return { targetInfos: [] }; },
         sendUntilProgress() { return Promise.resolve({}); },
-      } as unknown as CdpSocket;
+      } as unknown as sockets.CdpSocket;
     };
     const chrome = await currentChrome.openCurrentChrome(f.options, f.deps);
     const allowPolls = polls.filter((call) => call[0] === "debug-allow");
@@ -195,7 +195,7 @@ test("a leftover sheet does not block the next one, and a hold presses at most t
         close() {},
         async send() { return { targetInfos: [] }; },
         sendUntilProgress() { return Promise.resolve({}); },
-      } as unknown as CdpSocket;
+      } as unknown as sockets.CdpSocket;
     };
     const chrome = await currentChrome.openCurrentChrome(f.options, f.deps);
     assert.ok(presses >= 2, "the sheet that replaced the leftover one was pressed");
@@ -469,8 +469,8 @@ for (const ending of ["close", "finish", "disconnect"] as const) test(`current p
   const home = path.join(root, "home");
   await chromeProfiles(path.join(root, "chrome"));
   const chrome = await launchOwnedChromeEndpoint({ userDataDir: path.join(root, "chrome"), headless: true, args: ["--no-startup-window"] });
-  const endpoint = await readDevToolsActivePort(chrome.portFile);
-  const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
+  const endpoint = await endpoints.readDevToolsActivePort(chrome.portFile);
+  const cdp = await sockets.connectCdp(endpoint.port, endpoint.browserPath);
   await cdp.send("Target.createTarget", { url: "about:blank" });
   const before = await cdp.send<{ targetInfos: { targetId: string; type: string; url: string; attached?: boolean }[] }>("Target.getTargets");
   const marker = path.join(root, "native-close-called");
@@ -539,7 +539,7 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
     assert.ok(pages(afterOpen).every(target => target.attached === (target.targetId === binding.targetId)),
       "only Bao's focus-emulation session stays attached; recording detaches its per-page sessions");
     assert.equal((await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }))).results[0]!.exitCode, 0);
-    const probe = await connectCdp(endpoint.port, endpoint.browserPath);
+    const probe = await sockets.connectCdp(endpoint.port, endpoint.browserPath);
     let destroyed!: () => void;
     const taskDestroyed = new Promise<void>(resolve => { destroyed = resolve; });
     probe.on("Target.targetDestroyed", undefined, params => { if (params.targetId === binding.targetId) destroyed(); });
@@ -662,7 +662,7 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
     sendUntilProgress(this: { send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown> }, method: string, params: Record<string, unknown> = {}, sessionId?: string) {
       return this.send(method, params, sessionId);
     },
-  } as unknown as CdpSocket;
+  } as unknown as sockets.CdpSocket;
   const openCurrentChrome = t.mock.method(currentChrome, "openCurrentChrome", async () => {
     if (state.closed) throw new Error("reconnect startup reached");
     return { pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root, endpoint: { port: await trapPort(), browserPath: "/browser" },
@@ -812,10 +812,8 @@ test("a failed active-tab lookup stops the command", async (t) => {
 
 test("a failed active-tab lookup stops a copy command", async (t) => {
   const f = await lifecycleFixture(t);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   f.state.missActive = true;
   f.state.activeTarget = "task";
@@ -869,10 +867,8 @@ test("a halted open does not add the owner-privacy picture line", async (t) => {
 
 for (const keepOpen of [false, true]) test(`idle backstop releases an owned session with keep-open=${keepOpen}`, async (t) => {
   const f = await lifecycleFixture(t, keepOpen);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   await replyOf(f.proxy.execute("snapshot", [], { runId: f.proxy.activeRunId }));
@@ -1109,10 +1105,8 @@ test("a command during a handoff records none of its arguments after the task ta
 
 for (const keepOpen of [false, true]) test(`a copied session whose waiting tab closed still expires with keep-open=${keepOpen}`, async (t) => {
   const f = await lifecycleFixture(t, keepOpen);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   await replyOf(f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId }));
   assert.deepEqual(f.state.activations, [{ targetId: "task" }], "the owner's handoff brings Bao's window forward");
@@ -1137,10 +1131,8 @@ for (const [windowState, uncover] of [["normal", []], ["minimized", ["normal"]],
     Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
     t.after(() => { Object.defineProperty(process, "platform", platform); });
     const f = await lifecycleFixture(t);
-    const endpoint = await import("../../src/cdp-live/endpoint");
-    t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-    const socket = await import("../../src/cdp-live/socket");
-    t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+    t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+    t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
     f.state.windowState = windowState;
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     // A recognized sign-in stays waiting, which is the result that says the window came forward. A page that is not a wall returns recording at this deadline and does not.
@@ -1173,10 +1165,8 @@ test("a Mac copy's handoff does not claim a raise when that copy's process stays
   Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   f.state.windowState = "normal";
   f.front.ok = false;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1194,10 +1184,8 @@ test("a Mac copy's handoff does not zoom or minimize a maximized window", async 
   Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   f.state.windowState = "maximized";
   f.state.failMaximize = true;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1214,10 +1202,8 @@ test("a Mac copy's handoff still raises when selecting the waiting tab fails", a
   Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   f.state.windowState = "normal";
   f.state.failActivate = true;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1234,10 +1220,8 @@ test("a Mac copy's handoff retry restores normal state and does not move or resi
   Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
   t.after(() => { Object.defineProperty(process, "platform", platform); });
   const f = await lifecycleFixture(t);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   f.state.windowState = "fullscreen";
   f.state.failBoundsOnce = true;
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -1259,10 +1243,8 @@ test("a Mac Bao profile handoff still misses the raise when Chrome refuses to zo
   t.mock.method(baoProfile, "openBaoChromeForProxy", async () => ({ target: { portFile: "unused" },
     closed: f.cdp.disconnected, isClosed: () => !f.state.closed,
     close: async () => { f.state.closes++; f.cdp.close(); }, keepOpen: async () => { f.state.kept++; } }));
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   f.state.windowState = "maximized";
   f.state.failMaximize = true;
   await replyOf(f.proxy.execute("open", [], { browser: "bao" }));
@@ -1284,10 +1266,8 @@ test("a Mac Bao profile handoff still leaves a full-screen window on its Space",
   t.mock.method(baoProfile, "openBaoChromeForProxy", async () => ({ target: { portFile: "unused" },
     closed: f.cdp.disconnected, isClosed: () => !f.state.closed,
     close: async () => { f.state.closes++; f.cdp.close(); }, keepOpen: async () => { f.state.kept++; } }));
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   f.state.windowState = "fullscreen";
   await replyOf(f.proxy.execute("open", [], { browser: "bao" }));
   f.state.taskUrl = "https://fixture.invalid/login";
@@ -1300,10 +1280,8 @@ test("a Mac Bao profile handoff still leaves a full-screen window on its Space",
 
 test("finish_task during async window cleanup applies the same session's checked outcome", async (t) => {
   const f = await lifecycleFixture(t);
-  const endpoint = await import("../../src/cdp-live/endpoint");
-  t.mock.method(endpoint, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
-  const socket = await import("../../src/cdp-live/socket");
-  t.mock.method(socket, "connectCdp", async () => ({ ...f.cdp, close() {} }));
+  t.mock.method(endpoints, "readDevToolsActivePort", async () => ({ port: await trapPort(), browserPath: "/browser" }));
+  t.mock.method(sockets, "connectCdp", async () => ({ ...f.cdp, close() {} }));
   await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
   const runId = f.proxy.activeRunId!;
   let release!: () => void;
@@ -1467,7 +1445,7 @@ test("unexpected current disconnect requires a browser choice, unlike fresh or e
 });
 
 /** The profile folder of the tab's own browser context, read from chrome://version in that tab. */
-async function tabProfile(cdp: CdpSocket, targetId: string): Promise<string> {
+async function tabProfile(cdp: sockets.CdpSocket, targetId: string): Promise<string> {
   const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
   try {
     await cdp.send("Page.navigate", { url: "chrome://version" }, sessionId);
@@ -1491,8 +1469,8 @@ test("Bao's task tab opens in a window of the chosen Chrome profile and never in
   const root = await chromeProfiles(await realpath(await mkdtemp(path.join(tmpdir(), "bao-task-profile-"))),
     { Default: { name: "Alex", user_name: "alex@example.test" }, "Profile 1": { name: "Work", user_name: "alex@work.test" } });
   const owner = await launchOwnedChromeEndpoint({ userDataDir: root, headless: false, args: ["--profile-directory=Default"] });
-  const endpoint = await readDevToolsActivePort(owner.portFile);
-  const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
+  const endpoint = await endpoints.readDevToolsActivePort(owner.portFile);
+  const cdp = await sockets.connectCdp(endpoint.port, endpoint.browserPath);
   t.after(async () => { cdp.close(); await owner.close(); await rm(root, { recursive: true, force: true }); });
   const chrome = { cdp, root, executable: pinTestBrowser() };
 

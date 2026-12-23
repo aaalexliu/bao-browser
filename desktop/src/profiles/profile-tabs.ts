@@ -7,9 +7,9 @@ import { readSavedProfileTabs, type ProfileSessions, type SessionFailure } from 
  * Ten tabs is enough to spot the site the task needs, such as robinhood.com.
  * Five profiles at that size stay a small tool reply.
  */
-export const PROFILE_TAB_CAP = 10;
-export const PROFILE_TAB_TITLE_MAX = 80;
-export const PROFILE_TAB_HOST_MAX = 80;
+const PROFILE_TAB_CAP = 10;
+const PROFILE_TAB_TITLE_MAX = 80;
+const PROFILE_TAB_HOST_MAX = 80;
 
 /** A tab the model may see. Host only: a full URL can carry an OAuth code or a mail id in its query. */
 export interface ProfileTab {

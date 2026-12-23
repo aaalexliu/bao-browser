@@ -67,7 +67,7 @@ export function agentPrompt(task: string): string {
   return `Use Bao to ${lead}${/[.!?]$/.test(lead) ? "" : "."}`;
 }
 
-export const welcomeTourPages: readonly TourPage[] = [
+const welcomeTourPages: readonly TourPage[] = [
   {
     id: "welcome",
     next: "Get started",

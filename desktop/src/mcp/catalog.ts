@@ -8,7 +8,7 @@ import type { WorkflowReceipt } from "../v1/schema";
 import type { Library, RunPlan } from "../v1/store";
 import { runTotals, type RunTotals } from "../v1/run-totals";
 
-export type OutcomeName = "ok" | "needs_human" | "needs_signin" | "needs_approval" | "failed";
+type OutcomeName = "ok" | "needs_human" | "needs_signin" | "needs_approval" | "failed";
 
 export interface WorkflowOutcome {
   outcome: OutcomeName;
@@ -47,10 +47,10 @@ const runOutcomes = {
 } as const satisfies Record<NonNullable<WorkflowOutcome["status"]> | "recording", OutcomeName | "recording">;
 
 /** Steps per get_run page. A row is short, so a 255-step run takes six reads. */
-export const RUN_STEP_PAGE = 50;
+const RUN_STEP_PAGE = 50;
 
 /** One step as get_run lists it: what it did, where, how it ended, how long it took, and how much text Bao returned for it. */
-export interface RunStepRow {
+interface RunStepRow {
   number: number;
   id: string;
   /** The step's sentence, the same words that led its result, such as Clicked "Save" (button). */

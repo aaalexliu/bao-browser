@@ -29,7 +29,7 @@ export interface OutlineStep {
 }
 
 /** A file's path, with its size and SHA-256 when Bao read it, or why it could not. */
-export interface OutlineFileFact {
+interface OutlineFileFact {
   path: string;
   bytes?: number;
   sha256?: string;
@@ -48,18 +48,18 @@ export interface OutlineRun {
   steps?: OutlineStep[];
 }
 
-export interface ReceiptField {
+interface ReceiptField {
   label: string;
   value: string;
   masked: boolean;
 }
 
-export interface ReceiptClick {
+interface ReceiptClick {
   label: string;
   status: string;
 }
 
-export interface ReceiptRow {
+interface ReceiptRow {
   /** The step's place in the run, from 1. */
   step: number;
   line: string;
@@ -77,7 +77,7 @@ export interface ReceiptChapter {
   rows: ReceiptRow[];
 }
 
-export interface ReceiptShot {
+interface ReceiptShot {
   label: string;
   file: string;
   note?: string;

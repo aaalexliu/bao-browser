@@ -51,8 +51,8 @@ export type PageFacts =
   | { error: string; ms: number };
 
 export interface FieldRow { name: string; type: string; value: string }
-export interface FormRow { action: string; method: string; frame?: string; fields: FieldRow[] }
-export interface SelectRow { name: string; frame?: string; options: { text: string; value: string; selected: boolean }[] }
+interface FormRow { action: string; method: string; frame?: string; fields: FieldRow[] }
+interface SelectRow { name: string; frame?: string; options: { text: string; value: string; selected: boolean }[] }
 
 /** What a page offered, read from its stored DOM snapshot: links, buttons, forms with their current values, fields outside a form, and select options. */
 export interface PageMap {
@@ -64,7 +64,7 @@ export interface PageMap {
   selects: SelectRow[];
 }
 
-export interface LogRow { type: string; text: string }
+interface LogRow { type: string; text: string }
 
 export interface StepRecordView {
   id: string;

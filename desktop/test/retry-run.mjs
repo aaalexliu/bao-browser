@@ -23,7 +23,7 @@ function takeFlag(args, name) {
   return { values, rest };
 }
 
-export function withFailureReporter(args, dest, reporter = reporterPath) {
+function withFailureReporter(args, dest, reporter = reporterPath) {
   const reporters = takeFlag(args, "--test-reporter");
   const destinations = takeFlag(reporters.rest, "--test-reporter-destination");
   const named = reporters.values.length ? reporters.values : ["spec"];
@@ -48,7 +48,7 @@ function sameFile(left, right) {
   }
 }
 
-export function failedFilesFromLog(text, files) {
+function failedFilesFromLog(text, files) {
   const failed = [];
   for (const line of text.split("\n")) {
     if (!line) continue;

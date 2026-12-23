@@ -24,6 +24,7 @@ fi
 run 'types' npm run typecheck
 run 'lint' npm run lint
 run 'secrets' npm run secrets:check
+run 'dead code' npm run dead-code:check
 run 'architecture: baselines' npm run baselines:check
 run 'architecture: imports' npm run arch:check
 run 'architecture: guardrails' npm run test:guardrails

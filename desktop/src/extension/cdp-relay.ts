@@ -12,7 +12,7 @@ import type { ExtensionLink } from "./link";
 const LEASE_PATH = /^\/devtools\/browser\/([0-9a-zA-Z-]{8,64})$/;
 
 export const EXTENSION_NOT_LINKED = "Running Chrome needs the Bao extension in Chrome, linked to the Bao app. Open Chrome, then check that the Bao icon says linked to Bao.";
-export const EXTENSION_TOO_OLD = "Reload the Bao extension at chrome://extensions. Running Chrome needs its tab-group permission.";
+const EXTENSION_TOO_OLD = "Reload the Bao extension at chrome://extensions. Running Chrome needs its tab-group permission.";
 
 interface Tab { tabId: number; targetId: string; url: string; title: string; lease: Lease; children: Set<string> }
 interface Lease { id: string; clients: Set<Client>; tabs: Map<number, Tab> }

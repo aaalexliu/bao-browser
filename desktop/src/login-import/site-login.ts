@@ -134,7 +134,7 @@ export function readProfileNames(localStatePath: string): ChromeProfile[] {
 }
 
 /** Network/Cookies is the current Chrome file. The older path is the fallback. */
-export function cookiesDbPath(userDataDir: string, directory: string): string {
+function cookiesDbPath(userDataDir: string, directory: string): string {
   if (!directory || directory.includes("/") || directory.includes("\\") || directory.includes("..")) {
     throw new Error("bad profile");
   }
@@ -317,7 +317,7 @@ export function toCdpCookies(cookies: readonly SiteCookie[]): CdpCookie[] {
   });
 }
 
-export function auditRecord(domain: string, count: number, at = Date.now()): ImportAudit {
+function auditRecord(domain: string, count: number, at = Date.now()): ImportAudit {
   return { domain: assertDomain(domain), count, at };
 }
 

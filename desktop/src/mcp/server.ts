@@ -109,7 +109,7 @@ export const TOOLS = [...CATALOG_TOOLS, START_TASK_TOOL, AGENT_BROWSER_TOOL, FIN
 
 export const TOOL_NAMES = TOOLS.map((tool) => tool.name);
 
-export const INSTRUCTIONS = [
+const INSTRUCTIONS = [
   "Bao drives Chrome for browser tasks and records each step in Bao's Library Runs. For every browser task:",
   "1. Call list_runs with query (words from the task, or the site's host) to look for a past run of the same task. When one matches, read all its steps with get_run, page by page, and do the task with fewer steps and shorter results than it took.",
   "2. Call start_task with the url. It opens a task tab, starts the run, and returns the run id. In MCP Apps hosts it shows the run's one card, which follows every step; agent_browser draws no card.",

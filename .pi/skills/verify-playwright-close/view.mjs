@@ -1,5 +1,7 @@
+/** @public */
 export const title = "One shared Playwright shutdown";
 
+/** @public */
 export function state(vars) {
   const jobs = Object.values(vars.jobs).filter((stage) => stage !== "absent");
   if (jobs.length > 1) return "Two shutdown jobs";
@@ -14,6 +16,7 @@ export function state(vars) {
   }
 }
 
+/** @public */
 export function step(action) {
   switch (action) {
     case "Request": return "a close or disconnect arrives";

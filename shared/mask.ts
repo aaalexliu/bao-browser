@@ -1,23 +1,8 @@
 // Shared sensitive-field and value masking for desktop capture and audit trails.
 
-export const SENSITIVE_AC = new Set([
-  "current-password", "new-password", "cc-number", "cc-csc", "cc-exp",
-  "cc-exp-month", "cc-exp-year", "one-time-code",
-]);
-
 export const SENSITIVE_RE = /pass(word|code)|\bssn\b|social.?security|credit.?card|card.?number|\bcc-?num|\bcvv\b|\bcvc\b|security.?code|\botp\b|one.?time.?code|routing.?number|\bpin\b/i;
 
-export interface FieldHint {
-  type?: string;
-  autocomplete?: string;
-  name?: string;
-  id?: string;
-  ariaLabel?: string;
-  placeholder?: string;
-  value?: string;
-}
-
-export function luhnCard(v: string): boolean {
+function luhnCard(v: string): boolean {
   const d = v.replace(/[\s-]/g, "");
   if (!/^\d{13,19}$/.test(d)) return false;
   let sum = 0, alt = false;

@@ -1,6 +1,6 @@
 /** The page overlay and the run's control chart. The page script is a string so Chrome can install it in an isolated world. */
 
-export const ACTING_COMMANDS = ["click", "fill", "type", "press", "scroll", "upload", "download", "eval"] as const;
+const ACTING_COMMANDS = ["click", "fill", "type", "press", "scroll", "upload", "download", "eval"] as const;
 export const HANDED_BACK = "The owner took control of this tab and handed it back. Take a fresh snapshot before acting.";
 export const OWNER_IN_CONTROL = "The owner is in control of this tab.";
 export const WATCHDOG_MS = 20_000;
@@ -30,7 +30,7 @@ function tabHead(args: readonly string[]): string | undefined {
 }
 
 /** A command that would change the tab the owner holds: an acting command, an open, or a tab close. Session close is not one. */
-export function isHeldMutation(command: string, args: readonly string[] = []): boolean {
+function isHeldMutation(command: string, args: readonly string[] = []): boolean {
   if (isActing(command, args) || command === "open") return true;
   return command === "tab" && tabHead(args) === "close";
 }
@@ -64,8 +64,8 @@ export async function holdCommand<T>(
   return { held: false, value: await run() };
 }
 
-export type ControlPhase = "agent" | "taking" | "owner" | "releasing" | "finished";
-export type ControlReason = "takeover" | "ask";
+type ControlPhase = "agent" | "taking" | "owner" | "releasing" | "finished";
+type ControlReason = "takeover" | "ask";
 export type FinishOutcome = "finished" | "failed" | "stopped";
 
 export interface Control {
@@ -113,7 +113,7 @@ export function stepControl(state: Control, event: ControlEvent): Control {
   }
 }
 
-export type OverlayPhase = "working" | "control" | "releasing" | "finished" | "hidden";
+type OverlayPhase = "working" | "control" | "releasing" | "finished" | "hidden";
 
 export interface OverlayView {
   phase: OverlayPhase;

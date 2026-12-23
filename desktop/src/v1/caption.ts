@@ -1,34 +1,10 @@
 // Sentences and citations captured with a step. The citation is the element's own string.
 
-import type { AnchorLocator, CitationSource, StepCaption, TargetBox } from "./schema";
+import type { AnchorLocator, TargetBox } from "./schema";
 import { fileName, fileOperands } from "./file-operands";
 import { tabCommandAction, type TabCommandAction } from "./tab-command";
 
 type LocatorRelation = AnchorLocator["relation"];
-
-export interface CiteFields {
-  text?: string;
-  name?: string;
-  label?: string;
-  ariaLabel?: string;
-  placeholder?: string;
-  alt?: string;
-  title?: string;
-}
-
-export function cite(fields: CiteFields): StepCaption["citation"] | undefined {
-  const pick = (value: string | undefined, source: CitationSource) => {
-    const text = value?.replace(/\s+/g, " ").trim();
-    return text ? { text, source } : undefined;
-  };
-  return pick(fields.text, "text")
-    || pick(fields.name, "name")
-    || pick(fields.label, "label")
-    || pick(fields.ariaLabel, "aria-label")
-    || pick(fields.placeholder, "placeholder")
-    || pick(fields.alt, "alt")
-    || pick(fields.title, "title");
-}
 
 export function targetBox(rect: { x: number; y: number; width?: number; height?: number; w?: number; h?: number } | undefined, viewport: { width: number; height: number } | undefined): TargetBox | undefined {
   if (!rect || !viewport || viewport.width <= 0 || viewport.height <= 0) return undefined;
@@ -41,15 +17,6 @@ export function targetBox(rect: { x: number; y: number; width?: number; height?:
   const bottom = rect.y + height;
   if (right <= 0 || bottom <= 0 || rect.x >= viewport.width || rect.y >= viewport.height) return undefined;
   return { x: rect.x, y: rect.y, width, height, viewport: { width: viewport.width, height: viewport.height } };
-}
-
-export function caption(text: string, citation?: StepCaption["citation"], box?: TargetBox): StepCaption {
-  const sentence = text.replace(/\s+/g, " ").trim() || "Step";
-  return {
-    text: sentence,
-    ...(citation ? { citation } : {}),
-    ...(box ? { targetBox: box } : {}),
-  };
 }
 
 const CONTROL_WORDS: Record<string, string> = {
@@ -75,13 +42,13 @@ const CONTROL_WORDS: Record<string, string> = {
 
 const NEAR_WORDS: Record<LocatorRelation, string> = { right: "after", left: "before", below: "below", above: "above" };
 
-export function controlWord(role: string | undefined): string {
+function controlWord(role: string | undefined): string {
   const key = (role || "").toLowerCase().replace(/^ax/, "");
   return CONTROL_WORDS[key] || "control";
 }
 
 /** A click names the control. An unnamed one reads as its role, placed by a nearby string when one is known. */
-export function clickSentence(name: string | undefined, role?: string, near?: { relation: LocatorRelation; text?: string }): string {
+function clickSentence(name: string | undefined, role?: string, near?: { relation: LocatorRelation; text?: string }): string {
   const shown = name?.replace(/\s+/g, " ").trim();
   if (shown) return `Click ${shown}`;
   const what = `the ${controlWord(role)}`;
@@ -89,7 +56,7 @@ export function clickSentence(name: string | undefined, role?: string, near?: { 
   return anchor && near ? `Click ${what} ${NEAR_WORDS[near.relation]} "${anchor}"` : `Click ${what}`;
 }
 
-export function openSentence(url: string | undefined): string {
+function openSentence(url: string | undefined): string {
   if (!url) return "Open the page";
   try {
     const parsed = new URL(url);
@@ -101,7 +68,7 @@ export function openSentence(url: string | undefined): string {
 }
 
 /** Never keep an agent-browser ref as a sentence or a citation. */
-export function isElementRef(value: string | undefined): boolean {
+function isElementRef(value: string | undefined): boolean {
   return !!value && /^@e\d+$/.test(value.trim());
 }
 

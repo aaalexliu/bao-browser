@@ -5,7 +5,7 @@ import type { TestContext } from "node:test";
 import { holdServer } from "../helpers/hold";
 import { selfSignedCert } from "../instacart/cert";
 
-export const EXPERIAN_FIXTURE_HOSTS = ["www.experian.com", "usa.experian.com", "credit.test", "www.instacart.com"];
+const EXPERIAN_FIXTURE_HOSTS = ["www.experian.com", "usa.experian.com", "credit.test", "www.instacart.com"];
 
 const page = (title: string, body: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`;
 const header = `<nav><a href="/member">Dashboard</a><a href="/member/credit-report">View full credit report</a><a href="/member/alerts">See alerts</a></nav>`;

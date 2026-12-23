@@ -87,7 +87,7 @@ export function runRecordDir(home: string, runId: string): string {
   return path.join(home, "runs", runId);
 }
 
-export function stepRecordPath(home: string, runId: string, stepId: string): string {
+function stepRecordPath(home: string, runId: string, stepId: string): string {
   return path.join(runRecordDir(home, runId), "steps", `${stepId}.json.gz`);
 }
 

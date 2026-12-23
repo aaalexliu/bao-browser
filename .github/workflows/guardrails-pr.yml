@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: [types, lint, architecture, secrets]
+        gate: [types, lint, architecture, secrets, dead-code]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,6 +53,7 @@ jobs:
             types) npm run typecheck ;;
             lint) npm run lint ;;
             secrets) npm run secrets:check ;;
+            dead-code) npm run dead-code:check ;;
             architecture)
               npm run baselines:check
               npm run arch:check

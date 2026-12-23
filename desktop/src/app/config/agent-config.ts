@@ -14,7 +14,7 @@ function shellWord(word: string): string {
   return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
 }
 
-export const AGENT_USAGE = "usage: bao agent config claude|codex [--write] [--app /Applications/Bao.app]";
+const AGENT_USAGE = "usage: bao agent config claude|codex [--write] [--app /Applications/Bao.app]";
 
 const AGENTS = ["claude", "codex"] as const;
 type Agent = (typeof AGENTS)[number];
@@ -36,12 +36,12 @@ interface Request {
  * Claude Code 2.1.308 waits up to 100,000,000 ms for an MCP tool call, and 30 minutes for a
  * silent stdio server, so the Allow press and a long wait_for_owner call fit already. A per-server timeout would only shorten that.
  */
-export function claudeAddArgs(launcher: string): string[] {
+function claudeAddArgs(launcher: string): string[] {
   return ["mcp", "add", "--scope", "user", "bao", "--", launcher];
 }
 
 /** Claude Code's user settings: $CLAUDE_CONFIG_DIR/settings.json, else ~/.claude/settings.json. */
-export function claudeSettingsFile(env: NodeJS.ProcessEnv): string {
+function claudeSettingsFile(env: NodeJS.ProcessEnv): string {
   const home = env.CLAUDE_CONFIG_DIR || path.join(baoUserHome(env), ".claude");
   return path.join(home, "settings.json");
 }
