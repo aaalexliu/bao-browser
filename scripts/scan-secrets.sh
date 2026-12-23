@@ -8,7 +8,7 @@ fi
 log=$(mktemp)
 trap 'rm -f "$log"' 0
 status=0
-gitleaks git --log-opts="--diff-merges=remerge HEAD" --redact --verbose --no-banner --no-color --ignore-gitleaks-allow . >"$log" 2>&1 || status=$?
+gitleaks git --log-opts="--diff-merges=first-parent HEAD" --redact --verbose --no-banner --no-color --ignore-gitleaks-allow . >"$log" 2>&1 || status=$?
 cat "$log"
 if grep -Eq ' (ERR|FTL) | INF 0 commits scanned' "$log"; then
   echo "secrets: gitleaks did not read the history" >&2

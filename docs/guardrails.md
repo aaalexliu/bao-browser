@@ -140,10 +140,14 @@ imports do not cover HTTP calls, subprocess links, or dynamically built paths.
 ## Secrets
 
 The `secrets` gate runs `npm run secrets:check`: gitleaks over every commit
-`HEAD` reaches, and over what each merge added while resolving conflicts, with inline `gitleaks:allow` comments ignored. It needs
-`gitleaks` on `PATH`; CI downloads a pinned release and checks its hash. It
-fails on a shallow clone and when gitleaks cannot read the history, because
-gitleaks itself reports "no leaks found" then.
+`HEAD` reaches, with inline `gitleaks:allow` comments ignored. It compares each
+commit, merges included, with its first parent, so every line that was ever in
+the history shows up as added once. Plain `git log -p` prints nothing for a
+merge, and would miss a token typed while resolving a conflict.
+
+The gate needs `gitleaks` on `PATH`; CI downloads a pinned release and checks
+its hash. It fails on a shallow clone and when gitleaks cannot read the history,
+because gitleaks itself reports "no leaks found" then.
 
 `.gitleaksignore` lists the made-up test values already in history by commit,
 file, rule and line. It cannot grow. When a new test value trips the scan,
