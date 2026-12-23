@@ -63,7 +63,7 @@ jobs:
 
   full-suite-mac:
     if: *full-suite-asked
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright

@@ -46,6 +46,7 @@ How to run them is in [Desktop tests](../README.md). This page says why some of 
 - A grant check puts Bao in the Settings list, so it comes before the pane opens. macOS's own prompt would open beside the pane, and the pane would cover it.
 - In an `.icns` file, `ic10` is the 1024 px picture and `ic07` the 128 px one Finder lists use.
 - In `open`, `-n` starts a new instance, `-g` keeps it in the background and `-b` names the app by bundle id.
+- The installer refuses an Intel Mac, and CI's Mac is one, so the installer tests load `force-apple-silicon.cjs`. The app they install is shell scripts, which run on either.
 
 ## Chat hosts
 

@@ -10,6 +10,7 @@ import { scaledMs } from "../runtime";
 
 const REPO = process.cwd();
 const INSTALL_SH = path.join(REPO, "installer/install.sh");
+const APPLE_SILICON = `--require=${JSON.stringify(path.join(REPO, "desktop/test/unit/force-apple-silicon.cjs"))}`;
 const skip = process.platform !== "darwin" ? "the installer places a signed Mac app" : false;
 
 function fakeApp(dir: string, version: string): void {
@@ -126,6 +127,7 @@ test("the latest tarball URL reinstalls the cached release, and install.sh insta
   const nodeBin = path.dirname(process.execPath);
   const baseEnv: NodeJS.ProcessEnv = {
     HOME: home,
+    NODE_OPTIONS: APPLE_SILICON,
     PATH: `${nodeBin}:/opt/homebrew/bin:/usr/bin:/bin`,
     npm_config_cache: cache,
     npm_config_update_notifier: "false",
