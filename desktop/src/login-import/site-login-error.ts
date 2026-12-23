@@ -10,5 +10,5 @@ export interface ImportLoginError {
   /** What to do next. */
   hint: string;
   /** Scrubbed raw detail. Optional. Never a cookie value. */
-  detail?: string;
+  detail?: string | undefined;
 }

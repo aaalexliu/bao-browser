@@ -79,7 +79,7 @@ interface HoldFixture {
 
 interface SpawnedHold {
   pid: number;
-  initiator?: net.Socket;
+  initiator?: net.Socket | undefined;
 }
 
 function holdKey(root: string): string {

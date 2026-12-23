@@ -223,7 +223,13 @@ fail the job.
 ## Compiler floor
 
 Both projects enable `noFallthroughCasesInSwitch`, `noUnusedLocals`,
-`noUnusedParameters`, `noImplicitReturns`, and `noUncheckedIndexedAccess`. The
-desktop project (`tsconfig.desktop.json`) also enables `noImplicitOverride`.
-Broad assertion cleanup, source-wide formatting, the run store rewrite, and Rust
-lint remain out of this step.
+`noUnusedParameters`, `noImplicitReturns`, `noUncheckedIndexedAccess`, and
+`exactOptionalPropertyTypes`. The desktop project (`tsconfig.desktop.json`) also
+enables `noImplicitOverride`. Broad assertion cleanup, source-wide formatting,
+the run store rewrite, and Rust lint remain out of this step.
+
+With `exactOptionalPropertyTypes`, `name?: string` means the key may be missing,
+not that it may hold `undefined`. When a value may be missing, leave the key out
+of anything Bao stores: runs, step records and recorded commands. For options
+and state that stay in memory, type the property `string | undefined`. Do not
+cast.

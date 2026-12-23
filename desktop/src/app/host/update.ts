@@ -86,7 +86,7 @@ export interface UpdaterOptions {
   /** Quits the running Bao.app. The swap starts once pid exits. */
   quit?: () => void;
   /** The pid the swap waits for. Defaults to the Bao window process that started this server; with neither, no update is offered. */
-  appPid?: number;
+  appPid?: number | undefined;
   /** The program that relaunches the app. */
   opener?: string;
   log?: (line: string) => void;

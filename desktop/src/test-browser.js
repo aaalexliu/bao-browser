@@ -15,12 +15,21 @@ const { TEST_MEDIA_ARGS } = require("./test-media-args.js");
 // leaves it off while this variable is set. The legacy path waits for the redraw.
 process.env.PLAYWRIGHT_LEGACY_SCREENSHOT = "1";
 
-/** @param {import("playwright").LaunchOptions} options */
-function launchOptions(options) {
-  return { ...options, args: [...(options.args ?? []), ...TEST_MEDIA_ARGS] };
+/**
+ * @template {{ executablePath?: string | undefined, args?: string[] }} Options
+ * @param {Options} options
+ */
+function launchOptions({ executablePath, ...options }) {
+  return {
+    ...options,
+    ...(executablePath === undefined ? {} : { executablePath }),
+    args: [...(options.args ?? []), ...TEST_MEDIA_ARGS],
+  };
 }
 
-/** @param {import("playwright").LaunchOptions} [options] */
+/** @typedef {{ executablePath?: string | undefined }} MaybeBrowser */
+
+/** @param {Omit<import("playwright").LaunchOptions, "executablePath"> & MaybeBrowser} [options] */
 function launchTestBrowser(options = {}) {
   swapTestHome(process.env);
   return chromium.launch({ headless: true, ...launchOptions(options) });
@@ -28,7 +37,7 @@ function launchTestBrowser(options = {}) {
 
 /**
  * @param {string} userDataDir
- * @param {Parameters<typeof chromium.launchPersistentContext>[1]} [options]
+ * @param {Omit<NonNullable<Parameters<typeof chromium.launchPersistentContext>[1]>, "executablePath"> & MaybeBrowser} [options]
  */
 function launchTestContext(userDataDir, options = {}) {
   swapTestHome(process.env);

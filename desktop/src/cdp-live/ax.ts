@@ -68,14 +68,14 @@ async function note(file: string, event: Omit<AxClick, "at" | "via">): Promise<v
 
 export const INSPECT_URL = "chrome://inspect/#remote-debugging";
 
-const openedTabs = new Map<number, { tabId: string; windowId?: string; restored?: number }>();
+const openedTabs = new Map<number, { tabId: string; windowId?: string | undefined; restored?: number | undefined }>();
 
 /**
  * Opens chrome://inspect/#remote-debugging in a new tab of this Chrome pid.
  * An Apple Event inside BaoOSHelper, addressed by pid, not by bundle id.
  * Remembers the new tab id so closeInspectTab closes only that tab.
  */
-export async function openInspect(helper: Pick<MacOsHelper, "exec">, logFile: string, pid: number): Promise<{ windowId?: string; frame?: number[] }> {
+export async function openInspect(helper: Pick<MacOsHelper, "exec">, logFile: string, pid: number): Promise<{ windowId?: string | undefined; frame?: number[] | undefined }> {
   const hit = await helper.exec(["ae-open", "--pid", String(pid)], 40_000);
   const tabId = hit.tabId;
   if (!tabId) throw new Error("Bao opened the inspect page but Chrome did not return a tab id");

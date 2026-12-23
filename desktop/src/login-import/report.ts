@@ -15,12 +15,12 @@ export function buildReport(input: {
   probeError?: boolean;
   signInUrl: string;
   keychain: { title: string; body: string } | null;
-  probeHow?: "selector" | "text" | "login-url" | "login-wall";
+  probeHow?: "selector" | "text" | "login-url" | "login-wall" | undefined;
   includedBot: number;
-  localStorageItems?: number;
-  indexedDbOrigins?: number;
-  localStorageNames?: string[];
-  indexedDbNames?: string[];
+  localStorageItems?: number | undefined;
+  indexedDbOrigins?: number | undefined;
+  localStorageNames?: string[] | undefined;
+  indexedDbNames?: string[] | undefined;
 }): PublicImportResult {
   const message = (input.keychain
     ? "Bao did not load the site, because the cookies could not be decrypted."
@@ -52,7 +52,7 @@ function explain(input: {
   failed: RejectedCookie[];
   probed: boolean;
   probeError?: boolean;
-  probeHow?: "selector" | "text" | "login-url" | "login-wall";
+  probeHow?: "selector" | "text" | "login-url" | "login-wall" | undefined;
   includedBot: number;
 }): string {
   const reliable = "Sign in once in Bao's window. That is the reliable path. Bao will not spoof a fingerprint, solve a captcha, or hide that this Chrome is automated.";

@@ -12,7 +12,7 @@ interface SettingsView {
   chromeAccess?: ShellState["chromeAccess"];
   sites: SavedSite[];
   /** From /api/agents. Undefined until it answers. */
-  agents?: readonly AgentRow[];
+  agents?: readonly AgentRow[] | undefined;
   update?: UpdateStatus;
 }
 

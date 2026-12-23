@@ -345,7 +345,7 @@ export function editChatgpt(text: string, launcher: string): { text: string; exi
     return { text: out, existing };
   }
   const edits: TextEdit[] = [];
-  const inserts = new Map<string, { container?: AST.TOMLInlineTable | AST.TOMLTable; entries: string[] }>();
+  const inserts = new Map<string, { container: AST.TOMLInlineTable | AST.TOMLTable | undefined; entries: string[] }>();
   const settings = codexOwnedSettings(launcher);
   for (const [key, value] of Object.entries(settings)) {
     if (value === undefined) continue;

@@ -17,8 +17,8 @@ export interface ProbeObservation {
 export type ProbeHow = "selector" | "text" | "login-url" | "login-wall";
 
 export interface ProbeConfig {
-  selector?: string;
-  text?: string;
+  selector?: string | undefined;
+  text?: string | undefined;
 }
 
 

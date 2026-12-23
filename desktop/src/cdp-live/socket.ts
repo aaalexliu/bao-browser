@@ -154,7 +154,7 @@ export function clientFrame(opcode: number, payload: Buffer): Buffer {
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
-  sessionId?: string;
+  sessionId?: string | undefined;
 }
 
 /** Chrome's answer to a call on a session it no longer has. It names no session. */
@@ -165,8 +165,8 @@ type Handler = (params: Record<string, unknown>) => void;
 export interface CdpMessage {
   id?: number;
   method?: string;
-  sessionId?: string;
-  params?: Record<string, unknown>;
+  sessionId?: string | undefined;
+  params?: Record<string, unknown> | undefined;
   result?: Record<string, unknown>;
   error?: { code?: number; message?: string };
 }
@@ -177,14 +177,14 @@ export type CdpRoute = (text: string, message: CdpMessage) => void;
 interface ClientCall {
   id: number;
   route: CdpRoute;
-  sessionId?: string;
+  sessionId?: string | undefined;
 }
 
 export class CdpSocket {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly calls = new Map<number, ClientCall>();
-  private readonly listeners: { method: string; sessionId?: string; handler: Handler }[] = [];
+  private readonly listeners: { method: string; sessionId?: string | undefined; handler: Handler }[] = [];
   private readonly routes = new Map<string, CdpRoute>();
   private readonly lifeWaiters = new Set<() => void>();
   private closed = false;
@@ -398,7 +398,7 @@ export const CDP_PROGRESS_CEILING_MS = 30_000;
 
 export interface ConnectOptions {
   timeoutMs?: number;
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }
 
 const REFUSED_CONNECTION = new Set(["ECONNREFUSED", "ECONNRESET", "EPIPE", "ETIMEDOUT", "EAI_AGAIN"]);

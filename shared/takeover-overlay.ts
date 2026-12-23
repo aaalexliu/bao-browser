@@ -119,7 +119,7 @@ export interface OverlayView {
   phase: OverlayPhase;
   activity: string;
   lastTab?: boolean;
-  outcome?: FinishOutcome;
+  outcome?: FinishOutcome | undefined;
 }
 
 export function overlayView(state: Control, activity: string, lastTab = false): OverlayView {

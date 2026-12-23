@@ -19,9 +19,9 @@ interface CookieRow {
   secure: boolean;
   httpOnly: boolean;
   sameSite: number;
-  expiresUnix?: number;
+  expiresUnix?: number | undefined;
   expired: boolean;
-  partitionKey?: { topLevelSite: string; hasCrossSiteAncestor: boolean };
+  partitionKey?: { topLevelSite: string; hasCrossSiteAncestor: boolean } | undefined;
   botVendor: string | null;
 }
 

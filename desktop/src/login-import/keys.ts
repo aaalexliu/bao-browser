@@ -43,7 +43,7 @@ export function keyRingFromSources(sources: KeySources): KeyRing {
   return ring;
 }
 
-export function describeKeys(sources: KeySources): { platform: KeySources["platform"]; hasSecret: boolean; secretError?: SecretError } {
+export function describeKeys(sources: KeySources): { platform: KeySources["platform"]; hasSecret: boolean; secretError?: SecretError | undefined } {
   return { platform: sources.platform, hasSecret: Boolean(sources.secret), secretError: sources.secretError };
 }
 

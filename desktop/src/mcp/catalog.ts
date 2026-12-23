@@ -12,8 +12,8 @@ type OutcomeName = "ok" | "needs_human" | "needs_signin" | "needs_approval" | "f
 
 export interface WorkflowOutcome {
   outcome: OutcomeName;
-  reason?: string;
-  resume?: string;
+  reason?: string | undefined;
+  resume?: string | undefined;
   runId?: string;
   workflowId: string;
   receipts: WorkflowReceipt[];
@@ -24,11 +24,11 @@ export interface WorkflowOutcome {
   /** Saved status spelling; may differ from the normalized outcome. `completed` follows resume. */
   status?: OutcomeName | "completed" | "timed-out" | "timeout" | "stopped" | "passed" | "paused" | "running" | "idle" | "needs-sign-in" | "waiting-for-sign-in";
   run_id?: string;
-  step?: string;
-  ask?: string;
+  step?: string | undefined;
+  ask?: string | undefined;
   /** Local-zone clock, or "No timeout". */
-  deadline?: string | null;
-  resume_token?: string;
+  deadline?: string | null | undefined;
+  resume_token?: string | undefined;
   /**
    * What the run's browser runs on and why: on a run that opened one, the route, Chrome app, user data, and Chrome profile, and each
    * sign-in import; on a resumed held run, the route and profile in one line; on an open that failed, what Bao tried. A sign-in or

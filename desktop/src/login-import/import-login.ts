@@ -36,7 +36,7 @@ import {
 } from "./types";
 
 export interface ClickInput {
-  site?: string;
+  site?: string | undefined;
   clicked?: boolean;
 }
 

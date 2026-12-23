@@ -12,7 +12,7 @@ const ROLE_MISS = /No element found: getByRole\(|but none match name /;
 /** The command each `find` action runs on a ref, before the ref. */
 const ACT_ON_REF: Record<string, string[]> = { click: ["click"], fill: ["fill"], check: ["check"], hover: ["hover"], text: ["get", "text"] };
 
-interface RoleFind { role: string; name?: string; exact: boolean; act: string[]; value: string[] }
+interface RoleFind { role: string; name?: string | undefined; exact: boolean; act: string[]; value: string[] }
 
 /** A `find role` command as agent-browser 0.41.2 parses it: role and action first, then `--name`, `--exact` and the fill text. */
 function roleFind(args: readonly string[]): RoleFind | undefined {

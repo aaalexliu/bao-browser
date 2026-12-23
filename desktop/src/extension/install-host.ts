@@ -51,9 +51,9 @@ export function installNativeHost(opts: {
   socketPath: string;
   tokenPath: string;
   hostScript: string;
-  nodePath?: string;
+  nodePath?: string | undefined;
   extensionId?: string;
-  extraDirs?: string[];
+  extraDirs?: string[] | undefined;
 }): { dirs: string[]; wrapper: string } {
   const nodePath = opts.nodePath || process.execPath;
   const hostScript = appHostScript(__dirname) || appHostScript(path.dirname(opts.hostScript)) || opts.hostScript;

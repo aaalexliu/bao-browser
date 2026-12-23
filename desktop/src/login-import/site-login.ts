@@ -31,9 +31,9 @@ export interface SiteCookie {
   path: string;
   secure: boolean;
   httpOnly: boolean;
-  sameSite?: "Strict" | "Lax" | "None";
+  sameSite?: "Strict" | "Lax" | "None" | undefined;
   /** Unix seconds. Absent for a session cookie. */
-  expires?: number;
+  expires?: number | undefined;
 }
 
 export interface ImportAudit {
@@ -43,7 +43,7 @@ export interface ImportAudit {
   /** Set only when the import did not finish. No cookie values. */
   reason?: string;
   /** Chrome profile directory, such as Default. Not a display name or email. */
-  profile?: string;
+  profile?: string | undefined;
 }
 
 export interface CdpCookie {

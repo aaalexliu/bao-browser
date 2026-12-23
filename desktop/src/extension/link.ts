@@ -36,7 +36,7 @@ export async function startExtensionLink(opts: {
   home: string;
   configHome?: string;
   hostScript: string;
-  extraDirs?: string[];
+  extraDirs?: string[] | undefined;
   nodePath?: string;
 }): Promise<ExtensionLink> {
   const dir = path.join(opts.home, "extension-host");

@@ -9,11 +9,11 @@ export interface OsTarget {
   role: string;
   name: string;
   path: { role: string; name?: string }[];
-  bbox?: { x: number; y: number; w: number; h: number; sw: number; sh: number };
+  bbox?: { x: number; y: number; w: number; h: number; sw: number; sh: number } | undefined;
   dialog?: OsDialogKind;
   // macOS AX. Absent on Linux AT-SPI workflows.
-  subrole?: string;
-  title?: string;
-  description?: string;
-  identifier?: string;
+  subrole?: string | undefined;
+  title?: string | undefined;
+  description?: string | undefined;
+  identifier?: string | undefined;
 }

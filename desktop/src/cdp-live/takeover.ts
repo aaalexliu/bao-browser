@@ -30,7 +30,7 @@ export const HELD_SKIP = Symbol("bao.held");
 interface BoundPage {
   sessionId?: string;
   contextId?: number;
-  objectId?: string;
+  objectId?: string | undefined;
   identifier?: string;
   frameId?: string;
 }
@@ -47,11 +47,11 @@ export class Takeover {
   private activity = "Working…";
   private lastTab = true;
   private view: OverlayView = overlayView(this.control, this.activity, this.lastTab);
-  private cdp?: CdpSocket;
+  private cdp: CdpSocket | undefined;
   private ownedSocket = false;
-  private sendApi?: CdpSend;
+  private sendApi: CdpSend | undefined;
   private page: BoundPage = {};
-  private targetId?: string;
+  private targetId: string | undefined;
   private disposed = false;
   private polling = false;
   private calling = true;
@@ -59,14 +59,14 @@ export class Takeover {
   private owned?: number;
   private disconnected = false;
   private confirmOpen = false;
-  private confirmWait?: () => void;
-  private handback?: (outcome: "done" | "timeout" | "disconnect") => void;
+  private confirmWait: (() => void) | undefined;
+  private handback: ((outcome: "done" | "timeout" | "disconnect") => void) | undefined;
   private hiddenShots = 0;
   private readonly source: string;
   private readonly quiet: boolean;
   private readonly heartbeatMs: number;
   private readonly finishHoldMs: number;
-  private heart?: ReturnType<typeof setInterval>;
+  private heart: ReturnType<typeof setInterval> | undefined;
   private unlisten: Array<() => void> = [];
 
   constructor(private readonly options: TakeoverOptions = {}) {

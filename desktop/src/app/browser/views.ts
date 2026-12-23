@@ -34,7 +34,7 @@ export function productWindowTitle(): string {
 export interface RunSummary {
   id: string;
   kind?: "replay" | "capture";
-  pageEngine?: "old" | "agent-browser";
+  pageEngine?: "old" | "agent-browser" | undefined;
   browser?: BrowserPick;
   /** Every route this run used, oldest first. Absent on an older run, which stores only `browser`. */
   routes?: RunRoute[];
@@ -55,7 +55,7 @@ export interface RunSummary {
     run_id?: string;
     step?: string;
     reason?: string;
-    ask?: string;
+    ask?: string | undefined;
     deadline?: string | null;
     resume_token?: string;
   };
@@ -64,7 +64,7 @@ export interface RunSummary {
 export interface ImportPending {
   id?: string;
   domain?: string;
-  phase?: string;
+  phase?: string | undefined;
   message?: string;
   error?: unknown;
   profiles?: { directory: string; name: string }[];
@@ -161,7 +161,7 @@ export function baoMark(id = "bao-mark"): string {
 }
 
 /** Needs-you items: each run attention item, plus a sign-in import that waits on the owner. */
-export function attentionCount(input: { runs: number; importPhase?: string | null }): number {
+export function attentionCount(input: { runs: number; importPhase?: string | null | undefined }): number {
   const phase = input.importPhase;
   return input.runs + (phase === "confirm" || phase === "pick" || phase === "running" || phase === "error" ? 1 : 0);
 }
@@ -280,10 +280,10 @@ export function importErrorCard(view: ImportLoginError): string {
 export function stopHeadline(input: {
   stepNumber: number;
   label: string;
-  action?: string;
-  identity?: IdentityView;
-  reason?: string;
-  instruction?: string;
+  action?: string | undefined;
+  identity?: IdentityView | undefined;
+  reason?: string | undefined;
+  instruction?: string | undefined;
 }): string {
   const name = input.label || input.action || "step";
   const identity = input.identity;
@@ -311,7 +311,7 @@ function ownerCheckLimit(step: StepView | undefined): string | undefined {
   return `${ms / 1000} s`;
 }
 
-function stepLabel(step: StepView, workflowSteps: { id: string; caption?: { text: string; citation?: { text: string } }; label?: string; action?: string }[]): string {
+function stepLabel(step: StepView, workflowSteps: { id: string; caption?: { text: string; citation?: { text: string } }; label?: string; action?: string | undefined }[]): string {
   if (step.caption?.text) return stepTitle(step);
   const match = workflowSteps.find((item) => item.id === step.id);
   if (match?.caption?.text) return stepTitle(match);
@@ -324,7 +324,7 @@ export function runViewer(
     name: string;
     recordedOnly?: boolean;
     inputs?: { name: string; type?: string; choices?: string[] }[];
-    steps: { id: string; label?: string; action?: string; index?: number; when?: { input?: string; value?: string; present?: string } }[];
+    steps: { id: string; label?: string; action?: string | undefined; index?: number; when?: { input?: string; value?: string; present?: string } }[];
   },
   selectedId?: string,
 ): string {
@@ -636,10 +636,10 @@ export function statusLabel(kind: string): string {
 }
 
 export function plainFailure(input: {
-  phase?: string;
-  changed?: string;
-  reason?: string;
-  instruction?: string;
+  phase?: string | undefined;
+  changed?: string | undefined;
+  reason?: string | undefined;
+  instruction?: string | undefined;
 }): string {
   const phase = input.phase || "";
   if (phase === "auth") return "Phase auth. The page redirected to a login. Bao stopped and did not heal the redirect.";
@@ -1059,10 +1059,10 @@ function receiptPlayerHtml(run: RunSummary, outline: ReceiptOutline): string {
 }
 
 interface InspectorStep {
-  id?: string;
-  status?: string;
-  label?: string;
-  reason?: string;
+  id?: string | undefined;
+  status?: string | undefined;
+  label?: string | undefined;
+  reason?: string | undefined;
   startedAt?: number;
   endedAt?: number;
   afterShot?: string;
@@ -1225,9 +1225,9 @@ function receiptPlanHtml(run: RunSummary, past: RunSummary | null | undefined): 
 /** What the receipt shows beside the run itself: which saved files are on this Mac now, and whether Details is open. */
 export interface ReceiptShown {
   /** The past run the agent's plan names, when it has one: the stored run, or null when Bao could not read it. */
-  past?: RunSummary | null;
+  past?: RunSummary | null | undefined;
   /** By file, in the order the outline lists them. Absent when Bao could not check. */
-  onDisk?: readonly boolean[];
+  onDisk?: readonly boolean[] | undefined;
   /** Whether the details under the steps are open. */
   detailsOpen?: boolean;
 }

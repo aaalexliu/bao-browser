@@ -307,7 +307,7 @@ export async function agentTab(portFile: string): Promise<string> {
  */
 export async function openCopiedChromeForProxy(options: {
   sourceRoot: string; directory: string; home: string; detached?: boolean;
-}): Promise<{ target: { kind: "bao"; portFile: string }; targetId?: string; pid?: number; close(): Promise<void>; keepOpen(): Promise<void>; isClosed(): boolean; closed: Promise<void>; bytes: number; copyMs: number }> {
+}): Promise<{ target: { kind: "bao"; portFile: string }; targetId?: string; pid?: number | undefined; close(): Promise<void>; keepOpen(): Promise<void>; isClosed(): boolean; closed: Promise<void>; bytes: number; copyMs: number }> {
   const copy = await copyChromeProfile(options);
   let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
   let closing: Promise<void> | undefined;
@@ -338,7 +338,7 @@ export async function openCopiedChromeForProxy(options: {
 
 /** The installed Chrome keeps its keychain identity; no helper, toggle, or native input is used. */
 export async function openCopiedChrome(options: {
-  sourceRoot: string; directory: string; home: string; loadExtensions?: boolean; appendArgs?: string[];
+  sourceRoot: string; directory: string; home: string; loadExtensions?: boolean | undefined; appendArgs?: string[];
 }): Promise<{ target: { kind: "bao"; portFile: string }; parkedTargetId: string; close(): Promise<void>; closed: Promise<void>; bytes: number; copyMs: number }> {
   const copy = await copyChromeProfile(options);
   let context: BrowserContext | undefined;

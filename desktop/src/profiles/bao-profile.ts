@@ -220,7 +220,7 @@ async function seedLogin(portFile: string, login: LoginState, boundSites: readon
  * read Chrome's profiles, so it imports nothing and every import reports that reason.
  */
 export async function openBaoChromeForProxy(options: ({ sourceRoot: string; directory: string } | { unread: string }) & {
-  home: string; site?: string; detached?: boolean;
+  home: string; site?: string | undefined; detached?: boolean;
   /** Device-bound sites to purge even when the open imports nothing. */
   boundSites?: readonly string[];
 }) {

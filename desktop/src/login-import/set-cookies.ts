@@ -26,7 +26,7 @@ export interface SetOutcome {
   name: string;
   host: string;
   ok: boolean;
-  reason?: string;
+  reason?: string | undefined;
 }
 
 export function toSetCookie(cookie: DecryptedCookie): { ok: true; call: SetCookieCall } | { ok: false; reason: string } {

@@ -7,7 +7,7 @@ const CDP_LOCK_STALE_MS = 20 * 60 * 1000;
 export interface LockBody {
   agentId: string;
   startedAt: number;
-  pid?: number;
+  pid?: number | undefined;
 }
 
 let heldLock: { agentId: string; file: string } | null = null;
