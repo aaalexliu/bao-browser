@@ -39,9 +39,6 @@ const RUN_SCOPE = "While a session is open, every command except a new open need
 const PROMPTS_DESCRIPTION = "The user's own messages for this task, oldest first, each copied verbatim, word for word, from the chat. Not a summary and not your rewording. Omit it when you do not have the user's messages. Bao stores the list on the run; a later list replaces it.";
 const PROMPTS_SCHEMA = { type: "array", items: { type: "string", minLength: 1, maxLength: 4000 }, maxItems: 20 } as const;
 
-// Claude Code, which Claude Desktop runs, shows the model only the first 4096 characters of INSTRUCTIONS and of each
-// tool description, and sends inputSchema whole. Keep each under that, most needed text first; put per-field detail
-// in the field's description.
 const AGENT_BROWSER_TOOL = {
   name: "agent_browser",
   description: "Run one agent-browser command with its native args, or several with command=batch. Start each task with start_task, not open, and send the run_id it returns on every call; use open with run_id only to go to another page in the same task. Use args as an argv array, such as command=fill args=[\"@e1\",\"hello\"] or command=tab args=[\"list\"]. Each call costs a model turn, so batch the steps you can name: command=batch args=[\"--bail\", \"fill #q 'Lungi 1136 First Avenue'\", \"find role button click --name 'Add note'\", \"fill :focus 'Great dosa'\"]. Each arg is one command line, quoted as in a shell; Bao runs and records each as its own step and returns each one's sentence and output in order. --bail stops at the first failed command; else only reads run after it. A sign-in, check, or owner takeover also stops the batch. A batch holds at most 20 commands, not batch, wait_for_owner, or close, and takes only args, run_id, and why. On a task that repeats steps for several items, send the whole loop for two or three items in one batch, acting with find by role and part of the name, not refs. While you learn a page, end a batch with snapshot -i to see where it led. A plain snapshot returns the whole page tree, often 5,000 to 20,000 characters. Pass find on snapshot to get only the matching lines with their refs, such as command=snapshot find={\"text\":\"Sign in\",\"role\":\"button\"}, or diff=true after an action to get only what changed. Native snapshot flags such as -i (interactive elements only) and -s <css selector> also narrow it. find acts on an element by role and name, label, placeholder, or text without a snapshot, such as command=find args=[\"role\",\"button\",\"click\",\"--name\",\"Add note\"]; --name, label, and text match part of the text, ignoring case, unless --exact. find, click, fill, type, upload, and download wait up to 10 s for their element; send no wait before them. wait waits for text (--text), an element, an address (--url), a load state (--load), or a page expression (--fn); use it, not a sleep, screenshot, or snapshot, to wait for a page change. get reads an element's text, value, or attribute, or the page title or address. eval runs one page expression and returns its value. type clicks a field and presses each key, such as command=type args=[\"#amount\",\"312.46\"], for a field that reads keystrokes, such as an amount mask fill gets wrong. wait --download, get cdp-url, and eval --stdin are refused. upload: command=upload args=[\"<selector>\", \"<file>\", ...], aimed at the upload button, its label, or the file input; a file is an absolute path, a ~/ path, or the name of a file this run downloaded. download: command=download args=[\"<selector>\", \"<file name>\"] with a plain name such as statement-2026-10.pdf; the result names the saved path. No macOS file panel opens. The owner can click the task tab to take control and clicks Done to hand it back; meanwhile actions wait, then do not run, and say to take a fresh snapshot. When sign-in or a human check halts a command, keep this session open and call command=wait_for_owner args=[\"60000\"] (at most 120000) with that run_id; repeat it while the result says waiting. When a browser=bao session stops at a sign-in or check, Bao first moves the session by itself to the owner's running Chrome over remote debugging on the same Chrome profile and says so; take a fresh snapshot. Do not ask the owner to sign in, enter a code, or clear a check before Bao has tried Running Chrome. When that move fails, and when a copy stops, halted and waiting results give the exact calls to fall back to browser=current on the same Chrome profile. Stay in the task tab, which shares the owner's sign-ins; a tab your click, open, download, tab new, or press opens becomes the current tab, and a tab command on a tab the owner opened is refused. A native daemon restart returns to the task tab but loses refs; take a fresh snapshot. browser, profile, profile_reason, task, and prompts go only on the first open, as on start_task. Optional why is one sentence on why this step. End each task with finish_task, not close.",
@@ -125,7 +122,6 @@ const INSTRUCTIONS = [
 interface Context {
   checkVersion(): Promise<void>;
   canStopForUpdate(currentRequest?: boolean): boolean;
-  /** Ends this server so bao mcp (desktop/src/mcp/relay.ts) starts the new build; requests left unanswered go to it. */
   stopForUpdate(): void;
   library: Library;
   identity: LibraryIdentity;
@@ -133,7 +129,6 @@ interface Context {
   ui: boolean;
 }
 
-/** The tool server, `bao mcp-worker`. bao mcp runs it and holds the agent app's connection. */
 export async function mcpMain(args: readonly string[] = []): Promise<void> {
   const { settleDebugSwitch } = await import("../cdp-live/chrome-hold");
   await settleDebugSwitch();
@@ -142,7 +137,6 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   const home = identity.active.path;
   process.env.BAO_HOME = home;
   let ending = false;
-  // Once set, this server reads nothing more: bao mcp resends what it has not answered to the new build.
   let updating = false;
   const library = new Library(home);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: env.BAO_AGENT_BROWSER_PROFILE_ROOT, settingsProfile: () => library.settings().chromeProfile,
@@ -186,9 +180,6 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
       });
     }
   });
-  // End proxy ownership immediately; queued catalog work can outlast cleanup.
-  // After stdin closes, catalog work finishes and saves with no cap.
-  // SIGTERM, SIGINT, and SIGHUP cap that wait at 15 s, even mid-run.
   const end = (code = 0): void => {
     if (ending) return;
     ending = true;
@@ -252,7 +243,6 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
         return;
       }
       if (ctx.canStopForUpdate(true)) {
-        // No reply: bao mcp sends this request to the new build.
         process.stderr.write(`${error.message}\n`);
         ctx.stopForUpdate();
         return;
@@ -262,7 +252,6 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
   if (msg.method === "tools/list") {
     const listed = TOOLS;
     const tools = ctx.ui ? [
-      // start_task's card follows the whole run, so agent_browser declares none and Claude shows its calls as plain tool calls.
       ...listed.map((tool) => ({ ...tool, _meta: { ui: { visibility: tool.name === "list_runs" ? ["model", "app"] : ["model"], ...(["get_run", "list_runs", "start_task", "finish_task"].includes(tool.name) ? { resourceUri: VIEWER_URI } : {}) } } })),
       ...VIEWER_TOOLS,
     ] : listed;
@@ -291,10 +280,8 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
         const { browser, profile, profile_reason, task, prompts, why } = args;
         const plan = planArg(ctx.library, args.past_run_id, args.changes);
         const { result: opened, reply } = await proxyTool({ command: "open", args: [args.url.trim()], browser, profile, profile_reason, task, prompts, why }, ctx, "run");
-        // An open that failed to start a session, or asked which Chrome profile, leaves no run to hold the plan; the retry sends it again.
         const opening = reply?.evidence;
         if (plan && opening?.step.native.command === "open") ctx.proxy.notePlan(opening.runId, plan);
-        // A host that forwards _meta draws the run card at once; Claude Desktop drops it, and the app reads the run by the id in content.
         const runId = ctx.ui ? runCardId(opened.content) : undefined;
         let view;
         try { view = typeof runId === "string" ? inspectRunView(ctx.library, { run_id: runId }) : undefined; }
@@ -335,7 +322,6 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
         try {
           send({ jsonrpc: "2.0", id: msg.id, result: { ...result, _meta: { baoViewer: inspectRunView(ctx.library, args) } } });
         } catch {
-          // A missing/oversized viewer record must not change the existing text receipt.
           send({ jsonrpc: "2.0", id: msg.id, result });
         }
       } else send({ jsonrpc: "2.0", id: msg.id, result });
@@ -356,14 +342,9 @@ async function handle(msg: Rpc, ctx: Context): Promise<void> {
   if (msg.id !== undefined) send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "method not found" } });
 }
 
-/**
- * Runs one agent_browser call, a lone command or a batch, and stores on its steps the tokens of the text it returns. It returns
- * the result and the reply of the call's last command.
- */
 async function proxyTool(args: Record<string, unknown>, ctx: Context, card: "step" | "run" = "step") {
   const call = args.command === "batch" ? await batchTool(args, ctx) : await commandTool(args, ctx, card);
   if (!call.ok) {
-    // The agent reads the error's message as the call's whole result.
     await noteOutput(call.reply.evidence?.step, [{ type: "text", text: call.error instanceof Error ? call.error.message : String(call.error) }]);
     throw call.error;
   }
@@ -372,14 +353,8 @@ async function proxyTool(args: Record<string, unknown>, ctx: Context, card: "ste
   return { result, reply };
 }
 
-/**
- * Stores on each step this call recorded how many tokens of text Bao returned for it. A batch command's own part goes to its
- * step. The rest, such as a lone call's whole result or a batch's lead and run lines, goes to the call's last step. A step an
- * earlier call recorded already holds that call's count and keeps it.
- */
 async function noteOutput(last: RecordedAgentBrowserCommand | undefined, content: readonly { type: string; text?: string }[], ran: readonly BatchRan[] = []) {
   if (!last || last.outputTokens !== undefined) return;
-  // A count that fails leaves the step without one; the agent's call still returns.
   try {
     let rest = await outputTokens(content);
     for (const [index, item] of ran.entries()) {
@@ -407,7 +382,6 @@ async function commandTool(args: Record<string, unknown>, ctx: Context, card: "s
     return { ok: true as const, result: ended ? { ...asked, content: [...asked.content, { type: "text" as const, text: ended }] } : asked, reply: failed, ran: [] };
   }
   if (!ctx.ui) {
-    // A text-only client gets an error. It wraps the command's own error when Bao adds lines after it.
     const shot = pageShotLine(failed.evidence?.step);
     const runId = failed.refused ? undefined : failed.evidence?.runId ?? ctx.proxy.activeRunId;
     const notice = [...runId ? [runLine(runId)] : [], ...shot ? [shot] : [], ...sessionNotices(failed, ctx.ui)];
@@ -419,20 +393,14 @@ async function commandTool(args: Record<string, unknown>, ctx: Context, card: "s
 
 const savedLine = (reply: CommandReply) => reply.saved ? [`Bao saved the file at ${reply.saved}.`] : [];
 
-/**
- * The browser lines of a result. A text-only client shows the person only a few lines of each result, and its model read the
- * session's browser in full on the open, so it does not get the short line that repeats it on every later result.
- */
 function browserLines(notices: CallNotices, ui: boolean): string[] {
   return ui ? notices.pick : notices.pick.filter((line) => line !== notices.shortPick);
 }
 
-/** The lines after a call's own output: an ended wait and the browser lines. */
 function sessionNotices(notices: CallNotices, ui: boolean): string[] {
   return [...notices.endedWait ? [notices.endedWait] : [], ...browserLines(notices, ui)];
 }
 
-/** The result of one command the proxy just ran, in MCP Apps hosts and text-only clients. */
 function commandResult(args: Record<string, unknown>, reply: CommandReply, error: string | undefined, ctx: Context, card: "step" | "run" = "step") {
   const { results, refused, evidence } = reply;
   const notice = [...savedLine(reply), ...sessionNotices(reply, ctx.ui)];
@@ -452,12 +420,6 @@ function commandResult(args: Record<string, unknown>, reply: CommandReply, error
 
 const NOT_ON_BATCH = ["browser", "profile", "profile_reason", "task", "prompts", "find", "diff"] as const;
 
-/**
- * Runs a batch's commands one by one through the same path as lone calls, so each records its own step. It stops after a thrown
- * error, a step the owner's takeover skipped, and with --bail a failed command. Without --bail, after a failed command it runs
- * only reads, so it does not act on a page the failure left. An owner wait or a refused run ends the batch with the result that
- * command alone would give, after the sentences of the commands before it.
- */
 async function batchTool(args: Record<string, unknown>, ctx: Context) {
   const extra = NOT_ON_BATCH.find((key) => args[key] !== undefined);
   if (extra) throw new Error(`${extra} is not accepted on batch; batch takes args, run_id, and why. Start the task with start_task.`);
@@ -479,7 +441,6 @@ async function batchTool(args: Record<string, unknown>, ctx: Context) {
     const outcome = await ctx.proxy.execute(inner.command, inner.args, { visual: ctx.ui, runId: args.run_id, why: args.why });
     if (outcome.ok) reply = outcome.reply;
     else {
-      // A batch whose first command fails gives the client that command's error.
       if (!ran.length) return { ok: false as const, error: outcome.cause, reply: outcome.reply };
       reply = { ...outcome.reply, results: outcome.reply.evidence?.step.native.results ?? [] };
       error = outcome.cause instanceof Error ? outcome.cause.message : String(outcome.cause);
@@ -517,7 +478,6 @@ function withLibrary(result: object, identity: LibraryIdentity): Record<string, 
   } };
 }
 
-/** start_task's changes against a past run, checked against that run before anything opens. */
 function planArg(library: Library, pastRunId: unknown, changes: unknown): RunPlan | undefined {
   if (pastRunId === undefined && changes === undefined) return undefined;
   if (typeof pastRunId !== "string" || !pastRunId.trim() || changes === undefined) throw new Error("start_task takes past_run_id and changes together: the past run you read with get_run, and what you will do differently from it");
@@ -551,7 +511,6 @@ function doneList(value: unknown): string[] {
   return value.map((item: string) => item.replace(/\s+/g, " ").trim());
 }
 
-/** The user's own messages, each exactly as given. */
 function promptList(value: unknown, tool: string): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 20 || !value.every((item) => typeof item === "string" && item.trim().length > 0 && item.length <= 4000)) {

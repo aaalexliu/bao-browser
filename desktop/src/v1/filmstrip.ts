@@ -1,6 +1,3 @@
-// The filmstrip is action time. A gap longer than 3 seconds is collapsed
-// so a pause between steps does not stretch the strip.
-
 export interface FilmStep {
   id: string;
   startedAt?: number;
@@ -9,13 +6,10 @@ export interface FilmStep {
 
 export interface FilmSpan {
   id: string;
-  /** Relative width. At least 1. */
   flex: number;
-  /** Milliseconds of idle dropped before this step. */
   skippedMs: number;
 }
 
-/** Idle longer than this is collapsed. A 2s pause stays. A 12s pause becomes "skipped 12s". */
 const IDLE_GAP_MS = 3000;
 
 export function skipLabel(ms: number): string {

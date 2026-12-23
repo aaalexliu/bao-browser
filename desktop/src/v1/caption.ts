@@ -1,5 +1,3 @@
-// Sentences and citations captured with a step. The citation is the element's own string.
-
 import type { AnchorLocator, TargetBox } from "./schema";
 import { fileName, fileOperands } from "./file-operands";
 import { tabCommandAction, type TabCommandAction } from "./tab-command";
@@ -47,7 +45,6 @@ function controlWord(role: string | undefined): string {
   return CONTROL_WORDS[key] || "control";
 }
 
-/** A click names the control. An unnamed one reads as its role, placed by a nearby string when one is known. */
 function clickSentence(name: string | undefined, role?: string, near?: { relation: LocatorRelation; text?: string }): string {
   const shown = name?.replace(/\s+/g, " ").trim();
   if (shown) return `Click ${shown}`;
@@ -67,7 +64,6 @@ function openSentence(url: string | undefined): string {
   }
 }
 
-/** Never keep an agent-browser ref as a sentence or a citation. */
 function isElementRef(value: string | undefined): boolean {
   return !!value && /^@e\d+$/.test(value.trim());
 }
@@ -83,7 +79,6 @@ export function tabSentence(args: readonly string[] | string | undefined): strin
   return TAB_SENTENCES[tabCommandAction(typeof args === "string" ? [args] : args)];
 }
 
-/** Sentence for a pass-through command. The name comes from the snapshot line for that ref. */
 export function commandSentence(command: string, arg: string | readonly string[] | undefined, snapshot: string | undefined): { text: string; citation?: { text: string; source: "text" } } {
   const head = typeof arg === "string" ? arg : arg?.[0];
   if (command === "open") return { text: openSentence(head) };
@@ -110,7 +105,6 @@ export function commandSentence(command: string, arg: string | readonly string[]
   return { text: command };
 }
 
-/** Role and name the snapshot line for this ref gives, such as `button` and `Upload statement`. */
 export function refIdentity(ref: string | undefined, snapshot: string | undefined): { role?: string; name?: string } {
   const line = refLine(ref, snapshot);
   const role = line?.match(/^\s*-\s*([A-Za-z]+)/)?.[1];
@@ -130,7 +124,6 @@ function refLine(arg: string | undefined, snapshot: string | undefined): string 
   });
 }
 
-/** agent-browser writes a name as a JSON string, so `10"` arrives as `"10\""`. */
 function refName(line: string | undefined): string | undefined {
   const raw = line?.match(/"((?:[^"\\]|\\.)+)"/)?.[1];
   if (!raw) return undefined;

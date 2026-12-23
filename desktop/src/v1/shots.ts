@@ -1,9 +1,5 @@
-// Shot file names shared by replay and the window. No Node APIs, so the
-// browser bundle can import this too.
-
 export type ShotFormat = "png" | "jpg";
 
-/** Largest page picture a browser card reads. Captures fall back to fewer pixels to stay within it. */
 export const BROWSER_PICTURE_BYTES = 2 * 1024 * 1024;
 
 export function shotFormat(bytes: Uint8Array): ShotFormat | undefined {

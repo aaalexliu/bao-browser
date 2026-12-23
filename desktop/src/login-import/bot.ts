@@ -1,7 +1,3 @@
-// Names of well-known bot-manager cookies. Skip is the default: these values
-// are tied to the browser that received them. Bao does not spoof a fingerprint,
-// solve a captcha, or strip automation flags to make them work somewhere else.
-
 export interface BotMatch {
   vendor: string;
 }

@@ -1,6 +1,3 @@
-// A Chrome default picture is often one flat color. Show initials on that color
-// instead of stretching the pixel into a circle. A real photo stays an image.
-
 import { inflateSync } from "node:zlib";
 
 export interface AvatarView {
@@ -27,7 +24,6 @@ export function imageMime(buf: Buffer): string | null {
   return null;
 }
 
-/** The visible color when every pixel is the same, composited on white. */
 function flatPngColor(buf: Buffer): string | null {
   const pixels = pngPixels(buf);
   if (!pixels) return null;

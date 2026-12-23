@@ -76,7 +76,7 @@ The projection omits raw snapshots, native command arguments and output, dedicat
 
 The stored run supplies step reasons and owner requests. Secret, file, sensitive, and unclassified steps use the same local evidence path as every other recorded step. Bao cannot restore values or pictures that an older capture or save discarded.
 
-Pictures load after the card mounts, not with the run view or history. Browser cards load after mount through `open_browser_card`, which reads the run record and returns at most two pictures, each capped at 2 MiB. `open_step_thumbnails` reads each named step's picture under the same 2 MiB cap and returns it resized to 192 pixels wide as JPEG. These readers send image bytes in tool-result `_meta` for the host app to render. Missing, invalid, linked, or oversized pictures remain unavailable.
+Pictures load after the card mounts, not with the run view or history. Browser cards load after mount through `open_browser_card`, which reads the run record and returns at most two pictures, each capped at 2 MiB. `open_step_thumbnails` reads each named step's picture under the same 2 MiB cap and returns it as a JPEG 192 pixels wide, two for each of a row's 96 CSS pixels, for a Retina display. These readers send image bytes in tool-result `_meta` for the host app to render. Missing, invalid, linked, or oversized pictures remain unavailable.
 
 The viewer offers no run, resume, edit, approve, or browser-control action. In UI-capable connections, `list_runs`, `inspect_run`, `open_browser_card`, `open_browser_picture`, and `open_step_thumbnails` are callable by the iframe; other tools are model-only. The host enforces tool visibility. This is not a new authorization scheme or a change to the model's existing tool permissions.
 

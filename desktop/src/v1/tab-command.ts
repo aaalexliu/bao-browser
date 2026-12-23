@@ -1,4 +1,3 @@
-/** Global flags pinned agent-browser 0.41.2 strips before it reads a command. A tab reference hidden behind one of them is still that command. */
 export const GLOBAL_BOOL_FLAGS = new Set([
   "--json", "--headed", "--webgpu", "--no-webmcp", "--debug", "--ignore-https-errors", "--allow-file-access", "--hide-scrollbars",
   "--auto-connect", "--pin-tab", "--no-pin-tab", "--no-ca-cert", "--use-system-ca", "--annotate", "--content-boundaries", "--confirm-interactive",
@@ -13,7 +12,6 @@ export const GLOBAL_VALUE_FLAGS = new Set([
 
 export type TabCommandAction = "list" | "new" | "close" | "switch";
 
-/** The tab words left after pinned agent-browser 0.41.2 removes global flags, plus whether that command asked for JSON. */
 export function stripGlobalFlags(args: readonly string[]): { args: string[]; json: boolean } {
   const cleaned: string[] = [];
   let json = false;
@@ -34,7 +32,6 @@ export function stripGlobalFlags(args: readonly string[]): { args: string[]; jso
   return { args: cleaned, json };
 }
 
-/** The tab action the pinned CLI runs: flags first, then list, new, close, or a switch reference. No verb is a list. */
 export function tabCommandAction(args: readonly string[] | undefined): TabCommandAction {
   const head = stripGlobalFlags(args ?? []).args[0];
   if (head === undefined || head === "list") return "list";

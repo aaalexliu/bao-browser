@@ -42,7 +42,6 @@ export function isViewerTool(name: string): boolean {
   return VIEWER_TOOLS.some((tool) => tool.name === name);
 }
 
-/** The one viewer read that is not synchronous: it resizes pictures. */
 export async function stepThumbnailsTool(library: Library, args: Record<string, unknown>) {
   const data = await openStepThumbnails(library, args);
   return {

@@ -1,5 +1,3 @@
-// Sentences the UI shows. None of these fields carry a cookie value.
-
 import { vendorPhrase } from "./bot";
 import { headline, type BotCookiePolicy, type PublicImportResult, type RejectedCookie } from "./types";
 

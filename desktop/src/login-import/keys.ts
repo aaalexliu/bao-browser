@@ -1,7 +1,3 @@
-// Key sources for cookie decryption. The secret stays in memory for PBKDF2.
-// Callers that talk to the UI use describeKeys() and keychainMessage(), which
-// do not include the secret.
-
 import { execFile } from "node:child_process";
 import { deriveAesKey, LINUX_ITERATIONS, LINUX_PEANUTS, MAC_ITERATIONS, type KeyRing } from "./crypto";
 

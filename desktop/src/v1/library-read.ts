@@ -15,7 +15,6 @@ export function libraryRunFiles(root: string): string[] {
     .map((entry) => entry.name.slice(0, -5));
 }
 
-/** Read only regular files within this Library, without following Library links. */
 export function readLibraryFile(root: string, parts: readonly string[], maxBytes: number): Buffer {
   return readLibrarySnapshot(root, parts, maxBytes).bytes;
 }

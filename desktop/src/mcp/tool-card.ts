@@ -19,7 +19,6 @@ interface FinishSummary {
   task?: string;
   done: string[];
   steps: number;
-  /** How long the run took, such as "1 min 38 s". The card and the text sentence both show this string. */
   duration?: string;
   pageLoads: number;
   reads: number;
@@ -31,7 +30,6 @@ interface FinishSummary {
 export interface BrowserToolCard {
   command: string;
   status: "complete" | "failed" | "waiting";
-  /** frame: the page with the target boxed. pair: last seen and now, for a failed step. wait: the owner's turn. finish: the run's result. text: the sentence only, as for a read. */
   style: "frame" | "pair" | "wait" | "finish" | "text";
   caption: string;
   parts: SummaryPart[];
@@ -40,7 +38,6 @@ export interface BrowserToolCard {
   runId: string | null;
   stepId: string | null;
   picture: CardPicture;
-  /** For a failed step: the latest earlier picture, boxed only when Bao measured the target. */
   lastSeen?: CardPicture;
   error?: string | undefined;
   owner?: OwnerHandoff;
@@ -66,7 +63,6 @@ export function latestPicture(steps: readonly Partial<RecordedAgentBrowserComman
   return undefined;
 }
 
-/** The card for one recorded step. The same function serves the tool result and the app's later read. */
 export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand | undefined, options: {
   command: string; args?: readonly string[] | undefined; results: readonly AgentBrowserCommandResult[]; error?: string | undefined; owner?: OwnerWaitPage | undefined; current?: boolean | undefined;
   steps?: readonly Partial<RecordedAgentBrowserCommand>[] | undefined; lastPicture?: StepEvidence["lastPicture"] | undefined;
@@ -79,7 +75,6 @@ export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand
   const steps = options.steps ?? [];
   const index = step ? steps.findIndex((candidate) => candidate.id === step.id) : -1;
   const before = index >= 0 ? index : steps.length;
-  // A card shows the address only when it changed since the previous step. The sentence's text keeps it for the model.
   const page = summary.page && summary.page.url !== (index > 0 ? steps[index - 1]?.summary?.page?.url : undefined) ? summary.page : undefined;
   const base = { command, status, caption: summary.text, parts: personParts(summary.parts), runId, stepId: step?.id ?? null,
     ...(summary.mark ? { mark: summary.mark } : {}), ...(page ? { page } : {}) } as const;
@@ -96,7 +91,6 @@ export function stepCard(runId: string | null, step: RecordedAgentBrowserCommand
     const lastSeen = step.beforeShot && step.target ? { kind: "captured" as const, phase: "before" as const, target: step.target } : latestPicture(steps, before);
     return { ...base, style: "pair", picture: now, ...(lastSeen ? { lastSeen } : {}), error: summary.error ?? "The command failed." };
   }
-  // A read, a wait, or a screenshot leaves the page as it was, so its card is the sentence alone. The run receipt keeps its picture.
   if (command === "snapshot" || command === "screenshot" || command === "wait" || command === "get" || (command === "find" && !isActing(command, step.native.args))) {
     return { ...base, style: "text", picture: unavailable("A read leaves the page as it was.") };
   }
@@ -115,7 +109,6 @@ function duration(ms: number): string {
   return minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
 }
 
-/** The finished-run card: the agent's reason, its optional done list, and what the steps did. */
 export function finishCard(run: StoredRun): BrowserToolCard {
   const steps = run.steps.filter((step): step is Partial<RecordedAgentBrowserCommand> => !!step && typeof step === "object");
   const commands = steps.map((step) => step.native?.command);
@@ -142,7 +135,6 @@ export function finishCard(run: StoredRun): BrowserToolCard {
   };
 }
 
-/** The block a host that drops structuredContent and _meta still forwards: which card to read, and that the step failed. */
 function cardKey(card: BrowserToolCard): { type: "text"; text: string } {
   return { type: "text", text: JSON.stringify(card.style === "finish" ? { run_id: card.runId, card: "finish" }
     : { run_id: card.runId, step_id: card.stepId, ...(card.status === "failed" ? { status: "failed" } : {}) }) };
@@ -150,10 +142,6 @@ function cardKey(card: BrowserToolCard): { type: "text"; text: string } {
 
 const textBlock = (text: string) => ({ type: "text" as const, text });
 
-/**
- * The Codex CLI shows 3 lines of each tool result: the last 3 by default, the first 3 in its inline view. A text result longer than
- * that ends with its sentence again, after the lines for the model, so the person reads the sentence in either view.
- */
 function endWithSentence(blocks: readonly { type: "text"; text: string }[], sentence: string): { type: "text"; text: string }[] {
   const lines = blocks.reduce((count, block) => count + block.text.replace(/\n+$/, "").split("\n").length, 0);
   return lines > 3 ? [...blocks, textBlock(sentence)] : [...blocks];
@@ -163,19 +151,16 @@ function nativeBlocks(results: readonly AgentBrowserCommandResult[]): { type: "t
   return results.flatMap((result) => [result.stdout, result.stderr].filter((text) => text.length > 0).map(textBlock));
 }
 
-/** The sentence that leads every agent_browser result, in MCP Apps hosts and text-only clients alike. */
 export function stepSentence(command: string, results: readonly AgentBrowserCommandResult[], evidence?: StepEvidence, error?: string,
   options: { args?: readonly string[]; owner?: OwnerWaitPage | undefined; current?: boolean } = {}): string {
   return evidence?.step.summary?.text ?? describeStep({ command, args: options.args ?? [], results, error, owner: options.owner, current: options.current }).text;
 }
 
-/** Bao's line after a passed scroll's native output: the distance Bao measured, the same number the sentence gives. */
 export function scrollMeasureLine(step: Pick<RecordedAgentBrowserCommand, "status" | "native" | "scrolled"> | undefined): string | undefined {
   if (step?.native.command !== "scroll" || step.status !== "passed" || step.native.results.some(handedBack)) return undefined;
   return scrollLine(step.native.args, step.scrolled);
 }
 
-/** The line a calling agent reads when this step has no page picture, or kept one of a different tab. A step that failed to start omits the line; the thrown error already names the cause. */
 export function pageShotLine(step: { failedToStart?: boolean; afterShotError?: string; shotNote?: string; native?: { command?: string } } | undefined): string | undefined {
   const command = step?.native?.command;
   if (!step || step.failedToStart || command === "close" || command === "wait_for_owner") return undefined;
@@ -184,7 +169,6 @@ export function pageShotLine(step: { failedToStart?: boolean; afterShotError?: s
   return line;
 }
 
-/** The run a start_task result's run-card block names, the block the app reads in a host that drops _meta. */
 export function runCardId(content: readonly { type: string; text?: string }[]): string | undefined {
   for (const block of content) {
     const key = block.text?.match(/^\{"run_id":("(?:[^"\\]|\\.)*"),"card":"run"\}$/);
@@ -193,7 +177,6 @@ export function runCardId(content: readonly { type: string; text?: string }[]): 
   return undefined;
 }
 
-/** card "run": start_task's result, whose key names the run so the app draws the live run card, not this step's card. */
 export function browserToolResult(command: string, results: AgentBrowserCommandResult[],
   evidence?: StepEvidence, activeRunId?: string, error?: string, options: { args?: readonly string[]; owner?: OwnerWaitPage | undefined; current?: boolean; card?: "step" | "run" } = {}) {
   const runId = evidence?.runId ?? activeRunId ?? null;
@@ -210,15 +193,11 @@ export function browserToolResult(command: string, results: AgentBrowserCommandR
       ...(error === undefined ? [] : [{ type: "text", text: error }]),
       runCard ? { type: "text", text: JSON.stringify({ run_id: runId, card: "run" }) } : cardKey(card),
     ],
-    // No structuredContent: Codex and Claude Code, which runs third-party Claude Desktop's chat, hand the model structuredContent
-    // in place of these blocks, and the app reads the card from _meta or the run_id and step_id block.
     _meta: { baoToolCard: card },
-    // Claude Desktop draws no app for an error result, only the raw text. A failed step says so in its sentence, native error, and status.
     isError: false,
   };
 }
 
-/** One command a batch ran: what a lone call would have returned, and the step it recorded. */
 export interface BatchRan {
   command: string;
   args: readonly string[];
@@ -229,12 +208,6 @@ export interface BatchRan {
   current?: boolean;
 }
 
-/**
- * A batch result: a lead sentence, then each command's numbered sentence, native output, scroll distance, picture line and
- * error, in the order a lone call gives them, then the commands left unrun, the run line, and the session notices. A batch that
- * stopped says so; one that ran on after a failure says it ran only the reads after it.
- * The run line follows the output, not "1. ...": a model read "Run <id>" then "1." as one id ending in 1.
- */
 export function batchToolResult(ran: readonly BatchRan[], { notRun, stopped }: { notRun: readonly string[]; stopped: boolean }, runId: string | null, notices: readonly string[], ui = false) {
   const failed = ran.some((item) => item.error !== undefined || item.results.some((result) => result.exitCode !== 0));
   const total = ran.length + notRun.length;
@@ -245,12 +218,10 @@ export function batchToolResult(ran: readonly BatchRan[], { notRun, stopped }: {
     ...(runId ? [textBlock(runLine(runId))] : []), ...notices.map(textBlock)];
   return {
     content: ui ? content : endWithSentence(content, lead),
-    // A text-only client marks a failed batch as an error, as it does a failed lone call; an MCP Apps host gets status instead.
     isError: !ui && failed,
   };
 }
 
-/** One command's part of a batch result: its numbered sentence, native output, scroll distance, picture line and error. */
 export function batchItemBlocks(item: BatchRan, index: number): { type: "text"; text: string }[] {
   const summary = item.evidence?.step.summary
     ?? describeStep({ command: item.command, args: item.args, results: item.results, error: item.error, owner: item.owner, current: item.current });
@@ -260,13 +231,8 @@ export function batchItemBlocks(item: BatchRan, index: number): { type: "text"; 
     ...(shot ? [textBlock(shot)] : []), ...(item.error ? [textBlock(item.error)] : [])];
 }
 
-/** The line that names the run a text result acted on. The chat sends that id back as run_id on its next command. */
 export const runLine = (runId: string, outcome?: string) => outcome ? `Run ${runId} · ${outcome}` : `Run ${runId}`;
 
-/**
- * The result for a client without MCP Apps: words only. An owner wait gives its outcome, instruction, run id, and browser lines as
- * structuredContent, which Codex and Claude Code hand the model in place of the text blocks, and the same in words for clients that read text.
- */
 export function textToolResult(results: readonly AgentBrowserCommandResult[], sentence: string, notices: readonly string[], browser: readonly string[], runId?: string) {
   const reply = ownerReply(results);
   return {
@@ -280,11 +246,6 @@ export function textToolResult(results: readonly AgentBrowserCommandResult[], se
 
 const MODEL_RECEIPT_KEYS = ["run_id", "outcome", "status", "reason", "link", "endedWait"] as const;
 
-/**
- * What the model reads. Codex and Claude Code hand structuredContent back in place of the text blocks.
- * Those blocks are the sentence, the run line, the ended-wait line when present, and the browser lines.
- * The card holds a FinishSummary. Only get_run keeps the full receipt.
- */
 function modelReceipt(sentence: string, receipt: Record<string, unknown>, browser: readonly string[]): Record<string, unknown> {
   const short: Record<string, unknown> = { summary: sentence };
   for (const key of MODEL_RECEIPT_KEYS) {
@@ -294,10 +255,6 @@ function modelReceipt(sentence: string, receipt: Record<string, unknown>, browse
   return short;
 }
 
-/**
- * finish_task: the sentence, the run line, the ended-wait line when present, and the session's browser lines that the text shows
- * (`shown`, all of `browser` unless the caller drops a repeat). structuredContent is the short model receipt, with every browser line.
- */
 export function finishToolResult(card: BrowserToolCard | undefined, receipt: Record<string, unknown>, ui: boolean, browser: readonly string[] = [], shown = browser) {
   const sentence = card?.caption ?? (receipt.outcome === "no_session" && typeof receipt.reason === "string" ? receipt.reason : "No browser task was open.");
   const run = typeof receipt.run_id === "string"
@@ -310,10 +267,6 @@ export function finishToolResult(card: BrowserToolCard | undefined, receipt: Rec
   };
 }
 
-/**
- * Chrome has more than one profile and the open named none. Bao opened nothing. The list tells the model to pick, and the next block is a call shape, not the answer.
- * structuredContent carries both, with status needs_profile, so an agent that reads only it does not take this for an owner wait.
- */
 export function profileQuestionResult(question: ChromeProfileQuestion, call: Record<string, unknown>, ui: boolean) {
   const listing = question.listing ?? { byDirectory: {}, unread: "remote debugging is off" };
   const sites = question.sites;
@@ -325,7 +278,6 @@ export function profileQuestionResult(question: ChromeProfileQuestion, call: Rec
   const card: BrowserToolCard = { command: "open", status: "waiting", style: "text", caption: summary, parts: [person],
     runId: null, stepId: null, picture: unavailable("Bao opened nothing.") };
   return {
-    // Claude Desktop drops _meta, so the card reads its sentence from the last block. It names no run.
     content: [textBlock(summary), textBlock(retry), ...(ui ? [textBlock(JSON.stringify({ card: "text", text: person }))] : [])],
     structuredContent: { command: "open", status: "needs_profile", run_id: null, step_id: null, summary, retry,
       ...(listing?.unread ? { tabsUnread: listing.unread } : {}),

@@ -21,7 +21,6 @@ type Receipt = ReturnType<typeof inspectRunView>;
 type View = Receipt | ReturnType<typeof listRunViews>;
 type StepRow = Receipt["steps"][number];
 type Pictures = ReturnType<typeof openBrowserPicture>;
-/** The full-screen step list: rows stay contiguous from the newest step, or from step 1 when oldest first. */
 interface StepList { runId: string; order: "newest" | "oldest"; rows: StepRow[]; selected: string | null; follow: boolean; fresh: number; loading: boolean; stalled: boolean }
 interface HostContext {
   theme?: string;
@@ -40,7 +39,6 @@ interface ToolReply {
   _meta?: { baoViewer?: View; baoPictures?: Pictures; baoToolCard?: BrowserToolCard; baoCardPictures?: CardPictures; baoThumbnails?: Awaited<ReturnType<typeof openStepThumbnails>> };
 }
 
-/** Self-contained: the compiled function is bundled into the versioned HTML, with CARD_WORDS as its argument. */
 function viewerMain(cardWords: typeof CARD_WORDS): void {
   const root = document.querySelector<HTMLElement>("#root")!;
   const LIVE_MS = 3000;
@@ -56,20 +54,16 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   let nextId = 0;
   let viewRequest = 0;
   let userRequest: number | undefined;
-  /** Only for a host with no full screen, or one that kept the card in the chat: the full view opens inline at a capped height. */
-  let expanded = false;
+  let openedInline = false;
   let fromHistory = false;
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
   let tornDown = false;
-  /** The run card's picture: the newest step picture it asked for, and the last one it got for this run. */
   let runPicture: { key: string; data?: { mimeType: string; data: string } } | undefined;
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   let steps: StepList | undefined;
-  /** Reads and changes to the step list run one at a time, so a live read and a page read never interleave. */
   let stepChain: Promise<void> = Promise.resolve();
   const thumbs = new Map<string, string>();
   const askedThumbs = new Set<string>();
-  /** The selected steps' full pictures, the last few kept. */
   const fullPictures = new Map<string, string>();
   let stepObserver: IntersectionObserver | undefined;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value?: string, className?: string): HTMLElementTagNameMap[K] => {
@@ -90,7 +84,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   const alert = document.querySelector<HTMLElement>("#error [role=alert]")!;
   const recovery = document.querySelector<HTMLElement>("#error .muted")!;
   class HostDataError extends Error {}
-  /** The host's own connection to Bao is closed: the server crashed, or Bao 0.3.14 or older stopped it for an update (newer builds keep it open, desktop/src/mcp/relay.ts). Claude Desktop never reopens it, in this chat or a new one, until its window reloads. */
   class HostLinkError extends Error {}
   function error(cause: unknown): void {
     alert.textContent = cause instanceof Error ? cause.message : String(cause);
@@ -144,11 +137,9 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       if (version === viewRequest) throw err;
     } finally {
       if (userRequest === version) userRequest = undefined;
-      // Every read that ends, whether it drew, lost to a newer read, or failed, leaves the shown run polling while it records.
       live();
     }
   }
-  /** While the run records, read it again every few seconds, so a card left in the chat never shows an old step. */
   function live(): void {
     clearTimeout(liveTimer); liveTimer = undefined;
     const view = current;
@@ -163,7 +154,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
         .catch((err: Error) => error(err));
     }, LIVE_MS);
   }
-  /** Reads the newest step's picture only when the step changes. The last picture stays on the card until the new one arrives. */
   function loadRunPicture(runId: string, picture: { stepId: string; phase: string } | null | undefined): void {
     if (!picture || !canRead) return;
     const key = `${runId}/${picture.stepId}/${picture.phase}`;
@@ -179,7 +169,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   async function inspect(runId: string): Promise<void> {
     await show("inspect_run", { run_id: runId, step_offset: 0 });
   }
-  /** The step list, when it is open on the run shown. */
   function listOf(view: View | undefined): StepList | undefined {
     return view && "run" in view && steps?.runId === view.run.id && isFull() ? steps : undefined;
   }
@@ -193,7 +182,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     const last = list.rows.at(-1);
     return Boolean(last) && (list.order === "newest" ? last!.index > 1 : last!.index < stepTotal());
   }
-  /** A page read that the list or the shown run changed under returns nothing. */
   async function readSteps(list: StepList, offset: number): Promise<Receipt | undefined> {
     const stale = () => steps !== list || Boolean(browserCall) || !current || !("run" in current) || current.run.id !== list.runId;
     let reply: ToolReply;
@@ -206,7 +194,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     return view;
   }
   const stepList = () => root.querySelector<HTMLElement>(".steps-items");
-  /** Opens the list newest first with the newest step selected. */
   async function openSteps(runId: string, order: StepList["order"] = "newest"): Promise<void> {
     const previous = steps?.runId === runId ? steps : undefined;
     const list: StepList = { runId, order, rows: [], selected: null, follow: order === "newest", fresh: 0, loading: true, stalled: false };
@@ -219,7 +206,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
         list.rows = view.steps;
         list.selected = view.steps[0]?.id ?? null;
       } catch (err) {
-        // A failed switch of order keeps the list as it was; a failed first read goes back to the card.
         if (steps === list) { steps = previous; if (previous) render(); else void setFull(false).catch(() => undefined); }
         throw err;
       } finally { list.loading = false; }
@@ -228,9 +214,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       void loadThumbs(list);
     });
   }
-  /** Newest first, a step's offset is the run's step count minus its number; the count only grows, so an old count can only repeat a row. */
   const newestOffset = (index: number) => stepTotal() - index;
-  /** The next page as the end of the list scrolls into view. After a failed read only the button loads again, so a lasting error does not repeat. */
   async function moreStepsPage(list: StepList, asked = false): Promise<void> {
     await queueSteps(async () => {
       if (steps !== list || list.loading || !moreSteps(list) || list.stalled && !asked) return;
@@ -249,10 +233,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       void loadThumbs(list);
     });
   }
-  /**
-   * The live read while the list is open. Newest first, new steps join the top only when the list is scrolled to the top;
-   * otherwise a "N new steps" line waits above it, so the rows never move under the person. Oldest first, new steps join the end.
-   */
   async function refreshSteps(list: StepList, toTop = false): Promise<void> {
     await queueSteps(async () => {
       if (steps !== list) return;
@@ -267,7 +247,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       else if (added.length) {
         const node = stepList();
         if (toTop || !node || node.scrollTop <= 4) {
-          // More new steps than one page arrived: read the pages between, so no step goes missing and the selection stays.
           while (added.at(-1)!.index > max + 1) {
             const low = added.at(-1)!.index;
             const more = await readSteps(list, newestOffset(low - 1));
@@ -287,7 +266,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       void loadThumbs(list);
     });
   }
-  /** Small pictures for loaded rows, a page at a time. Rows whose read failed are asked again after the next live read or page. */
   async function loadThumbs(list: StepList): Promise<void> {
     const want = list.rows.filter((row) => row.picture && row.id && !askedThumbs.has(`${list.runId}/${row.id}`)).slice(0, 20);
     if (!want.length || !canRead) return;
@@ -315,16 +293,15 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     } catch { fullPictures.set(key, "missing"); }
     if (steps === list) render();
   }
-  /** Full size shows only in the card's own full-screen window, or capped inline where the host has none. */
-  const isFull = () => context.displayMode === "fullscreen" || expanded;
+  const isFull = () => context.displayMode === "fullscreen" || openedInline;
   async function setFull(open: boolean): Promise<void> {
     if (open && context.availableDisplayModes?.includes("fullscreen")) {
       const reply = await request("ui/request-display-mode", { mode: "fullscreen" }) as { mode?: string };
       if (reply.mode) context.displayMode = reply.mode;
-      expanded = Boolean(reply.mode) && reply.mode !== "fullscreen";
-    } else if (open) expanded = true;
+      openedInline = Boolean(reply.mode) && reply.mode !== "fullscreen";
+    } else if (open) openedInline = true;
     else {
-      expanded = false;
+      openedInline = false;
       if (context.displayMode === "fullscreen") {
         const reply = await request("ui/request-display-mode", { mode: "inline" }) as { mode?: string };
         context.displayMode = reply.mode || context.displayMode;
@@ -373,7 +350,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if ("run_id" in toolArgs) return "get_run";
     return "list_runs";
   }
-  /** The card a text-only result supports: Bao's sentence, plus the owner-wait or failed state when the result says so, with or without a run. */
   function textCard(reply: ToolReply, key: CardKey | undefined): BrowserToolCard {
     const blocks = parsedBlocks(reply);
     const own = blocks.find((value) => value.card === "text" && typeof value.text === "string")?.text as string | undefined;
@@ -387,14 +363,12 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   }
   function showCard(card: BrowserToolCard, key: CardKey | undefined): void {
     ++viewRequest; fromHistory = false; current = undefined; browserCall = card; cardKey = key; cardPictures = {};
-    pictureLoading = false; pictureError = false; expanded = false; clearError(); render();
+    pictureLoading = false; pictureError = false; openedInline = false; clearError(); render();
     if (key && canRead) void loadCard(key);
   }
-  /** Route a tool result. A browser step or finished task always draws its own card, never run history. start_task's result names its run, and the card follows that run. */
   function receive(reply: ToolReply): void {
     const data = reply._meta?.baoViewer;
-    // A new result from the chat draws the card in its short form.
-    if (data) { ++viewRequest; fromHistory = false; browserCall = undefined; cardKey = undefined; current = data; expanded = false; steps = undefined; clearError(); render(); return; }
+    if (data) { ++viewRequest; fromHistory = false; browserCall = undefined; cardKey = undefined; current = data; openedInline = false; steps = undefined; clearError(); render(); return; }
     const key = keyOf(reply);
     const kind = toolKind();
     if (reply._meta?.baoToolCard || key || kind === "agent_browser" || kind === "finish_task") {
@@ -403,7 +377,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     }
     const blocks = parsedBlocks(reply);
     const history = blocks.find((value) => value.view === "history" && Array.isArray(value.runs));
-    if (history) { ++viewRequest; browserCall = undefined; cardKey = undefined; current = history as unknown as View; expanded = false; steps = undefined; clearError(); render(); return; }
+    if (history) { ++viewRequest; browserCall = undefined; cardKey = undefined; current = history as unknown as View; openedInline = false; steps = undefined; clearError(); render(); return; }
     const runId = typeof toolArgs?.run_id === "string" ? toolArgs.run_id : blocks.map((value) => value.run_id).find((value): value is string => typeof value === "string");
     if (runId && kind !== "list_runs") { void show("inspect_run", { run_id: runId }, true).catch((err: Error) => error(err)); return; }
     if (kind === "list_runs") { void show("list_runs", typeof toolArgs?.offset === "number" ? { offset: toolArgs.offset } : {}, true).catch((err: Error) => error(err)); return; }
@@ -434,7 +408,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     }
     return target;
   }
-  /** The same words as `waited` in agent-browser-describe.ts, which this bundled script cannot import. */
   function waited(ms: number): string {
     const seconds = Math.max(0, Math.floor(ms / 1000));
     if (seconds < 60) return `${seconds} s`;
@@ -442,7 +415,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (minutes < 60) return `${minutes} min`;
     return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`;
   }
-  /** Only the box goes on the page picture, so no label ever covers the text around the target. */
   function mark(target: NonNullable<Extract<BrowserToolCard["picture"], { kind: "captured" }>["target"]>): HTMLElement {
     const { rect, viewport } = target;
     const node = el("div", undefined, "browser-mark");
@@ -450,7 +422,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     Object.assign(node.style, { left: `${rect.x / viewport.width * 100}%`, top: `${rect.y / viewport.height * 100}%`, width: `${rect.width / viewport.width * 100}%`, height: `${rect.height / viewport.height * 100}%` });
     return node;
   }
-  /** The caption under a picture names what its box marks, after an orange key. */
   function caption(text: string, label?: string): HTMLElement {
     const node = el("figcaption");
     if (label) {
@@ -459,7 +430,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     } else node.append(text);
     return node;
   }
-  /** Why a picture is missing stays in the tool result for the model; the person sees only that there is none. */
   function emptyPicture(picture: BrowserToolCard["picture"] | undefined, small = false): HTMLElement {
     const empty = el("div", undefined, `browser-empty${small ? " small" : ""}`);
     const outline = el("div", undefined, "browser-outline"); outline.setAttribute("aria-hidden", "true");
@@ -469,7 +439,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     return empty;
   }
   const PHASE_WORDS: Record<string, string> = { open: "loading", fill: "typing", type: "typing", press: "key press", scroll: "scroll", tab: "tab change", snapshot: "read" };
-  /** Phase words under a step's main picture, such as "Before click" or "After read". */
   function phaseOf(card: BrowserToolCard): string {
     const picture = card.picture;
     if (card.command === "close") return "Last recorded page";
@@ -491,7 +460,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     node.append(emptyPicture(picture, true), caption(name));
     return node;
   }
-  /** The step's pictures: the page now, and for a failed step the last page seen before it. */
   function pictureSet(card: BrowserToolCard): HTMLElement {
     if (card.style === "pair") {
       const pair = el("div", undefined, "browser-pair");
@@ -509,7 +477,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   function hasPicture(card: BrowserToolCard): boolean {
     return Boolean(card.picture.kind === "captured" && cardPictures.main || card.style === "pair" && card.lastSeen?.kind === "captured" && cardPictures.lastSeen);
   }
-  /** The chat card: a small picture beside what the step did. The full-size picture opens in the card's own window. */
   function shortBlock(card: BrowserToolCard, actions: HTMLElement): void {
     const row = el("div", undefined, "browser-row");
     const media = pictureSet(card);
@@ -525,7 +492,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     }
     text.append(actions); row.append(media, text); root.append(row);
   }
-  /** The full card in its own window, or at a capped height in a host that has no full screen. */
   function fullBlock(card: BrowserToolCard, actions: HTMLElement): void {
     root.append(sentence(el("p", undefined, "browser-caption"), card.parts.length ? card.parts : [card.caption]));
     const pictures = pictureSet(card);
@@ -572,9 +538,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     const number = /^command-(\d+)$/.exec(card.stepId || "")?.[1];
     return number ? `Step ${number} · ${verbOf(card.command)}` : `Browser ${verbOf(card.command)}`;
   }
-  /** A redraw finds the focused button again by its key, or by its words when it has none. */
   const focusKey = (node: HTMLElement) => node.dataset.key ?? node.textContent;
-  /** Time after the run started, as on a clock: 6:54, or 1:02:09 past an hour. */
   function clock(ms: number): string {
     const seconds = Math.floor(ms / 1000);
     const two = (n: number) => String(n).padStart(2, "0");
@@ -595,12 +559,10 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
   function selectStep(list: StepList, id: string | undefined): void {
     if (!id) return;
     list.selected = id;
-    // Picking the newest step newest first keeps it following new steps; picking any other stops that.
     list.follow = list.order === "newest" && list.rows[0]?.id === id;
     render();
     root.querySelector<HTMLButtonElement>(`.step-row[data-key="step:${CSS.escape(id)}"]`)?.focus();
   }
-  /** The step list: rows on the left, newest or oldest first, and the selected step's picture, sentence and time on the right. */
   function renderSteps(view: Receipt, list: StepList, header: HTMLElement, word: string, tone: string): void {
     const screen = context.displayMode === "fullscreen";
     if (screen) document.documentElement.dataset.steps = "screen";
@@ -653,7 +615,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       const more = button(list.order === "newest" ? "Load older steps" : "Load newer steps", () => moreStepsPage(list, true));
       more.dataset.key = "more";
       item.append(more); items.append(item);
-      // The next page loads as the end of the list scrolls into view; the button stays for the keyboard.
       stepObserver = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void moreStepsPage(list).catch((err: Error) => error(err)); }, { root: items, rootMargin: "200px" });
       stepObserver.observe(item);
     }
@@ -705,7 +666,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     const actions = el("div", undefined, "actions");
     if (card.runId && canRead) {
       const runId = card.runId;
-      actions.append(button("View run", async () => { expanded = false; fromHistory = false; await inspect(runId); }));
+      actions.append(button("View run", async () => { openedInline = false; fromHistory = false; await inspect(runId); }));
     }
     if (card.style === "frame" || card.style === "pair") {
       if (isFull()) fullBlock(card, actions); else shortBlock(card, actions);
@@ -721,9 +682,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (browserCall) { renderBrowserCall(browserCall); return; }
     if (!current) return;
     applyContext();
-    // A live read redraws the card; keep keyboard focus on the same button.
     const focused = document.activeElement instanceof HTMLButtonElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
-    // A redraw must not move the step list or the picture under the person.
     const scrolled = [...root.querySelectorAll<HTMLElement>(".steps-items, .steps-detail")].map((node) => node.scrollTop);
     delete document.documentElement.dataset.steps;
     root.replaceChildren();
@@ -739,7 +698,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
       for (const run of current.runs) {
         const row = el("section", undefined, "run-row");
         const label = el("div"); label.append(el("h2", run.name), el("p", `${date(run.at)} · ${run.stepCount} steps`, "muted"));
-        row.append(label, el("span", run.status, "status"), button("Inspect run", async () => { expanded = false; fromHistory = true; await inspect(run.id); }));
+        row.append(label, el("span", run.status, "status"), button("Inspect run", async () => { openedInline = false; fromHistory = true; await inspect(run.id); }));
         root.append(row);
       }
       if (current.skipped) root.append(el("p", `Bao could not read ${current.skipped} ${current.skipped === 1 ? "run" : "runs"} on this page.`, "muted"));
@@ -759,7 +718,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
         header.append(el("h1", view.run.name, "run-title"), el("span", word, `status browser-status ${tone}`));
         if (fromHistory) {
           const nav = el("div", undefined, "actions");
-          nav.append(button("Recent runs", async () => { expanded = false; await show("list_runs", {}); }));
+          nav.append(button("Recent runs", async () => { openedInline = false; await show("list_runs", {}); }));
           header.append(nav);
         }
         loadRunPicture(view.run.id, view.latest?.picture);
@@ -771,7 +730,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
         }
         const summary = el("section", undefined, "summary");
         if (view.live) {
-          // During an owner wait, what Bao asks of the owner is the main line.
           const line = view.ask ?? view.latest?.parts;
           summary.append(line ? sentence(el("p", undefined, "browser-caption"), line) : el("p", "Starting. No steps yet.", "browser-caption"));
           if (view.latest) summary.append(el("p", [`Step ${view.latest.index}`, view.finish.duration].filter(Boolean).join(" · "), "muted"));
@@ -787,7 +745,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
         root.append(summary);
         const count = view.run.stepCount;
         if (count) {
-          // The count changes while the run records, so a live redraw finds this button by its key, not its words.
           const all = button(count === 1 ? "See 1 step" : `See all ${count} steps`, () => openSteps(view.run.id), "size-toggle");
           all.dataset.key = "all-steps";
           root.append(all);
@@ -805,7 +762,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     if (message.jsonrpc !== "2.0") return;
     if (typeof message.id === "number" && pending.has(message.id)) {
       const callback = pending.get(message.id)!; pending.delete(message.id); clearTimeout(callback.timer);
-      // "Not connected" is the MCP SDK's error for a request on a client whose connection closed.
       if (message.error?.message === "Not connected") callback.reject(new HostLinkError("This chat app lost its connection to Bao."));
       else if (message.error) callback.reject(new Error(message.error.message || "Host request failed")); else callback.resolve(message.result);
     } else if (message.method === "ui/notifications/tool-input") {
@@ -818,8 +774,7 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     } else if (message.method === "ui/notifications/host-context-changed") {
       const changes = message.params as HostContext;
       const contentChanged = (["locale", "timeZone", "displayMode"] as const).some((key) => key in changes && changes[key] !== context[key]);
-      // The host may leave full screen by its own close button; any change of mode returns the card to its short form.
-      if ("displayMode" in changes && changes.displayMode !== context.displayMode) expanded = false;
+      if ("displayMode" in changes && changes.displayMode !== context.displayMode) openedInline = false;
       context = { ...context, ...changes }; applyContext();
       if (contentChanged) render();
     } else if (message.id !== undefined && message.method === "ui/resource-teardown") {
@@ -835,7 +790,6 @@ function viewerMain(cardWords: typeof CARD_WORDS): void {
     notify("ui/notifications/initialized", {});
     if (cardKey) void loadCard(cardKey);
     new ResizeObserver(() => { notify("ui/notifications/size-changed", { height: Math.ceil(document.documentElement.getBoundingClientRect().height) }); }).observe(root.parentElement!);
-    // Only a run-history call may fall back to reading run history; a browser step never does.
     setTimeout(() => {
       if (current || browserCall || viewRequest !== 0) return;
       const kind = toolKind();

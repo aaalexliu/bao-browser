@@ -1,8 +1,3 @@
-// Page class before a heal. Deterministic: DOM, iframe srcs, vendor
-// headers and cookies, title and text. No model call.
-// bot_wall and login_wall stop the run. clutter is dismissed once.
-// changed is the only class that may heal.
-
 type PageClassName = "bot_wall" | "login_wall" | "clutter" | "changed";
 
 interface PageEvidence {
@@ -36,7 +31,6 @@ interface PageNode {
 
 export interface PageSignals {
   url?: string;
-  /** Where the run opened. A member URL that later shows a login URL is a wall. */
   startedUrl?: string | undefined;
   title?: string;
   texts?: string[];
@@ -45,15 +39,11 @@ export interface PageSignals {
   cookies?: { name: string }[];
   responses?: PageResponse[];
   hasPassword?: boolean | undefined;
-  /** The recording already has a password field. */
   recordedPassword?: boolean;
-  /** The recording is a login flow, so a login page is expected. */
   recordedLogin?: boolean;
   nodes?: PageNode[];
   closes?: CloseControl[];
-  /** Visible challenge frames. An ad iframe with no box is not a widget. */
   widgets?: { src?: string; w: number; h: number }[];
-  /** The recorded target is on this page. A wall also requires it to be missing. */
   targetPresent?: boolean;
 }
 
@@ -72,7 +62,6 @@ const SIGNED_OUT = /signed out|session expired|you are not signed in/i;
 const CLOSE_TEXT = /^(accept|accept all|agree|allow|allow all|got it|ok|okay|dismiss|close|not now|no thanks|maybe later|no, thanks|skip|×|✕|✗)$/i;
 const CAPTCHA_CONTROL = /captcha|recaptcha|hcaptcha|turnstile|not a robot|verify you are human/i;
 
-
 export function isLoginUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -82,7 +71,6 @@ export function isLoginUrl(url: string): boolean {
     return false;
   }
 }
-
 
 export function classifyPage(input: PageSignals): PageClassDecision {
   const bot = botWall(input);
@@ -214,8 +202,6 @@ function loginWall(input: PageSignals): PageClassDecision | undefined {
     const denied = (input.responses || []).find((item) => (item.status === 401 || item.status === 403) && item.url && !samePath(item.url, url));
     if (denied) evidence.push({ source: "status", detail: `${denied.method || "GET"} ${pathnameOf(denied.url || "")} ${denied.status}` });
   }
-  // A password field on the URL the run opened is that page. One that shows up
-  // after the URL changes, and that the recording never typed, is a signed-out page.
   const password = input.hasPassword && !input.recordedPassword && urlMoved(input);
   if (password) evidence.push({ source: "dom", detail: "password field" });
   const signed = shortTexts(input).find((text) => SIGNED_OUT.test(text));
@@ -230,7 +216,6 @@ function clutterWall(input: PageSignals): PageClassDecision | undefined {
   const blob = `${input.title || ""}\n${shortTexts(input).join("\n")}\n${(input.markers || []).join("\n")}\n${(input.iframeSrcs || []).join("\n")}`;
   const kind = clutterKind(blob, input);
   if (!kind) return undefined;
-  // A dialog that already contains the step's control is the form, not an interstitial.
   if (kind === "modal" && input.targetPresent) return undefined;
   return { class: "clutter", reason: kind, evidence: [{ source: "text", detail: kind }], dismiss: close };
 }

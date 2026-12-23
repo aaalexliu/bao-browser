@@ -1,7 +1,3 @@
-// Import one site's cookies from a Chrome user-data directory into Bao's
-// Chrome. Nothing in this file reads a profile unless click.clicked is true.
-// Return values omit cookie values.
-
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
@@ -65,11 +61,6 @@ function assertClick(click: ClickInput | undefined): asserts click is ImportClic
   }
 }
 
-/**
- * Google, YouTube, nytimes.com, and a site the owner's Chrome holds a device-bound session for tie their sign-in to that Chrome,
- * so they are not Login sites. A passed profile is the one being imported, and it counts with the owner list: the Settings
- * profile, or every profile when none is picked. Returns the plain line that says so, or undefined for any other site.
- */
 export function boundLoginSite(site: string, chromeUserData?: string, directory?: string, settingsDirectory?: string): string | undefined {
   const named = directory && chromeUserData && safeDirectory(directory) ? [path.join(chromeUserData, directory)] : [];
   const dirs = [...named, ...ownerProfileDirs(chromeUserData, settingsDirectory)];
@@ -328,7 +319,6 @@ async function restoreLocalStorage(
       keys.push(...summary.keys);
       databases.push(...summary.databases);
     } catch {
-      // A navigation failure leaves this origin unset. Other origins still run.
     } finally {
       await page.unroute(pattern).catch(() => undefined);
     }
@@ -375,12 +365,9 @@ async function readStorageNames(page: Page): Promise<{ keys: string[]; databases
   });
 }
 
-/** Signed-in is judged only after this long, and after the network is idle. */
 export const PROBE_SETTLE_MS = 5_000;
 
 export async function observePage(page: Page, probeUrl: string, selector: string, text: string): Promise<ProbeObservation> {
-  // A client redirect often lands after DOMContentLoaded. Wait out the first
-  // paint, then until the network is idle, and always at least PROBE_SETTLE_MS.
   const started = Date.now();
   await page.goto(probeUrl, { waitUntil: "domcontentloaded", timeout: 20_000 });
   await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined);

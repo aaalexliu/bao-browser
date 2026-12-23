@@ -1,5 +1,3 @@
-// The Chrome sign-in import the app window asks for: one pending import, the owner's answer, and the Bao profile window it writes cookies into.
-
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -23,7 +21,6 @@ interface PendingImport {
 
 export type PublicImport = ReturnType<typeof publicPending>;
 
-/** A request the import turns down, with the HTTP status the app answers. */
 export interface ImportRefusal {
   status: 400 | 404;
   error: string;
@@ -31,9 +28,7 @@ export interface ImportRefusal {
 
 export class SignInImport {
   private pending: PendingImport | undefined;
-  /** The import that reads Chrome or writes the Bao profile now. An import the owner accepts meanwhile waits for it. */
   private running: Promise<void> | undefined;
-  /** The Bao profile window a Chrome sign-in import writes cookies into. */
   private site: { context: BrowserContext; page: Page } | undefined;
 
   constructor(private readonly opts: {
@@ -44,7 +39,6 @@ export class SignInImport {
     boundSites: () => string[];
   }) {}
 
-  /** A Chrome sign-in import that waits on the owner or runs. */
   open(): boolean {
     const phase = this.pending?.phase;
     return phase === "confirm" || phase === "pick" || phase === "running";
@@ -54,7 +48,6 @@ export class SignInImport {
     return this.pending ? publicPending(this.pending) : null;
   }
 
-  /** Starts an import that waits for the owner to confirm. An open import answers in its place. */
   request(rawDomain: string, profile: string | undefined): PublicImport | ImportRefusal {
     let domain = "";
     try { domain = assertDomain(rawDomain); }
@@ -72,7 +65,6 @@ export class SignInImport {
     return publicPending(this.pending);
   }
 
-  /** The owner's answer: cancel, or go on with an optional profile. The import itself runs on after this returns. */
   answer(id: string | undefined, accept: boolean | undefined, profile: string | undefined): PublicImport | ImportRefusal {
     const pending = this.pending;
     if (!pending || id !== pending.id) return { status: 404, error: "no import" };
@@ -107,7 +99,6 @@ export class SignInImport {
     return live;
   }
 
-  /** Runs one import. It changes only `pending`, never the import that replaced it. */
   private async settle(pending: PendingImport): Promise<void> {
     if (pending.phase !== "confirm" && pending.phase !== "pick") return;
     const cancelled = () => pending.phase === "cancelled";

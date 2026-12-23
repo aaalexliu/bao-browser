@@ -1,7 +1,3 @@
-// Read one site's cookies out of a Chrome profile directory.
-// Preview selects no value and no encrypted_value column. Import loads those
-// columns only for the rowids that match the site and are not skipped.
-
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -75,11 +71,6 @@ export function cookieMatchesHost(hostKey: string, host: string): boolean {
   return wanted === domain || wanted.endsWith(`.${domain}`);
 }
 
-/** Approximate Chrome stable cutover for each cookie-DB meta version.
- *  The file's meta.version is authoritative. A 129 build cherry-picked onto
- *  schema 24 is detected from the file, not from this table. Meta 24 and
- *  later (Chrome 130 through the 15x line; Chromium main is still 24) store
- *  SHA-256(host_key) in front of the decrypted value. */
 export function metaForChromeMajor(major: number): { meta: number; hostPrefix: boolean } {
   const cuts: [number, number][] = [
     [130, 24],

@@ -1,6 +1,3 @@
-// MCP stdio is newline-delimited JSON. Content-Length is the LSP framing.
-// Readers still accept a Content-Length frame so an older client is not stuck.
-
 export type RpcFraming = "headers" | "json";
 
 export function frameRpc(msg: unknown, framing: RpcFraming): string {
@@ -9,7 +6,6 @@ export function frameRpc(msg: unknown, framing: RpcFraming): string {
   return `Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`;
 }
 
-/** One MCP message. A `{` starts a JSON message. Anything else is a header frame. */
 export function takeRpcChunk(buf: Buffer, framing: RpcFraming | null): { body: string; rest: Buffer; framing: RpcFraming } | null {
   const mode = framing || detectFraming(buf);
   if (!mode) return null;

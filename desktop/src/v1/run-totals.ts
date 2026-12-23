@@ -1,10 +1,6 @@
-// The three numbers a run is compared on with a past run of the same task: time, steps, and tool output tokens.
-
 export interface RunTotals {
-  /** From the run's start to its last step's end. Null before any step ended. */
   durationMs: number | null;
   steps: number;
-  /** The tool output tokens its steps stored (docs/bao.md#tool-output-tokens). Null when no step stored a count. */
   outputTokens: number | null;
 }
 
