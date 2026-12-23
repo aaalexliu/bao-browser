@@ -161,6 +161,116 @@ static int run_print_home(const char *node, const char *script, char *home, size
   return failed == 0 ? 0 : -1;
 }
 
+static char resources[4096];
+static char root[4096];
+static char public_dir[4096];
+
+/* Everything between the window opening and its page loading. It runs beside the window's own thread. */
+static BaoStart start_server(BaoServer *server) {
+  char node_bin[4096];
+  int bao_answers = bao_note_responsible() == (int)getpid();
+  if (bao_pick_node(resources, !bao_answers, node_bin, sizeof node_bin) != 0) {
+    bao_show_alert(kNeedNodeTitle, kNeedNodeBody);
+    return BAO_NOT_STARTED;
+  }
+
+  char script[4096];
+  int script_wrote = snprintf(script, sizeof script, "%s/src/print-home.cjs", root);
+  char bao_home[4096];
+  char split_body[8192];
+  char home_error[1024];
+  bao_home[0] = '\0';
+  split_body[0] = '\0';
+  home_error[0] = '\0';
+  if (script_wrote < 0 || (size_t)script_wrote >= sizeof script ||
+      run_print_home(node_bin, script, bao_home, sizeof bao_home, split_body, sizeof split_body, home_error, sizeof home_error) != 0 ||
+      !bao_home[0]) {
+    bao_show_alert(kHomeTitle, home_error[0] ? home_error : kOpenBody);
+    return BAO_NOT_STARTED;
+  }
+  /* Right away: print-home already recorded these lines as shown. */
+  if (split_body[0]) bao_show_alert(kSplitTitle, split_body);
+
+  const char *port = getenv("BAO_PORT");
+  if (!port || !port[0]) port = "4787";
+  mkdir(bao_home, 0700);
+  char notify_sock[104];
+  notify_paths(bao_home, notify_sock, sizeof notify_sock);
+
+  int other = -1;
+  int inst = bao_instance_acquire(bao_home, &other);
+  if (inst < 0) {
+    bao_show_alert(kOpenTitle, kOpenBody);
+    return BAO_NOT_STARTED;
+  }
+  if (inst == 1) {
+    for (int i = 0; i < 80 && inst == 1; i++) {
+      int pid = bao_read_ui_pid(bao_home);
+      if (pid > 0) {
+        bao_focus_pid(pid);
+        return BAO_OPEN_ELSEWHERE;
+      }
+      nap_ms(100);
+      inst = bao_instance_acquire(bao_home, &other);
+      if (inst < 0) {
+        bao_show_alert(kOpenTitle, kOpenBody);
+        return BAO_NOT_STARTED;
+      }
+    }
+    if (inst != 0) {
+      bao_show_alert(kAlreadyTitle, kAlreadyBody);
+      return BAO_OPEN_ELSEWHERE;
+    }
+  }
+
+  if (bao_recover_server(node_bin, root, bao_home, port) != 0) {
+    bao_show_alert(kOpenTitle, "Bao's local port is in use. Quit the process using it, then open Bao again.");
+    return BAO_NOT_STARTED;
+  }
+
+  if (bao_instance_write_ui_pid(bao_home, (int)getpid()) != 0) {
+    bao_show_alert(kOpenTitle, kOpenBody);
+    return BAO_NOT_STARTED;
+  }
+
+  if (bao_notify_prepare(notify_sock) == 0) setenv("BAO_NOTIFY_SOCK", notify_sock, 1);
+  else fprintf(stderr, "bao notify socket was not created: %s\n", notify_sock);
+
+  /* The capture browser stays hidden unless this is set. The documented test types into it. */
+  if (!getenv("BAO_HEADED")) setenv("BAO_HEADED", "1", 0);
+
+  /* Before the fork: another thread draws the window, so the child calls only async-signal-safe functions. */
+  setenv("BAO_HOME", bao_home, 1);
+  setenv("BAO_PUBLIC", public_dir, 1);
+
+  pid_t node = fork();
+  if (node < 0) {
+    bao_show_alert(kOpenTitle, kOpenBody);
+    return BAO_NOT_STARTED;
+  }
+
+  if (node == 0) {
+    /* The window's process ignores these two and takes them as events. Node must not inherit that. */
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGINT, SIG_DFL);
+    if (chdir(root) != 0) _exit(127);
+    execl(node_bin, "node", "src/app/cli.js", "serve", "--home", bao_home, "--port", port, (char *)NULL);
+    _exit(127);
+  }
+
+  server->pid = (int)node;
+
+  if (bao_wait_for_port(port, (int)node, 15000) != 0) {
+    stop_pid(node);
+    server->pid = 0;
+    bao_show_alert(kOpenTitle, kOpenBody);
+    return BAO_NOT_STARTED;
+  }
+
+  snprintf(server->url, sizeof server->url, "http://127.0.0.1:%s/", port);
+  return BAO_STARTED;
+}
+
 int main(int argc, char *argv[]) {
   char exe[4096];
   uint32_t size = sizeof exe;
@@ -178,9 +288,6 @@ int main(int argc, char *argv[]) {
   dirname_inplace(resolved);
   dirname_inplace(resolved);
 
-  char resources[4096];
-  char root[4096];
-  char public_dir[4096];
   snprintf(resources, sizeof resources, "%s/Resources", resolved);
   snprintf(root, sizeof root, "%s/bao", resources);
   snprintf(public_dir, sizeof public_dir, "%s/public", root);
@@ -193,107 +300,7 @@ int main(int argc, char *argv[]) {
   snprintf(helper, sizeof helper, "%s/BaoOSHelper.app", resources);
   if (access(helper, F_OK) == 0) setenv("BAO_OS_HELPER", helper, 1);
 
-  char node_bin[4096];
-  int bao_answers = bao_note_responsible() == (int)getpid();
-  if (bao_pick_node(resources, !bao_answers, node_bin, sizeof node_bin) != 0) {
-    bao_show_alert(kNeedNodeTitle, kNeedNodeBody);
-    return 1;
-  }
-
-  char script[4096];
-  int script_wrote = snprintf(script, sizeof script, "%s/src/print-home.cjs", root);
-  char bao_home[4096];
-  char split_body[8192];
-  char home_error[1024];
-  bao_home[0] = '\0';
-  split_body[0] = '\0';
-  home_error[0] = '\0';
-  if (script_wrote < 0 || (size_t)script_wrote >= sizeof script ||
-      run_print_home(node_bin, script, bao_home, sizeof bao_home, split_body, sizeof split_body, home_error, sizeof home_error) != 0 ||
-      !bao_home[0]) {
-    bao_show_alert(kHomeTitle, home_error[0] ? home_error : kOpenBody);
-    return 1;
-  }
-  /* Right away: print-home already recorded these lines as shown. */
-  if (split_body[0]) bao_show_alert(kSplitTitle, split_body);
-
-  const char *port = getenv("BAO_PORT");
-  if (!port || !port[0]) port = "4787";
-  mkdir(bao_home, 0700);
-  char notify_sock[104];
-  notify_paths(bao_home, notify_sock, sizeof notify_sock);
-
-  int other = -1;
-  int inst = bao_instance_acquire(bao_home, &other);
-  if (inst < 0) {
-    bao_show_alert(kOpenTitle, kOpenBody);
-    return 1;
-  }
-  if (inst == 1) {
-    for (int i = 0; i < 80 && inst == 1; i++) {
-      int pid = bao_read_ui_pid(bao_home);
-      if (pid > 0) {
-        bao_focus_pid(pid);
-        return 0;
-      }
-      nap_ms(100);
-      inst = bao_instance_acquire(bao_home, &other);
-      if (inst < 0) {
-        bao_show_alert(kOpenTitle, kOpenBody);
-        return 1;
-      }
-    }
-    if (inst != 0) {
-      bao_show_alert(kAlreadyTitle, kAlreadyBody);
-      return 0;
-    }
-  }
-
-  if (bao_recover_server(node_bin, root, bao_home, port) != 0) {
-    bao_show_alert(kOpenTitle, "Bao's local port is in use. Quit the process using it, then open Bao again.");
-    return 1;
-  }
-
-  if (bao_instance_write_ui_pid(bao_home, (int)getpid()) != 0) {
-    bao_show_alert(kOpenTitle, kOpenBody);
-    return 1;
-  }
-
-  if (bao_notify_prepare(notify_sock) == 0) setenv("BAO_NOTIFY_SOCK", notify_sock, 1);
-  else fprintf(stderr, "bao notify socket was not created: %s\n", notify_sock);
-
-  /* The capture browser stays hidden unless this is set. The documented test types into it. */
-  if (!getenv("BAO_HEADED")) setenv("BAO_HEADED", "1", 0);
-
-  pid_t node = fork();
-  if (node < 0) {
-    bao_show_alert(kOpenTitle, kOpenBody);
-    return 1;
-  }
-
-  if (node == 0) {
-    setenv("BAO_HOME", bao_home, 1);
-    setenv("BAO_PUBLIC", public_dir, 1);
-    if (chdir(root) != 0) _exit(127);
-    execl(node_bin, "node", "src/app/cli.js", "serve", "--home", bao_home, "--port", port, (char *)NULL);
-    _exit(127);
-  }
-
-  /* Wait for the server before loading the native window. */
-  if (bao_wait_for_port(port, (int)node, 15000) != 0) {
-    stop_pid(node);
-    bao_show_alert(kOpenTitle, kOpenBody);
-    return 1;
-  }
-
-  char url[160];
-  int url_wrote = snprintf(url, sizeof url, "http://127.0.0.1:%s/", port);
-  if (url_wrote < 0 || (size_t)url_wrote >= sizeof url) {
-    stop_pid(node);
-    bao_show_alert(kOpenTitle, kOpenBody);
-    return 1;
-  }
-  int status = bao_window_run(url, (int)node);
+  int status = bao_window_run(start_server);
   bao_instance_release();
   return status;
 }

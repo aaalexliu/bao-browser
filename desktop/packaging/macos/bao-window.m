@@ -1,6 +1,7 @@
 #import "bao-window.h"
 #import "bao-notify.h"
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 
 #include <errno.h>
@@ -8,9 +9,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* What the starting thread has so far. Its pid moves to the window once the page loads. */
+static BaoServer starting;
+
 static const NSSize kAppSize = {1200, 800};
 static const NSSize kTourSize = {720, 700};
 static const NSSize kDragStrip = {212, 52};
+static const CGFloat kSetupIcon = 108;
 static NSString *const kTourLeft = @"BaoTourLeft";
 
 @interface BaoTitlebar : NSView
@@ -29,6 +34,76 @@ static NSString *const kTourLeft = @"BaoTourLeft";
 }
 @end
 
+@interface BaoSetupBar : NSView
+@end
+@implementation BaoSetupBar
+- (instancetype)init {
+    self = [super initWithFrame:NSZeroRect];
+    if (!self) return nil;
+    self.wantsLayer = YES;
+    self.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.1].CGColor;
+    self.layer.cornerRadius = 2;
+    self.layer.masksToBounds = YES;
+    CALayer *runner = [CALayer layer];
+    runner.backgroundColor = [NSColor colorWithSRGBRed:0.725 green:0.322 blue:0.039 alpha:1].CGColor;
+    runner.cornerRadius = 2;
+    runner.frame = CGRectMake(66, 0, 68, 4);
+    [self.layer addSublayer:runner];
+    BOOL still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+    CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:still ? @"opacity" : @"position.x"];
+    move.fromValue = still ? @1 : @34;
+    move.toValue = still ? @0.4 : @166;
+    move.duration = 0.9;
+    move.autoreverses = YES;
+    move.repeatCount = HUGE_VALF;
+    move.removedOnCompletion = NO;
+    move.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [runner addAnimation:move forKey:@"wait"];
+    return self;
+}
+- (NSSize)intrinsicContentSize { return NSMakeSize(200, 4); }
+@end
+
+/* The tour's first page puts the same icon and title in the same place, so the two read as one screen. */
+@interface BaoSetupView : NSView
+@end
+@implementation BaoSetupView
+- (instancetype)initWithFrame:(NSRect)frame touring:(BOOL)touring {
+    self = [super initWithFrame:frame];
+    if (!self) return nil;
+    self.wantsLayer = YES;
+    self.layer.backgroundColor = NSColor.whiteColor.CGColor;
+    self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    NSImageView *icon = [NSImageView new];
+    /* From the bundle, not the workspace, which draws a blank tile until macOS has read a new app's icon. */
+    icon.image = [NSBundle.mainBundle imageForResource:@"AppIcon"];
+    icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+    icon.accessibilityElement = NO;
+    NSTextField *title = [NSTextField labelWithString:@"Setting up Bao"];
+    title.font = [NSFont systemFontOfSize:26 weight:NSFontWeightSemibold];
+    NSTextField *doing = [NSTextField labelWithString:@"Starting Bao's local server…"];
+    doing.font = [NSFont systemFontOfSize:15];
+    doing.textColor = [NSColor colorWithSRGBRed:0.431 green:0.431 blue:0.451 alpha:1];
+    BaoSetupBar *bar = [BaoSetupBar new];
+    for (NSView *view in @[icon, title, doing, bar]) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:view];
+        [view.centerXAnchor constraintEqualToAnchor:self.centerXAnchor].active = YES;
+    }
+    [NSLayoutConstraint activateConstraints:@[
+        [icon.widthAnchor constraintEqualToConstant:kSetupIcon],
+        [icon.heightAnchor constraintEqualToConstant:kSetupIcon],
+        touring ? [icon.centerYAnchor constraintEqualToAnchor:self.topAnchor constant:107]
+                : [icon.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:-110],
+        [title.centerYAnchor constraintEqualToAnchor:icon.centerYAnchor constant:88],
+        [doing.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:12],
+        [bar.topAnchor constraintEqualToAnchor:doing.bottomAnchor constant:24],
+    ]];
+    return self;
+}
+@end
+
 @interface BaoDownload : NSObject
 @property(nonatomic, strong) NSURL *destination;
 @property(nonatomic, strong) NSURL *directory;
@@ -42,23 +117,26 @@ static NSString *const kTourLeft = @"BaoTourLeft";
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) WKWebView *webView;
 @property(nonatomic, strong) BaoTitlebar *titlebar;
+@property(nonatomic, strong) BaoSetupView *setup;
+@property(nonatomic, strong) NSMutableArray<NSURL *> *linksBeforeServer;
 @property(nonatomic) BOOL touring;
 @property(nonatomic) NSSize sizeOutsideTour;
+@property(nonatomic) BOOL resizeAfterFullScreen;
 @property(nonatomic, strong) NSURL *serverURL;
 @property(nonatomic) pid_t serverPid;
 @property(nonatomic, strong) NSMapTable<WKDownload *, BaoDownload *> *downloads;
-- (instancetype)initWithURL:(NSURL *)url serverPid:(pid_t)pid;
+- (void)openServer:(NSURL *)url pid:(pid_t)pid;
 - (void)showWindow:(id)sender;
 - (void)stopServer;
 @end
 
 @implementation BaoWindow
 
-- (instancetype)initWithURL:(NSURL *)url serverPid:(pid_t)pid {
+- (instancetype)init {
     self = [super init];
     if (!self) return nil;
-    _serverURL = url;
-    _serverPid = pid;
+    _serverPid = -1;
+    _linksBeforeServer = [NSMutableArray new];
     _downloads = [NSMapTable strongToStrongObjectsMapTable];
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     // Persist UI preferences in Bao's WebKit store, not Safari or a task profile.
@@ -88,13 +166,33 @@ static NSString *const kTourLeft = @"BaoTourLeft";
     NSView *content = [[NSView alloc] initWithFrame:_webView.frame];
     _webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [content addSubview:_webView];
+    _setup = [[BaoSetupView alloc] initWithFrame:content.bounds touring:_touring];
+    [content addSubview:_setup];
     _titlebar = [BaoTitlebar new];
     [content addSubview:_titlebar];
     [self placeDragStripIn:content];
     _window.contentView = content;
     [_window center];
-    [_webView loadRequest:[NSURLRequest requestWithURL:url]];
     return self;
+}
+
+- (void)openServer:(NSURL *)url pid:(pid_t)pid {
+    self.serverURL = url;
+    self.serverPid = pid;
+    [self.webView loadRequest:[NSURLRequest requestWithURL:url]];
+    NSArray<NSURL *> *links = self.linksBeforeServer.copy;
+    [self.linksBeforeServer removeAllObjects];
+    if (links.count) [self application:NSApp openURLs:links];
+}
+
+- (void)showPage {
+    BaoSetupView *setup = self.setup;
+    if (!setup) return;
+    self.setup = nil;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.2;
+        setup.animator.alphaValue = 0;
+    } completionHandler:^{ [setup removeFromSuperview]; }];
 }
 
 - (void)placeDragStripIn:(NSView *)content {
@@ -107,6 +205,7 @@ static NSString *const kTourLeft = @"BaoTourLeft";
     (void)controller;
     if (!message.frameInfo.mainFrame || ![self isLocalURL:message.frameInfo.request.URL]) return;
     [self showTour:[message.body isEqual:@"tour"]];
+    [self showPage];
 }
 
 - (void)showTour:(BOOL)touring {
@@ -114,7 +213,8 @@ static NSString *const kTourLeft = @"BaoTourLeft";
     if (touring == self.touring) return;
     self.touring = touring;
     [self placeDragStripIn:self.window.contentView];
-    if (self.window.styleMask & NSWindowStyleMaskFullScreen) return;
+    self.resizeAfterFullScreen = (self.window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    if (self.resizeAfterFullScreen) return;
     if (touring) self.sizeOutsideTour = self.window.frame.size;
     [self resizeAroundCenter:touring ? kTourSize : self.sizeOutsideTour];
 }
@@ -152,6 +252,10 @@ static NSString *const kTourLeft = @"BaoTourLeft";
 
 - (void)windowDidExitFullScreen:(NSNotification *)notification {
     (void)notification;
+    if (self.resizeAfterFullScreen) {
+        self.resizeAfterFullScreen = NO;
+        [self resizeAroundCenter:self.touring ? kTourSize : self.sizeOutsideTour];
+    }
     [self positionWindowButtons];
 }
 
@@ -179,6 +283,10 @@ static NSString *const kTourLeft = @"BaoTourLeft";
             [self showWindow:nil];
             continue;
         }
+        if (!self.serverURL) {
+            [self.linksBeforeServer addObject:url];
+            continue;
+        }
         NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"/api/open" relativeToURL:self.serverURL]];
         request.HTTPMethod = @"POST";
         request.timeoutInterval = 10;
@@ -200,6 +308,7 @@ static NSString *const kTourLeft = @"BaoTourLeft";
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     (void)notification;
+    if (starting.pid > 0) self.serverPid = starting.pid;
     [self stopServer];
     bao_notify_stop();
 }
@@ -436,14 +545,13 @@ static void install_menus(BaoWindow *owner) {
     NSApp.windowsMenu = window;
 }
 
-int bao_window_run(const char *url, int node_pid) {
+int bao_window_run(BaoStart (*start)(BaoServer *server)) {
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
-        BaoWindow *owner = [[BaoWindow alloc] initWithURL:[NSURL URLWithString:[NSString stringWithUTF8String:url]] serverPid:node_pid];
+        BaoWindow *owner = [BaoWindow new];
         app.delegate = owner;
         install_menus(owner);
-        bao_notify_start();
         [owner showWindow:nil];
 
         dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
@@ -466,6 +574,16 @@ int bao_window_run(const char *url, int node_pid) {
         dispatch_source_set_event_handler(interrupt, ^{ [app terminate:nil]; });
         dispatch_resume(term);
         dispatch_resume(interrupt);
+        /* Not a dispatch queue: its threads block signals, and Node would inherit that. */
+        [NSThread detachNewThreadWithBlock:^{
+            BaoStart started = start(&starting);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (started != BAO_STARTED) exit(started == BAO_OPEN_ELSEWHERE ? 0 : 1);
+                bao_notify_start();
+                [owner openServer:[NSURL URLWithString:[NSString stringWithUTF8String:starting.url]] pid:starting.pid];
+                starting.pid = 0;
+            });
+        }];
         [app run];
         dispatch_source_cancel(timer);
         dispatch_source_cancel(term);

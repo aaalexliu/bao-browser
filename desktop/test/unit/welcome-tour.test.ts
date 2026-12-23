@@ -238,12 +238,15 @@ test("the tour has no sidebar, and its buttons and dots stay in one place on eve
     return [box.x, box.y, box.width, box.height].map(Math.round).join(" ");
   };
   const places: string[] = [];
+  const back = new Set<string>();
   for (let i = 1; i <= 5; i++) {
     assert.equal(await page.locator(".tour-dots").getAttribute("aria-label"), `Page ${i} of 5`);
     assert.equal(await page.locator(".tour-body").evaluate((body) => body.scrollHeight <= body.clientHeight), true, `page ${i} fits with no scrolling`);
     places.push([await place('[data-tour="next"]'), await place('[data-tour="skip"]'), await place(".tour-dots")].join(" | "));
+    if (i > 1) back.add(await place('[data-tour="back"]'));
     if (i < 5) await page.locator('#welcome-tour [data-tour="next"]').click();
   }
+  assert.equal(back.size, 1, [...back].join("\n"));
   assert.equal(new Set(places).size, 1, places.join("\n"));
   await page.getByRole("button", { name: "Copy", exact: true }).click();
   await page.getByText("Copied. Paste it in your agent.").waitFor();

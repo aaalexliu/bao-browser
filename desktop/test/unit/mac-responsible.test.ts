@@ -39,7 +39,7 @@ function bundle(root: string, cert: boolean): { bao: string; mcp: string; cli: s
     "void bao_show_alert(const char *title, const char *body) { fprintf(stderr, \"%s: %s\\n\", title, body); }",
     "void bao_focus_pid(int pid) { (void)pid; }",
     "int bao_notify_prepare(const char *path) { (void)path; return -1; }",
-    "int bao_window_run(const char *url, int pid) { (void)url; (void)pid; return 1; }",
+    "int bao_window_run(void *start) { (void)start; return 1; }",
     "int bao_permissions_show(const void *opts) { (void)opts; return 1; }",
   ].join("\n"));
   const compile = (args: string[]) => execFileSync("cc", [...C_FLAGS, ...args], { stdio: "inherit", timeout: scaledMs(60_000) });

@@ -36,20 +36,23 @@ test("reopen recovers a crashed window's server without killing other listeners"
       #include <stdlib.h>
       #include <sys/wait.h>
       #include <unistd.h>
+      #include "bao-window.h"
       void bao_show_alert(const char *title, const char *body) { fprintf(stderr, "%s: %s\\n", title, body); }
       void bao_focus_pid(int pid) { printf("focus %d\\n", pid); }
       int bao_notify_prepare(const char *path) { (void)path; return -1; }
       int bao_permissions_show(const void *opts) { (void)opts; return 1; }
-      int bao_window_run(const char *url, int pid) {
-        (void)url;
+      int bao_window_run(BaoStart (*start)(BaoServer *server)) {
+        static BaoServer server;
+        BaoStart started = start(&server);
+        if (started != BAO_STARTED) return started == BAO_OPEN_ELSEWHERE ? 0 : 1;
         puts("window"); fflush(stdout);
         if (getenv("BAO_TEST_PAUSE")) for (;;) pause();
-        kill(pid, SIGTERM);
-        waitpid(pid, NULL, 0);
+        kill(server.pid, SIGTERM);
+        waitpid(server.pid, NULL, 0);
         return 0;
       }
     `);
-    execFileSync("cc", ["-Wall", "-Wextra", "-Werror", `-DBAO_GOOGLE_CHROME="${chrome}"`, path.join(mac, "bao-main.c"), path.join(mac, "bao-launch.c"), path.join(mac, "bao-run-node.c"), stub, "-o", launcher], { stdio: "inherit" });
+    execFileSync("cc", ["-Wall", "-Wextra", "-Werror", "-I", mac, `-DBAO_GOOGLE_CHROME="${chrome}"`, path.join(mac, "bao-main.c"), path.join(mac, "bao-launch.c"), path.join(mac, "bao-run-node.c"), stub, "-o", launcher], { stdio: "inherit" });
     unrelated = net.createServer();
     unrelated.listen(0, "127.0.0.1");
     await once(unrelated, "listening");

@@ -112,6 +112,13 @@ static void page_says(BaoWindow *owner, NSString *view) {
     assert(owner.touring == touring);
 }
 
+static NSArray<NSString *> *texts_in(NSView *view) {
+    NSMutableArray<NSString *> *texts = [NSMutableArray new];
+    if ([view isKindOfClass:NSTextField.class]) [texts addObject:((NSTextField *)view).stringValue];
+    for (NSView *child in view.subviews) [texts addObjectsFromArray:texts_in(child)];
+    return texts;
+}
+
 static NSURL *opened;
 static BOOL open_external(id self, SEL cmd, NSURL *url) {
     (void)self;
@@ -142,12 +149,15 @@ int main(int argc, const char *argv[]) {
         method_setImplementation(class_getInstanceMethod(NSWorkspace.class, @selector(openURL:)), (IMP)open_external);
         NSApplication *app = NSApplication.sharedApplication;
         [NSUserDefaults.standardUserDefaults removeObjectForKey:kTourLeft];
-        BaoWindow *owner = [[BaoWindow alloc] initWithURL:[NSURL URLWithString:@"http://127.0.0.1:47879/"] serverPid:-1];
+        BaoWindow *owner = [BaoWindow new];
+        assert([texts_in(owner.window.contentView) isEqual:(@[@"Setting up Bao", @"Starting Bao's local server…"])]);
+        assert(!owner.webView.loading);
+        [owner openServer:[NSURL URLWithString:@"http://127.0.0.1:47879/"] pid:-1];
         assert(NSEqualSizes(owner.window.contentView.bounds.size, NSMakeSize(720, 700)));
         assert(drags_at(owner, 150) && drags_at(owner, 700));
         [owner showTour:NO];
         assert(NSEqualSizes(owner.window.frame.size, on_screen(owner.window, 1200, 800)));
-        BaoWindow *later = [[BaoWindow alloc] initWithURL:owner.serverURL serverPid:-1];
+        BaoWindow *later = [BaoWindow new];
         assert(NSEqualSizes(later.window.contentView.bounds.size, NSMakeSize(1200, 800)));
         assert([owner.window.title isEqualToString:@"Bao"]);
         assert(owner.window.titleVisibility == NSWindowTitleHidden);
@@ -255,6 +265,14 @@ int main(int argc, const char *argv[]) {
         }
         [owner windowDidExitFullScreen:[NSNotification notificationWithName:NSWindowDidExitFullScreenNotification object:owner.window]];
         assert_window_buttons(owner);
+        NSSize outside = owner.window.frame.size;
+        [owner showTour:YES];
+        real_style_mask = method_setImplementation(styleMaskMethod, (IMP)full_screen_style_mask);
+        [owner showTour:NO];
+        assert(NSEqualSizes(owner.window.frame.size, on_screen(owner.window, 720, 700)));
+        method_setImplementation(styleMaskMethod, real_style_mask);
+        [owner windowDidExitFullScreen:[NSNotification notificationWithName:NSWindowDidExitFullScreenNotification object:owner.window]];
+        assert(NSEqualSizes(owner.window.frame.size, outside));
         [owner.window setContentSize:NSMakeSize(720, 600)];
         assert_window_buttons(owner);
         assert([[content hitTest:NSMakePoint(150, content.bounds.size.height - 24)] isKindOfClass:BaoTitlebar.class]);
@@ -300,12 +318,17 @@ int main(int argc, const char *argv[]) {
             }
             [owner.window setFrame:NSMakeRect(40, 40, 900, 650) display:NO];
             NSSize resized = owner.window.frame.size;
+            assert(texts_in(owner.window.contentView).count == 2);
             page_says(owner, @"tour");
             assert(NSEqualSizes(owner.window.frame.size, on_screen(owner.window, 720, 700)));
             assert(drags_at(owner, 700));
             page_says(owner, @"app");
             assert(NSEqualSizes(owner.window.frame.size, resized));
             assert(!drags_at(owner, 700));
+            while (texts_in(owner.window.contentView).count && deadline.timeIntervalSinceNow > 0) {
+                [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+            }
+            assert(!texts_in(owner.window.contentView).count);
             __block BOOL checked = NO;
             __block BOOL shellChecked = NO;
             NSString *shellCheck = @"(() => {"
