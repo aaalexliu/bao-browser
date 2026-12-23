@@ -17,7 +17,6 @@ interface Lab {
   release: string;
 }
 
-/** A Bao.app whose bao-cli records its arguments in $HOME/bao-cli.log, signed ad-hoc like a release without a signing secret. */
 function fakeApp(dir: string, version: string): string {
   const app = path.join(dir, "Bao.app");
   const macos = path.join(app, "Contents", "MacOS");
@@ -43,7 +42,6 @@ function fakeApp(dir: string, version: string): string {
   return app;
 }
 
-/** Zips a fake app the way make-release-asset.sh does and writes release.json beside it. */
 function publish(lab: Lab, version: string): void {
   const build = mkdtempSync(path.join(lab.root, "build-"));
   const app = fakeApp(build, version);
@@ -70,7 +68,6 @@ function install(lab: Lab, ...args: string[]) {
   return installWith(lab, {}, ...args);
 }
 
-/** A tccutil that logs each call to $HOME/tccutil.log and exits $TCC_EXIT, so no test touches the Mac's real grants. */
 function fakeTccutil(lab: Lab): string {
   const file = path.join(lab.root, "tccutil");
   writeFileSync(file, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/tccutil.log"\nexit "${TCC_EXIT:-0}"\n');
@@ -149,10 +146,6 @@ test("a missing release.json stops before any download", { skip }, (t) => {
   assert.equal(existsSync(box.apps), false);
 });
 
-/**
- * A codesign that reports a self-signed "bao dev signing" certificate, with leaf hash $OLD_CERT for the app at $SIGNED_APP
- * and $NEW_CERT for the staged copy, and passes every other call, such as --verify, to /usr/bin/codesign.
- */
 function certificateCodesign(lab: Lab): string {
   const file = path.join(lab.root, "codesign");
   writeFileSync(file, `#!/bin/sh
@@ -227,7 +220,6 @@ test("replacing a Bao signed another way clears its stale macOS grants before se
   assert.equal(adhoc.status, 0, adhoc.stderr);
   assert.equal(tccCalls(box), "reset All dev.bao.installer-test\n");
   assert.match(adhoc.stdout, /Cleared the macOS grants of the Bao it replaced \(dev\.bao\.installer-test\)\. That Bao was signed ad-hoc, so they no longer matched\./);
-  // The clear comes before setup, which opens the permission window.
   assert.ok(adhoc.stdout.indexOf("Cleared the macOS grants") < adhoc.stdout.indexOf("Now pick the agents"), adhoc.stdout);
   rmSync(path.join(box.home, "tccutil.log"));
   publish(box, "9.9.3");

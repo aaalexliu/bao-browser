@@ -469,7 +469,7 @@ async function stopHold(dir: string): Promise<void> {
   try {
     const record = JSON.parse(await readFile(path.join(dir, "hold.json"), "utf8")) as { holderPid?: number };
     if (record.holderPid && record.holderPid !== process.pid) process.kill(record.holderPid, "SIGTERM");
-  } catch { /* the hold already ended */ }
+  } catch {}
 }
 
 async function waitForHost(cdp: Awaited<ReturnType<typeof connectCdp>>, host: string): Promise<void> {
@@ -756,7 +756,7 @@ function stopBrowser(child: ChildProcess): void {
   if (child.pid === undefined) return;
   try { process.kill(-child.pid, "SIGKILL"); }
   catch {
-    try { child.kill("SIGKILL"); } catch { /* already gone */ }
+    try { child.kill("SIGKILL"); } catch {}
   }
 }
 

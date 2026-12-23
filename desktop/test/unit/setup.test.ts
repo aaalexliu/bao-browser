@@ -16,7 +16,6 @@ interface Lab {
   bin: string;
 }
 
-/** An empty HOME, an empty Applications folder, an empty PATH directory, and a Bao.app whose bao-mcp is a stub. */
 function lab(t: TestContext): Lab {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-setup-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -308,7 +307,7 @@ test("an open permission window returns while that process is still running", as
   const pidFile = path.join(root, "pid");
   t.after(() => {
     const pid = Number(readFileSync(pidFile, "utf8"));
-    if (pid) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
+    if (pid) { try { process.kill(pid, "SIGKILL"); } catch {} }
     rmSync(root, { recursive: true, force: true });
   });
   const app = path.join(root, "Bao.app");

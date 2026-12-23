@@ -30,7 +30,6 @@ const wellShaped = {
   envelope: { status: "needs_human", ask: "Sign in", deadline: null },
 };
 
-/** Optional fields with a value of the wrong shape, as a damaged or hand-edited record could hold. */
 const wrongShapes: [field: string, value: unknown][] = [
   ["kind", "workflow"],
   ["task", 3],

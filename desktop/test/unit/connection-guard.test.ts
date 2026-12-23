@@ -6,8 +6,6 @@ import path from "node:path";
 import test from "node:test";
 import { CONNECTION_GUARD, laneChildEnv, scaledMs } from "../runtime";
 
-// Loaded before the guard, so the guard wraps it. It stands in for the network and the disk:
-// a 9222 connection or a read under the real Chrome folder that gets past the guard is recorded, never made.
 const FLOOR = `
 const fs = require("node:fs");
 const net = require("node:net");

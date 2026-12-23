@@ -14,9 +14,7 @@ import { laneChildEnv, scaledMs } from "../runtime";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 
 const cli = path.resolve(__dirname, "../../src/app/cli.js");
-/** The fixture opens browser=copy and its Chrome has only the Default profile. */
 const COPY_DEFAULT = 'Browser: Chrome copy, Chrome profile "Default".';
-/** Navigates and clicks through Chrome's debugging port, so a fake native can still leave a replayable capture. */
 const DRIVE_PAGE = `const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const call = (socket) => {
   let id = 0;
@@ -171,7 +169,6 @@ if (!fs.existsSync(${JSON.stringify(teardown)}) && args.includes(${JSON.stringif
 }
 
 function client(env: NodeJS.ProcessEnv, agent: boolean, group: boolean) {
-  // Exiting this parent closes the MCP pipe, just as a real agent exiting does.
   const parent = `const {spawn}=require('node:child_process');
     const c=spawn(process.execPath, [${JSON.stringify(cli)}, 'mcp'], {stdio:['pipe','inherit','inherit']});
     process.stdin.on('data', chunk=>c.stdin.write(chunk));
@@ -200,7 +197,6 @@ function client(env: NodeJS.ProcessEnv, agent: boolean, group: boolean) {
     pending.set(id, (result) => { clearTimeout(timer); resolve(result); });
     send(method, params, id);
   });
-  // Like an agent, the client sends back the run id from its latest agent_browser result.
   let run: string | undefined;
   return {
     request, send, pid: child.pid, diagnostics: () => stderr, get run() { return run; },
@@ -223,7 +219,6 @@ function client(env: NodeJS.ProcessEnv, agent: boolean, group: boolean) {
         try { process.kill(-child.pid, signal); }
         catch (error) {
           const code = (error as NodeJS.ErrnoException).code;
-          // macOS can report EPERM while an exited group leader awaits reaping.
           const alreadyExited = code === "EPERM" && await Promise.race([
             exited.then(() => true), delay(1000).then(() => false),
           ]);
@@ -342,7 +337,6 @@ test("owned shutdown waits for exact-profile orphan processes to exit", { timeou
   t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | number) => {
     if (pid === orphan.pid && signal === "SIGKILL") {
       signaled = true;
-      // The OS accepts the signal before the process exits. Two seconds, so shutdown has to wait out that exit.
       signalTimer = setTimeout(() => kill(pid, signal), 2_000);
       return true;
     }
@@ -464,7 +458,6 @@ test("finish_task records each file the task made, refuses a path that is not fu
   await c.request("initialize");
   assert.equal((await c.call("open")).isError, false);
   const runId = c.run!;
-  // The fixture's HOME is the folder above its Bao home, so ~/statement.pdf is this file.
   const made = path.join(path.dirname(f.home), "statement.pdf");
   const pdf = "%PDF-1.4 built from page shots\n";
   await writeFile(made, pdf);
@@ -846,7 +839,6 @@ test("keep-open finishes the run and the next session reclaims only that home's 
   await c.request("initialize");
   assert.equal((await c.call("open")).isError, false);
   const copy = await f.copy();
-  // Read the owner's current choice at disconnect, not only at MCP startup.
   f.library.updateSettings({ keepAgentBrowserOpen: true });
   await c.close();
   assert.ok(pidsForDataDir(copy).length);

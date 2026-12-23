@@ -1,6 +1,3 @@
-// Two processes on one user-data-dir must open one debugging connection. A second user-data-dir, or a Chrome restart,
-// opens one more. The counting endpoint stands in for Chrome's Allow sheet: each browser-level upgrade is one ask.
-
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -119,7 +116,6 @@ test("one user-data-dir is one Chrome connection, shared by a later process, and
   const otherRoot = await chromeProfiles(path.join(scratch, "other-chrome"));
   const owned = await launchOwnedChromeEndpoint({ userDataDir, headless: true, args: ["--no-startup-window"] });
   const endpoint = await readDevToolsActivePort(owned.portFile);
-  // A page on the test Chrome, not through the counter. The browser quits when its last page closes.
   const keeper = await connectCdp(endpoint.port, endpoint.browserPath);
   await keeper.send("Target.createTarget", { url: "about:blank", background: true });
   t.after(() => keeper.close());
@@ -405,7 +401,6 @@ test("a session that starts before the hold is published still joins it", { time
   const joined = JSON.parse(out) as { port: number };
   assert.equal(joined.port, endpoint.port);
   assert.equal(endpoint.upgrades(), 1, "the session joined the hold it missed");
-  // The child prints the port, then detaches. Its session socket closes after the print arrives.
   const ended = Date.now() + scaledMs(2_000);
   while (sessions.count() !== 0) {
     if (Date.now() >= ended) throw new Error(`the detached session left ${sessions.count()} sessions`);
@@ -480,13 +475,11 @@ test("a session that starts while the last holder is still exiting gets a hold o
     else process.env.BAO_CHROME_HOLD_FIXTURE = previousFixture;
     const pid = await holderPid(root);
     if (pid && pidAlive(pid)) process.kill(pid, "SIGTERM");
-    // The holder writes its records as it exits, so remove them only after it has gone.
     const gone = Date.now() + scaledMs(5_000);
     while (pid && pidAlive(pid) && Date.now() < gone) await new Promise((resolve) => setTimeout(resolve, 20));
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
-  // The last holder has removed its records but still holds the owner lock until its process exits.
   const script = `
     const { DatabaseSync } = require("node:sqlite");
     const db = new DatabaseSync(${JSON.stringify(path.join(dir, "owner.lock"))});
@@ -502,7 +495,6 @@ test("a session that starts while the last holder is still exiting gets a hold o
     exiting.once("exit", (code) => reject(new Error(`the exiting holder stopped early: ${code}`)));
   });
   const joining = joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") });
-  // Let the new holder start and find the lock taken, then let the last holder exit.
   const holderUp = Date.now() + scaledMs(10_000);
   while (spawnSync("pgrep", ["-f", `chrome-hold --root ${root} `]).status !== 0) {
     if (Date.now() >= holderUp) throw new Error("the session did not start a holder");
@@ -858,7 +850,6 @@ test("a hold that reads its starter's exit after the last session ended stays wh
   }
   const chrome = await joinOrStartHold({ root, axLog });
   chrome.detach();
-  // The hold sees the session end before it reads the starter's pipe closing, as a busy machine can order them.
   await new Promise((resolve) => setTimeout(resolve, scaledMs(500)));
   const pipe = child.stdio[3];
   if (!pipe || typeof pipe === "number") throw new Error("the starter pipe was not passed");
@@ -867,7 +858,6 @@ test("a hold that reads its starter's exit after the last session ended stays wh
   assert.equal(stopped, false, `the hold stays while Chrome runs when the switch is the owner's: ${errText}`);
 });
 
-/** macOS's daily /usr/libexec/tmp_cleaner, run `days` from now: it deletes files whose atime, mtime and ctime are all more than 3 days old, then empty folders as old. */
 function tmpCleanerAfter(dir: string, days: number): void {
   const cutoff = new Date(Date.now() + (days - 3) * 86_400_000);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -970,7 +960,6 @@ test("a stale hold error from a dead holder does not cancel a fresh start", { ti
       const record = JSON.parse(await readFile(path.join(dir, "hold.json"), "utf8")) as { holderPid?: number };
       if (record.holderPid && pidAlive(record.holderPid)) process.kill(record.holderPid, "SIGKILL");
     } catch {
-      /* the holder already exited */
     }
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
@@ -1025,10 +1014,8 @@ async function olderHoldSetup(t: TestContext, press: "in this Chrome" | "before 
   const olderLog = path.join(scratch, "older-home", "audit", "current-chrome.jsonl");
   const axLog = path.join(scratch, "new-home", "audit", "current-chrome.jsonl");
   await mkdir(path.dirname(olderLog), { recursive: true });
-  // Stamped after Chrome started: a press stamped before the launch can fall in an earlier second than Chrome's start.
   const at = press === "in this Chrome" ? new Date().toISOString() : "2026-01-01T00:00:00.000Z";
   await writeFile(olderLog, `${JSON.stringify({ what: "AXPress", role: "AXCheckBox", name: "Allow remote debugging for this browser instance", window: "Inspect with Chrome Developer Tools", at, via: "BaoOSHelper" })}\n`);
-  // A holder from before the owner lock: same command line, one Chrome connection of its own, a record with no session port.
   const stubFile = path.join(scratch, "older-holder.js");
   await writeFile(stubFile, `
     const { connectCdp } = require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/socket.js"))});

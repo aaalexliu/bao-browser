@@ -12,7 +12,6 @@ const cli = path.join(process.cwd(), "desktop/dist/desktop/src/app/cli.js");
 
 interface Lab {
   root: string;
-  /** HOME for every child. It starts empty, so a stray write shows up. */
   user: string;
   app: string;
   launcher: string;
@@ -20,7 +19,6 @@ interface Lab {
   claudeLog: string;
 }
 
-/** A temp HOME, a Bao.app whose bao-mcp is a stub, and a fake claude that logs its arguments. */
 function lab(t: TestContext, prefix: string, withLauncher = true): Lab {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -36,7 +34,6 @@ function lab(t: TestContext, prefix: string, withLauncher = true): Lab {
     writeFileSync(launcher, "#!/bin/sh\nexit 0\n");
     chmodSync(launcher, 0o755);
   }
-  // remove succeeds only when the log says an add already happened, like the real CLI.
   writeFileSync(path.join(bin, "claude"), [
     "#!/bin/sh",
     "prior=0",
@@ -170,7 +167,6 @@ test("a bao table with none of bao's keys gets them under its header", () => {
   const lines = block("/L").replace("[mcp_servers.bao]\n", "");
   assert.equal(upsertCodexServer(`[mcp_servers.bao]\nenabled = true\n\n${tools}`, "/L"), `[mcp_servers.bao]\n${lines}enabled = true\n\n${tools}`);
   assert.equal(upsertCodexServer("[mcp_servers.bao]", "/L"), `[mcp_servers.bao]\n${lines}`);
-  // Approvals with no bao table: the table goes at the end, which TOML allows after its sub-tables.
   assert.equal(upsertCodexServer(tools, "/L"), `${tools}\n${block("/L")}`);
 });
 
@@ -209,7 +205,6 @@ test("a bao entry in another TOML form is refused", () => {
   ]) {
     assert.throws(() => upsertCodexServer(text, "/L"), { name: "CodexConfigError" }, text);
   }
-  // Other servers next to a new bao table are fine, in any form TOML allows.
   assert.equal(upsertCodexServer("[mcp_servers]\nother = { command = \"o\" }\n", "/L"), `[mcp_servers]\nother = { command = "o" }\n\n${entry}`);
 });
 
@@ -273,7 +268,6 @@ test("bao agent config codex --write pre-approves bao's tools, keeps saved tool 
   const first = run(l, ["config", "codex", "--app", l.app, "--write"], { CODEX_HOME: codexHome });
   assert.equal(first.status, 0, first.stderr);
   const written = readFileSync(file);
-  // Only bao's server is pre-approved. The global policy, alpha, and the saved live_click choice stay.
   assert.equal(
     written.toString("utf8"),
     `${global}${block(l.launcher)}startup_timeout_sec = 20\n\n${approvals}`,
@@ -310,7 +304,6 @@ test("bao agent config codex --write keeps a linked config.toml linked, and a re
   assert.equal(lstatSync(file).isSymbolicLink(), true);
   assert.equal(readFileSync(real, "utf8"), `model = "o3"\n\n${block(l.launcher)}`);
 
-  // root writes into a read-only directory anyway.
   if (process.getuid?.() === 0) return;
   writeFileSync(real, "model = \"o3\"\n");
   chmodSync(dotfiles, 0o555);
@@ -344,7 +337,6 @@ test("Claude settings get the bao allow rule and keep everything else", () => {
   assert.equal(allowBaoTools(""), only);
   assert.equal(allowBaoTools(" \n"), only);
   assert.equal(allowBaoTools("{}"), only);
-  // Key order, other rules, deny and ask rules, and the file's indent all stay.
   const mine = {
     model: "sonnet",
     permissions: { allow: ["Bash(git status)", "mcp__bao__live_click"], deny: ["WebFetch", "mcp__bao__get_run"], ask: ["mcp__other"] },
@@ -358,7 +350,6 @@ test("Claude settings get the bao allow rule and keep everything else", () => {
     allowBaoTools("{\n    \"model\": \"sonnet\"\n}"),
     "{\n    \"model\": \"sonnet\",\n    \"permissions\": {\n        \"allow\": [\n            \"mcp__bao\"\n        ]\n    }\n}\n",
   );
-  // A file that has the rule comes back byte for byte, whatever its layout.
   const compact = "{\"permissions\":{\"allow\":[\"mcp__bao\"]}}";
   assert.equal(allowBaoTools(compact), compact);
   for (const text of ["{\"a\": 1,}", "// c\n{}", "[]", "null", "\"s\"", "{\"permissions\": []}", "{\"permissions\": {\"allow\": \"mcp__bao\"}}"]) {

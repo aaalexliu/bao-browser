@@ -53,8 +53,6 @@ test("a refused Chrome debugging connection is retried before the agent gets a g
 });
 
 test("the native daemon reads the agent's tab first in Chrome's target list, so its start leaves restored tabs alone", { timeout: scaledMs(5_000) }, async () => {
-  // The native daemon starts on the first page in Target.getTargets whose renderer answers, and enables its domains there.
-  // Chrome can list a restored tab first; one whose renderer hangs right after that answer held the daemon's start 30 s.
   const targets = [
     { targetId: "RESTORED-1", type: "page", url: "https://restored.test/1" },
     { targetId: "WORKER", type: "service_worker", url: "https://restored.test/sw.js" },
@@ -210,12 +208,10 @@ test("a swallowed tab switch drives an unselected tab and does not forward the r
         }, sessionId);
         button = read.result.value;
         await direct.send("Target.detachFromTarget", { sessionId }).catch(() => undefined);
-      } catch { /* the renderer is still starting */ }
+      } catch {}
       if (!button) await new Promise((resolve) => setTimeout(resolve, 50));
     }
     assert.equal(button, true, "the restored tab painted its button");
-    // Selection is exclusive: Target.activateTarget hides the tab the window already showed. Focus emulation can make the
-    // driven tab report itself visible, and on Linux it also runs that tab's timers, so neither of those is selection.
     const windowStays = async (where: string) => {
       assert.equal(await visibility(shown), "visible", `${where} leaves the window on the tab it already showed`);
     };
@@ -266,8 +262,6 @@ test("a swallowed tab switch drives an unselected tab and does not forward the r
   }
 });
 
-// Chrome sends Target.detachedFromTarget when a tab closes, and never answers a call still waiting on that tab. The native
-// daemon then waited out its 30 s command limit, and every later native call waited behind it.
 test("an agent call waiting on a tab that closes fails at once with Chrome's error for a gone session", { timeout: scaledMs(60_000) }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-background-closed-"));
   const chrome = await launchOwnedChromeEndpoint({ userDataDir: path.join(root, "chrome"), headless: true, background: "window" });

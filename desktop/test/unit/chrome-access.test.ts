@@ -13,7 +13,6 @@ import { chromeProfiles } from "../support/chrome-profiles";
 const CHATGPT = { BAO_RESPONSIBLE_EXE: "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT" };
 const BAO = { BAO_RESPONSIBLE_EXE: "/Applications/Bao.app/Contents/MacOS/bao" };
 
-/** A Chrome user-data-dir this process may not list, as macOS 27 refuses one without the Files & Folders switch. */
 async function refusedRoot(t: TestContext): Promise<string> {
   const root = await chromeProfiles(await mkdtemp(path.join(tmpdir(), "bao-chrome-refused-")), { Default: { name: "Owner" }, "Profile 2": { name: "Work" } });
   await chmod(root, 0o000);

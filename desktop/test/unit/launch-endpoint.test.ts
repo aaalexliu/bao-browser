@@ -131,8 +131,6 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
     const send = cdp.send.bind(cdp);
     t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>, sessionId?: string, timeoutMs?: number) => {
       if (delayClose && method === "Browser.close") {
-        // A close acknowledgement does not mean the browser has flushed its profile. On a busy Mac, Chrome's shutdown
-        // after it took over 4 s; this one starts 5 s after it.
         acknowledgedAt = Date.now();
         const close = cdp.close.bind(cdp);
         requestedClose = new Promise((resolve) => setTimeout(resolve, 5_000)).then(() => send(method, params, sessionId, timeoutMs)).catch(() => undefined).finally(close);
@@ -155,7 +153,6 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
     delayClose = true;
     await closeRetainedChrome(userDataDir);
     await requestedClose;
-    // Reclaim gives an accepted close 15 s. A starved Chrome can need longer, and only then may reclaim signal it.
     assert.deepEqual(signalledAt.filter((at) => at - acknowledgedAt < 15_000), [], "an accepted close gets reclaim's whole grace before any signal");
     delayClose = false;
     chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
@@ -192,13 +189,11 @@ test("retained reclaim lets the profile's helpers exit before sending signals", 
     chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
     const browser = chrome.pid!;
     chrome.keepOpen();
-    // Like a Chrome helper on a busy Mac, this one exits on its own, 500 ms after its browser has gone.
     helper = spawn(process.execPath, ["-e", `const browser = Number(process.argv[1]); console.log("ready");
       setInterval(() => { try { process.kill(browser, 0); } catch { setTimeout(() => process.exit(0), 500); } }, 50);`,
     String(browser), "Chromium", "--type=renderer", `--user-data-dir=${userDataDir}`], { stdio: ["ignore", "pipe", "ignore"] });
     await once(helper.stdout!, "data");
     const helperPid = helper.pid!;
-    // Chrome accepts the close and exits at once, so the test does not depend on how fast a busy Mac lets it shut down.
     t.mock.method(sockets, "connectCdp", () => Promise.resolve({
       async send(method: string) {
         assert.equal(method, "Browser.close");
@@ -228,8 +223,6 @@ test("reclaim leaves no helper that the browser started just before it exited", 
     const browser = chrome.pid!;
     chrome.keepOpen();
     t.mock.method(sockets, "connectCdp", async () => {
-      // After reclaim's first look, the browser starts one more helper and exits before reclaim looks again.
-      // The stand-in names the profile like a Chrome helper and, as an orphan, belongs to launchd.
       spawnSync("/bin/sh", ["-c", `"$0" -e 'setTimeout(() => {}, 1000)' Chromium --type=renderer --user-data-dir="$1" >/dev/null 2>&1 &`,
         process.execPath, userDataDir]);
       process.kill(browser, "SIGKILL");
@@ -321,7 +314,6 @@ for (const mode of ["close", "retained-close", "failed-close", "disconnect", "pr
           if (mode === "failed-close") {
             assert.ok(Date.now() - started < 3000, "close without a sent Browser.close must fit within the last four seconds of MCP shutdown");
           }
-          // A retained close reconnects and asks Chrome to close, so it gets the grace of a sent Browser.close.
           if (mode === "retained-close") assert.ok(methods.includes("Browser.close"));
         }
         await chrome.closed;

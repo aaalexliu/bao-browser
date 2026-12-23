@@ -17,7 +17,6 @@ function chromeTime(ms: number): bigint {
 
 type Row = { host: string; name?: string; value?: string; expires?: number; lastUsed: number };
 
-/** A Chrome Cookies file with the columns Bao reads, plus a value column that must never reach the model. */
 async function cookieFile(profileDir: string, rows: Row[]): Promise<void> {
   await mkdir(path.join(profileDir, "Network"), { recursive: true });
   const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");

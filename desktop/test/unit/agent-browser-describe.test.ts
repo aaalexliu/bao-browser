@@ -12,7 +12,6 @@ const reply = (outcome: "halted" | "waiting" | "ready" | "recording", instructio
 const closed = (ended: "chrome" | "task-tab" | "run" | "window", instruction: string) => [replyResult({ outcome: "closed", ended, instruction })];
 const page = { url: "https://shop.example/subscriptions", title: "Manage Your Deliveries" };
 
-// The shape of a real full snapshot: each product card is a generic container whose last button is a bare "Edit".
 const list = [
   "- heading \"Your Subscriptions\" [level=1, ref=e1]",
   "- generic",
@@ -27,7 +26,6 @@ const list = [
   "    - button \"Edit\" [ref=e35]",
   "- searchbox \"Search subscriptions\" [ref=e2]",
 ].join("\n");
-// The shape of a flat interactive read.
 const flat = [
   "- searchbox \"Search subscriptions\" [ref=e2]",
   "- button \"McCabe Organic Dark Roasted Barley Tea\" [ref=e4]",
@@ -36,7 +34,6 @@ const flat = [
   "- button \"Edit\" [ref=e7]",
 ].join("\n");
 
-// The same items as named list items, with uneven numbers of controls.
 const items = [
   "- heading \"Your Subscriptions\" [level=1, ref=e1]",
   "- list",
@@ -50,7 +47,6 @@ const items = [
   "    - link \"365 by Whole Foods Market Organic Lemon Juice\" [ref=e33]",
   "- searchbox \"Search subscriptions\" [ref=e2]",
 ].join("\n");
-// List items with no name of their own, each with a leading control before its title.
 const unnamed = [
   "- list",
   "  - listitem",

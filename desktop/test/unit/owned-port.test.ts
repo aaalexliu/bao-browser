@@ -1,8 +1,3 @@
-// Parallel test files used to pick the same Chrome debugging port before
-// either Chrome had bound it. One launch then attached to the other's Chrome,
-// and closing either one closed both. Overlapping launches must each drive the
-// Chrome on their own profile.
-
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -38,7 +33,6 @@ async function profileDir(context: BrowserContext): Promise<string> {
 
 test("owned launches that overlap each drive their own Chrome", { timeout: scaledMs(90_000) }, async () => {
   const dirs = await Promise.all([0, 1, 2].map(() => mkdtemp(path.join(tmpdir(), "bao-owned-port-"))));
-  // Each launch starts before the Chrome before it has opened its port.
   const settled = await Promise.allSettled(dirs.map(async (dir, index) => {
     await delay(index * 30);
     return launchOwnedChrome({ userDataDir: dir, headless: true });

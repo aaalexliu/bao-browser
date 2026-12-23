@@ -17,7 +17,6 @@ export const BROWSER_OPTIONS = {
   },
 } as const satisfies Record<BrowserChoice, { label: string; description: string }>;
 
-/** Why some sites open in the owner's running Chrome, in plain words. */
 const BOUND_SITES_DESCRIPTION = "Google (google.com, its country sites, and youtube.com), nytimes.com, and any site your Chrome profile holds a device-bound session for open in your running Chrome, even when browser=bao or browser=copy is named, because these sites tie their sign-in to your Chrome: a copied Google sign-in signs you out everywhere, and the Times counts each copy as one more device. When Bao cannot use running Chrome, an open that named no browser opens these sites in Bao's own profile with no sign-in import, unless macOS cannot start apps; then restart the Mac. An open that named browser=bao opens that profile and imports the other sites; an open that named browser=copy opens the copy. The browser lines name both routes when both fail. Bao never copies their sign-in cookies into its profile or a copy.";
 
 export const BROWSER_CHOICE_DESCRIPTION = `Browser choice: ${BROWSER_OPTIONS.current.label} (browser=current, default) - ${BROWSER_OPTIONS.current.description} ${BROWSER_OPTIONS.bao.label} (browser=bao) - ${BROWSER_OPTIONS.bao.description} ${BROWSER_OPTIONS.copy.label} (browser=copy) - ${BROWSER_OPTIONS.copy.description} ${BOUND_SITES_DESCRIPTION}`;

@@ -11,7 +11,6 @@ import { scaledMs } from "../runtime";
 const processes = require("node:child_process") as typeof import("node:child_process");
 const fixture = readFileSync(path.join(process.cwd(), "desktop/test/fixtures/ps-chrome-owned.txt"), "utf8");
 const owned = "/tmp/bao-owned-profile";
-/** No BAO_TEST_BROWSER: the product launch. The test lane sets it in process.env. */
 const product: NodeJS.ProcessEnv = {};
 
 test("installed Mac Chrome launches as a new GUI app and waits for that instance", () => {
@@ -56,7 +55,7 @@ test("a LaunchServices marker is a stall only when that profile's Chrome is stop
     assert.equal(ownedChromeStalled(marker, profile), true);
     assert.equal(ownedChromeStalled("", profile), false, "a stopped Chrome without the marker is not this stall");
   } finally {
-    try { process.kill(child.pid!, "SIGKILL"); } catch { /* already gone */ }
+    try { process.kill(child.pid!, "SIGKILL"); } catch {}
     rmSync(profile, { recursive: true, force: true });
   }
 });
@@ -78,7 +77,7 @@ test("a stopped Chrome for the owned profile is killed", async () => {
     assert.equal(child.signalCode, "SIGKILL");
     assert.deepEqual(pidsForDataDir(profile), []);
   } finally {
-    try { process.kill(child.pid!, "SIGKILL"); } catch { /* already gone */ }
+    try { process.kill(child.pid!, "SIGKILL"); } catch {}
     rmSync(profile, { recursive: true, force: true });
   }
 });
@@ -97,8 +96,8 @@ test("killCommandToken kills only the process that carries the token", async () 
     assert.equal(other.exitCode, null);
     assert.equal(other.signalCode, null);
   } finally {
-    try { process.kill(child.pid!, "SIGKILL"); } catch { /* already gone */ }
-    try { process.kill(other.pid!, "SIGKILL"); } catch { /* already gone */ }
+    try { process.kill(child.pid!, "SIGKILL"); } catch {}
+    try { process.kill(other.pid!, "SIGKILL"); } catch {}
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -320,7 +319,6 @@ test("Bao launches only installed Google Chrome and otherwise says to install it
   const installed = (file: string) => file === ACCOUNT_CHROME_MAC || file === LINUX_CHROME;
   assert.equal(resolveNormalChrome(installed, { BAO_BROWSER: bundled }, "darwin"), ACCOUNT_CHROME_MAC);
   assert.equal(resolveNormalChrome(installed, { BAO_BROWSER: bundled }, "linux"), LINUX_CHROME);
-  // Neither the old bundled browser nor Playwright's Chromium stands in for Chrome.
   for (const platform of ["darwin", "linux"] as const) {
     assert.throws(() => resolveNormalChrome(() => false, { BAO_BROWSER: bundled }, platform), (error: unknown) =>
       error instanceof ChromeMissing && /Google Chrome/.test(error.message) && /google\.com\/chrome/.test(error.message));
@@ -524,7 +522,6 @@ test("Bao.app ships its own icon, so System Settings and the drag tile show Bao,
   assert.equal(icns.readUInt32BE(4), icns.length);
   const types: string[] = [];
   for (let at = 8; at < icns.length; at += icns.readUInt32BE(at + 4)) types.push(icns.subarray(at, at + 4).toString("latin1"));
-  // ic10 is the 1024 px image, ic07 the 128 px one Finder lists use.
   assert.ok(types.includes("ic10"), types.join(" "));
   assert.ok(types.includes("ic07"), types.join(" "));
 });

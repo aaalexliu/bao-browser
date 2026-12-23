@@ -34,7 +34,6 @@ after(async () => {
 async function assertMediaFlags(browser: Browser, legacyScreenshot = false): Promise<void> {
   const session = await browser.newBrowserCDPSession();
   try {
-    // Unlike Browser.getBrowserCommandLine, this does not need --enable-automation.
     const { processInfo } = await session.send("SystemInfo.getProcessInfo");
     const main = processInfo.find((entry) => entry.type === "browser");
     assert.ok(main);
@@ -96,7 +95,6 @@ test("idle throwaway Chrome baseline does not use page media APIs", { timeout: s
 });
 
 test("throwaway Playwright browser rejects media in implicit and explicit contexts", { timeout: scaledMs(60_000) }, async () => {
-  // Headless shell has no media support; use full Chromium to exercise denial.
   const browser = await launchTestBrowser({ headless, executablePath: pinTestBrowser(), args: ["--lang=en-US"] });
   try {
     await assertMediaFlags(browser, true);
@@ -133,7 +131,7 @@ test("manually spawned fixture Chrome rejects media", { timeout: scaledMs(60_000
     const deadline = Date.now() + scaledMs(15_000);
     let port = "";
     while (Date.now() < deadline) {
-      try { port = readFileSync(file, "utf8").split("\n")[0]!; } catch { /* Chrome has not written the port yet. */ }
+      try { port = readFileSync(file, "utf8").split("\n")[0]!; } catch {}
       if (/^\d+$/.test(port)) break;
       if (child.exitCode != null || child.signalCode != null) throw new Error("test Chrome exited before its port file");
       await new Promise((resolve) => setTimeout(resolve, 50));

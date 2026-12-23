@@ -1,8 +1,3 @@
-// A stand-in for the owner's running Chrome on the gated extension route: Chrome for Testing on a throwaway profile with
-// the unpacked Bao extension, linked to a Bao app on a throwaway home with runningChromeExtension on. The checks look through a raw CDP connection that attaches only
-// to the extension's worker and, briefly, to read a page. The owner's tab has no emulation, so its own visibility and
-// focus events are real.
-
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -24,21 +19,14 @@ export interface OwnerChrome {
   app: Awaited<ReturnType<typeof startApp>>;
   home: string;
   base: string;
-  /** The owner's own tab. */
   ownerTabId: number;
   ownerTargetId: string;
-  /** The checks' own CDP connection on the debugging port. Attaching it to a tab shows as that tab being attached. */
   probe: CdpSocket;
   strip(): Promise<Strip>;
-  /** Runs an expression in the Bao extension's service worker. */
   inWorker<T>(expression: string): Promise<T>;
-  /** Runs an expression in a page, attached only for that call. */
   inPage<T>(targetId: string, expression: string): Promise<T>;
-  /** Visibility changes and blurs the owner's page saw since it loaded. */
   ownerEvents(): Promise<string[]>;
-  /** What the owner does with his mouse: make a tab active. */
   ownerClicks(tabId: number): Promise<void>;
-  /** Target id of the first page whose URL ends with `suffix`. */
   targetOf(suffix: string): Promise<string>;
 }
 
@@ -53,7 +41,6 @@ async function evaluate<T>(cdp: CdpSocket, sessionId: string, expression: string
   return result.value;
 }
 
-/** A page is its HTML, or a handler that answers, or never answers, the request itself. */
 export async function ownerChrome(t: TestContext, pages: Record<string, string | ((response: ServerResponse) => void)> = {},
   appOptions: Partial<Parameters<typeof startApp>[0]> = {}): Promise<OwnerChrome> {
   const dirs = applyHermeticApp("owner-chrome");
@@ -72,7 +59,6 @@ export async function ownerChrome(t: TestContext, pages: Record<string, string |
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const app = await startApp({ ...appOptions, home: dirs.home, extensionHost: true, extensionConfigHome: dirs.nativeHostHome,
     extensionHostDirs: [path.join(profile, "NativeMessagingHosts")] });
-  // The extension route is gated off by default.
   app.library.updateSettings({ runningChromeExtension: true });
   let chrome: Awaited<ReturnType<typeof launchOwnedChromeEndpoint>> | undefined;
   let cdp: CdpSocket | undefined;
@@ -87,8 +73,6 @@ export async function ownerChrome(t: TestContext, pages: Record<string, string |
       rmSync(root, { recursive: true, force: true });
     }
   });
-  // On a busy Mac, Chrome lowers the priority of a hidden tab's renderer, so the folded task tab's first picture can take
-  // past Bao's 3 s budget (ALE-666). The checks are about Bao, not macOS scheduling, so this Chrome keeps every renderer at normal priority.
   chrome = await launchOwnedChromeEndpoint({ userDataDir: profile, headless: true, childHome: dirs.nativeHostHome,
     args: ["--no-startup-window", `--load-extension=${extension}`, `--disable-extensions-except=${extension}`,
       "--disable-features=DisableLoadExtensionCommandLineSwitch", "--disable-renderer-backgrounding"] });
@@ -103,7 +87,6 @@ export async function ownerChrome(t: TestContext, pages: Record<string, string |
   }
   if (!workerTarget) throw new Error("the Bao extension's worker did not start");
   const { sessionId: worker } = await probe.send<{ sessionId: string }>("Target.attachToTarget", { targetId: workerTarget, flatten: true });
-  // Headless Chrome with a debugging port can hold the extension's worker paused until a debugger lets it go.
   await probe.send("Runtime.runIfWaitingForDebugger", {}, worker);
   await app.extensionLink!.waitForHello(0, 30_000);
   const { targetId: ownerTargetId } = await probe.send<{ targetId: string }>("Target.createTarget", { url: `${base}/owner` });
@@ -139,7 +122,6 @@ export async function ownerChrome(t: TestContext, pages: Record<string, string |
   };
 }
 
-/** Polls the strip until `ready` holds, so a check waits for Chrome's own tab and group events. */
 export async function stripWhen(chrome: OwnerChrome, ready: (strip: Strip) => boolean, timeoutMs = 5000): Promise<Strip> {
   const deadline = Date.now() + scaledMs(timeoutMs);
   for (;;) {

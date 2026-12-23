@@ -1,7 +1,3 @@
-// A throwaway Google Chrome, never the daily profile. The live runner starts it because a hermetic
-// lane returns before pid matching, and a hold fixture skips that match. The folder is the path
-// mkdtemp returns. macOS realpaths /var/folders to /private/var/folders; the hold passes that twin.
-
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -21,7 +17,7 @@ function signalMatching(dir: string, signal: NodeJS.Signals): void {
   const found = spawnSync("pgrep", ["-f", dir], { encoding: "utf8" });
   for (const pid of (found.stdout || "").split(/\s+/)) {
     if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
-    try { process.kill(Number(pid), signal); } catch { /* already gone */ }
+    try { process.kill(Number(pid), signal); } catch {}
   }
 }
 
@@ -43,7 +39,7 @@ test("a denied Chrome folder still names the profile the listener opened", { tim
     try {
       const record = JSON.parse(await readFile(path.join(held, "hold.json"), "utf8")) as { holderPid?: number };
       if (record.holderPid && record.holderPid !== process.pid) process.kill(record.holderPid, "SIGTERM");
-    } catch { /* the hold already ended */ }
+    } catch {}
     signalMatching(root, "SIGKILL");
     signalMatching(chromeDataPath(root), "SIGKILL");
     child.kill("SIGKILL");

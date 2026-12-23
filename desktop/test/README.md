@@ -22,6 +22,10 @@ A timed-out test's `finally` and `t.after` never run, and nothing runs in a proc
 
 Artifacts use `BAO_ARTIFACTS_DIR`, then `BAO_ARTIFACTS`, then `out/test-artifacts/<run-id>/<test>/`. The runner drops the first two names, so a test sets them itself if needed. A leaf cannot be empty or contain a path separator or `..`. The test prints its artifact directory. Evidence errors do not replace the original test error.
 
+`runtime.ts` imports `pin-playwright-cache.ts` before `launch.ts`, because `launch.ts` loads Playwright, which reads the cache path once. Keep that order.
+
+`instacart/cert.ts` writes its X.509 certificate by hand, a fresh key each run, because Node can sign but cannot write one. It needs no `openssl` and leaves no file.
+
 ## Driving Bao in tests
 
 Use `desktop/test/helpers/fixtures.ts` for a synthetic Chrome profile (`syntheticChromeProfile`) and the app environment (`baoFixtureEnv`). Give the environment a temporary user home, Library, and profile root. Resolve `PLAYWRIGHT_BROWSERS_PATH` from the real home before setting a temporary HOME. The environment builder uses `laneChildEnv("hermetic", ...)` to pin Chromium, load the port guard, drop model keys, and keep browsers headless.
@@ -57,6 +61,8 @@ npx tsc -p tsconfig.desktop.json && node desktop/test/run-live.mjs
 Name compiled files after the runner to select them; an unknown name fails. The live runner applies the same sanitized test environment, adds `BAO_LIVE_TESTS=1`, and pins Playwright Chromium. Direct live files call `pinTestBrowser()` too.
 
 The login-import live test decrypts only cookies written by the test browser. `cookieKeys` in `runtime.ts` uses the mock keychain's fixed key on macOS and the Linux `peanuts` key elsewhere. IndexedDB copy tests disable `IdbSqliteBackingStore,IdbSqliteOnDiskRollout` because import supports the LevelDB layout, not Chromium's SQLite field trial.
+
+`remote-debugging-live.test.ts` also starts throwaway copies of the installed Google Chrome, so it needs its own opt-in: `BAO_REMOTE_DEBUGGING_LIVE=1` and `BAO_OS_HELPER=<signed BaoOSHelper.app>`, with `node --test --test-timeout=120000 --test-force-exit` on the compiled file.
 
 A Linux fixture pass does not prove macOS keychain relaunch. Product Chrome launches omit mock-keychain/password-store flags and default to headed on macOS. While `BAO_HEADED=0`, or while `BAO_TEST_BROWSER` is set and `BAO_HEADED` is not `1`, an owned launch stays headless even if the caller asked for a window, unless the process is in the live lane. A test that builds a fresh env for `bao mcp` therefore stays headless. A headed browser spawn outside that lane still fails. Tests must not remove the browser pin or use installed Chrome without an explicit authorization. Shutdown logs report browser close, child exit, and killed profile PIDs.
 

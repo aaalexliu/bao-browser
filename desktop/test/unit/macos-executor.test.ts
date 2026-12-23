@@ -18,7 +18,6 @@ function node(role: string, name: string, actions: string[] = []): AxNode {
   };
 }
 
-/** Answers each helper command from a script and writes a different picture for each `shot`. */
 class FakeHelper extends MacOsHelper {
   shots = 0;
   constructor(private readonly answers: Record<string, ((args: string[]) => AxHit) | AxHit[]>) {
@@ -53,7 +52,6 @@ async function executorWith(t: test.TestContext, helper: FakeHelper): Promise<{ 
   return { exec: new MacOsExecutor(trail, helper, BUNDLE, work), trail };
 }
 
-/** The `--bundle --role --name --path` a helper command names, so a test can see which control it reaches. */
 function targetArgs(args: string[], node: AxNode): void {
   assert.deepEqual(args.slice(1, 9), ["--bundle", node.app, "--role", node.role, "--name", node.name, "--path", JSON.stringify(node.path)]);
 }

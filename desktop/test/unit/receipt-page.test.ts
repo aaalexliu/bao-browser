@@ -8,7 +8,6 @@ import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
 
-/** A recorded run of `count` steps, two to a page. Each step has the picture `picture` names for it, by default one shared file. */
 function recorded(id: string, count: number, picture: (step: number) => string | undefined = () => "page.png") {
   return {
     id, workflowId: "agent-browser", kind: "capture" as const, pageEngine: "agent-browser" as const, status: "passed", at: 1_000, task: `Run of ${count}`,
@@ -90,7 +89,6 @@ test("an open receipt stays in place when another run changes the state", { time
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  // Reduced motion keeps the step player still, so the list's scrolling stays where the test put it.
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" });
   const statePolls = async (count: number) => {
     for (let n = 0; n < count; n++) await page.waitForResponse((response) => new URL(response.url()).pathname === "/api/state");
@@ -101,7 +99,6 @@ test("an open receipt stays in place when another run changes the state", { time
     await page.locator('[data-open-run="open"]').click();
     await page.locator("#run-receipt").waitFor();
     await statePolls(2);
-    // The pane may scroll less than 600 px; keep whatever position it takes.
     const scrolled = await page.evaluate(() => {
       document.getElementById("run-receipt")!.dataset.kept = "yes";
       document.getElementById("content")!.scrollTop = 600;
@@ -130,7 +127,6 @@ test("an open receipt stays in place when another run changes the state", { time
   }
 });
 
-/** What the player shows now, read in one pass so the parts belong to the same step. */
 async function playerNow(page: import("playwright").Page) {
   return page.evaluate(() => {
     const list = document.querySelector<HTMLElement>(".receipt-list")!;
@@ -160,7 +156,6 @@ test("the player steps through a run by itself, and the step list follows it", {
   process.env.HOME = home;
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
-  // A short window keeps the player below the fold, under what got done and the last page.
   const page = await browser.newPage({ viewport: { width: 1280, height: 440 } });
   const step = (count: string) => Number(count.split(" / ")[0]);
   const reach = (count: string) => page.waitForFunction((text) => document.querySelector("#player-count")?.textContent === text, count);
@@ -275,7 +270,6 @@ test("steps with no picture show the last picture before them, or the run's firs
     await page.goto(`http://127.0.0.1:${app.port}/fixture`);
     await page.screenshot({ path: path.join(shots, "shot-3.png") });
     copyFileSync(path.join(shots, "shot-3.png"), path.join(shots, "shot-6.png"));
-    // Steps 1, 2, 4 and 5 kept no picture.
     app.library.saveRun(recorded("gaps", 6, (n) => n === 3 || n === 6 ? `shot-${n}.png` : undefined));
     await page.goto(`http://127.0.0.1:${app.port}/`);
     await page.locator('[data-open-run="gaps"]').click();

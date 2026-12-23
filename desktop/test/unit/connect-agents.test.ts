@@ -15,7 +15,6 @@ interface Mac {
   launcher: string;
 }
 
-/** A Mac with no agents on it: an empty HOME, Applications folder and PATH, and a Bao.app whose bao-mcp is a stub. */
 async function emptyMac(t: TestContext): Promise<Mac> {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "bao-agents-")));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -29,7 +28,6 @@ async function emptyMac(t: TestContext): Promise<Mac> {
   return { home, apps, bin, launcher };
 }
 
-/** Bao's window on a fresh Library, with Connect pointed at mac. The Mac reports Device Control on, so Permissions lets the tour go on. */
 async function openApp(t: TestContext, mac: Mac): Promise<{ app: Awaited<ReturnType<typeof startApp>>; page: Page }> {
   const saved = process.env.HOME;
   process.env.HOME = mac.home;
@@ -127,7 +125,6 @@ test("Bao's window finds an agent on the login shell's PATH, which Finder does n
   const mac = await emptyMac(t);
   await writeFile(path.join(mac.bin, "claude"), "#!/bin/sh\nexit 0\n");
   await chmod(path.join(mac.bin, "claude"), 0o755);
-  // A login shell whose profile adds mac.bin to PATH, as ~/.zprofile adds /opt/homebrew/bin.
   const shell = path.join(mac.home, "login-shell");
   await writeFile(shell, `#!/bin/sh\nPATH="${mac.bin}:$PATH"\nexec /bin/sh -c "$2"\n`);
   await chmod(shell, 0o755);

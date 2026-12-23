@@ -11,7 +11,6 @@ import type { Library } from "../../src/v1/store";
 import { fakeNative, startMcp, type Block } from "../support/scripted-mcp";
 import { scaledMs } from "../runtime";
 
-/** The yardstick docs/bao.md names: o200k_base, with a special token's spelling counted as plain text. */
 const tokens = (blocks: readonly Block[]) => blocks.reduce((sum, block) =>
   sum + (block.type === "text" && block.text ? countTokens(block.text, { allowedSpecial: new Set(), disallowedSpecial: new Set() }) : 0), 0);
 

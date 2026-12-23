@@ -57,7 +57,6 @@ test("a stopped helper that times out is killed with its whole process group", a
   const root = await mkdtemp(path.join(tmpdir(), "bao-helper-spawn-"));
   try {
     const record = path.join(root, "pids");
-    // The child stays stopped like a launch LaunchServices never resumed; its own child keeps running.
     const app = await fakeHelperApp(root, `sleep 30 &\necho "$$ $!" > "${record}"\nkill -STOP $$`);
     const started = Date.now();
     const pending = new MacOsHelper(app).exec(["debug-allow", "--pid", "1", "--press"], 6_000);

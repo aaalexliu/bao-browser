@@ -93,7 +93,6 @@ test("a drag that starts on the Accessibility guide's text, away from Bao's icon
       path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
     const app = path.join(root, "Bao.app");
-    // x=40 is on Bao's icon; x=400 is on the card's Bao row, far right of the icon.
     const out = execFileSync(bin, ["drag", app], { encoding: "utf8", timeout: scaledMs(20_000) });
     assert.equal(out, `icon ${app}\ntext ${app}\nfiles none\n`);
   } finally {
@@ -114,12 +113,10 @@ test("the guide card sits in System Settings' right pane along its bottom, clear
       const [cx, cy, cw, ch] = execFileSync(bin, ["place", String(x), String(y), String(w), String(h)], { encoding: "utf8" }).trim().split(" ").map(Number);
       return { left: cx!, bottom: cy!, right: cx! + cw!, top: cy! + ch! };
     };
-    // Settings on macOS 27.2 in a 1440x900 VM: 740 x 624 at x 350, its sidebar ending at x 582 (ALE-552).
     const card = place(350, 187, 740, 624);
     assert.ok(card.left >= 582 && card.right <= 1090, `the card leaves the right pane: ${JSON.stringify(card)}`);
     assert.ok(card.bottom >= 187 && card.bottom <= 187 + 20, `the card is not along Settings' bottom: ${JSON.stringify(card)}`);
     assert.ok(card.right - card.left >= 440, `the card is narrower than the list: ${JSON.stringify(card)}`);
-    // A window too narrow for a side-by-side pane still gets the card inside it.
     const narrow = place(100, 100, 500, 400);
     assert.ok(narrow.left >= 100 && narrow.right <= 600 && narrow.right - narrow.left >= 440, JSON.stringify(narrow));
   } finally {
@@ -137,11 +134,9 @@ test("Allow on Device Control and Data Access opens only its Settings pane, with
       path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
     const asked = execFileSync(bin, ["allow"], { encoding: "utf8", timeout: scaledMs(20_000) }).trim().split("\n");
-    // macOS's own prompt would open beside the pane, and the pane would cover it.
     assert.equal(asked.includes("prompt"), false, `Allow asked macOS for its prompt: ${asked.join(", ")}`);
     const opened = asked.filter((line) => line.startsWith("open "));
     assert.deepEqual(opened, ["open x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]);
-    // A grant check is what puts Bao in the pane's list, so it comes before the pane opens.
     assert.ok(asked.indexOf("check") >= 0 && asked.indexOf("check") < asked.indexOf(opened[0]!), asked.join(", "));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -161,7 +156,6 @@ test("a second permission window open brings the first one forward instead of op
     "-framework", "Foundation", "-framework", "AppKit", "-framework", "ApplicationServices",
     path.join(MACOS, "bao-permissions-test.m"), "-o", bin,
   ], { stdio: "inherit", timeout: scaledMs(60_000) });
-  // TMPDIR moves the window's lock file into this test's folder, away from a real Bao window.
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, TMPDIR: `${root}/` };
   const lock = path.join(root, "dev.bao.permissions.lock");
   const start = (): { child: ChildProcess; output: () => string } => {
@@ -195,7 +189,6 @@ test("a second permission window open brings the first one forward instead of op
   assert.equal(third.output(), "");
 });
 
-/** Env for a launcher child: a temp HOME, no node on PATH, and this test's Node named in BAO_NODE. */
 function launcherEnv(user: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: user, PATH: "/usr/bin:/bin", BAO_NODE: process.execPath };
   for (const key of Object.keys(env)) {
@@ -219,7 +212,6 @@ test("bao-mcp becomes node cli.js mcp inside the bundle, with the app's helper",
     assert.equal(missing.stdout, "");
     assert.equal(missing.stderr, `bao-mcp: ${cli} is missing. Install Bao again.\n`);
 
-    // A stand-in server: one JSON line about how it was started, then stdin echoed back.
     mkdirSync(path.dirname(cli), { recursive: true });
     writeFileSync(cli, [
       "const seen = { argv: process.argv.slice(1), cwd: process.cwd(), helper: process.env.BAO_OS_HELPER };",
@@ -246,11 +238,9 @@ test("bao-mcp becomes node cli.js mcp inside the bundle, with the app's helper",
 test("bao-mcp built into a Bao.app answers MCP from the app's library, not the agent's directory", { skip: launcherSkip() }, () => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-mcp-app-")));
   try {
-    // The staged layout: Contents/Resources/bao/src is the compiled desktop/src.
     const app = path.join(root, "Bao.app");
     mkdirSync(path.join(app, "Contents/Resources"), { recursive: true });
     symlinkSync(path.join(process.cwd(), "desktop/dist/desktop"), path.join(app, "Contents/Resources/bao"));
-    // The build script runs node itself. The launcher it proves gets PATH without node.
     const env = { ...launcherEnv(root), PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` };
     const out = execFileSync("bash", [path.join(MACOS, "build-mcp-launcher.sh"), app], { cwd: root, env, encoding: "utf8", timeout: scaledMs(90_000) });
     assert.match(out, /^MCP_LAUNCHER ok .*Bao\.app\/Contents\/MacOS\/bao-mcp initialize \d+ ms, \d+ tools\n$/);

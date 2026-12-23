@@ -35,7 +35,6 @@ test("the footer shows Update only for a checked release, a refusal shows as a n
     await page.route("**/api/update", (route) => {
       posts.push(route.request().method());
       if (answer === "unreachable") return route.abort();
-      // The server starts the swap and reports it in its state, as Updater.install does.
       if (answer.status === 200) ready = { version: "0.3.8", phase: "installing" };
       return route.fulfill(answer);
     });
@@ -91,8 +90,8 @@ test("the footer shows Update only for a checked release, a refusal shows as a n
     assert.equal(await note.innerText(), "", "the note clears once the update starts");
     assert.equal(await pill.getAttribute("aria-disabled"), "true");
     assert.equal(await page.evaluate(() => document.activeElement?.id), "update-app", "focus stays on the pill while it updates");
-    await pill.click({ force: true }); // Playwright will not click an aria-disabled button on its own
-    await page.waitForTimeout(300); // room for a POST that should not come
+    await pill.click({ force: true });
+    await page.waitForTimeout(300);
     assert.deepEqual(posts, ["POST", "POST", "POST"], "a click while updating sends nothing");
     assert.deepEqual(dialogs, [], "no click opens a dialog");
 

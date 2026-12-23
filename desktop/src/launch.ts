@@ -1,9 +1,3 @@
-// Launch an owned browser. Never port 9222, never the daily profile.
-// Login import, the Bao profile, and computer-use start the installed Google
-// Chrome and attach over a private debugging port. Both test lanes set
-// BAO_TEST_BROWSER, and then every launch starts that browser with a mock
-// keychain and camera and microphone denied in Chrome.
-
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -17,7 +11,6 @@ import { deleteCookieRows } from "./profiles/bound-sign-in";
 import { TEST_MEDIA_ARGS } from "./test-media-args.js";
 
 export const ACCOUNT_CHROME_MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-/** The real binary. A PATH wrapper in this environment injects --no-sandbox and port 9222. */
 export const LINUX_CHROME = "/opt/google/chrome/chrome";
 
 const BANNED_ACCOUNT_ARGS = [
@@ -35,19 +28,8 @@ export const OWNED_CHROME_ARGS = [
   "--disable-sync",
 ];
 
-/**
- * For the pass-through Chromes the agent drives. macOS runs a renderer that shows no visible tab at background priority, and on
- * a busy Mac that starves the agent's background tab: single CDP calls took over a second, and up to 20 s (ALE-664).
- */
 export const AGENT_CHROME_ARGS = ["--disable-renderer-backgrounding"];
 
-/**
- * Readies a stopped profile so Chrome keeps its session cookies (cookies with no expiry), and returns the switch to start
- * Chrome with. Chrome keeps them only when it restores the last session. It ignores an edited `session.restore_on_startup`,
- * because Secure Preferences signs that preference, so Bao passes `--restore-last-session` instead. Chrome ignores that
- * switch for a profile with no Preferences file, so this writes an empty one. Delete saved tabs with discardRestoredTabs
- * first unless the launch means to restore them: the switch then restores cookies and session storage, and no pages.
- */
 export function keepSessionCookies(userDataDir: string): string[] {
   const dir = path.join(userDataDir, "Default");
   mkdirSync(dir, { recursive: true });
@@ -56,7 +38,6 @@ export function keepSessionCookies(userDataDir: string): string[] {
   return ["--restore-last-session"];
 }
 
-/** Drop saved tabs, so restoring the last session brings back only cookies and session storage. */
 export function discardRestoredTabs(userDataDir: string): void {
   const base = path.join(userDataDir, "Default");
   for (const name of ["Current Session", "Current Tabs", "Last Session", "Last Tabs"]) {
@@ -65,28 +46,18 @@ export function discardRestoredTabs(userDataDir: string): void {
   rmSync(path.join(base, "Sessions"), { recursive: true, force: true });
 }
 
-/**
- * Linux CI cannot start the sandbox. macOS can, and a desktop Linux session can.
- * BAO_CHROME_NO_SANDBOX=1 opts in on Linux only. It never applies on macOS.
- */
 export function needsLinuxNoSandbox(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean {
   if (platform === "darwin") return false;
   if (env.BAO_CHROME_NO_SANDBOX === "1") return true;
   return env.CI === "1" || env.CI === "true";
 }
 
-/** Headed on a Mac unless asked otherwise. Linux stays headless until BAO_HEADED=1. */
 export function productHeadless(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean {
   if (env.BAO_HEADED === "1") return false;
   if (env.BAO_HEADED === "0") return true;
   return platform !== "darwin";
 }
 
-/**
- * A test outside the live lane stays headless even when the caller asked for a window.
- * A pinned test browser counts as a test, so a child given a fresh env without
- * BAO_HEADED=0 stays headless too. BAO_HEADED=1 still asks for a window.
- */
 export function ownedHeadless(requested: boolean | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
   const live = env.BAO_LANE === "live" || env.BAO_LIVE_TESTS === "1";
   if (!live && env.BAO_HEADED === "0") return true;
@@ -96,23 +67,10 @@ export function ownedHeadless(requested: boolean | undefined, env: NodeJS.Proces
 
 const MOCK_KEYCHAIN_ARGS = ["--use-mock-keychain", "--password-store=basic"];
 
-/**
- * The test browser. desktop/test/run-v1.mjs and desktop/test/run-live.mjs set
- * BAO_TEST_BROWSER to Playwright's Chromium, and pinTestBrowser sets it for
- * the browser evals. While it is set, every launch starts that binary with a
- * mock keychain, so a test never opens the user's Chrome or the login
- * keychain. Test media denial also keeps camera and microphone access inside
- * Chrome. Product launches never set it.
- */
 export function testLaneBrowser(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env.BAO_TEST_BROWSER?.trim() || undefined;
 }
 
-/**
- * Test and tooling launches only. Returns BAO_TEST_BROWSER, and sets it to
- * Playwright's Chromium when it is unset, so later launches in this process
- * and children that inherit the env use the test lane described above.
- */
 export function pinTestBrowser(
   env: NodeJS.ProcessEnv = process.env,
   playwrightPath: () => string = () => chromium.executablePath(),
@@ -122,13 +80,12 @@ export function pinTestBrowser(
   let exe = "";
   try {
     exe = playwrightPath();
-  } catch { /* Playwright has not downloaded a browser. */ }
+  } catch {}
   if (!exe || !chromeExecutable(exe)) throw new Error("Playwright Chromium is missing. Run: npx playwright install chromium");
   env.BAO_TEST_BROWSER = exe;
   return exe;
 }
 
-/** Refuses a test browser at a standard installed Google Chrome path, even through a link. */
 function checkedTestBrowser(pinned: string): string {
   if (isInstalledChrome(pinned)) throw new Error(`BAO_TEST_BROWSER is the installed Google Chrome: ${pinned}`);
   if (!chromeExecutable(pinned)) throw new Error(`BAO_TEST_BROWSER is not an executable file: ${pinned}`);
@@ -140,24 +97,18 @@ function isInstalledChrome(file: string): boolean {
   let real = given;
   try {
     real = realpathSync(file);
-  } catch { /* a missing file fails the executable check */ }
+  } catch {}
   return [ACCOUNT_CHROME_MAC, LINUX_CHROME].some((chrome) => chrome === given || chrome === real);
 }
 
-/** The mock keychain flags in the test lane. Empty for every product launch. */
 export function testLaneKeychainArgs(env: NodeJS.ProcessEnv = process.env): string[] {
   return testLaneBrowser(env) ? [...MOCK_KEYCHAIN_ARGS] : [];
 }
 
-/** Tests and evals deny media prompts and use synthetic capture devices. */
 export function testLaneMediaArgs(env: NodeJS.ProcessEnv = process.env): string[] {
   return testLaneBrowser(env) ? [...TEST_MEDIA_ARGS] : [];
 }
 
-/**
- * Owned Chrome only. Account Chrome never receives the sandbox opt-in.
- * Caller arguments never carry a keychain flag. Tests and the lasting Bao profile opt in.
- */
 export function ownedChromeLaunchArgs(extra: string[] = [], env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, keychain?: "mock"): string[] {
   const mac = platform === "darwin" ? ["--force-renderer-accessibility"] : [];
   const sandbox = needsLinuxNoSandbox(env, platform) ? ["--no-sandbox", "--disable-dev-shm-usage"] : [];
@@ -176,7 +127,6 @@ export function ownedChromeLaunchArgs(extra: string[] = [], env: NodeJS.ProcessE
   return [...OWNED_CHROME_ARGS, ...mac, ...sandbox, ...cleaned, ...(keychain === "mock" ? MOCK_KEYCHAIN_ARGS : testLaneKeychainArgs(env)), ...testLaneMediaArgs(env)];
 }
 
-/** macOS Accessibility only sees the page when the renderer publishes it. */
 function ownedLaunchArgs(extra: string[] | undefined, append: string[] | undefined, keychain?: "mock"): string[] {
   return ownedChromeLaunchArgs([...(extra ?? []), ...(append ?? [])], process.env, process.platform, keychain);
 }
@@ -210,7 +160,6 @@ const DAILY_DIR = [
   "/Google/Chrome/User Data",
 ];
 
-/** Bao runs every task in the person's Google Chrome, so a Mac without it gets this and nothing else. */
 export class ChromeMissing extends Error {
   constructor() {
     super("Bao needs Google Chrome. Install it from https://www.google.com/chrome, then try again.");
@@ -218,10 +167,6 @@ export class ChromeMissing extends Error {
   }
 }
 
-/**
- * The test lane's browser when BAO_TEST_BROWSER is set, otherwise installed
- * Google Chrome. Never a PATH lookup: wrappers can add automation flags.
- */
 export function resolveNormalChrome(
   exists: (file: string) => boolean = existsSync,
   env: NodeJS.ProcessEnv = process.env,
@@ -234,7 +179,6 @@ export function resolveNormalChrome(
   throw new ChromeMissing();
 }
 
-/** Flags for a normal Chrome window. No automation switch and no Playwright defaults. */
 export function accountLaunchArgs(port: number): string[] {
   if (!Number.isInteger(port) || port < 1 || port > 65535 || port === 9222) throw new Error("Chrome needs a nonzero debugging port other than 9222.");
   const args = [
@@ -250,7 +194,6 @@ export function accountLaunchArgs(port: number): string[] {
   return args;
 }
 
-/** Port zero makes headed Chrome set navigator.webdriver. Pick a nonzero port instead. */
 async function ownedDebugPort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -263,7 +206,6 @@ async function ownedDebugPort(): Promise<number> {
   return address.port === 9222 ? ownedDebugPort() : address.port;
 }
 
-/** Bao's message when LaunchServices cannot start the app. `open -W` prints `Unable to block on application` and exits 0; Bao does not show that line. */
 export const LAUNCH_SERVICES_RESTART = "macOS LaunchServices cannot start Google Chrome. Restart the Mac, then try again.";
 
 export function launchServicesStalled(text: string): boolean {
@@ -283,27 +225,24 @@ export function ownedChromeStalled(output: string, userDataDir: string): boolean
   catch { return false; }
 }
 
-/** SIGKILL a stopped launch. SIGTERM stays queued until something continues the process. */
 export function killStalledProfile(userDataDir: string): void {
   let pids: number[] = [];
   try { pids = pidsForDataDir(userDataDir); } catch { return; }
   for (const pid of pids) {
-    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+    try { process.kill(pid, "SIGKILL"); } catch {}
   }
 }
 
-/** Kill only a process whose command line contains this exact token. */
 export function killCommandToken(token: string): void {
   if (token.length < 12) return;
   let rows: ProcessRow[] = [];
   try { rows = processesNaming(token); } catch { return; }
   for (const row of rows) {
     if (!row.command.includes(token)) continue;
-    try { process.kill(row.pid, "SIGKILL"); } catch { /* already gone */ }
+    try { process.kill(row.pid, "SIGKILL"); } catch {}
   }
 }
 
-/** LaunchServices gives Chrome the GUI login session, its Dock tile, and -g so it stays in the background. -W tracks the new instance. A direct spawn loses those. */
 export function guiChromeLaunchArgs(
   exe: string, args: string[], stderrFile: string, childHome: string, background: boolean,
   env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform,
@@ -336,7 +275,7 @@ export function stopOwnedChrome(owner: OwnedChromeProcess): void {
   if (!ownedChromeRunning(owner)) return;
   switch (owner.kind) {
     case "gui":
-      try { process.kill(owner.pid, "SIGTERM"); } catch { /* already gone */ }
+      try { process.kill(owner.pid, "SIGTERM"); } catch {}
       break;
     case "direct":
       owner.child.kill("SIGTERM");
@@ -344,10 +283,6 @@ export function stopOwnedChrome(owner: OwnedChromeProcess): void {
   }
 }
 
-/**
- * A direct Chrome that exits, or that does not bind 127.0.0.1, is started again
- * on a new port. The macOS open launcher is not: a retry there can leave a second window.
- */
 function retryDirectStartup(message: string): boolean {
   return /Chrome exited before it opened a debugging port|Chrome could not start its debugging server|Chrome did not bind 127\.0\.0\.1:/.test(message);
 }
@@ -368,7 +303,6 @@ async function spawnOwnedChrome(exe: string, args: (port: number) => string[], u
   throw last!;
 }
 
-/** Trust this launch's stderr endpoint, not whichever listener won the port. */
 async function startOwnedChrome(exe: string, args: (port: number) => string[], userDataDir: string, childHome?: string, detached = false, background = false): Promise<{ owner: OwnedChromeProcess; port: number }> {
   const port = await ownedDebugPort();
   const stderrFile = path.join(userDataDir, ".bao-chrome-startup.stderr");
@@ -386,7 +320,6 @@ async function startOwnedChrome(exe: string, args: (port: number) => string[], u
   let spawnError: Error | undefined;
   child.on("error", (error) => { spawnError = error; });
   const readEndpoint = (text: string) => {
-    // Chromium tries 127.0.0.1, then [::1]. A taken IPv4 port still prints a listening line, on ::1, and the process stays up.
     const match = text.match(/DevTools listening on ws:\/\/(.+?):(\d+)(\/devtools\/browser\/[\w-]+)\r?\n/);
     if (match) {
       const host = match[1]!;
@@ -470,7 +403,6 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Startup page Chrome opens when it has no tabs to restore. */
 export function startupUrl(url: string): boolean {
   return url === "about:blank"
     || url === ""
@@ -478,10 +410,6 @@ export function startupUrl(url: string): boolean {
     || url.startsWith("chrome://newtab");
 }
 
-/**
- * One blank tab whose blank navigation has committed. Saved tabs are already
- * gone, so this replaces the new-tab page before the caller navigates.
- */
 async function parkOnBlank(context: BrowserContext): Promise<void> {
   const appear = Date.now() + 5000;
   while (context.pages().every((page) => page.isClosed()) && Date.now() < appear) await delay(50);
@@ -537,12 +465,6 @@ function bindPlaywrightOwned(
   context.close = close;
 }
 
-/**
- * Account browser: the user's Chrome, our profile, then a CDP attach.
- * Headless and headed both go through launchOwnedChrome. noDefaults skips
- * focus and media emulation. Runtime.enable happens when a page is driven,
- * not as a launch flag.
- */
 export async function launchAccountChrome(opts: {
   userDataDir: string;
   headless?: boolean;
@@ -583,26 +505,14 @@ interface OwnedChromeProcessOptions {
   args?: string[];
   appendArgs?: string[] | undefined;
   executablePath?: string;
-  /**
-   * Chrome starts behind the owner's apps. "none" opens no window, "window" one blank window, and "restore" the saved windows.
-   * A window Chrome opens for itself at launch takes the front even under -g; restored windows do not. So for "window" Bao
-   * opens the window itself, in the background.
-   */
   background?: "none" | "window" | "restore";
-  /** Sites the source Chrome profile holds device-bound sessions for. Their cookies go before Chrome starts. */
   boundSites?: readonly string[];
 }
 
-/**
- * Readies a Bao-owned profile while its Chrome is stopped. It is never the daily profile, and it holds no Google sign-in, no Times
- * cookie, and no cookie of a site in `boundSites`: a copied Google session signs the owner out, and the Times counts another device.
- * Returns the switches that keep its session cookies. Throws when it cannot remove those cookies, so Chrome does not start with them.
- */
 function prepareOwnedProfile(userDataDir: string, preserveRestoredTabs = false, boundSites: readonly string[] = []): string[] {
   assertNotDailyChrome(userDataDir);
   mkdirSync(userDataDir, { recursive: true });
   if (!preserveRestoredTabs) discardRestoredTabs(userDataDir);
-  // A copy brings its own Preferences, so it needs only the switch.
   const keep = preserveRestoredTabs ? ["--restore-last-session"] : keepSessionCookies(userDataDir);
   try { deleteCookieRows(path.join(userDataDir, "Default"), { sites: boundSites }); }
   catch (error) {
@@ -633,7 +543,6 @@ type OwnedEndpointState =
   | { phase: "closing"; completion: Promise<void> }
   | { phase: "settled"; completion: Promise<void> };
 
-/** Own the process and browser endpoint without attaching to page renderers. */
 export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions & { detached?: boolean | undefined }): Promise<{
   portFile: string;
   pid: number | undefined;
@@ -657,13 +566,12 @@ export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions 
       const openPages = pages.size;
       let browserClose: ShutdownTrace["browserClose"] = "skipped";
       try {
-        // Inside the try, so nothing before Browser.close can skip it and leave Chrome open.
         if (ownedChromeRunning(owner)) for (const pid of listedPids(opts.userDataDir) ?? []) ownedPids.add(pid);
         if (retained && !cdp?.isOpen && ownedChromeRunning(owner)) {
           try {
             const endpoint = await readDevToolsActivePort(portFile);
             cdp = await connectCdp(endpoint.port, endpoint.browserPath, { timeoutMs: 3000 });
-          } catch { /* Fall back to stopping the owned process. */ }
+          } catch {}
         }
         if (cdp?.isOpen) {
           try {
@@ -709,7 +617,6 @@ export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions 
     cdp.on("Target.targetDestroyed", undefined, ({ targetId }) => {
       if (pages.delete(String(targetId)) && pages.size === 0) onClosed();
     });
-    // Discovery reports existing and future targets without attaching to them.
     await cdp.send("Target.setDiscoverTargets", { discover: true });
     if (opts.background === "window") await cdp.send("Target.createTarget", { url: "about:blank", newWindow: true, background: true });
     if (state.phase !== "starting" || !ownedChromeRunning(owner)) throw new Error("Chrome closed during startup");
@@ -740,11 +647,6 @@ export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions 
   }
 }
 
-/**
- * Playwright 1.64+ sends Inspector.enable to each page while it connects. Chrome answers Inspector.targetCrashed for a
- * restored tab that has not loaded yet, because it has no renderer, and Playwright then drops that page for good. Chrome
- * loads background tabs after the visible one, so this waits, up to `timeoutMs`, until each restored tab answers a command.
- */
 async function waitForRestoredTabs(userDataDir: string, timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   const endpoint = await readDevToolsActivePort(path.join(userDataDir, "DevToolsActivePort"));
@@ -759,21 +661,12 @@ async function waitForRestoredTabs(userDataDir: string, timeoutMs = 15_000): Pro
     await Promise.all(pages.map(async ({ targetId }) => {
       const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
       try { await cdp.send("Page.getFrameTree", {}, sessionId, Math.max(1, deadline - Date.now())); }
-      catch { /* Playwright drops a tab that is still unloaded; the rest still open. */ }
+      catch {}
       finally { await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); }
     }));
   } finally { cdp.close(); }
 }
 
-/**
- * Owned launches start the real Chrome binary and attach over a private
- * CDP port. Playwright's launchPersistentContext puts on --no-sandbox, a
- * debugging pipe, and a pile of --disable-* switches, and that launch reports
- * navigator.webdriver true. A normal process with only a debugging port keeps
- * webdriver false after connectOverCDP, including after Runtime.evaluate.
- * noDefaults skips viewport and media emulation. connectOverCDP waits for every restored tab to answer Page.enable, so restored
- * background tabs keep normal priority.
- */
 export async function launchOwnedChrome(opts: OwnedChromeProcessOptions & { deviceScaleFactor?: number }): Promise<BrowserContext> {
   const { owner, port } = await spawnNormalChrome(opts.preserveRestoredTabs
     ? { ...opts, appendArgs: [...(opts.appendArgs ?? []), ...AGENT_CHROME_ARGS] }
@@ -806,7 +699,6 @@ export async function launchOwnedChrome(opts: OwnedChromeProcessOptions & { devi
   }
 }
 
-/** Chrome can drop the connection before it answers Browser.close, and Playwright then never settles the call. */
 async function requestBrowserClose(browser: Browser): Promise<boolean> {
   const disconnected = new Promise<void>((resolve) => browser.once("disconnected", () => resolve()));
   try {
@@ -856,7 +748,6 @@ async function releaseProfileProcesses(owner: OwnedChromeProcess, browserCloseSe
     if (ownedChromeRunning(owner)) for (const row of rows) ownedPids.add(row.pid);
     return rows.filter((row) => ownedPids.has(row.pid) || orphanedHelper(row)).map((row) => row.pid);
   };
-  // Each wait lasts until the whole profile has exited: helpers can still be saving after the browser is gone.
   const deadline = Date.now() + (browserCloseSent ? 4000 : 0);
   while (Date.now() < deadline && remaining().length) await delay(50);
   if (ownedChromeRunning(owner)) {
@@ -867,7 +758,6 @@ async function releaseProfileProcesses(owner: OwnedChromeProcess, browserCloseSe
   while (Date.now() < killAt && remaining().length) await delay(50);
   const killedPids: number[] = [];
   const killed = new Set<number>();
-  // A fixed wait rejects a close whose child has not exited yet.
   const killRemaining = (): void => {
     for (const pid of remaining()) {
       if (killed.has(pid)) continue;
@@ -915,8 +805,6 @@ export async function closeRetainedChrome(userDataDir: string): Promise<void> {
       try { process.kill(pid, "SIGTERM"); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
     }
-    // Reclaim runs before a launch, not inside MCP shutdown's budget, so it can wait longer than close's 4 s. On a busy
-    // Mac, Chrome's shutdown took over 4 s while macOS starved its background-priority threads.
     const deadline = Date.now() + 15_000;
     while (remaining().length && Date.now() < deadline) await delay(50);
     if (ownedChromeBrowserCommand(exe, userDataDir, pid)) {
@@ -954,9 +842,6 @@ export function assertChromeProfileAvailable(userDataDir: string): void {
   if (pidsForDataDir(userDataDir).length) throw new Error(`Chrome profile already open: ${userDataDir}`);
 }
 
-/**
- * Only tests and launches that request a mock keychain may carry its flags.
- */
 export function assessOwnedCommand(cmd: string, userDataDir: string, env: NodeJS.ProcessEnv = process.env, keychain?: "mock"): OwnedVerdict {
   if (/--remote-debugging-port(?:=|\s+)0(?:\s|$)/.test(cmd)) {
     return { ok: false, reason: "Chrome was started with remote-debugging-port 0, which sets navigator.webdriver." };
@@ -1002,7 +887,6 @@ function defaultPs(pid: number): string {
   return execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
 }
 
-/** Chrome processes whose --user-data-dir is this profile. */
 function profileProcesses(userDataDir: string): ProcessRow[] {
   const resolved = path.resolve(userDataDir);
   return processesNaming(userDataDir).filter((row) => {
@@ -1016,15 +900,10 @@ export function pidsForDataDir(userDataDir: string): number[] {
   return profileProcesses(userDataDir).map((row) => row.pid);
 }
 
-/**
- * A helper whose browser has exited: launchd adopts it. A browser can start a helper after shutdown last listed its
- * processes, so shutdown counts these as its own. A live browser's helpers, a replacement's included, have it as parent.
- */
 function orphanedHelper(row: ProcessRow): boolean {
   return row.ppid === 1 && /(?:^|\s)--type=/.test(row.command);
 }
 
-/** profileProcesses, or undefined when the process list cannot be read, so shutdown can fall back to the pids it already knows. */
 function listedProcesses(userDataDir: string): ProcessRow[] | undefined {
   try { return profileProcesses(userDataDir); }
   catch (error) {
@@ -1042,10 +921,6 @@ function alive(pid: number): boolean {
   catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; }
 }
 
-/**
- * Processes whose command line contains this text. pgrep returns only the matching pids, and ps reads just those,
- * so a machine with a large process list never fills a pipe buffer.
- */
 export function processesNaming(text: string): ProcessRow[] {
   const found = spawnSync("pgrep", ["-f", "--", text.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&")], { encoding: "utf8" });
   if (found.error) throw found.error;
@@ -1093,7 +968,7 @@ function findChromeCmdline(userDataDir: string): string {
     try {
       const cmd = readProcCmdline(Number(pid));
       if (cmd.includes(userDataDir) && /chrome|chromium/i.test(cmd)) return cmd;
-    } catch { /* process exited or is not readable */ }
+    } catch {}
   }
   throw new Error(`No browser process was launched with user-data-dir ${userDataDir}.`);
 }

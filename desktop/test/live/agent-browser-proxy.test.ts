@@ -45,12 +45,10 @@ function mcp(env: NodeJS.ProcessEnv) {
     child.stdin.write(frameRpc({ jsonrpc: "2.0", id, method, params }, "json"));
   });
   const exited = new Promise<void>((resolve, reject) => child.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`MCP exited ${code}: ${stderr}`))));
-  // Like an agent, the client sends back the run id from its latest agent_browser result.
   let run: string | undefined;
   return {
     request,
     async call(command: string, args: string[] = []) {
-      // These tests drive a fresh Chrome copy. An open that names no browser would try the owner's running Chrome first.
       const browser = command === "open" ? { browser: "copy" } : {};
       const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...browser, ...(run ? { run_id: run } : {}) } });
       const named = result.content.map((block) => /^Run (\S+)(?: · \w+)?$/.exec(block.text)?.[1]).find(Boolean);
@@ -82,7 +80,6 @@ async function currentCopy(home: string) {
   return path.join(root, entries[0]!);
 }
 
-/** A text result reads: the step sentence, the Run line, the native output blocks, then Bao's notices, such as the Browser line. */
 function blocks(result: Result, native: number) {
   const [sentence, run, ...rest] = result.content.map((item) => item.text);
   return { sentence: sentence!, run: run!, native: rest.slice(0, native), notices: rest.slice(native) };
@@ -99,20 +96,14 @@ function envFor(root: string, sourceRoot: string): NodeJS.ProcessEnv {
 
 type Command = [string, string[], RegExp?];
 
-/**
- * Runs `commands` through Bao's MCP and through raw native agent-browser on its own Chrome copy, and checks that each reply
- * carries the native output unchanged. The commands scroll, so the session stays capture-only.
- */
 async function parity(commandsFor: (url: string, root: string) => Command[], artifact: string) {
   const root = await mkdtemp(path.join(tmpdir(), "bao-proxy-parity-"));
   const sourceRoot = await source(root);
   const env = envFor(root, sourceRoot);
   const home = env.BAO_HOME!;
   const rawHome = path.join(root, "raw-home");
-  // agent-browser starts its own Chrome with this switch. Without it, Chromium 159 hides this window's page behind Bao's and drops its input.
   const rawChrome = await openCopiedChrome({ sourceRoot, directory: "Default", home: rawHome, appendArgs: ["--disable-backgrounding-occluded-windows"] });
   const rawEndpoint = await readDevToolsActivePort(rawChrome.target.portFile);
-  // Keep the native Unix socket below macOS's 103-byte path limit in deep worktrees.
   const nativeState = await mkdtemp(path.join(tmpdir(), "ab-"));
   const config = path.join(nativeState, "config.json");
   await writeFile(config, "{}");
@@ -152,7 +143,6 @@ async function parity(commandsFor: (url: string, root: string) => Command[], art
       }
       const expected = await native(command, args);
       const output = [expected.stdout, expected.stderr].filter(Boolean);
-      // An open adds the native tab list after its own output.
       const { sentence, run, native: content, notices } = blocks(actual, output.length + (command === "open" ? 1 : 0));
       assert.match(sentence, leads[command]!, `${command} starts with its step sentence`);
       assert.match(run, /^Run run-/, `${command} names its run after the sentence`);
@@ -214,7 +204,6 @@ test("Bao MCP and raw native agent-browser return the same output for the same l
   ["open", [url]], ["close", []],
 ], "parity.json"));
 
-// ALE-460 (https://linear.app/aaalexliu/issue/ALE-460): tab new hangs on a copy or Bao-profile session.
 test("Bao MCP and raw native agent-browser return the same output across a new tab", { skip: !binary || installed, timeout: scaledMs(180_000),
   todo: "ALE-460: tab new hangs on a copy or Bao-profile session" }, () => parity((url) => [
   ["open", [url]], ["scroll", ["down", "100"]],

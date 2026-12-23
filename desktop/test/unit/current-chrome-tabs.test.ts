@@ -1,8 +1,3 @@
-// The owner's Chrome lists its own surfaces next to tabs: the Gemini in Chrome panel (glic) and side panels. A real tab on
-// that panel's URL is still a tab. A fake Chrome endpoint exposes them next to Bao's task tab and the owner's tab, and a fake
-// native daemon behaves like agent-browser over --cdp: should_track_target lists page and webview targets and skips
-// chrome://, chrome-extension://, and devtools://, and without --pin-tab it can make a new target current on its own.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import childProcess from "node:child_process";
@@ -64,28 +59,16 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
     { targetId: "search", type: "page", url: "https://www.google.com/search?q=pizza", title: "Search side panel", inWindow: false },
   ];
   const daemon = { active: "", pinned: false, cdp: "", holdClosedInChrome: false, tabIds: new Map<string, string>(), commands: [] as { command: string; args: string[]; on: string }[],
-    /** Runs before every command, so a test can place a tab on one list and not the next. */
     observe: undefined as ((command: string, args: string[]) => void) | undefined,
-    /** Runs before a command, like the native daemon adopting a target it discovered. Cleared after one command. */
     before: undefined as ((command: string, args: string[]) => void) | undefined,
-    /** Runs when a click lands, like a link that opens a new tab. */
     clicked: undefined as (() => void) | undefined,
-    /** Runs when a press lands, like a key that opens a new tab. */
     pressed: undefined as (() => void) | undefined,
     windowCheck: undefined as ((targetId: string) => void) | undefined,
-    /** Runs as a command's reply is sent, after that list was built and before the next command. */
     after: undefined as ((command: string, args: string[]) => void) | undefined,
-    /** Replaces the next native reply, then clears. A handback line uses this. */
     forced: undefined as string | undefined,
-    /** Exit code of the next command that has no tab-specific reply. */
     exit: 0,
-    /** Targets Chrome lists that this daemon has not numbered yet. */
     untracked: new Set<string>(),
-    /** Runs before Chrome answers a call on the shared connection. */
     chromeCall: undefined as ((method: string) => Promise<void> | void) | undefined };
-  // agent-browser's should_track_target lists page and webview targets, and skips chrome://, chrome-extension://, and devtools://.
-  // It numbers them in the order it sees them. Before each command it takes in the targets Chrome reported since; without --pin-tab
-  // it makes each new one current. A pinned daemon whose bound tab is gone marks no tab active (tab_gone).
   const internal = /^(?:chrome-extension|chrome|devtools):/u;
   const tracked = () => targets.filter(target => ["page", "webview"].includes(target.type) && !internal.test(target.url));
   const drain = () => {
@@ -134,8 +117,6 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
       return this.send(method, params, sessionId);
     },
   } as unknown as CdpSocket & { isOpen: boolean };
-  // Bao's workflow recorder opens its own connection to the endpoint. A local port that drops every connection keeps it off any
-  // real Chrome, such as one on the default debugging port 9222.
   const endpoint = createServer(socket => socket.destroy());
   await new Promise<void>(resolve => endpoint.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>(resolve => endpoint.close(() => resolve())));
@@ -156,7 +137,6 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
     if (cdpAt >= 0) daemon.cdp = argv[cdpAt + 1] ?? "";
     if (argv.includes("--pin-tab")) daemon.pinned = true;
     if (!daemon.active) daemon.active = "task";
-    // A target that appears as the command starts is on this command's tab list, as Chrome would report it.
     daemon.observe?.(command, args);
     daemon.before?.(command, args);
     daemon.before = undefined;
@@ -215,7 +195,6 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
   const home = path.join(root, "home");
   const proxy = new AgentBrowserProxy({ home, sourceRoot: root, executable });
   t.after(() => proxy.end());
-  // Without events the tab video stops at once. A test that needs Chrome's events turns them on after open.
   const listen = () => Object.assign(cdp, { on(method: string, _sessionId: string | undefined, handler: (params: Record<string, unknown>) => void) {
     const listener = { method, handler };
     listeners.push(listener);
@@ -906,7 +885,6 @@ test("a snapshot while the owner holds a sign-in tab says so and keeps the takeo
   assert.deepEqual(asks, []);
 });
 
-/** The chrome-hold end of the counted session: it answers overlay commands, and take and done stand for the owner's clicks. */
 async function fakeHold(t: TestContext) {
   const server = createServer();
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -924,7 +902,6 @@ async function fakeHold(t: TestContext) {
   const settle = () => new Promise(resolve => setTimeout(resolve, 50));
   const hold = {
     ops: [] as { op: string; targetId?: string; text?: string }[],
-    /** Runs before the hold answers a command, the way an owner click can land while that command is in flight. */
     beforeReply: undefined as ((request: { op: string; text?: string }) => Promise<void> | void) | undefined,
     async take() {
       held = true;

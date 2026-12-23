@@ -18,7 +18,6 @@ async function until(check: () => boolean): Promise<void> {
   assert.ok(check());
 }
 
-/** A synthetic Chrome with one profile. Reading a.example's cookies waits for finishRead; other sites read at once. Cookies land in `written`. */
 function fixture(t: TestContext) {
   const home = mkdtempSync(path.join(tmpdir(), "bao-sign-in-import-"));
   const chrome = path.join(home, "chrome");
@@ -69,7 +68,6 @@ function fixture(t: TestContext) {
   return { imports, reads, written, finishRead: () => finishRead(), audit: path.join(home, "audit", "import-login.jsonl") };
 }
 
-/** Starts import A on a.example, waits until it reads Chrome's cookies, and cancels it. */
 async function cancelledMidRead(imports: SignInImport, reads: string[]): Promise<PublicImport> {
   const a = opened(imports.request("a.example", undefined));
   opened(imports.answer(a.id, true, undefined));

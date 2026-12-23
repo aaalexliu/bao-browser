@@ -2,10 +2,6 @@ import { createServer, type AddressInfo } from "node:net";
 
 let trap: Promise<number> | undefined;
 
-/**
- * A loopback port for fake Chrome endpoints, held by this process so no real Chrome can own it.
- * A connection means a mock fell through to a real socket, so it fails the test process.
- */
 export function trapPort(): Promise<number> {
   trap ??= new Promise((resolve, reject) => {
     const server = createServer((socket) => {

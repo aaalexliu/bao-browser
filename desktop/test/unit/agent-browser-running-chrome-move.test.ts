@@ -27,7 +27,6 @@ import { replyOf } from "../support/command-reply";
 
 pinTestBrowser();
 
-/** The snapshot of run-ff8d955a, where Bao's own browser met the Times account check (the email is a placeholder). */
 const TIMES_CHECK = `- generic
   - generic
     - generic
@@ -100,10 +99,6 @@ test("an in-page wall is a sign-in dialog or main heading beside a password fiel
   ]) assert.equal(pageWall(snapshot), false, snapshot);
 });
 
-/**
- * A site that knows the owner's running Chrome by a device cookie and checks every other browser, a fake native agent-browser
- * that reads each page's snapshot from the page, Bao's own headless profile, and a fake owner's running Chrome.
- */
 async function harness(t: TestContext, initial: "works" | "refused") {
   let attach = initial;
   let delay = 0;
@@ -134,14 +129,12 @@ async function harness(t: TestContext, initial: "works" | "refused") {
     return launch({ ...options, headless: true });
   });
 
-  // The fake owner's Chrome cannot reach Google or the Times; their pages open as Chrome's error page.
   const owner = await launch({ userDataDir: path.join(root, "owner"), headless: true,
     appendArgs: ["--host-resolver-rules=MAP *google.com ~NOTFOUND, MAP *nytimes.com ~NOTFOUND"] });
   const endpoint = await readDevToolsActivePort(owner.portFile);
   const probe = await connectCdp(endpoint.port, endpoint.browserPath);
   await probe.send("Storage.setCookies", { cookies: [{ name: "device", value: "known", url: site }] });
   await probe.send("Target.createTarget", { url: `${site}/article` });
-  // Bao's task tab opens the way fakeTaskTab opens it, once its renderer answers, so a loaded test machine does not time out the attach.
   t.mock.method(currentChrome, "openTaskTab", async (chrome: Pick<currentChrome.CurrentChrome, "cdp">) => {
     const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true }, undefined, 5000);
     const { sessionId } = await chrome.cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 30_000);
@@ -325,7 +318,6 @@ test("a run keeps every route it used, with the step that route started at", asy
   }
 });
 
-/** Moves Bao's own tab from one page to another, the way a delayed redirect or the owner would. */
 async function navigateBao(baoDir: string, from: string, to: string): Promise<void> {
   const endpoint = await readDevToolsActivePort(path.join(baoDir, "DevToolsActivePort"));
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
@@ -398,7 +390,6 @@ for (const { wall, page, before, after } of [
   ]);
 
   assert.ok((await h.proxy.finishTask({ outcome: "passed", reason: "fixture" }, h.proxy.activeRunId)).runId);
-  // Target.closeTarget answers before Chrome destroys the tab.
   let left: string[] = [];
   for (const deadline = Date.now() + scaledMs(3000); Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 50))) {
     left = (await h.pages()).map((target) => target.targetId).sort();

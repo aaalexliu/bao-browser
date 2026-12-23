@@ -12,10 +12,8 @@ import { laneChildEnv, scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
-// The ThrivePass-shaped claim form from ALE-1070: its Next button appears 1.5 s after load. The page notes the click in its title.
 const CLAIM_FORM = path.join(process.cwd(), "desktop/test/fixtures/claim-form.html");
 const NOTE_CLICK = `<script>document.addEventListener('click', (e) => { if (e.target.textContent === 'Next') document.title = 'Clicked Next'; });</script>`;
-// A file input that appears 1.5 s after load, as the claim dialog's upload step did.
 const LATE_UPLOAD = `<!doctype html><title>Upload</title><div id="late"></div><script>
 setTimeout(() => {
   document.getElementById('late').innerHTML = '<input type="file" id="receipt">';

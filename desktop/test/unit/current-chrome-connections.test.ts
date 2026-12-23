@@ -1,6 +1,3 @@
-// Chrome asks the owner to allow every new browser-level debugging connection. These tests count those connections on a
-// counting endpoint in front of a throwaway test Chromium, so they never reach the owner's Chrome.
-
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createConnection, createServer, type AddressInfo, type Socket } from "node:net";
@@ -21,10 +18,6 @@ import { replyOf } from "../support/command-reply";
 
 pinTestBrowser();
 
-/**
- * Passes connections through to Chrome and counts the browser-level WebSocket upgrades, the ones Chrome asks about.
- * `hold` keeps Chrome's bytes back until it is called again with false.
- */
 async function countingEndpoint(t: TestContext, chrome: DevToolsEndpoint) {
   let upgrades = 0;
   let held: (() => void)[] | undefined;
@@ -62,7 +55,6 @@ async function testChrome(t: TestContext) {
   const userDataDir = await chromeProfiles(path.join(root, "chrome"));
   const chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true, args: ["--no-startup-window"] });
   const endpoint = await readDevToolsActivePort(chrome.portFile);
-  // The owner's tab. Bao's test Chrome quits when its last page closes; the owner's Chrome keeps his tabs.
   const owner = await connectCdp(endpoint.port, endpoint.browserPath);
   await owner.send("Target.createTarget", { url: "about:blank", background: true });
   t.after(async () => {
@@ -86,7 +78,6 @@ test("clients of the shared endpoint ride Bao's one connection, each in its own 
     }));
     await clients[0]!.send("Target.setDiscoverTargets", { discover: true });
     const { targetId } = await bao.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true });
-    // Ids repeat across clients and Bao; every reply still reaches the one who asked.
     const [first, second, own] = await Promise.all([
       clients[0]!.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }),
       clients[1]!.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }),
@@ -99,7 +90,6 @@ test("clients of the shared endpoint ride Bao's one connection, each in its own 
       evaluate(bao, own.sessionId, "3 + 3")]), [2, 4, 6]);
     assert.ok(created[0]!.includes(targetId));
     assert.deepEqual(created[1], [], "only the client that asked discovers targets");
-    // A client that leaves takes its browser session with it; Bao's and the other client's sessions stay.
     const left = new Promise<void>((resolve) => bao.on("Target.detachedFromTarget", undefined, () => resolve()));
     clients[0]!.close();
     await left;
@@ -138,12 +128,10 @@ test("a reply without a session reaches the one who asked, though Bao and a clie
     await ask(2, "Target.detachFromTarget", { sessionId: gone });
     replies.clear();
 
-    // Chrome answers a command on a detached session with an error that names no session.
     const own = await bao.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
     await bao.send("Target.detachFromTarget", { sessionId: own.sessionId });
     await assert.rejects(bao.send("Runtime.evaluate", { expression: "1" }, own.sessionId, 5000), /Session with given id not found/);
 
-    // With Chrome's replies held, Bao's request and the client's commands are all in flight; one of the client's ids is Bao's.
     f.hold(true);
     const ids = Array.from({ length: 100 }, (_, index) => index + 1);
     for (const id of ids) client.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression: "1" }, sessionId: gone }));
@@ -164,8 +152,6 @@ test("a reply without a session reaches the one who asked, though Bao and a clie
   }
 });
 
-// Chrome sends Target.detachedFromTarget when a tab closes, and never answers a call still waiting on that tab. The native
-// daemon then waited out its 30 s command limit, and every later native call waited behind it.
 test("a call waiting on a tab that closes fails at once with Chrome's error for a gone session, for a client and for Bao", { timeout: scaledMs(60_000) }, async (t) => {
   const f = await testChrome(t);
   const bao = await connectCdp(f.endpoint.port, f.endpoint.browserPath);

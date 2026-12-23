@@ -32,7 +32,6 @@ function paeth(left: number, up: number, upLeft: number): number {
   return upDistance <= diagonal ? up : upLeft;
 }
 
-/** One pixel from an 8-bit RGB or RGBA PNG. Chrome's capture is one of those. */
 function pngPixel(png: Buffer, x: number, y: number): [number, number, number] {
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
@@ -85,7 +84,6 @@ async function page(): Promise<{ dir: string; cdp: CdpSocket; targetId: string; 
   await cdp.send("Page.enable", {}, sessionId);
   await cdp.send("Runtime.enable", {}, sessionId);
   await cdp.send("Page.navigate", { url: "data:text/html,<title>Fixture</title><body style='margin:0;background:%23fff'></body>" }, sessionId);
-  // Page.navigate can answer before the fixture document replaces the start page; the button must go into the fixture.
   for (let tries = 0; ; tries++) {
     const read = await cdp.send<{ result: { value: boolean } }>("Runtime.evaluate", { expression: "document.title === 'Fixture' && document.readyState === 'complete'", returnByValue: true }, sessionId);
     if (read.result.value) break;
@@ -295,10 +293,10 @@ test("Running Chrome draws the overlay through the hold's counted session", { ti
     joined?.detach();
     await open.close();
     if (holderPid) {
-      try { process.kill(holderPid, "SIGKILL"); } catch { /* the hold already exited */ }
+      try { process.kill(holderPid, "SIGKILL"); } catch {}
     }
     rmSync(scratch, { recursive: true, force: true });
-    try { rmSync(holdDir(root), { recursive: true, force: true }); } catch { /* the hold dir is already gone */ }
+    try { rmSync(holdDir(root), { recursive: true, force: true }); } catch {}
     if (previous === undefined) delete process.env.BAO_CHROME_HOLD_FIXTURE;
     else process.env.BAO_CHROME_HOLD_FIXTURE = previous;
   }

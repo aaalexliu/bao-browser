@@ -1,6 +1,3 @@
-// The test Chromium, synthetic profile only. The cookie values and storage values
-// below are fixtures. Assertions must not include them in failure text.
-
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -23,11 +20,6 @@ const OTHER = "other-secret-9f3c";
 const ARTIFACTS = testArtifacts("login-import");
 const TEST_BROWSER = pinTestBrowser();
 
-/**
- * The test Chromium applies Chromium's field-trial testing config, which keeps
- * IndexedDB in SQLite. The import copies the LevelDB layout, so the profiles
- * that write or read IndexedDB here turn the SQLite store off.
- */
 function launchLevelDbProfile(userDataDir: string): ReturnType<typeof launchOwnedChrome> {
   return launchOwnedChrome({ userDataDir, headless: true, args: ["--disable-features=IdbSqliteBackingStore,IdbSqliteOnDiskRollout"] });
 }

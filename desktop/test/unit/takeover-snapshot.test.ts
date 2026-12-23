@@ -15,7 +15,6 @@ import { laneChildEnv, scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
-/** The center of the overlay button with this class, once it has a box. The overlay's shadow root is closed, so only DOM.* with pierce reaches it. */
 async function overlayButton(cdp: CdpSocket, sessionId: string, name: string): Promise<{ x: number; y: number }> {
   const deadline = Date.now() + scaledMs(10_000);
   while (Date.now() < deadline) {
@@ -74,7 +73,6 @@ test("after the owner takes the tab and clicks Done, the agent's snapshot still 
     const { sessionId } = await owner.send<{ sessionId: string }>("Target.attachToTarget", { targetId: tab.targetId, flatten: true });
     await owner.send("DOM.enable", {}, sessionId);
 
-    // The owner clicks the page to take the tab, the agent waits, and the owner clicks Done on the pill.
     await press(owner, sessionId, { x: 400, y: 400 });
     const done = await overlayButton(owner, sessionId, "done");
     const waited = command("wait_for_owner", ["20000"]);

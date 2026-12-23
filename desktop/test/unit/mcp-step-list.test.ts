@@ -13,7 +13,6 @@ const target = { rect: { x: 20, y: 60, width: 40, height: 20 }, viewport: { widt
 const clicked = [{ stdout: "✓ Done\n", stderr: "", exitCode: 0 }];
 const read = [{ stdout: '- heading "Your cart" [ref=e1]\n', stderr: "", exitCode: 0 }];
 
-/** A page picture the size a Retina capture makes, with detail sharp cannot shrink to nothing. */
 async function pagePicture(): Promise<Buffer> {
   const width = 1600, height = 900;
   const raw = Buffer.alloc(width * height * 3);
@@ -21,7 +20,6 @@ async function pagePicture(): Promise<Buffer> {
   return sharp(raw, { raw: { width, height, channels: 3 } }).jpeg({ quality: 85 }).toBuffer();
 }
 
-/** A run of 25 steps: odd steps click with a boxed before picture, even steps read the page. Step 25 has no picture. */
 async function run25(t: test.TestContext) {
   const home = await mkdtemp(path.join(tmpdir(), "bao-step-list-"));
   t.after(() => rm(home, { recursive: true, force: true }));

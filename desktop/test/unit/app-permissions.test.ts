@@ -150,7 +150,6 @@ test("an open window does not start the Mac helper on each state poll, and Setti
   const home = await mkdtemp(path.join(tmpdir(), "bao-helper-poll-"));
   const previous = { HOME: process.env.HOME, BAO_OS_HELPER: process.env.BAO_OS_HELPER };
   Object.assign(process.env, { HOME: home, BAO_OS_HELPER: __filename });
-  // Each exec is one BaoOSHelper process and one TCC check. The test flips the grant the way System Settings would.
   let accessibility = false;
   let launches = 0;
   t.mock.method(MacOsHelper.prototype, "exec", () => {
@@ -168,7 +167,6 @@ test("an open window does not start the Mac helper on each state poll, and Setti
       const start = polls;
       while (polls < start + 6) await page.waitForRequest("**/api/state");
     };
-    // A new Library opens on the welcome tour, in place of Runs.
     await page.locator("#welcome-tour").waitFor();
     await idle();
     assert.equal(launches, 1, `${launches} helper launches over ${polls} state polls on the tour's first page`);
@@ -176,7 +174,6 @@ test("an open window does not start the Mac helper on each state poll, and Setti
     await page.locator('#welcome-tour [data-tour="next"]').click();
     await page.locator('#welcome-tour [data-tour="next"]').click();
     await page.locator('#welcome-tour [data-grant="accessibility"]').waitFor();
-    // Logins opens from Settings. The tour keeps its page, but shows only on Runs.
     await page.locator('#rail [data-place="settings"]').click();
     await page.locator("#import-login").click();
     await page.locator("#welcome-tour").waitFor({ state: "detached" });
@@ -217,10 +214,8 @@ test("state polls share one helper read while it runs, however long it takes", {
     const settingsPoll = () => fetch(`http://127.0.0.1:${app.port}/api/state`, { headers: { [GRANTS_SHOWN_HEADER]: "1" } })
       .then((res) => res.json() as Promise<{ helper: HelperStatus }>);
     const first = settingsPoll();
-    // Longer than the age a Settings poll accepts, while the first read still runs.
     await sleep(5_500);
     const second = settingsPoll();
-    // Give the second poll time to reach the server before the first read ends.
     await sleep(500);
     finish();
     const answers = await Promise.all([first, second]);
