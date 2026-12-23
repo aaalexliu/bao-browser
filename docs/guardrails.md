@@ -223,10 +223,8 @@ fail the job.
 ## Compiler floor
 
 Both projects enable `noFallthroughCasesInSwitch`, `noUnusedLocals`,
-`noUnusedParameters`, and `noImplicitReturns`. The desktop-connected extension
-(`extension/tsconfig.json`) also enables `noUncheckedIndexedAccess`. The
-prerequisite cleanup removes unused declarations and makes return intents explicit. It retains the
-sign-in route's consent check and the side effects of discarded initializers.
-Desktop indexed-access work, exact
-optional properties, broad assertion cleanup, source-wide formatting, the run
-store rewrite, and Rust lint remain out of this step.
+`noUnusedParameters`, and `noImplicitReturns`. The desktop project
+(`tsconfig.desktop.json`) also enables `noImplicitOverride`, and the
+desktop-connected extension (`extension/tsconfig.json`) also enables
+`noUncheckedIndexedAccess`. Broad assertion cleanup, source-wide formatting, the
+run store rewrite, and Rust lint remain out of this step.
