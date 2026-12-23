@@ -271,6 +271,11 @@ function ownedChromeRunning(owner: OwnedChromeProcess): boolean {
   }
 }
 
+function claimBrowserProcesses(owner: OwnedChromeProcess, profileRows: readonly ProcessRow[], ownedPids: Set<number>): void {
+  const browserPid = owner.kind === "direct" ? owner.child.pid : owner.pid;
+  if (profileRows.some((row) => row.pid === browserPid)) for (const row of profileRows) ownedPids.add(row.pid);
+}
+
 export function stopOwnedChrome(owner: OwnedChromeProcess): void {
   if (!ownedChromeRunning(owner)) return;
   switch (owner.kind) {
@@ -449,7 +454,7 @@ function bindPlaywrightOwned(
     const openPages = context.pages().filter((page) => !page.isClosed()).length;
     const completion = Promise.resolve().then(async () => {
       try {
-        if (ownedChromeRunning(owner)) for (const pid of listedPids(userDataDir) ?? []) ownedPids.add(pid);
+        claimBrowserProcesses(owner, listedProcesses(userDataDir) ?? [], ownedPids);
         const browserCloseSent = await requestBrowserClose(browser);
         const released = await releaseProfileProcesses(owner, browserCloseSent, ownedPids);
         await browser.close().catch(() => undefined);
@@ -566,7 +571,7 @@ export async function launchOwnedChromeEndpoint(opts: OwnedChromeProcessOptions 
       const openPages = pages.size;
       let browserClose: ShutdownTrace["browserClose"] = "skipped";
       try {
-        if (ownedChromeRunning(owner)) for (const pid of listedPids(opts.userDataDir) ?? []) ownedPids.add(pid);
+        claimBrowserProcesses(owner, listedProcesses(opts.userDataDir) ?? [], ownedPids);
         if (retained && !cdp?.isOpen && ownedChromeRunning(owner)) {
           try {
             const endpoint = await readDevToolsActivePort(portFile);
@@ -745,7 +750,7 @@ async function releaseProfileProcesses(owner: OwnedChromeProcess, browserCloseSe
   const remaining = () => {
     const rows = listedProcesses(userDataDir);
     if (!rows) return [...ownedPids].filter(alive);
-    if (ownedChromeRunning(owner)) for (const row of rows) ownedPids.add(row.pid);
+    claimBrowserProcesses(owner, rows, ownedPids);
     return rows.filter((row) => ownedPids.has(row.pid) || orphanedHelper(row)).map((row) => row.pid);
   };
   const deadline = Date.now() + (browserCloseSent ? 4000 : 0);
