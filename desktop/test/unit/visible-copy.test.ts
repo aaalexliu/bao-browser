@@ -69,10 +69,10 @@ test("rendered product pages never contain the listen address", () => {
     ["logins", loginsScreen(login)],
   ];
   for (const [where, html] of pages) assertNoListen(html, where);
-  assert.equal(pages[0][1].includes("the fixture/fixture"), false);
-  assert.match(pages[0][1], /step-label">Open the fixture</);
-  assert.match(pages[1][1], /Fixture</);
-  assert.match(pages[2][1], /<strong>Fixture<\/strong>/);
-  assert.match(pages[2][1], /data-recheck="fixture4:4787"/);
+  assert.equal(pages[0]![1].includes("the fixture/fixture"), false);
+  assert.match(pages[0]![1], /step-label">Open the fixture</);
+  assert.match(pages[1]![1], /Fixture</);
+  assert.match(pages[2]![1], /<strong>Fixture<\/strong>/);
+  assert.match(pages[2]![1], /data-recheck="fixture4:4787"/);
   assert.equal(visibleCopy(`Open ${LISTEN} — keep the note`), `Open the fixture — keep the note`);
 });

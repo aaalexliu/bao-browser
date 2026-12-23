@@ -133,14 +133,14 @@ test("manually spawned fixture Chrome rejects media", { timeout: scaledMs(60_000
     const deadline = Date.now() + scaledMs(15_000);
     let port = "";
     while (Date.now() < deadline) {
-      try { port = readFileSync(file, "utf8").split("\n")[0]; } catch { /* Chrome has not written the port yet. */ }
+      try { port = readFileSync(file, "utf8").split("\n")[0]!; } catch { /* Chrome has not written the port yet. */ }
       if (/^\d+$/.test(port)) break;
       if (child.exitCode != null || child.signalCode != null) throw new Error("test Chrome exited before its port file");
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     assert.match(port, /^\d+$/);
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-    try { await assertContextMedia(browser.contexts()[0]); }
+    try { await assertContextMedia(browser.contexts()[0]!); }
     finally { await browser.close(); }
   } finally {
     child.kill("SIGTERM");

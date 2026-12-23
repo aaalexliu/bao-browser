@@ -262,7 +262,7 @@ test("doctor names a missing Device Control and Data Access grant instead of ok 
   const chrome = checks.find((row) => row.name === "chrome");
   assert.equal(chrome?.level, "warn");
   assert.equal(chrome?.detail, "Google Chrome is not installed. Every agent_browser route starts installed Google Chrome. A Bao profile and a copy are not a way around a missing Chrome.");
-  const installed = path.join(probe.appDirs[0], "Google Chrome.app");
+  const installed = path.join(probe.appDirs[0]!, "Google Chrome.app");
   mkdirSync(installed);
   const found = (await doctorChecks(app, probe)).find((row) => row.name === "chrome");
   assert.deepEqual(found, { level: "ok", name: "chrome", detail: installed });

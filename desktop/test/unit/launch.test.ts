@@ -506,7 +506,7 @@ test("Bao.app uses a native WebKit window and ships no browser", () => {
   assert.match(main, /bao_show_alert/);
   assert.match(main, /bao_focus_pid/);
   assert.match(main, /bao_wait_for_port/);
-  const messages = [...main.matchAll(/static const char k\w+\[\] =\s*((?:"[^"]*"\s*)+);/g)].map((match) => match[1]);
+  const messages = [...main.matchAll(/static const char k\w+\[\] =\s*((?:"[^"]*"\s*)+);/g)].map((match) => match[1]!);
   assert.ok(messages.length >= 4);
   for (const message of messages) {
     assert.equal(message.includes("127.0.0.1"), false, message);

@@ -56,10 +56,10 @@ function pngPixel(png: Buffer, x: number, y: number): [number, number, number] {
     const filter = raw[start];
     const out = Buffer.alloc(stride);
     for (let i = 0; i < stride; i++) {
-      const left = i >= channels ? out[i - channels] : 0;
-      const up = previous[i];
-      const upLeft = i >= channels ? previous[i - channels] : 0;
-      const value = raw[start + 1 + i];
+      const left = i >= channels ? out[i - channels]! : 0;
+      const up = previous[i]!;
+      const upLeft = i >= channels ? previous[i - channels]! : 0;
+      const value = raw[start + 1 + i]!;
       if (filter === 0) out[i] = value;
       else if (filter === 1) out[i] = (value + left) & 255;
       else if (filter === 2) out[i] = (value + up) & 255;
@@ -70,7 +70,7 @@ function pngPixel(png: Buffer, x: number, y: number): [number, number, number] {
     previous = out;
   }
   const at = x * channels;
-  return [previous[at], previous[at + 1], previous[at + 2]];
+  return [previous[at]!, previous[at + 1]!, previous[at + 2]!];
 }
 
 async function page(): Promise<{ dir: string; cdp: CdpSocket; targetId: string; sessionId: string; port: number; browserPath: string; pid: number | undefined; portFile: string; close: () => Promise<void> }> {

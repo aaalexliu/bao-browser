@@ -396,7 +396,7 @@ function getRead(args: readonly string[], snapshot?: string): SummaryPart[] | un
   const [what, target, name] = operands(args);
   if (what === "title") return ["the page title"];
   if (what === "url") return ["the page address"];
-  if (target === undefined) return undefined;
+  if (what === undefined || target === undefined) return undefined;
   const of = elementParts(elementFor(target, snapshot), target);
   switch (what) {
     case "text": return ["the text of ", ...of];

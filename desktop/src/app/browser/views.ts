@@ -379,7 +379,7 @@ export function runViewer(
   }).join("");
   const before = selected ? imageRef(run.id, selected.beforeShot) : "";
   const after = selected ? imageRef(run.id, selected.afterShot) : "";
-  const shot = shotPane(before, after, selected?.action, stepLabel(selected || { id: "" }, workflow.steps), selected?.beforeShotError, selected?.afterShotError, selected?.target);
+  const shot = shotPane(before, after, selected?.action, selected ? stepLabel(selected, workflow.steps) : "", selected?.beforeShotError, selected?.afterShotError, selected?.target);
   const table = identityTable(identity);
   const panel = failurePanel(selected, identity);
   const safeHeadline = agentBrowser && run.status === "recording" && !failed

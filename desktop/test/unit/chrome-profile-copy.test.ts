@@ -132,14 +132,14 @@ test("copy is private, fresh, selected-profile-only, and leaves source bytes unc
     assert.equal(prefs.extensions.theme.pack, "");
     assert.deepEqual(prefs.ntp.custom_background_dict2, {});
     assert.equal(prefs.ntp.num_personal_suggestions, 3);
-    const originalPrefs = JSON.parse(before["Default/Preferences"].toString()) as TestPreferences;
+    const originalPrefs = JSON.parse(before["Default/Preferences"]!.toString()) as TestPreferences;
     for (const key of ["session", "signin"] as const) assert.deepEqual(prefs[key], originalPrefs[key]);
     assert.equal((prefs as Partial<TestPreferences>).account_info, undefined, "the copy is not signed in to Chrome");
     assert.deepEqual(prefs.extensions.settings, originalPrefs.extensions.settings);
     assert.deepEqual(await readFile(path.join(first.userDataDir, "Default", "Secure Preferences")), before["Default/Secure Preferences"]);
     assert.deepEqual(await sourceBytes(f.sourceRoot), before);
     assert.equal(first.bytes, Buffer.byteLength("synthetic-cookie-file") + Buffer.byteLength("synthetic-secure-preferences")
-      + savedFiles.reduce((sum, file) => sum + before[`Default/${file}`].length, 0)
+      + savedFiles.reduce((sum, file) => sum + before[`Default/${file}`]!.length, 0)
       + Buffer.byteLength(JSON.stringify(prefs))
       + Buffer.byteLength(JSON.stringify(state)));
     assert.ok(first.copyMs >= 0);
@@ -410,7 +410,7 @@ test("copy reclaims retained leases from the previous disk format", async () => 
 test("copy uses the penguin when either source avatar store names the fox", async () => {
   const f = await fixture();
   try {
-    for (const [stateIndex, preferenceIndex] of [[31, 31], [31, 33], [33, 31], [34, 34]]) {
+    for (const [stateIndex, preferenceIndex] of [[31, 31], [31, 33], [33, 31], [34, 34]] as const) {
       f.local.profile.info_cache.Default.avatar_icon = `chrome://theme/IDR_PROFILE_AVATAR_${stateIndex}`;
       f.preferences.profile.avatar_index = preferenceIndex;
       await writeFile(path.join(f.sourceRoot, "Local State"), JSON.stringify(f.local));
@@ -468,9 +468,9 @@ test("copy marks an uninitialized non-default profile without creating source pr
       const state = JSON.parse(await readFile(path.join(copy.userDataDir, "Local State"), "utf8")) as {
         profile: { info_cache: Record<string, { avatar_icon: string; is_using_default_avatar: boolean; use_gaia_picture: boolean }> };
       };
-      assert.equal(state.profile.info_cache["Profile 1"].avatar_icon, "chrome://theme/IDR_PROFILE_AVATAR_31");
-      assert.equal(state.profile.info_cache["Profile 1"].is_using_default_avatar, false);
-      assert.equal(state.profile.info_cache["Profile 1"].use_gaia_picture, false);
+      assert.equal(state.profile.info_cache["Profile 1"]!.avatar_icon, "chrome://theme/IDR_PROFILE_AVATAR_31");
+      assert.equal(state.profile.info_cache["Profile 1"]!.is_using_default_avatar, false);
+      assert.equal(state.profile.info_cache["Profile 1"]!.use_gaia_picture, false);
       assert.equal(prefs.browser.theme.user_color2, 0xfff97316 | 0);
       assert.deepEqual(await sourceBytes(f.sourceRoot), before);
       await assert.rejects(stat(path.join(copy.userDataDir, "Default")), /ENOENT/);
@@ -497,7 +497,7 @@ test("settings chooser persists a whole-run choice and rejects paths and unknown
   const put = (body: object) => fetch(`${base}/api/settings`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   try {
     const profiles = await fetch(`${base}/api/chrome-profiles`).then((response) => response.json()) as { profiles: { email: string }[] };
-    assert.equal(profiles.profiles[0].email, "a@example.test");
+    assert.equal(profiles.profiles[0]!.email, "a@example.test");
     assert.equal((await put({ chromeProfile: "../outside" })).status, 400);
     assert.equal((await put({ chromeProfile: "Unknown" })).status, 400);
     assert.equal((await put({ chromeProfile: "Default" })).status, 200);

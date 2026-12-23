@@ -47,9 +47,9 @@ test("owned launches that overlap each drive their own Chrome", { timeout: scale
   try {
     for (const result of settled) if (result.status === "rejected") throw result.reason;
     for (const [index, context] of contexts.entries()) {
-      assert.equal(await profileDir(context), realpathSync(dirs[index]));
+      assert.equal(await profileDir(context), realpathSync(dirs[index]!));
     }
-    await contexts[0].close();
+    await contexts[0]!.close();
     for (const context of contexts.slice(1)) {
       const page = await context.newPage();
       assert.equal(await page.evaluate(() => 1 + 1), 2);

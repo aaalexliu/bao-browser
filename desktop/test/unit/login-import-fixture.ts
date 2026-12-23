@@ -121,14 +121,15 @@ export function writeLocalState(userData: string, profiles: ProfileSeed[]): void
   for (const profile of profiles) {
     const dir = path.join(userData, profile.directory);
     mkdirSync(dir, { recursive: true });
-    info[profile.directory] = {
+    const entry: (typeof info)[string] = {
       name: profile.name,
       gaia_name: profile.name,
       user_name: profile.email,
     };
+    info[profile.directory] = entry;
     if (profile.avatar) {
       const file = profile.avatarFile || "Google Profile Picture.png";
-      info[profile.directory].gaia_picture_file_name = file;
+      entry.gaia_picture_file_name = file;
       if (!file.includes("/") && !file.includes("\\") && !file.includes("..")) {
         writeFileSync(path.join(dir, file), profile.avatar);
       }

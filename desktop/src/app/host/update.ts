@@ -126,7 +126,10 @@ function newer(candidate: string, current: string): boolean {
   const a = parse(candidate);
   const b = parse(current);
   if (!a || !b) return false;
-  for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] > b[i];
+  for (const [i, part] of a.entries()) {
+    const other = b[i];
+    if (other !== undefined && part !== other) return part > other;
+  }
   return false;
 }
 
