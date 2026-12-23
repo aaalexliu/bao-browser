@@ -476,7 +476,6 @@ for (const ending of ["close", "finish", "disconnect"] as const) test(`current p
   const marker = path.join(root, "native-close-called");
   const stateMarker = path.join(root, "native-state");
   const executable = path.join(root, "native");
-  // Like Chrome in approval mode, Bao's shared endpoint has no /json routes and no page sockets: the native agent uses the browser socket.
   await writeFile(executable, `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -551,7 +550,6 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
       else await replyOf(proxy.execute("close", [], { runId: proxy.activeRunId }));
       assert.equal(chrome.isClosed(), false);
       await assert.rejects(access(marker), /ENOENT/);
-      // Target.closeTarget acknowledges the request before Chromium destroys the tab.
       await Promise.race([taskDestroyed, new Promise<never>((_resolve, reject) => {
         deadline = setTimeout(() => reject(new Error("the task tab did not close")), 1000);
       })]);
@@ -571,8 +569,6 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
     ]);
     for (const step of steps.slice(0, 2)) {
       assert.equal(step.status, "passed");
-      // The current route runs only on a Mac, where Chrome captures a background tab. Linux Chromium often
-      // never answers Page.captureScreenshot for a hidden tab, so there the step must record the missing picture.
       if (process.platform !== "darwin" && !step.afterShot) {
         assert.match(step.afterShotError ?? "", /^Page screenshot unavailable/);
         continue;
@@ -653,7 +649,6 @@ async function lifecycleFixture(t: TestContext, keepOpen = false) {
       if (method === "Page.captureScreenshot") {
         state.captures.push(sessionId || "");
         if (sessionId && sessionId === state.failCapture) return Promise.reject(new Error("side panel did not answer"));
-        // A picture that takes captureMs answers within any budget at least that long, as CdpSocket's timeout does.
         if (state.captureMs > timeoutMs) return Promise.reject(new Error("cdp timeout Page.captureScreenshot"));
         return Promise.resolve({ data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6S8AAAAASUVORK5CYII=" });
       }
@@ -731,7 +726,6 @@ test("a capture failure on the active tab keeps the task tab's picture", async (
 });
 
 test("running Chrome keeps a hidden task tab's picture that takes 6.5 s, and records one that never answers", async (t) => {
-  // ALE-673: on a busy Mac, the owner's Chrome took up to 6.5 s to picture a hidden task tab.
   const f = await lifecycleFixture(t);
   f.state.captureMs = 6500;
   const slow = await picturedStep(f);
@@ -975,7 +969,6 @@ test("a first wait after finish_task waits on the new run only with the new run'
   f.state.closed = false;
   let endChrome!: () => void;
   const closed = new Promise<void>((resolve) => { endChrome = resolve; });
-  // Replace the fixture mock in place. A second t.mock.method restores underneath the first and leaves it installed after the test.
   f.openCurrentChrome.mock.mockImplementation(async () => ({
     pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root: "/chrome",
     endpoint: { port: await trapPort(), browserPath: "/browser" },
@@ -1135,7 +1128,6 @@ for (const [windowState, uncover] of [["normal", []], ["minimized", ["normal"]],
     t.mock.method(sockets, "connectCdp", () => Promise.resolve({ ...f.cdp, close() {} }));
     f.state.windowState = windowState;
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
-    // A recognized sign-in stays waiting, which is the result that says the window came forward. A page that is not a wall returns recording at this deadline and does not.
     f.state.taskUrl = "https://fixture.invalid/login";
     f.state.taskTitle = "Sign in";
     const { results: [result] } = await replyOf(f.proxy.execute("wait_for_owner", ["50"], { runId: f.proxy.activeRunId }));
@@ -1327,7 +1319,6 @@ test("idle backstop never interrupts an active agent command", async (t) => {
 test("disconnect during an owner wait closes task tabs before detaching", async (t) => {
   const f = await lifecycleFixture(t);
   await replyOf(f.proxy.execute("open", [], { browser: "current" }));
-  // A 1 ms wait can expire before the first poll reaches the banner, so give that poll room to run.
   await replyOf(f.proxy.execute("wait_for_owner", ["200"], { runId: f.proxy.activeRunId }));
   assert.deepEqual(f.state.activations, [{ targetId: "task" }], "the owner wait brings the background task tab forward");
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
@@ -1444,7 +1435,6 @@ test("unexpected current disconnect requires a browser choice, unlike fresh or e
   }
 });
 
-/** The profile folder of the tab's own browser context, read from chrome://version in that tab. */
 async function tabProfile(cdp: sockets.CdpSocket, targetId: string): Promise<string> {
   const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
   try {
@@ -1459,7 +1449,6 @@ async function tabProfile(cdp: sockets.CdpSocket, targetId: string): Promise<str
   } finally { await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); }
 }
 
-// Chrome hands a second launch's command line to the running browser only when that browser has a window, so this needs a headed Mac Chrome.
 test("Bao's task tab opens in a window of the chosen Chrome profile and never in another one", {
   skip: process.env.BAO_LANE === "live" || process.env.BAO_LIVE_TESTS === "1"
     ? process.platform !== "darwin" && "a headed test Chrome is Mac-only here"
@@ -1558,7 +1547,6 @@ test("Bao starts the owner's closed Chrome in the background as a new instance, 
   const ready = async () => {};
   const owner = path.join(tmpdir(), "owner-chrome");
   assert.equal(await currentChrome.startOwnerChrome(owner, owner, run, ready), true);
-  // open(1): -n opens a new instance even when one runs, -g keeps it in the background, -b names the app by bundle id.
   assert.deepEqual(runs, [{ file: "/usr/bin/open", args: ["-n", "-g", "-b", "com.google.Chrome"], home: userInfo().homedir }]);
   assert.equal(await currentChrome.startOwnerChrome(path.join(tmpdir(), "bao-profile"), owner, run, ready), false, "a Bao-owned folder never starts Chrome");
   assert.equal(runs.length, 1);

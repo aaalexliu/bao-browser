@@ -7,9 +7,6 @@ import path from "node:path";
 import test from "node:test";
 import { scaledMs } from "../runtime";
 
-// macOS asks the app responsible for a process before it reads Google Chrome's folder.
-// These tests build a Bao.app from the real launchers and check which process macOS would ask.
-
 const MACOS = path.join(process.cwd(), "desktop/packaging/macos");
 
 function skip(): string | false {
@@ -22,20 +19,17 @@ interface Seen {
   pid: number;
   ppid: number;
   argv: string[];
-  /** The process macOS holds responsible for the stand-in server, read from the kernel. */
   responsible: { pid: number; exe: string };
   env: { exe?: string; cert?: string };
 }
 
 const C_FLAGS = ["-Wall", "-Wextra", "-Werror"];
 
-/** A Bao.app whose bao, bao-mcp and bao-cli are the real launchers, with a stand-in cli.js. */
 function bundle(root: string, cert: boolean): { bao: string; mcp: string; cli: string } {
   const macos = path.join(root, "Bao.app/Contents/MacOS");
   const server = path.join(root, "Bao.app/Contents/Resources/bao/src/app/cli.js");
   mkdirSync(macos, { recursive: true });
   mkdirSync(path.dirname(server), { recursive: true });
-  // The bundled Node, as a release build carries it.
   const node = path.join(root, "Bao.app/Contents/Resources/node/bin/node");
   mkdirSync(path.dirname(node), { recursive: true });
   symlinkSync(process.execPath, node);
@@ -68,7 +62,6 @@ function bundle(root: string, cert: boolean): { bao: string; mcp: string; cli: s
     "}",
   ].join("\n"));
   compile([`${probe}.c`, "-o", probe]);
-  // One JSON line about how the server was started, then stdin echoed back. SIGTERM prints "term".
   writeFileSync(server, `
     const { execFileSync } = require("node:child_process");
     const responsible = JSON.parse(execFileSync(${JSON.stringify(probe)}, [String(process.pid)], { encoding: "utf8" }));
@@ -83,7 +76,6 @@ function bundle(root: string, cert: boolean): { bao: string; mcp: string; cli: s
   return { bao, mcp: path.join(macos, "bao-mcp"), cli: path.join(macos, "bao-cli") };
 }
 
-/** host: starts its command so that it answers to macOS for itself, as an app that the Dock opened does. */
 function host(root: string): string {
   const file = path.join(root, "host");
   writeFileSync(`${file}.c`, [
@@ -107,8 +99,6 @@ function host(root: string): string {
   return file;
 }
 
-/** orphan: runs its command under a parent whose responsible process has exited, as in a tmux pane.
- * macOS then reports every process there, and each child it starts, as answering for itself. */
 function orphan(root: string): string {
   const file = path.join(root, "orphan");
   writeFileSync(`${file}.c`, [
@@ -161,7 +151,6 @@ function orphan(root: string): string {
   return file;
 }
 
-/** agent.js: the agent app. It prints its pid and the launcher's, starts the launcher, and passes on SIGTERM. */
 function agent(root: string): string {
   const file = path.join(root, "agent.js");
   writeFileSync(file, `
@@ -181,7 +170,6 @@ function env(root: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return { ...out, ...extra };
 }
 
-/** Runs the launcher under an agent app and returns what the agent and the stand-in server saw. */
 function underAgent(root: string, launcher: string, args: string[] = [], input = "ping\n") {
   const ran = spawnSync(host(root), [process.execPath, agent(root), launcher, ...args], { env: env(root), input, encoding: "utf8", timeout: scaledMs(20_000) });
   const [first, second, ...rest] = ran.stdout.split("\n");
@@ -208,7 +196,6 @@ test("in an ad-hoc build, macOS asks the agent's app for bao-mcp and asks Bao fo
     assert.deepEqual(cli.seen.argv.slice(1), ["doctor"]);
     assert.equal(cli.rest[0], "ping");
 
-    // Claude Desktop starts bao-mcp through a helper that makes it answer for itself. Bao, not Node, then answers.
     const direct = spawnSync(host(root), [app.mcp], { env: env(root), input: "", encoding: "utf8", timeout: scaledMs(20_000) });
     assert.equal(direct.status, 0, direct.stderr);
     const seen = JSON.parse(direct.stdout.split("\n")[0]!) as Seen;
@@ -263,7 +250,6 @@ test("in a certificate build, bao-mcp answers as Bao when the app that started i
   }
 });
 
-/** Code a caller would like to run under Bao's grant. Each piece touches its own file in root when it runs. */
 function intruders(root: string): { node: string; preload: string; ran: () => string[] } {
   const node = path.join(root, "not-node");
   writeFileSync(node, `#!/bin/sh\nif [ "$1" = -v ]; then echo v24.0.0; exit 0; fi\ntouch ${JSON.stringify(path.join(root, "ran-not-node"))}\n`);
@@ -289,7 +275,6 @@ test("bao --run-node runs only the bundle's cli.js, with Bao's own Node and no c
     assert.equal(script.status, 2);
     assert.match(script.stderr, /runs only .+cli\.js, not .+other\.js/);
 
-    // An agent that names its own Node and preload gets Bao's Node, without the preload.
     const mcp = spawnSync(app.mcp, [], { env: env(root, { BAO_NODE: bad.node, NODE_OPTIONS: `--require ${bad.preload}` }), input: "ping\n", encoding: "utf8", timeout: scaledMs(20_000) });
     assert.equal(mcp.status, 0, mcp.stderr);
     const [first, echoed] = mcp.stdout.split("\n");

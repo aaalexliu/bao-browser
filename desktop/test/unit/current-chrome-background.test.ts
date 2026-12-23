@@ -34,7 +34,6 @@ async function evaluate<T>(cdp: CdpSocket, targetId: string, expression: string)
   } finally { await cdp.send("Target.detachFromTarget", { sessionId }); }
 }
 
-// Opens the owner's tab and records its blur and visibility changes once the page, not the initial about:blank, is loaded.
 async function openOwnerTab(probe: CdpSocket, url: string) {
   const { targetId: owner } = await probe.send<{ targetId: string }>("Target.createTarget", { url });
   while (await evaluate(probe, owner, "document.readyState === 'complete' && location.href") !== url) await new Promise(resolve => setTimeout(resolve, 20));
@@ -60,7 +59,6 @@ test("Running Chrome open returns once the page is usable while an image never f
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   await chromeProfiles(path.join(root, "chrome"));
-  // Chrome's built-in extension workers start at their own pace, so this Chrome runs none.
   const chrome = await launchOwnedChromeEndpoint({ userDataDir: path.join(root, "chrome"), headless: true,
     args: ["--no-startup-window", "--disable-component-extensions-with-background-pages"] });
   const endpoint = await readDevToolsActivePort(chrome.portFile);
@@ -78,8 +76,6 @@ test("Running Chrome open returns once the page is usable while an image never f
     return evaluate<string>(probe, targetInfos.find(target => target.url === url)!.targetId, expression);
   };
   try {
-    // The owner's tab. Bao reads the profile from a hidden chrome://version tab, which Chrome refuses while it has no tab
-    // or worker to debug. Bao then opens its task tab through Chrome's command line, a headed launch the guard refuses.
     await probe.send("Target.createTarget", { url: "about:blank" });
     for (const route of ["/first", "/next"]) {
       const { results: [opened] } = await replyOf(proxy.execute("open", [`${base}${route}`], { browser: route === "/first" ? "current" : undefined, runId: proxy.activeRunId }));
@@ -351,8 +347,6 @@ test("on the owner's Chrome the agent uploads through an upload button and downl
   }
 });
 
-// Headless Chrome does not join a second profile window to this process. A second browser context on the same
-// debugging port is how remote debugging lists another profile's tabs. The same-profile tab is one the owner opened.
 test("Running Chrome open returns only Bao's task tab, not every profile's tabs", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-open-tab-dump-"));
   const userData = path.join(root, "chrome");

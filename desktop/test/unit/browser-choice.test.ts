@@ -16,7 +16,6 @@ test("agent_browser offers the named browser choices and its schema sets no defa
     const tool = TOOLS.find((entry) => entry.name === "agent_browser")!;
     const schema = tool.inputSchema as { properties: { browser: { enum: readonly string[]; default?: string; description: string } } };
     assert.deepEqual(schema.properties.browser.enum, BROWSER_CHOICES);
-    // A host fills a schema default into every call, and agent_browser takes browser only on open, so it has none.
     assert.equal(schema.properties.browser.default, undefined);
     for (const value of Object.values(BROWSER_OPTIONS)) assert.ok(schema.properties.browser.description.includes(value.description));
   }

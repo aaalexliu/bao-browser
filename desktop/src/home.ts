@@ -2,7 +2,6 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-/** A split names a second library with data. A fallback names the empty directory Bao skipped. */
 type NoticeKind = "split" | "fallback";
 
 export interface HomeOptions {
@@ -26,9 +25,7 @@ export interface LibraryIdentity {
   inactive: {
     path: string;
     state: "not_used_or_searched";
-    /** Counts of the data files Bao recognizes, grouped by directory or file name. */
     contents: Record<string, number>;
-    /** Latest data-file mtime in ISO 8601, or null if the files disappeared during inspection. */
     lastUpdated: string | null;
   }[];
 }
@@ -45,7 +42,6 @@ interface LibraryHomeModule {
 const load = createRequire(__filename);
 
 function loadLibraryHome(): LibraryHomeModule {
-  // Staged app: stage-runtime.sh copies it next to home.js. Checkout: desktop/dist/desktop/src -> desktop/src.
   const candidates = [
     path.join(__dirname, "library-home.cjs"),
     path.resolve(__dirname, "../../../src/library-home.cjs"),
@@ -83,7 +79,6 @@ function serverHomes(args: readonly string[] = [], env?: NodeJS.ProcessEnv): str
   return call(() => lib.serverHomes(args, env));
 }
 
-/** Port of the running app, from server.json in the first of serverHomes that has one. */
 export function serverPort(args: readonly string[] = [], env?: NodeJS.ProcessEnv): number | undefined {
   for (const home of serverHomes(args, env)) {
     const file = path.join(home, "server.json");
@@ -98,7 +93,6 @@ export function serverPort(args: readonly string[] = [], env?: NodeJS.ProcessEnv
   return undefined;
 }
 
-/** Returns the lines not yet shown from this library and records them in it. */
 export function showOnce(home: string, lines: readonly string[]): string[] {
   return lib.showOnce(home, lines);
 }

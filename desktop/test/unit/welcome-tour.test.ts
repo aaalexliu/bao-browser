@@ -8,12 +8,10 @@ import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
 
-/** A fresh Library and a page on its app, as Bao's window sees it on first open. */
 async function openApp(t: TestContext, name: string): Promise<{ root: string; app: Awaited<ReturnType<typeof startApp>>; page: Page; url: string }> {
   const root = await mkdtemp(path.join(tmpdir(), name));
   const saved = { HOME: process.env.HOME, BAO_RESPONSIBLE_EXE: process.env.BAO_RESPONSIBLE_EXE };
   process.env.HOME = root;
-  // No agents on this synthetic Mac, so the Connect page lists each as not found.
   const agents = { app: path.join(root, "Bao.app"), probe: { home: root, env: { HOME: root, PATH: "" }, pathDirs: [], appDirs: [] } };
   const app = await startApp({ home: path.join(root, "library"), port: 0, extensionHost: false, chromeProfilesRoot: path.join(root, "profiles"), agents });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
@@ -23,7 +21,6 @@ async function openApp(t: TestContext, name: string): Promise<{ root: string; ap
     for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     await rm(root, { recursive: true, force: true });
   });
-  // The page's clipboard lives in this headless browser, not on the Mac.
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
   return { root, app, page, url: `http://127.0.0.1:${app.port}` };
 }
@@ -51,14 +48,12 @@ test("first open shows the welcome tour in place of Runs; Skip saves that and th
 
 test("the Permissions rows follow the grants with no click, Allow opens that grant's guide, and Continue unlocks once the required grant is on", { timeout: scaledMs(60_000) }, async (t) => {
   const { root, page, url } = await openApp(t, "bao-tour-grants-");
-  // A Bao.app whose permission process writes the arguments the app gave it.
   const bao = path.join(root, "Bao.app", "Contents", "MacOS", "bao");
   const argsFile = path.join(root, "permission-args");
   await mkdir(path.dirname(bao), { recursive: true });
   await writeFile(bao, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(argsFile)}\n`);
   await chmod(bao, 0o755);
   process.env.BAO_RESPONSIBLE_EXE = bao;
-  // What macOS reports, as /api/state carries it on a Mac. The test flips these the way System Settings would.
   const grants = { accessibility: false, chrome: "denied" as "denied" | "allowed" };
   await page.route("**/api/state", async (route) => {
     const response = await route.fetch();
@@ -105,7 +100,6 @@ test("the Permissions rows follow the grants with no click, Allow opens that gra
 
 test("the tour ends on Try your own workflow: Copy puts the sample prompt on the clipboard, your own task copies worded for your agent, and Done opens Runs", { timeout: scaledMs(60_000) }, async (t) => {
   const { app, page, url } = await openApp(t, "bao-tour-try-");
-  // A Mac with Device Control on, so the Permissions page lets the tour go on.
   await page.route("**/api/state", async (route) => {
     const response = await route.fetch();
     const state = await response.json() as Record<string, unknown>;
@@ -120,9 +114,7 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   assert.equal(await next.innerText(), "Done");
   assert.deepEqual(await page.locator("#welcome-tour .tour-steps b").allInnerTexts(), ['Say "use Bao"', "You stay signed in", "Check the receipt"]);
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
-  // The notes the user can see, wherever they sit.
   const shown = page.getByRole("status").filter({ visible: true });
-  /** Where a box sits on the screen, top and bottom in page pixels. */
   const span = async (locator: ReturnType<Page["locator"]>) => {
     const box = (await locator.boundingBox())!;
     return { top: box.y, bottom: box.y + box.height };
@@ -134,7 +126,6 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   await page.getByRole("button", { name: "Copy", exact: true }).click();
   await shown.getByText("Copied. Paste it in your agent.").waitFor();
   assert.equal(await clipboard(), "Use Bao to open example.com and tell me the page title.");
-  // The sample's note shows under the sample box, above "Or write your own".
   assert.equal(await shown.count(), 1);
   const sampleNote = await span(shown);
   assert.ok(sampleNote.top >= (await span(sampleBox)).bottom, "the note is under the sample box");
@@ -148,7 +139,6 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   assert.equal(await clipboard(), "Use Bao to open example.com and tell me the page title.", "an empty task copies nothing");
 
   await page.getByLabel("Or write your own").fill("Check my order status on amazon.com");
-  // A state poll that redraws the page keeps what you wrote.
   await page.route("**/api/state", async (route) => {
     const response = await route.fetch();
     const state = await response.json() as Record<string, unknown>;
@@ -186,7 +176,6 @@ test("Settings > Show the welcome tour opens it again after it was finished", { 
   await page.getByRole("button", { name: "Show the welcome tour" }).click();
   await page.locator("#welcome-tour").waitFor();
   assert.equal(await tourTitle(page), "Welcome to Bao");
-  // The page title keeps focus through the next state poll, so a screen reader stays on the new page.
   await page.waitForResponse("**/api/state");
   await page.waitForTimeout(200);
   assert.equal(await page.locator("#tour-title").evaluate((title) => title === document.activeElement), true);

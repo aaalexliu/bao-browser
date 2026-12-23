@@ -48,7 +48,6 @@ test("Bao's tabs open in the background in one collapsed Bao group, and only the
 
   const task = await cdp.send<{ targetId: string }>("Target.createTarget", { url: `${chrome.base}/task` });
   const blank = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
-  // A new background tab answers page commands at once.
   const { sessionId: fresh } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId: blank.targetId, flatten: true });
   for (const method of ["Page.enable", "Runtime.enable", "Page.getFrameTree"]) await cdp.send(method, {}, fresh, 3000);
   await cdp.send("Target.detachFromTarget", { sessionId: fresh });
@@ -68,7 +67,6 @@ test("Bao's tabs open in the background in one collapsed Bao group, and only the
   assert.equal(active(await chrome.strip())?.id, chrome.ownerTabId, "a client cannot take the owner's active tab");
   assert.deepEqual(await chrome.ownerEvents(), [], "the owner's page never went hidden or lost focus while Bao worked");
 
-  // A handoff opens the group so the owner can see the tab. His tab stays active; he clicks the Bao tab when ready.
   await cdp.send("Bao.showTab", { targetId: task.targetId });
   strip = await stripWhen(chrome, (s) => group(s)?.collapsed === false);
   assert.equal(group(strip)?.collapsed, false);
@@ -81,13 +79,11 @@ test("Bao's tabs open in the background in one collapsed Bao group, and only the
   await cdp.send("Bao.settleTab", { targetId: task.targetId });
   assert.equal(group(await stripWhen(chrome, (s) => group(s)?.collapsed === true))?.collapsed, true);
 
-  // The owner peeks at a Bao tab: Chrome opens the group, and leaving the tab folds it again.
   await chrome.ownerClicks(blankTab);
   assert.equal(group(await stripWhen(chrome, (s) => group(s)?.collapsed === false))?.collapsed, false);
   await chrome.ownerClicks(chrome.ownerTabId);
   assert.equal(group(await stripWhen(chrome, (s) => group(s)?.collapsed === true))?.collapsed, true);
 
-  // A link a Bao tab opens joins the group and the lease, and the owner keeps his tab.
   await evaluate(cdp, task.targetId, "document.getElementById('more').click()", true);
   strip = await stripWhen(chrome, (s) => s.tabs.some((tab) => tab.url.endsWith("/popup") && tab.groupId === bao.id) && active(s)?.id === chrome.ownerTabId
     && group(s)?.collapsed === true);
@@ -97,7 +93,6 @@ test("Bao's tabs open in the background in one collapsed Bao group, and only the
   for (let tries = 0; tries < 50 && !(await leased()).some((url) => url.endsWith("/popup")); tries++) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(await leased(), ["about:blank", `${chrome.base}/popup`, `${chrome.base}/task`]);
 
-  // A tab the owner moves out of the group is his: it leaves the lease and stays open.
   await chrome.inWorker(`chrome.tabs.ungroup(${blankTab}).then(() => undefined)`);
   for (let tries = 0; tries < 50 && (await leased()).includes("about:blank"); tries++) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(await leased(), [`${chrome.base}/popup`, `${chrome.base}/task`]);
@@ -137,7 +132,6 @@ for (const ending of ["close", "finish", "disconnect"] as const) test(`the agent
   const root = await mkdtemp(path.join(tmpdir(), "bao-running-proxy-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const executable = path.join(root, "native");
-  // A stand-in for agent-browser that speaks CDP to the lease endpoint Bao gives it.
   await writeFile(executable, `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -177,8 +171,6 @@ const bound = JSON.parse(fs.readFileSync('bao.target', 'utf8')).targetId;
   assert.equal(active(strip)?.id, chrome.ownerTabId, "the owner keeps his tab while the agent opens its page");
   assert.equal((await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }))).results[0]!.exitCode, 0);
 
-  // A handoff opens the group so the owner can see the task tab, and leaves his own tab active.
-  // A recognized sign-in stays waiting, so the group is still open when this call returns. A page that is not a wall settles the group when the deadline ends the wait.
   await chrome.inPage(await chrome.targetOf("/task"), "document.title = 'Sign in'");
   await replyOf(proxy.execute("wait_for_owner", ["200"], { runId: proxy.activeRunId }));
   strip = await stripWhen(chrome, (s) => group(s)?.collapsed === false);
@@ -198,7 +190,6 @@ const bound = JSON.parse(fs.readFileSync('bao.target', 'utf8')).targetId;
   assert.deepEqual(steps.slice(0, 2).map((step) => step.native.command), ["open", "snapshot"]);
   for (const step of steps.slice(0, 2)) {
     assert.equal(step.status, "passed");
-    // Linux Chromium often never answers Page.captureScreenshot for a hidden tab, so there the step records the missing picture.
     if (process.platform !== "darwin" && !step.afterShot) {
       assert.match(step.afterShotError ?? "", /^Page screenshot unavailable/);
       continue;

@@ -61,7 +61,6 @@ test("a run's step frame fits the captured viewport without letterboxing or crop
       gaps.push(JSON.parse(message.text().slice("shot-ready-gap ".length)));
     });
     await page.setViewportSize({ width: 1280, height: 900 });
-    // Load the saved state once. Background polling can rebuild the viewer and reset the selected frame.
     let stateLoaded = false;
     await page.route("**/api/state", (route) => {
       if (stateLoaded) return route.abort();

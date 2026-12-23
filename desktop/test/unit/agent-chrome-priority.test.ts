@@ -13,7 +13,6 @@ import { scaledMs } from "../runtime";
 
 launches.pinTestBrowser();
 
-// ALE-664: macOS runs a renderer with no visible tab at background priority, and a busy Mac starves the agent's background tab.
 const KEEP_PRIORITY = "--disable-renderer-backgrounding";
 
 function processes(): { pid: number; ppid: number; pri: number; command: string }[] {
@@ -74,7 +73,6 @@ test("the Playwright copy route keeps its restored background tab at normal rend
   });
 });
 
-/** Chrome lowers a hidden renderer's priority shortly after it starts, and macOS then shows it at scheduling priority 4. */
 async function watchRenderers(browserPid: number): Promise<{ renderers: number; backgrounded: number[] }> {
   const backgrounded = new Set<number>();
   let renderers = 0;

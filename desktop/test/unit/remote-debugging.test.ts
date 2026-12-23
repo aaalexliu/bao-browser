@@ -1,7 +1,3 @@
-// Bao turns the daily Chrome's remote debugging on and off as a person would: a new tab on
-// chrome://inspect/#remote-debugging, then BaoOSHelper presses the checkbox in that Chrome by pid.
-// BaoOSHelper, Chrome, the process list, and lsof are fakes here, so nothing touches the daily Chrome.
-
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -45,7 +41,6 @@ test("the daily Chrome is the browser process on its user-data dir, not a render
   assert.deepEqual(chromePidsFromPs(ps, "/tmp/test-profile", DIR), [104]);
 });
 
-// macOS publishes /tmp and /var as symlinks to /private/tmp and /private/var. path.resolve does not follow them.
 test("a Chrome whose argv says /tmp or /var/folders matches the /private path a hold passes in", () => {
   const exe = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   const launched = "/var/folders/xx/bao-ale79-loc";
@@ -60,7 +55,6 @@ test("a Chrome whose argv says /tmp or /var/folders matches the /private path a 
   assert.deepEqual(chromePidsFromPs(`  7 ${exe}`, "/tmp/other", "/tmp/daily"), []);
 });
 
-/** A daily Chrome whose inspect page Bao can open, and whose checkbox BaoOSHelper can press. */
 function fakeChrome(start: { on: boolean; inspectOpen: boolean }) {
   const state = { ...start, presses: 0, opened: 0, closed: 0, pids: [7], openError: "", reads: 0, missingReads: 0, boxMissing: false, portStuck: false, gate: { ok: true, permitted: true } as AxHit, asked: { ok: true, permitted: true } as AxHit, calls: [] as string[][] };
   const helper: RemoteDebuggingDeps["helper"] = {
@@ -107,8 +101,6 @@ function fakeChrome(start: { on: boolean; inspectOpen: boolean }) {
   return { state, deps };
 }
 
-// A test points BAO_CHROME_USER_DATA at a throwaway Chrome. The owner's Chrome, started with no
-// --user-data-dir, must not count as that throwaway Chrome, or Bao would press its checkbox.
 test("synthetic profile discovery excludes untagged owner Chrome while BAO_CHROME_USER_DATA names the synthetic root", async (t) => {
   const syntheticRoot = path.join(logDir, "synthetic-chrome");
   const prior = process.env.BAO_CHROME_USER_DATA;

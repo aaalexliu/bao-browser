@@ -1001,7 +1001,6 @@ test("a copy that stops for sign-in names the Running Chrome fallback on the sam
   } finally { await f.close(); }
 });
 
-/** The owner's running Chrome over remote debugging, with Bao's task tab already open in "Profile 2". */
 function fakeOwnerChrome(t: TestContext, root: string) {
   fakeTaskTab(t);
   let detached = false;

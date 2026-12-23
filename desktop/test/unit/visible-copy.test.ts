@@ -1,5 +1,3 @@
-// Product pages never show this machine's listen address.
-
 import assert from "node:assert/strict";
 import test from "node:test";
 import { emptyLogin, loginsScreen } from "../../src/app/browser/logins-view";

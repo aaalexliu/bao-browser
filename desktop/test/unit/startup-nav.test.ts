@@ -1,7 +1,3 @@
-// A persistent profile used to reopen its last tab. That navigation raced the
-// first navigation of the next launch and left the window on the old URL. The
-// second launch must start blank, then land on the URL it asked for, and stay there.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";

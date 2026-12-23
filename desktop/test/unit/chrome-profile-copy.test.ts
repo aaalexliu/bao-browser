@@ -778,7 +778,6 @@ test("copy skips files and folders the running source Chrome deletes mid-copy", 
   const f = await fixture();
   const copies: Awaited<ReturnType<typeof copyChromeProfile>>[] = [];
   let copying = true;
-  // Like Chrome's SQLite journals: entries that appear and vanish while the copy walks the profile.
   const churn = async (worker: number) => {
     for (let round = 0; copying; round++) {
       const folder = path.join(f.sourceRoot, "Default", `churn-${worker}`);

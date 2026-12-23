@@ -21,7 +21,6 @@ test("an observer that connects before Chrome opens its first tab gets that tab"
       finally { await rm(home, { recursive: true, force: true }); }
     }
   });
-  // --no-startup-window holds back the first tab, as a slow CI runner does.
   chrome = await launchOwnedChromeEndpoint({ userDataDir: path.join(home, "profile"), childHome: path.join(home, "user"), headless: true, args: ["--no-startup-window"] });
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   observer = await testChromium.connectOverCDP(`http://127.0.0.1:${endpoint.port}`);

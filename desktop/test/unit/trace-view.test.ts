@@ -55,7 +55,6 @@ function pageState(): PageState {
   };
 }
 
-/** A Library home with the run's pictures and two step records: `command-2` with both page reads and an archive, `command-3` with none. */
 async function fixture(t: test.TestContext): Promise<string> {
   const home = await mkdtemp(path.join(tmpdir(), "bao-trace-view-"));
   t.after(() => rm(home, { recursive: true, force: true }));

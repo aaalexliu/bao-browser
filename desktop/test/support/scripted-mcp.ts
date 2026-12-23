@@ -1,5 +1,3 @@
-// A bao mcp child on a throwaway Library, driving a fake native agent-browser that answers snapshot and get, for tests that open real pages.
-
 import { LIST_TARGETS } from "./fake-agent-browser";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -12,7 +10,6 @@ import { scaledMs } from "../runtime";
 export type Block = { type: string; text?: string };
 export interface Reply { id?: number; result?: { content?: Block[]; isError?: boolean; structuredContent?: { run_id?: string } } }
 
-/** Writes the fake native agent-browser into root and returns its path. */
 export function fakeNative(root: string): string {
   const native = path.join(root, "agent-browser");
   writeFileSync(native, NATIVE, { mode: 0o700 });

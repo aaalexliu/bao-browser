@@ -14,7 +14,6 @@ import { scaledMs } from "../runtime";
 
 interface Result { isError?: boolean; content?: { text: string }[] }
 
-/** The failing Mac's listing: 285 Chrome renderers, 1,074,450 bytes, over Node's 1 MiB default pipe buffer. */
 function largeListing(): string {
   const row = (pid: number) => {
     const head = `${90000 + pid} 1 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/1/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer) --type=renderer --enable-features=`;
@@ -27,7 +26,6 @@ function which(name: string): string {
   return execFileSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
 }
 
-/** `ps` and `pgrep` on PATH: a full `ps` listing gets the large fake rows; `pgrep` fails while the flag file exists. */
 async function shims(root: string): Promise<{ dir: string; failList: string }> {
   const dir = path.join(root, "bin");
   const listing = path.join(root, "listing.txt");
@@ -49,7 +47,6 @@ exec ${which("pgrep")} "$@"
 
 function client(env: NodeJS.ProcessEnv) {
   const driver = baoDriver<Result>(env);
-  // Like an agent, the client sends back the run id from its latest agent_browser result.
   let run: string | undefined;
   return {
     stderr: driver.stderr,

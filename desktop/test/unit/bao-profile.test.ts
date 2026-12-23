@@ -589,7 +589,6 @@ fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');
     assert.equal(results[0]!.exitCode, 0, results[0]!.stderr);
     const commands = () => readFile(log, "utf8").then((text) => text.trim().split("\n").map((line) => JSON.parse(line) as { command: string }));
     if (!native) assert.equal((await commands()).filter((entry) => entry.command === "open").length, scenario === "stale SSO" || scenario === "newer anonymous wall" ? 2 : 1, JSON.stringify(results));
-    // The import's Chrome holds only one site's cookies, so the SSO wall's own host needs a second, offline read.
     assert.equal(launchCount, scenario === "stale SSO" ? 3 : 2, "each open extracts source cookies only once for each needed origin");
     if (scenario === "signed-out wall" || scenario === "unavailable SSO source") {
       assert.equal((JSON.parse(results[0]!.stdout) as { outcome: string }).outcome, "halted");
@@ -649,8 +648,6 @@ test("browser choice is explicit on open and rejects unknown values", async () =
 });
 
 test("a host that fills schema defaults into a later command does not send an open-only field", async () => {
-  // Claude Desktop's third-party chat fills each JSON-schema default into every tool call, so a default on an
-  // open-only field made every command after `open` with browser=bao fail with "browser is only accepted on open".
   const tool = TOOLS.find((item) => item.name === "agent_browser")!;
   const properties: Record<string, object> = tool.inputSchema.properties;
   const filled = Object.fromEntries(Object.entries(properties).flatMap(([name, schema]) => "default" in schema ? [[name, schema.default]] : []));

@@ -40,7 +40,6 @@ test("an oversized frame after the upgrade closes the CDP socket and rejects the
     let upgraded = false;
     socket.on("data", chunk => {
       if (upgraded) {
-        // Answer the first command with a frame header that claims 2 GiB.
         const header = Buffer.alloc(10);
         header[0] = 0x81;
         header[1] = 127;

@@ -138,7 +138,6 @@ test("the pinned agent-browser starts its session socket with deep TMPDIR", { sk
   deepTmpdir(t, deep);
   const home = path.join(deep, "home");
   const launch = launches.launchOwnedChromeEndpoint;
-  // Linux Chromium puts its own singleton socket under TMPDIR and aborts on a path this deep. Mac Chrome ignores TMPDIR.
   t.mock.method(launches, "launchOwnedChromeEndpoint", async (options: Parameters<typeof launch>[0]) => {
     process.env.TMPDIR = root;
     try { return await launch({ ...options, headless: true }); } finally { process.env.TMPDIR = deep; }

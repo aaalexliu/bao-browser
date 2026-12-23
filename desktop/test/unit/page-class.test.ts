@@ -1,6 +1,3 @@
-// The page class is decided before a heal. Each class is a fixture, and a
-// wall stops the run with no heal and no model call.
-
 import assert from "node:assert/strict";
 import test from "node:test";
 import { judgeSignedIn } from "../../src/login-import/probe";

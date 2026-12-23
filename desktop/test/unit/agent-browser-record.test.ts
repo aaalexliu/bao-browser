@@ -156,7 +156,6 @@ test("a click after a JSON snapshot records the element's role and name from the
   try {
     const recorder = new AgentBrowserRun(root);
     const snapshot = recorder.begin("snapshot", ["--json"]);
-    // agent-browser 0.41.2 `snapshot --json` output, from a local data: page.
     const json = JSON.stringify({ success: true, data: {
       origin: "data:text/html,<h1>Hi</h1><button>Save</button>",
       refs: { e1: { name: "Hi", role: "heading" }, e2: { name: "Save", role: "button" } }, removedRefs: [],

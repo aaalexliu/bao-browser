@@ -35,7 +35,6 @@ const result = (baoViewer: unknown) => ({ jsonrpc: "2.0", method: "ui/notificati
 
 async function mount(browser: Browser, hostContext: object, clock = false): Promise<Page> {
   const page = await browser.newPage();
-  // Paused, so the card's timers move only with runFor, however slow the machine is.
   if (clock) { await page.clock.install({ time: 0 }); await page.clock.pauseAt(1_000); }
   await page.addInitScript((context) => {
     const host = window as unknown as HostWindow;
@@ -44,7 +43,6 @@ async function mount(browser: Browser, hostContext: object, clock = false): Prom
       if (event.source !== window) return;
       const message: unknown = event.data;
       if (typeof message !== "object" || message === null || !("method" in message) || !("id" in message)) return;
-      // Requests the app sends stop here; a host-to-app request such as teardown goes on to the app.
       if (message.method && message.id !== undefined && message.method !== "ui/resource-teardown") event.stopImmediatePropagation();
       if (message.method === "ui/initialize") window.postMessage({ jsonrpc: "2.0", id: message.id, result: { hostCapabilities: { serverTools: {} }, hostContext: context } }, "*");
       if (message.method === "tools/call" && typeof message.id === "number" && "params" in message &&
@@ -202,7 +200,6 @@ const stepRow = (index: number) => ({
   id: `command-${index}`, index, label: "click", status: "passed", picturesAllowed: true, command: "click",
   parts: ["Clicked ", { cite: `Item ${index}` }], atMs: index * 1000, url: `https://shop.test/${index}`, picture: { stepId: `command-${index}`, phase: "after" },
 });
-/** Rows from one step number to another, in that order. */
 const stepRows = (from: number, to: number) => Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => stepRow(from < to ? from + i : from - i));
 function shopRun(total: number, steps: unknown[] = [], live = true) {
   const base = receipt("Weekly groceries");
@@ -212,7 +209,6 @@ function shopRun(total: number, steps: unknown[] = [], live = true) {
   };
 }
 type ArgCall = Call & { params: { arguments?: Record<string, unknown> } };
-/** The first call from the given index on with this tool name and these arguments. */
 async function findCall(page: Page, name: string, args: Record<string, unknown> = {}, from = 0): Promise<ArgCall> {
   const handle = await page.waitForFunction(({ name, args, from }) => (window as unknown as { baoCalls: ArgCall[] }).baoCalls.slice(from).find((call) => call.params.name === name &&
     Object.entries(args).every(([key, value]) => JSON.stringify(call.params.arguments?.[key]) === JSON.stringify(value))) ?? false, { name, args, from });
@@ -434,7 +430,6 @@ test("a host whose connection to Bao closed gets a card that says to reload the 
   t.after(() => browser.close());
   const lost = "This chat app lost its connection to Bao.";
   const reload = "This happens after Bao updates. Reload the chat app (in Claude, View > Reload), then try again. A new chat does not help.";
-  // Claude Desktop answers a card's call with the MCP SDK's "Not connected" after Bao's update stop ends the server it reads through.
   const notConnected = { message: "Not connected" };
 
   const opening = await mount(browser, {});

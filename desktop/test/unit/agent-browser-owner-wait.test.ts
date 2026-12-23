@@ -32,7 +32,6 @@ function domText(node: DomNode | undefined, out: string[]): void {
   for (const root of node.shadowRoots ?? []) domText(root, out);
 }
 
-/** The ask lives in the overlay's closed shadow. A page locator cannot see it. */
 async function overlayAsk(page: Page): Promise<string> {
   const client = await page.context().newCDPSession(page);
   try {
@@ -85,7 +84,6 @@ test("owner wait classifies only URL/title and bounds every call below the MCP t
   for (const value of [0, -1, 120001, Infinity, NaN, "60000", 1.5]) assert.throws(() => ownerWaitTimeout(value));
 });
 
-/** A proxy on a throwaway source profile, headless Chrome, a fake native agent-browser, and the local Experian fixture. */
 async function ownerProxy(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), "bao-owner-proxy-"));
   const fixture = await startExperianFixture(t, { loopbackHttp: true });
@@ -298,7 +296,6 @@ test("an owner wait follows a later wall in its card, instruction, banner, and r
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["50"], { runId }))), "recording");
     await page.goto(fixture.url("/owner/verify"));
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["300"], { runId }))), "waiting");
-    // Returning to an unrecognized wait's first page must count as a change from the later wall.
     await page.goto(fixture.url("/member"));
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["2000"], { runId }))), "ready");
   } finally { await h.cleanup("copy", observer); }
@@ -498,13 +495,11 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
   try {
     assert.equal(outcome(await replyOf(proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" }))), "halted");
     const first = proxy.activeRunId!;
-    // An agent that keeps calling wait_for_owner keeps the wait past 30 minutes from its start, as while the owner types an emailed code.
     offset = proxy.ownerPage!.since! + OWNER_WAIT_LIMIT_MS - 5000 - now();
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["40"], { runId: proxy.activeRunId }))), "waiting");
     offset += 10_000;
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["40"], { runId: proxy.activeRunId }))), "waiting", "a continued wait outlives the limit counted from its start");
     assert.equal(proxy.activeRunId, first);
-    // Shortly before the limit after the latest wait call, any other call re-arms the session's timer, which then ends the wait with no further call.
     offset += OWNER_WAIT_LIMIT_MS - 5000;
     assert.equal(outcome(await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }))), "halted");
     assert.equal(proxy.activeRunId, first);
@@ -525,7 +520,6 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
     assert.equal(instruction(timedOut), `This run's browser session ended and cannot continue. Report that to the owner. Run ${first} is not Bao's open browser session. The browser now belongs to another task, so stop here.`);
     assert.equal(proxy.activeRunId, second);
 
-    // A new chat's open during a fresh wait ends that wait and opens fresh; only wait_for_owner continues a wait.
     const newer = await replyOf(proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" }));
     assert.equal(outcome(newer), "halted");
     assert.match(newer.endedWait ?? "", ended("a new open starts a new task"));
@@ -533,7 +527,6 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
     const third = proxy.activeRunId;
     assert.notEqual(third, second);
 
-    // A Mac that slept past the limit never ran the timer. The next open checks the limit itself.
     offset += OWNER_WAIT_LIMIT_MS;
     const opened = await replyOf(proxy.execute("open", [fixture.url("/")], { browser: "copy" }));
     assert.equal(opened.results[0]!.stdout, "Opened\n", "the open ran natively instead of returning the old wait");
@@ -613,7 +606,6 @@ test("a wait_for_owner, close, or finish_task that names a run a newer open ende
         assert.deepEqual(refused.reply.refused, {});
         await untouched(`${what} without run_id`, refused.reply);
       }
-      // finish_task's refusal throws before it has a reply.
       const error: unknown = await proxy.finishTask({ outcome: "failed", reason: "no run named" }).then(() => undefined, (cause: unknown) => cause);
       assert.match(String(error), runIdRequired("finish_task"));
       const continued = await replyOf(proxy.execute(order === "chat B waits first" ? "wait_for_owner" : "snapshot", order === "chat B waits first" ? ["40"] : [], { runId: chatB }));

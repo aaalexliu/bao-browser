@@ -67,8 +67,6 @@ exports.laneChildEnv = () => { throw new Error("must not prepare a browser"); };
   });
 }
 
-// Runs run-loaded.mjs in a throwaway root where `yes` is a fake that records its pid and sleeps, and run-v1.mjs only counts
-// its runs. Each run lasts a second, so a burner started before it has time to record itself.
 function runLoaded(args: string[], slot: string | undefined) {
   const root = mkdtempSync(path.join(tmpdir(), "bao-loaded-"));
   const bin = path.join(root, "bin");
@@ -91,7 +89,7 @@ function runLoaded(args: string[], slot: string | undefined) {
     return { result, burners: lines(burnerLog).length, runs: lines(runLog).length };
   } finally {
     for (const pid of lines(burnerLog)) {
-      try { process.kill(Number(pid), "SIGKILL"); } catch { /* already gone */ }
+      try { process.kill(Number(pid), "SIGKILL"); } catch {}
     }
     rmSync(root, { recursive: true, force: true });
   }
@@ -440,7 +438,7 @@ test("a failed fixture exits within the timeout and leaves no Chrome", { timeout
   mkdirSync(profile);
   const killLeftovers = () => {
     for (const pid of pidsForDataDir(profile)) {
-      try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      try { process.kill(pid, "SIGKILL"); } catch {}
     }
   };
   try {
@@ -526,7 +524,6 @@ for (const ending of ["a test timeout", "SIGKILL of the runner", "SIGKILL of the
       const env = runnerEnv(root, { TMPDIR: runTmp });
       const args = ending === "a test timeout" ? [`--test-timeout=${scaledMs(15_000)}`] : [];
       const command = `${JSON.stringify(process.execPath)} ${[runner, ...args].map((arg) => JSON.stringify(arg)).join(" ")}; true`;
-      // npm runs a script as npm -> sh -> node; the outer sh stands in for npm.
       const child = ending === "SIGKILL of the command that started the runner"
         ? spawn("/bin/sh", ["-c", `/bin/sh -c ${JSON.stringify(command)}; true`], { cwd: root, env, stdio: "ignore" })
         : spawn(process.execPath, [runner, ...args], { cwd: root, env, stdio: "ignore" });
@@ -546,7 +543,7 @@ for (const ending of ["a test timeout", "SIGKILL of the runner", "SIGKILL of the
     } finally {
       bystander?.kill("SIGKILL");
       for (const { pid } of processesNaming(root)) {
-        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+        try { process.kill(pid, "SIGKILL"); } catch {}
       }
       rmSync(root, { recursive: true, force: true });
     }

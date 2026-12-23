@@ -111,7 +111,6 @@ test("opening Bao's profile purges the Google sign-in and Times cookies it alrea
   const sourceRoot = await chromeProfiles(path.join(root, "source"));
   const home = path.join(root, "home");
   const launch = launches.launchOwnedChromeEndpoint;
-  // No test browser reaches Google or the Times, even with their cookies in the jar.
   const offline = "--host-resolver-rules=MAP * ~NOTFOUND";
   t.mock.method(launches, "launchOwnedChromeEndpoint", (options: Parameters<typeof launch>[0]) => launch({ ...options, headless: true,
     appendArgs: [...options.appendArgs ?? [], offline] }));

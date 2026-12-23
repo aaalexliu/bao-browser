@@ -128,7 +128,6 @@ function mcpCall(
   });
 }
 
-// A child's cwd is a realpath (/private/var on macOS), so every path starts from one.
 function layout(): { root: string; user: string; flagged: string; fromEnv: string; cwdA: string; cwdB: string } {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "bao-home-")));
   const dirs = {

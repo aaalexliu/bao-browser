@@ -23,8 +23,6 @@ test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keep
   const sourceRoot = path.join(root, "source");
   const loads: string[] = [];
   const held: import("node:http").ServerResponse[] = [];
-  // The page requests its late bundle after a chain of timers, and an image that answers only once that bundle is requested
-  // holds its load event, so the load needs the agent's tab to keep its timers running behind the owner's apps.
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://fixture");
     if (url.pathname === "/hold") { held.push(response); return; }
@@ -68,7 +66,6 @@ test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keep
       assert.deepEqual(targetInfos.filter(target => target.type === "page").map(target => target.url).sort(),
         [...restored, `${base}/app`].sort(), "every restored tab stays on its own URL beside the agent's tab");
     } finally { cdp.close(); }
-    // The native daemon's start with 20 restored tabs used to outlast a fixed tab read, so only the session's end bounds that first call.
     const clicked = (await replyOf(proxy.execute("click", ['[data-testid="go"]'], { runId: proxy.activeRunId }))).results;
     assert.equal(clicked[0]!.exitCode, 0, clicked[0]!.stdout + clicked[0]!.stderr);
     await proxy.finishTask({ outcome: "passed", reason: "Clicked Go." }, proxy.activeRunId);
@@ -81,7 +78,6 @@ test("a copy that restores 20 tabs opens a timer-heavy page in its own tab, keep
   }
 });
 
-// The 20-tab case can pass when the real daemon starts under 5 s. The first native call is HAR start, and it stays unbounded while the daemon has not started. A limit under 6 s on that call, like the old 5 s tab read, kills the sleep and fails this test. The tab read runs after that start.
 const SLOW_NATIVE_MS = 6_000;
 
 test("a copy capture still finishes when the first native call sleeps past 5 seconds", { timeout: scaledMs(60_000) }, async (t) => {
@@ -212,10 +208,6 @@ main().catch((error) => { console.error(error); process.exitCode = 1; });
   }
 });
 
-/**
- * Returns once the restored tab at `url` runs its endless loop. Until its script starts, the tab answers a probe, and Chrome
- * loads a restored tab it deferred when that probe arrives. So a request the server saw does not mean the renderer is stuck.
- */
 async function untilStuck(portFile: string, url: string): Promise<void> {
   const endpoint = await readDevToolsActivePort(portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
@@ -267,8 +259,6 @@ test("pass-through open lists every restored tab even when an unrelated renderer
     return launched;
   });
   t.mock.method(chromium, "connectOverCDP", () => { throw new Error("pass-through must not attach Playwright"); });
-  // A native CLI stand-in reads only Chrome's browser-level target inventory.
-  // The real Chrome process and its stuck renderer are not mocked.
   const executable = path.join(root, "native");
   await writeFile(executable, `#!${process.execPath}
 ${LIST_TARGETS}

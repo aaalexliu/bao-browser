@@ -8,7 +8,6 @@ import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/test-browser";
 import { scaledMs } from "../runtime";
 
-/** A recorded run: each step reads or clicks on one Maps page, ends a second after it starts, and returned `tokens` tokens. */
 function recorded(id: string, task: string, at: number, steps: { command: "snapshot" | "click" | "fill"; label: string; tokens?: number; status?: "passed" | "failed"; picture?: string }[], extra: Record<string, unknown> = {}) {
   return {
     id, workflowId: "agent-browser", kind: "capture" as const, pageEngine: "agent-browser" as const, status: "passed", at, task,
@@ -36,8 +35,6 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
     const shots = path.join(home, "shots", "runs", "run-past");
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, "page.png") });
-    // The past run: 7 steps over 7 s with 4 full page reads, 41,000 tokens of output in all.
-    // It ran 6 minutes ago, when a run list would also give its age.
     app.library.saveRun(recorded("run-past", "Add NYT restaurants to a Maps list", Date.now() - 360_000, [
       { command: "snapshot", label: "Read the page", tokens: 9_000, picture: "page.png" },
       { command: "click", label: 'Click "Add a place"', tokens: 500, picture: "page.png" },
@@ -47,7 +44,6 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
       { command: "snapshot", label: "Read the page", tokens: 10_000 },
       { command: "click", label: 'Click "Add a place"', tokens: 500 },
     ]));
-    // This run: 3 steps over 3 s, 2,400 tokens.
     app.library.saveRun(recorded("run-now", "Add NYT restaurants to a Maps list", 100_000, [
       { command: "click", label: 'Click "Add a place"', tokens: 800 },
       { command: "fill", label: 'Type into "Search for a place to add"', tokens: 800 },

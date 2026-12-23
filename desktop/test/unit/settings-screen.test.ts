@@ -142,16 +142,13 @@ test("main-pane navigation shows a focus ring only for keyboard input", { timeou
   }
 });
 
-/** A Settings button, named by its text and by text in its row. */
 interface SettingsButton { label: string; row: string }
 
-/** Tabs to `target` in Settings, then changes the login list, which rebuilds Settings, and checks the focus ring stays on `target`. */
 async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): Promise<void> {
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-focus-refresh-"));
   const previousHome = process.env.HOME;
   process.env.HOME = home;
   t.mock.method(MacOsHelper.prototype, "exec", () => Promise.resolve({ ok: false, accessibility: false }));
-  // A Mac with no agents, so the Agents rows hold no Connect button.
   const agents = { app: path.join(home, "Bao.app"), probe: { home, env: { HOME: home, PATH: "" }, pathDirs: [], appDirs: [] } };
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles"), agents });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
@@ -189,7 +186,6 @@ async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): P
         element: document.activeElement?.outerHTML.slice(0, 120) ?? "",
       };
     }, target);
-    /** Opens Settings and tabs to `target`. Returns the Settings pane as it was first drawn. */
     async function openByKeyboard() {
       await page.keyboard.press("Tab");
       const settings = page.locator('#rail [data-place="settings"]');
@@ -204,7 +200,6 @@ async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): P
         return { first: first !== null && document.activeElement === first, ring: document.activeElement?.matches(":focus-visible"), element: document.activeElement?.outerHTML.slice(0, 120) };
       });
       assert.deepEqual({ first: tabbed.first, ring: tabbed.ring }, { first: true, ring: true }, `Tab reached the first setting; focus was on ${tabbed.element}`);
-      // No agents were found, so only Mac permission controls come before Import.
       for (let presses = 0; presses < 5 && !(await readRing()).focused; presses++) await page.keyboard.press("Tab");
       const ring = await readRing();
       assert.deepEqual(
@@ -222,7 +217,6 @@ async function loginRefreshKeepsFocus(t: TestContext, target: SettingsButton): P
     releaseHost();
     await hostDone;
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    // The client sends its next state poll only after it has drawn the last one.
     await page.waitForResponse("**/api/state");
     await page.waitForRequest("**/api/state");
     assert.equal(await pane?.evaluate((node) => node.isConnected), true, "an unchanged host load or state poll rebuilt Settings");
@@ -254,7 +248,6 @@ test("a settings load keeps the keyboard focus ring on Import a login", { timeou
   await loginRefreshKeepsFocus(t, { label: "Import a login…", row: "Bring in one site's login" });
 });
 
-// Only a Mac shows the Mac permissions "Set up" buttons.
 test("a settings load keeps the keyboard focus ring on Mac permissions Set up", { timeout: scaledMs(60_000), skip: process.platform !== "darwin" }, async (t) => {
   await loginRefreshKeepsFocus(t, { label: "Set up", row: "Device Control and Data Access" });
 });

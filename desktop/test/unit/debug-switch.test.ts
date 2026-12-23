@@ -1,6 +1,3 @@
-// The hold owns the debugging switch. A missing listener is not a claim. A dead Chrome does not clear one.
-// Off uses the pid-scoped checkbox, never an Apple Event. A test process throws before any platform return.
-
 import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
 import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
@@ -113,7 +110,6 @@ test("the switch moves by pid through the checkbox, and a dead pid is not a succ
   }
 });
 
-/** A Chrome connection whose chrome://inspect page draws the checkbox disabled first, as Chrome 158 does, then on. */
 function heldChrome(options: { createFails?: boolean; attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean; crashesOnClick?: boolean; firstReadTimesOut?: boolean } = {}) {
   const sent: { method: string; params: Record<string, unknown> }[] = [];
   let listening = true;
@@ -166,11 +162,9 @@ test("the off with the hold's live connection types nothing into the screen and 
   try {
     await finishOwnedSwitch(dir, () => switchOff(helper, 7, axLog, { cdp: held.cdp, stopped: held.stopped }, () => true));
     assert.deepEqual(calls, []);
-    // Chrome frees a hidden target with the connection that made it, and the click closes that connection: Chrome 158 crashes.
     assert.deepEqual(held.sent.find((call) => call.method === "Target.createTarget")?.params, { url: INSPECT_URL, background: true });
     const clicks = held.sent.filter((call) => String(call.params.expression ?? "").includes(".click()"));
     assert.equal(clicks.length, 1);
-    // The connection is gone after the click, so the background tab closes itself.
     assert.match(String(clicks[0]?.params.expression), /window\.close\(\)/);
     assert.equal(await held.stopped(), true);
     assert.equal(readClaim(dir), undefined);
@@ -355,7 +349,6 @@ test("the hold claims a confirmed-off switch before the press, and does not clai
   }
 });
 
-/** What macOS's daily /usr/libexec/tmp_cleaner does to a /tmp file that no one has touched for more than 3 days. */
 async function cleanTmpLikeMacOS(dir: string): Promise<void> {
   for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
     if (entry.isFile()) await rm(path.join(dir, entry.name));
@@ -388,7 +381,6 @@ test("a switch Bao turned on is still Bao's to turn off after macOS cleans /tmp 
         return Promise.resolve({ ok: true, found: false });
       },
     }), /stop before the session/);
-    // The run's off never finished (Chrome quit or crashed), and Bao did not start for 4 days.
     await cleanTmpLikeMacOS(holdDir(root));
     const calls: string[] = [];
     await assert.rejects(chrome(() => on, {

@@ -110,7 +110,7 @@ async function stopHold(dir: string): Promise<void> {
   try {
     const record = JSON.parse(await readFile(path.join(dir, "hold.json"), "utf8")) as { holderPid?: number };
     if (record.holderPid && record.holderPid !== process.pid) process.kill(record.holderPid, "SIGTERM");
-  } catch { /* the hold already ended */ }
+  } catch {}
 }
 
 function failedVersionReply(text: string): string | undefined {
@@ -206,7 +206,7 @@ async function listeningFixture(t: TestContext, args: string[], failVersion = fa
     keeper?.close();
     const closed = chrome?.close();
     if (closed) await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 3000))]);
-    if (pid) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
+    if (pid) { try { process.kill(pid, "SIGKILL"); } catch {} }
     await closed?.catch(() => undefined);
     gate?.close();
     await rm(held, { recursive: true, force: true });

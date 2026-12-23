@@ -22,7 +22,6 @@ function entry(method: string, url: string, status: number, type: string, mime: 
   };
 }
 
-/** A DOMSnapshot.captureSnapshot result for a page with a form, a shadow root, and one iframe. */
 function snapshot(): unknown {
   const strings: string[] = [];
   const s = (value: string) => { const at = strings.indexOf(value); if (at >= 0) return at; strings.push(value); return strings.length - 1; };
@@ -189,7 +188,6 @@ test("the link and form map comes from the stored DOM snapshot, shadow roots and
   assert.deepEqual(map.selects, [{ name: "year", options: [{ text: "2025", value: "2025", selected: false }, { text: "2026", value: "2026", selected: true }] }]);
 });
 
-/** A DOMSnapshot.captureSnapshot result. Rare string values are indexes into `strings`, as CDP stores them. */
 function captured(documents: { url: string; base?: string; rows: [parent: number, type: number, name: string, attrs: string[], value?: string][] }[]): { strings: string[]; documents: { nodes: Record<string, unknown> }[] } {
   const strings: string[] = [];
   const s = (value: string) => { const at = strings.indexOf(value); if (at >= 0) return at; strings.push(value); return strings.length - 1; };

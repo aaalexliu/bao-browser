@@ -25,7 +25,6 @@ test("Experian-shaped pass-through hands sign-in and bot walls to the owner and 
   const env = { ...laneChildEnv("hermetic", process.env), HOME: root, BAO_HOME: home, BAO_AGENT_BROWSER: binary, BAO_AGENT_BROWSER_PROFILE_ROOT: source };
   const client = McpClient.start(env);
   let owner: Awaited<ReturnType<typeof chromium.connectOverCDP>> | undefined;
-  // Like an agent, the test sends back the run id from its latest agent_browser result.
   let run: string | undefined;
   const command = async (name: string, args: string[] = []) => {
     const result = await client.call("agent_browser", { command: name, args, ...(name === "open" ? { browser: "copy" } : {}),

@@ -1,4 +1,3 @@
-// Adapted from the Experian scout's local stand-in. Never contacts Experian.
 import { createServer as createSecureServer } from "node:https";
 import { createServer, type RequestListener } from "node:http";
 import type { TestContext } from "node:test";
@@ -56,7 +55,6 @@ export async function startExperianFixture(t: TestContext, options: { loopbackHt
     } else if (url.pathname === "/owner/check") {
       send("hCaptcha: verify you are human", '<p>Stand-in human check. No external requests.</p><form method="post" action="/owner/complete"><label><input type="checkbox" required> I am human</label><button>Continue</button></form>');
     } else if (url.pathname === "/owner/complete" && req.method === "POST") {
-      // Discard the synthetic owner's form body. Never retain credentials in fixture evidence.
       req.resume();
       res.setHeader("set-cookie", ["incap_ses_standin=ok; Path=/; HttpOnly; SameSite=Lax", "sid=standin-session; Path=/; HttpOnly; SameSite=Lax"]);
       res.writeHead(303, { location: "/member" });

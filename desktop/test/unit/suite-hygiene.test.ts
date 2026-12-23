@@ -313,7 +313,7 @@ test("inherited BAO names and CI do not reach the launched Chrome", { timeout: s
     assert.equal(raw.includes("LANG=C"), true);
   } finally {
     if (pid) {
-      try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch { /* already exited */ } }
+      try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch {} }
     }
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,5 +1,3 @@
-// A small MCP client for tests. Frames match bao mcp.
-
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
 import { frameRpc, takeRpcChunk } from "../../src/mcp/frame";

@@ -1,15 +1,8 @@
-// A self-signed certificate for the Instacart fixture, built in memory.
-// Node can sign but cannot write an X.509 certificate, so this encodes the
-// DER by hand. No openssl binary, no file on disk, a fresh key every run.
-
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 
 export interface FixtureCert {
-  /** PEM private key for the HTTPS server. */
   key: string;
-  /** PEM certificate for the HTTPS server. */
   cert: string;
-  /** base64(sha256(SubjectPublicKeyInfo)), the value Chrome's --ignore-certificate-errors-spki-list takes. */
   spki: string;
 }
 
@@ -67,7 +60,6 @@ function pem(label: string, der: Buffer): string {
   return `-----BEGIN ${label}-----\n${body}\n-----END ${label}-----\n`;
 }
 
-/** A P-256 leaf for the given host names, valid from yesterday for 30 days. */
 export function selfSignedCert(hosts: readonly string[], now: Date = new Date()): FixtureCert {
   const first = hosts[0];
   if (!first) throw new Error("selfSignedCert needs at least one host");

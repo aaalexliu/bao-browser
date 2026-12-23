@@ -9,7 +9,6 @@ import { MCP_UPDATED_EXIT } from "../../src/mcp/version";
 import { UI_EXTENSION, VIEWER_MIME, VIEWER_URI } from "../../src/mcp/viewer";
 import { scaledMs } from "../runtime";
 
-// desktop/dist/desktop/test/unit -> desktop/dist
 const dist = path.resolve(__dirname, "../../..");
 const nodeModules = path.resolve(dist, "../../node_modules");
 
@@ -20,7 +19,6 @@ interface Message {
   error?: { message?: string };
 }
 
-/** Lays out this checkout's build the way desktop/packaging/stage-runtime.sh does: Resources/bao/src and Resources/shared. */
 function install(resources: string, edit?: (server: string) => string): void {
   cpSync(path.join(dist, "desktop", "src"), path.join(resources, "bao", "src"), { recursive: true });
   cpSync(path.resolve(dist, "../src/library-home.cjs"), path.join(resources, "bao", "src", "library-home.cjs"));
@@ -42,7 +40,6 @@ const until = async (what: string, ok: () => boolean, ms = 20_000): Promise<void
   }
 };
 
-/** An agent app's connection: bao-mcp starts the server from inside the bundle, as desktop/packaging/macos/bao-mcp.c does. */
 function connect(resources: string, env: NodeJS.ProcessEnv) {
   return client([path.join(resources, "bao", "src", "app", "cli.js"), "mcp"], path.join(resources, "bao"), env);
 }
@@ -106,7 +103,6 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
   mkdirSync(path.join(sourceRoot, "Default"), { recursive: true });
   writeFileSync(path.join(sourceRoot, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Fixture" } } } }));
   install(resources);
-  // An app update replaces the whole bundle folder and deletes the old one.
   const update = (edit?: (server: string) => string): void => {
     install(path.join(root, "Resources.next"), edit);
     renameSync(resources, path.join(root, "Resources.old"));
@@ -114,7 +110,6 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
     rmSync(path.join(root, "Resources.old"), { recursive: true, force: true });
   };
   const env = { ...process.env, HOME: user, BAO_HOME: path.join(root, "library"), BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot };
-  // A host that reads the tools again on list_changed, and one that ignores it, as Claude Desktop's chat connection does.
   const host = connect(resources, env);
   const deaf = connect(resources, env);
 
@@ -126,14 +121,12 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
     assert.equal(await deaf.getRun(), before);
     await host.answers();
 
-    // A newer build with the same tools: the connection stays and nothing says the list changed.
     update();
     await until("the old server to see the update", () => /Bao was updated/.test(host.io.stderr));
     await host.answers();
     assert.equal(await host.getRun(), before);
     assert.equal(host.listChanged(), 0);
 
-    // A newer build whose tools differ. Calls keep coming while the server restarts; each gets one answer.
     update((server) => server.replace("\"Read one run by run id, including", "\"Read one run by run id (newer build), including"));
     const during: number[] = [];
     await until("notifications/tools/list_changed", () => {
@@ -149,7 +142,6 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
     assert.equal(host.listChanged(), 1);
     assert.match(await host.getRun() ?? "", /^Read one run by run id \(newer build\), including/);
 
-    // The host that never read the new tools gets its connection closed, so it reopens it and reads them.
     await until("list_changed on the connection that ignores it", () => deaf.listChanged() > 0);
     await deaf.answers();
     await until("the ignored connection to close", () => deaf.child.exitCode !== null, 30_000);
@@ -157,7 +149,6 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
 
     await host.answers();
     assert.equal(host.child.exitCode, null, "the process the host started still runs");
-    // Hosts refetch tools on list_changed only from a server that says it sends it.
     assert.deepEqual((init.result as { capabilities?: { tools?: unknown } }).capabilities?.tools, { listChanged: true });
   } finally {
     await Promise.all([host.close(), deaf.close()]);
@@ -165,8 +156,6 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
   }
 });
 
-// A tool server that answers tools/list from tools.json, holds "slow" until a release file exists, and exits for an
-// update when an update file exists and nothing is pending.
 const FAKE_SERVER = `
 const fs = require("node:fs");
 const dir = process.argv[2];
@@ -214,7 +203,6 @@ test("a host that reads the new tools while a request is still open keeps its co
     writeFileSync(path.join(dir, "tools.json"), JSON.stringify([{ name: "two" }]));
     writeFileSync(path.join(dir, "update"), "");
     await until("list_changed", () => host.listChanged() > 0);
-    // A request stays open past the relist deadline; the host reads the new tools before it ends.
     const slow = host.send("slow");
     await new Promise((resolve) => setTimeout(resolve, scaledMs(11_000)));
     assert.deepEqual((await host.request("tools/list")).result?.tools, [{ name: "two" }]);

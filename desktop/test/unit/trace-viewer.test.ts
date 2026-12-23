@@ -1,5 +1,3 @@
-// Filmstrip shots and the failure side panel.
-
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runViewer } from "../../src/app/browser/views";

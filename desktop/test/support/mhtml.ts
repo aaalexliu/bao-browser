@@ -1,4 +1,3 @@
-/** A small archive in the shape Chrome's `Page.captureSnapshot` writes: a page, two stylesheets, a picture and a frame. */
 export const ARCHIVE_PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 export function sampleArchive(): string {

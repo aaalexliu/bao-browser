@@ -26,7 +26,6 @@ interface HistoryPayload {
 
 const names = ["get_run", "list_runs", "start_task", "agent_browser", "finish_task"];
 const retired = ["live_session_start", "live_snapshot", "live_click", "live_type", "live_key", "live_select", "live_scroll", "live_navigate", "live_read", "live_screenshot", "live_tabs", "live_switch_tab", "live_stop"];
-/** A workflow file a Library kept from before replay was removed. Bao no longer reads it. */
 function oldWorkflow(home: string, id = "saved"): string {
   const file = path.join(home, "workflows", `${id}.json`);
   mkdirSync(path.dirname(file), { recursive: true });
@@ -85,7 +84,6 @@ test("closing stdin completes a queued catalog request with newline replies to h
 
 const cli = path.resolve(__dirname, "../../src/app/cli.js");
 
-/** What Claude Code and Codex hand the model for a tool result: structuredContent when the result has it, else the text blocks. */
 function modelReads(result: { structuredContent?: unknown; content?: { text?: string }[] }): string {
   return result.structuredContent ? JSON.stringify(result.structuredContent) : (result.content ?? []).map((block) => block.text ?? "").join("\n");
 }
@@ -118,7 +116,6 @@ interface Mcp {
   tool(name: string, args?: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
 }
 
-// The child gets its own HOME, so it never reads or writes the person's library.
 function startMcp(prefix: string, cmd = "mcp", setup?: (user: string, home: string) => void, automatic = false, bootstrap?: string): Mcp {
   const root = mkdtempSync(path.join(tmpdir(), prefix));
   const user = path.join(root, "user");
@@ -179,8 +176,6 @@ function receiptPayload(home: string, reply: Reply): Record<string, unknown> {
   return outcome;
 }
 
-// Claude Code, which Claude Desktop runs, cuts the server instructions and each tool description at 4096 characters
-// (CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH) and sends inputSchema whole.
 const HOST_TEXT_CAP = 4096;
 
 function fieldDescriptions(value: unknown): string[] {
@@ -217,8 +212,6 @@ test("non-UI clients retain the catalog and identify their active Library, inclu
     const advertised = (await legacy.request("tools/list")).result?.tools;
     assert.deepEqual(advertised, TOOLS);
     assert.deepEqual((await unsupported.request("tools/list")).result?.tools, TOOLS);
-    // Each piece of guidance reaches the model whole: in the instructions, a tool description, or an inputSchema
-    // field description, which Claude sends uncut.
     const reached = [first.result?.instructions ?? "", ...(advertised ?? []).flatMap((tool) => [tool.description ?? "", ...fieldDescriptions(tool.inputSchema)])]
       .filter((text) => text.length <= HOST_TEXT_CAP).join("\n");
     assert.match(reached, /For browser=copy, open loads in Bao's own tab[^.]*; switch to a signed-in restored tab with tab <id> only when the task needs that tab/);

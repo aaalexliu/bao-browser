@@ -164,7 +164,6 @@ test("a debugging-port bind race fails without connecting to the other listener"
   await new Promise<void>(resolve => listener.listen(0, "127.0.0.1", resolve));
   const address = listener.address() as net.AddressInfo;
   try {
-    // Force allocation to lose the bind race. The other listener must never receive a CDP request.
     const sockets = require("node:net") as typeof net;
     t.mock.method(sockets, "createServer", () => ({
       once() { return this; },

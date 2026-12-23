@@ -1,5 +1,3 @@
-// Synthetic Chrome profile pieces. Tests never open a real user profile.
-
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -30,7 +28,6 @@ export interface CookieInsert {
   secure?: boolean;
   httpOnly?: boolean;
   sameSite?: number;
-  /** Null is a session cookie. */
   expires?: bigint | null;
   topFrame?: string;
   crossSite?: boolean;
@@ -138,7 +135,6 @@ export function writeLocalState(userData: string, profiles: ProfileSeed[]): void
   writeFileSync(path.join(userData, "Local State"), JSON.stringify({ profile: { info_cache: info } }));
 }
 
-/** Chromium 159's `<profile>/LocalStorage` schema. A first-party storage key is the origin and a slash; zstd compression is type 1. */
 export function writeSqliteLocalStorage(file: string, rows: { origin: string; key: Buffer; value: Buffer; zstd?: boolean }[]): void {
   mkdirSync(path.dirname(file), { recursive: true });
   const { DatabaseSync } = require("node:sqlite") as {

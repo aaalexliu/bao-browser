@@ -127,7 +127,7 @@ if (command === 'network' && args.includes('start') && fs.existsSync(${JSON.stri
     root, proxy, page, cdpCalls, failing,
     calls: async () => (await readFile(log, "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { args: string[]; at: number }),
     async close() {
-      try { await proxy.close(); } catch { /* the test already closed it */ }
+      try { await proxy.close(); } catch {}
       await rm(root, { recursive: true, force: true });
     },
   };

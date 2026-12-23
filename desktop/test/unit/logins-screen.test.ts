@@ -20,7 +20,6 @@ test("Logins shows Show profiles, Import and Re-check answers that arrive after 
     page.setDefaultTimeout(scaledMs(30_000));
     let statePolls = 0;
     page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/state") statePolls += 1; });
-    // Under load a state poll redraws while an answer is in flight. Polls run one at a time, so a second one starting means the first has redrawn.
     async function afterAPollRedraws(): Promise<void> {
       const polled = statePolls;
       while (statePolls < polled + 2) await new Promise((resolve) => setTimeout(resolve, 20));

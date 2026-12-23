@@ -12,7 +12,6 @@ import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { scaledMs } from "../runtime";
 
-// The pinned native agent-browser, staged with desktop/packaging/stage-agent-browser.mjs. Without it the browser tests skip.
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
 interface Result { content: { type: string; text: string }[]; isError: boolean; structuredContent?: unknown }
@@ -53,7 +52,6 @@ function mcp(env: NodeJS.ProcessEnv) {
   };
 }
 
-/** A page shaped like the Maps loop: suggestions 1 s after typing, and "Add note" 1.5 s after picking one. */
 const PLACES_PAGE = `<!doctype html><title>Places fixture</title>
 <input id="q" placeholder="Search for a place to add" oninput="clearTimeout(window.t); window.t = setTimeout(suggest, 1000)">
 <div id="suggestions"></div><div id="place"></div><p id="saved"></p>
@@ -77,7 +75,6 @@ function note() {
 }
 </script>`;
 
-/** A page whose "Add note" button appears 1.5 s after typing a name, and opens a focused note box. */
 const DELAYED_PAGE = `<!doctype html><title>Delayed fixture</title>
 <input id="name" aria-label="Name" oninput="setTimeout(() => { document.querySelector('#place').innerHTML = '<button onclick=note()>Add note</button>'; }, 1500)">
 <div id="place"></div><p id="saved"></p>
@@ -91,7 +88,6 @@ function note() {
 }
 </script>`;
 
-/** ALE-1070's amount-mask.html: like ThrivePass's claim amount, the mask builds the value from keydown events only. */
 const AMOUNT_MASK_PAGE = `<!doctype html><title>Keystroke-driven amount mask</title>
 <input id="amt" aria-label="Enter the claim amount."><script>
 let cents=0, log=[]; const amt=document.getElementById('amt');
@@ -101,14 +97,12 @@ amt.addEventListener('input',e=>{log.push('input:'+e.inputType+':'+e.data)});
 window.result=()=>amt.value+'  <-  '+log.join(' ');
 </script>`;
 
-/** ThrivePass's payment-method radios (ALE-1073): each `<input type=radio>` is `display:none` inside its `<label>`. */
 const HIDDEN_RADIO_PAGE = `<!doctype html><title>Claim fixture</title>
 <style>.engage_radio_field{display:flex;cursor:pointer;padding:8px}.engage_radio_field input[type="radio"]{display:none}</style>
 <p>How would you like to receive this payment?</p>
 <div><label class="engage_radio_field" for="gradSend me a check"><input type="radio" name="method" id="gradSend me a check"> Send me a check </label></div>
 <div><label class="engage_radio_field" for="gradDeposit to account"><input type="radio" name="method" id="gradDeposit to account"> Deposit to account </label></div>`;
 
-/** A form step whose Next button counts its clicks, and that has no radio. */
 const NEXT_PAGE = `<!doctype html><title>Next fixture</title>
 <button id="next" onclick="document.querySelector('#clicks').textContent++">Next</button><p id="clicks">0</p>`;
 

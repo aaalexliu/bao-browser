@@ -50,13 +50,6 @@ function laneEnv(lane: TestLane, parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export const CONNECTION_GUARD = path.resolve("desktop/test/connection-guard.cjs");
 
-/**
- * Both lanes. BAO_TEST_BROWSER makes every owned launch start Playwright's
- * Chromium with a mock keychain. Without it a test would open the user's
- * Chrome, so a missing browser stops the run. NODE_OPTIONS preloads the
- * connection guard into every node process the run starts. BAO_CHROME_USER_DATA
- * is a fixture directory: Bao finds Chrome's folder from the passwd home, not $HOME.
- */
 export function laneChildEnv(lane: TestLane, parent: NodeJS.ProcessEnv, playwrightPath?: () => string): NodeJS.ProcessEnv {
   const env = laneEnv(lane, parent);
   swapTestHome(env);
@@ -182,14 +175,8 @@ function urlOrigin(value: string | undefined): string | undefined {
   }
 }
 
-/** The Safe Storage password Chromium's mock keychain returns on macOS. */
 export const MAC_MOCK_KEYCHAIN_PASSWORD = "mock_password";
 
-/**
- * Keys for the login-import test's cookies. Synthetic cookies use the Linux
- * v10 key. Browser cookies come from the test browser, whose mock keychain
- * key is fixed, so the test never reads the login keychain.
- */
 export function cookieKeys(source: CookieSource, platform: NodeJS.Platform): KeySources {
   if (source === "synthetic-linux") return { platform: "linux" };
   if (platform === "darwin") return { platform: "darwin", secret: MAC_MOCK_KEYCHAIN_PASSWORD };

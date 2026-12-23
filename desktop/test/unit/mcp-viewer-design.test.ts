@@ -39,7 +39,6 @@ const run = { id: "run-design", workflowId: "design", name: "Weekly report", at:
 const finish = { outcome: "passed", reason: "", done: [], steps: 1, pageLoads: 0, reads: 0, clicks: 0, typed: 0, failedSteps: 0 };
 const step = { id: "project", index: 1, label: "Enter project name", status: "passed", picturesAllowed: true, command: "fill", parts: ["Typed ", { value: "Q3" }, " into ", { cite: "Project name" }], atMs: 4000, url: "https://reports.example/new", picture: null };
 const receipt = { view: "receipt", run, live: false, latest: null, finish, steps: [step], handoff: null, stepOffset: 0, nextStepOffset: null };
-/** Opens the step list on a one-step receipt and answers its first read. */
 async function openSteps(page: Page, count = 1): Promise<void> {
   await page.getByRole("button", { name: "See 1 step", exact: true }).click();
   await deliver(page, { jsonrpc: "2.0", id: await lastCall(page, count), result: { _meta: { baoViewer: receipt } } });
@@ -284,7 +283,6 @@ test("viewer design survives long labels, host updates, errors and text resize",
   });
 
   const fullscreenHost = { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] };
-  /** The height the viewer reports to the host, which sets the card's height in the chat. */
   const height = (page: Page) => page.evaluate(() => Math.ceil(document.documentElement.getBoundingClientRect().height));
   const longReceipt = { ...receipt, run: { ...run, stepCount: 20 }, steps: Array.from({ length: 20 }, (_, index) => ({ ...step, id: `step-${index}`, index: 20 - index })) };
 
@@ -301,7 +299,6 @@ test("viewer design survives long labels, host updates, errors and text resize",
       assert.equal(await steps.count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.getBoundingClientRect().height), 900, "full screen fills the window");
       assert.equal(await page.locator(".steps-items").evaluate((node) => node.scrollHeight > node.clientHeight), true, "the list scrolls on its own");
-      // Claude Desktop's full-screen window has its own close button; the viewer only hears the new mode.
       await deliver(page, context({ displayMode: "inline" }));
       assert.equal(await steps.count(), 0);
       assert.equal(await page.getByRole("button", { name: "See all 20 steps", exact: true }).count(), 1);

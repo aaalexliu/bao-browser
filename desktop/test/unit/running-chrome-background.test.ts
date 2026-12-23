@@ -28,7 +28,6 @@ test("agent-browser drives a folded Bao tab in the owner's Chrome while he keeps
   assert.deepEqual(strip.groups, [{ id: group!.id, title: "Bao", color: "grey", collapsed: true }]);
   assert.deepEqual(strip.tabs.map((tab) => [tab.groupId === group!.id, tab.active]), [[true, false], [true, false], [false, true]],
     "the task tab and the agent's own tab new stay folded in the group; the owner's tab stays active");
-  // `frames` is the page's own frame counter, a global `let`, not `window.frames`.
   assert.deepEqual(await chrome.inPage(await chrome.targetOf("/task"), `new Promise(resolve => { const start = frames; setTimeout(() => resolve({
     text: out.textContent, visibility: document.visibilityState, painting: frames > start }), 300); })`),
   { text: "clicked, typed: Ada", visibility: "visible", painting: true }, "focus emulation keeps the folded tab live");

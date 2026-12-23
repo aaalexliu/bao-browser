@@ -4,7 +4,6 @@ import { scrubSaved, type Scrubbed } from "../../../shared/outbound-secrets";
 import { STRIPPED_SECRET } from "../../../shared/saved-secrets";
 
 type Stripped = typeof STRIPPED_SECRET;
-/** `true` only when type T admits the stripped string, so assigning `true` fails to compile otherwise. */
 type AdmitsStripped<T> = Stripped extends T ? true : false;
 
 test("scrubSaved strips whole cells of a secret table column, booleans and objects included", () => {

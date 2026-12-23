@@ -127,7 +127,6 @@ test("failed commands do not show a successful target annotation and preserve na
     const failure = [{ stdout: "", stderr: "Target moved", exitCode: 1 }];
     await f.recording.complete(f.step, failure, f.home, () => Promise.resolve(png));
     const reply = browserToolResult("click", failure, f.evidence);
-    // Claude Desktop draws no app for an error result, so a failed step is a card result that says it failed.
     assert.equal(reply.isError, false);
     assert.deepEqual(JSON.parse(reply.content.at(-1)!.text), { run_id: f.recording.id, step_id: f.step.id, status: "failed" });
     assert.equal(reply.content[1]?.text, "Target moved");
@@ -527,7 +526,6 @@ test("recording captures do not present recovered failures as current stops", as
   } finally { await f.close(); }
 });
 
-
 type HostRequest = { id: number; params: { name: string; arguments: Record<string, unknown> } };
 
 async function mountViewer(page: Page, hostContext: object): Promise<void> {
@@ -618,7 +616,6 @@ test("the host resource renders a step card from result metadata, keeps it on a 
 });
 
 test("a host that forwards only content and isError still draws each step's card, never run history", async (t) => {
-  // Claude Desktop sends an MCP App only content and isError, so every Bao step used to fall back to Run history.
   const f = await recorded("snapshot");
   pinTestBrowser();
   const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
@@ -698,7 +695,6 @@ test("a host that forwards only content and isError still draws each step's card
 });
 
 test("a passed read or screenshot card draws no page picture, and a passed click does", async (t) => {
-  // A run of reads filled the Claude chat with full pictures of a page the agent had not changed.
   const f = await recorded("snapshot");
   pinTestBrowser();
   const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
@@ -717,7 +713,6 @@ test("a passed read or screenshot card draws no page picture, and a passed click
   await mountViewer(page, { theme: "light" });
   const draw = async (step: typeof click, index: number, label: string) => {
     const result = browserToolResult(step.native.command, step.native.results, { runId: f.recording.id, step, steps });
-    // Claude Desktop forwards only content and isError; the card then reads itself through open_browser_card.
     await hostDeliver(page, { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content: result.content, isError: result.isError } });
     const request = (await hostRequests(page, index + 1))[index]!;
     await hostDeliver(page, { jsonrpc: "2.0", id: request.id, result: callViewerTool(library, request.params.name, request.params.arguments) });
@@ -731,7 +726,6 @@ test("a passed read or screenshot card draws no page picture, and a passed click
 });
 
 test("a failed call with no run shows Failed from content alone and reads nothing", async (t) => {
-  // Claude Desktop forwards only content and isError, and a call that failed before any run has no card to read later.
   pinTestBrowser();
   const browser = await testChromium.launch({ headless: true, executablePath: process.env.BAO_TEST_BROWSER });
   t.after(() => browser.close());

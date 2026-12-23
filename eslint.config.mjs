@@ -25,9 +25,10 @@ export default defineConfig([
         tsconfigRootDir: import.meta.dirname,
       },
     },
-    plugins: { "@typescript-eslint": tseslint.plugin },
+    plugins: { "@typescript-eslint": tseslint.plugin, bao: { rules: { "no-comments": noComments } } },
     linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" },
     rules: {
+      "bao/no-comments": "error",
       "@typescript-eslint/no-floating-promises": ["error", {
         allowForKnownSafeCalls: [{
           from: "package", package: "node:test", name: ["test", "it", "describe", "suite"],
@@ -57,23 +58,5 @@ export default defineConfig([
       "valid-typeof": "error",
       "no-loss-of-precision": "error",
     },
-  },
-  {
-    files: [
-      "desktop/src/app/**/*.ts",
-      "desktop/src/cdp-live/**/*.ts",
-      "desktop/src/engines/**/*.ts",
-      "desktop/src/extension/**/*.ts",
-      "desktop/src/login-import/**/*.ts",
-      "desktop/src/mcp/**/*.ts",
-      "desktop/src/profiles/**/*.ts",
-      "desktop/src/proxy/**/*.ts",
-      "desktop/src/recording/**/*.ts",
-      "desktop/src/v1/**/*.ts",
-      "extension/src/**/*.ts",
-      "shared/**/*.ts",
-    ],
-    plugins: { bao: { rules: { "no-comments": noComments } } },
-    rules: { "bao/no-comments": "error" },
   },
 ]);
