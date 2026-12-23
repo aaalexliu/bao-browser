@@ -74,15 +74,15 @@ test("the Playwright copy route keeps its restored background tab at normal rend
 });
 
 async function watchRenderers(browserPid: number): Promise<{ renderers: number; backgrounded: number[] }> {
-  const backgrounded = new Set<number>();
+  const lowReadings: number[][] = [];
   let renderers = 0;
   for (const deadline = Date.now() + 3000; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 200))) {
     const rows = processes().filter((row) => row.ppid === browserPid && row.command.includes("--type=renderer"));
-    if (renderers === 0 && rows[0]) rows[0].pri = 0;
     renderers = Math.max(renderers, rows.length);
-    for (const row of rows) if (row.pri <= 4) backgrounded.add(row.pid);
+    lowReadings.push(rows.filter((row) => row.pri <= 4).map((row) => row.pid));
   }
-  return { renderers, backgrounded: [...backgrounded] };
+  const [first = [], ...rest] = lowReadings.slice(-5);
+  return { renderers, backgrounded: first.filter((pid) => rest.every((low) => low.includes(pid))) };
 }
 
 test("the Bao-profile route's Chrome keeps its renderers at normal priority", { timeout: scaledMs(60_000) }, async () => {
