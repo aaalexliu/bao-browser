@@ -23,6 +23,7 @@ if [ ! -d node_modules ]; then
 fi
 run 'types' npm run typecheck
 run 'lint' npm run lint
+run 'secrets' npm run secrets:check
 run 'architecture: baselines' npm run baselines:check
 run 'architecture: imports' npm run arch:check
 run 'architecture: guardrails' npm run test:guardrails
