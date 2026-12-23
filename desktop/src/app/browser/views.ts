@@ -825,8 +825,21 @@ export function runsList(runs: RunSummary[], selectedRun = "", now = Date.now(),
   </div>`;
 }
 
-export function runsWelcome(hasRuns: boolean): string {
-  return `<section id="runs-welcome"><h2>Runs</h2>${hasRuns ? `<h3>Every run leaves a receipt.</h3><p>Select a run to see what happened, what needs you, and the steps Bao took.</p>` : `<h3>No runs yet.</h3><p>When an agent finishes a browser task with Bao, its receipt shows here. Bao keeps runs that need you above your history.</p>`}</section>`;
+export interface FirstPrompt {
+  text: string;
+  copied: boolean;
+}
+
+export function runsWelcome(hasRuns: boolean, prompt: FirstPrompt): string {
+  const body = hasRuns
+    ? `<h3>Every run leaves a receipt.</h3><p>Select a run to see what happened, what needs you, and the steps Bao took.</p>`
+    : `<div class="first-run">
+      <h3><span class="first-run-wait" aria-hidden="true"></span>Waiting for your first run</h3>
+      <p>${prompt.copied ? "Paste the prompt in your agent." : "Copy this prompt and paste it in your agent."} Its receipt shows up here.</p>
+      <div class="tour-prompt"><code id="first-prompt">${htmlEsc(prompt.text)}</code><button type="button" id="copy-first-prompt" aria-describedby="first-prompt">${prompt.copied ? "Copy again" : "Copy"}</button></div>
+      <p class="tour-note" id="first-prompt-copied" role="status"></p>
+    </div>`;
+  return `<section id="runs-welcome"><h2>Runs</h2>${body}</section>`;
 }
 
 export function connectionError(reason = ""): string {

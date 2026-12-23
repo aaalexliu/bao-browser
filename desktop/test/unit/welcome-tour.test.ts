@@ -49,6 +49,12 @@ test("first open shows the welcome tour in place of Runs; Skip saves that and th
   await page.locator("#runs-welcome").waitFor();
   assert.equal(await page.locator("#welcome-tour").count(), 0);
   await waitFor(() => app.library.settings().welcomeTour === "skipped");
+  const waiting = page.locator("#runs-welcome");
+  assert.match(await waiting.innerText(), /Waiting for your first run\s+Copy this prompt and paste it in your agent\. Its receipt shows up here\.\s+Use Bao to open example\.com and tell me the page title\.\s+Copy$/);
+  await waiting.getByRole("button", { name: "Copy", exact: true }).click();
+  await waiting.getByText("Copied. Paste it in your agent.").waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "Use Bao to open example.com and tell me the page title.");
+  assert.equal(await waiting.getByRole("button", { name: "Copy again" }).evaluate((button) => button === document.activeElement), true);
 
   await page.reload();
   await page.locator("#runs-welcome").waitFor();
@@ -181,8 +187,17 @@ test("the tour ends on Try your own workflow: Copy puts the sample prompt on the
   assert.equal(await page.locator("#welcome-tour").count(), 0);
   await waitFor(() => app.library.settings().welcomeTour === "finished");
   await page.reload();
-  await page.locator("#runs-welcome").waitFor();
+  const waiting = page.locator("#runs-welcome");
+  await waiting.waitFor();
   assert.equal(await page.locator("#welcome-tour").count(), 0);
+  assert.match(await waiting.innerText(), /Waiting for your first run\s+Paste the prompt in your agent\. Its receipt shows up here\.\s+Use Bao to find my last Uber receipt!\s+Copy again/, "Runs shows the prompt copied last, after a reload too");
+  await page.evaluate(() => navigator.clipboard.writeText("something else"));
+  await waiting.getByRole("button", { name: "Copy again" }).click();
+  await waitFor(async () => await clipboard() === "Use Bao to find my last Uber receipt!");
+
+  app.library.saveRun({ id: "first-run", workflowId: "agent-browser", status: "passed", at: 1, steps: [] });
+  await page.locator("#run-receipt").waitFor({ timeout: scaledMs(10_000) });
+  assert.equal(await waiting.count(), 0);
 });
 
 test("Settings > Show the welcome tour opens it again after it was finished", { timeout: scaledMs(60_000) }, async (t) => {
