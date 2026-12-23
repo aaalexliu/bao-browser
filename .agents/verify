@@ -27,6 +27,7 @@ run 'secrets' npm run secrets:check
 run 'dead code' npm run dead-code:check
 run 'architecture: baselines' npm run baselines:check
 run 'architecture: imports' npm run arch:check
+run 'architecture: structure' npm run deslop
 run 'architecture: guardrails' npm run test:guardrails
 run 'architecture: manifest' node scripts/run-node-test.mjs test/essential-manifest.test.mjs
 

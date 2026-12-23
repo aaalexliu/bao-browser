@@ -14,7 +14,7 @@ function fixture(t) {
   const dir = mkdtempSync(path.join(tmpdir(), "bao-guardrails-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
-  for (const file of ["eslint.config.mjs", ".dependency-cruiser.cjs", ".dependency-cruiser.runtime.cjs", "scripts/check-baselines.mjs"]) {
+  for (const file of ["eslint.config.mjs", ".dependency-cruiser.cjs", ".dependency-cruiser.runtime.cjs", "scripts/check-baselines.mjs", "scripts/deslop.sh"]) {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     copyFileSync(path.join(root, file), path.join(dir, file));
   }
@@ -114,7 +114,7 @@ test("shared code stays in typed lint and both graphs without product runtime de
   expect(f.tool("depcruise", runtime), 0);
 });
 
-test("baseline gate rejects added/increased lint suppressions, new graph edges and new ignored secrets, but accepts pruning", (t) => {
+test("baseline gate rejects added/increased lint suppressions, new graph edges, new ignored secrets and more listed structure findings, but accepts pruning", (t) => {
   const f = fixture(t);
   const lint = { "src/old.ts": { "@typescript-eslint/no-unsafe-assignment": { count: 2 } } };
   const edge = { type: "dependency", from: "desktop/src/old.ts", to: "extension/src/old.ts", rule: { name: "no-desktop-cross-product-imports", severity: "error" } };
@@ -122,8 +122,11 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges a
   f.write("eslint-suppressions.json", JSON.stringify(lint));
   f.write(".dependency-cruiser-known-violations.json", JSON.stringify([edge]));
   f.write(".gitleaksignore", "# reason\nabc:old.ts:jwt:1\n");
+  const structure = ["module-cycle bao/desktop/src/app,bao/desktop/src/engines", "time-in-test bao/desktop/test/unit/old.test/until"];
+  const listed = (...lines) => f.write(".deslop-please.allow", ["# reason", ...lines].join("\n") + "\n");
+  listed(...structure);
   expect(f.run("git", ["init", "--quiet"]), 0);
-  expect(f.run("git", ["add", "eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore"]), 0);
+  expect(f.run("git", ["add", "eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore", ".deslop-please.allow"]), 0);
   expect(f.run("git", ["-c", "user.name=Guardrail test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Seed baseline"]), 0);
   const check = () => f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "HEAD" });
   expect(check(), 0);
@@ -147,7 +150,31 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges a
   expect(check(), 1, /baseline growth def:new.ts:jwt:1/);
   f.write(".gitleaksignore", "# reason\n");
   expect(check(), 0);
+  listed(...structure, "time-in-test bao/desktop/test/unit/new.test/until");
+  expect(check(), 1, /baseline growth time-in-test: 1 -> 2/);
+  listed(structure[0] + ",bao/desktop/src/launch", structure[1]);
+  expect(check(), 1, /baseline growth module-cycle: 2 -> 3/);
+  listed(structure[0], "time-in-test bao/desktop/test/support/until");
+  expect(check(), 0);
+  listed();
+  expect(check(), 0);
   expect(f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "missing-ref" }), 1, /missing-ref/);
+});
+
+test("structure gate rejects a test that sleeps and a list that names a fixed finding, and accepts a listed one", (t) => {
+  const f = fixture(t);
+  const deslop = (...args) => f.run("sh", ["scripts/deslop.sh", ...args]);
+  const waits = (body) => f.write("desktop/test/waits.test.ts", `import test from "node:test";\ntest("waits", async () => {${body}});\n`);
+  waits(" await new Promise((done) => setTimeout(done, 50)); ");
+  f.write("package.json", '{ "name": "bao" }');
+  f.write(".deslop-please.allow", "");
+  expect(deslop(), 1, /time-in-test[\s\S]*fix the structure/);
+  expect(deslop("allow"), 0);
+  expect(deslop(), 0);
+  waits("");
+  expect(deslop(), 1, /names a finding that is gone/);
+  expect(deslop("allow"), 0);
+  expect(deslop(), 0);
 });
 
 test("dead-code gate rejects an unused export, in an entry file too, and a file or script nothing reaches", (t) => {

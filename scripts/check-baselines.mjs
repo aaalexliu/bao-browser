@@ -13,6 +13,14 @@ function counts(file, text) {
     for (const line of text.split("\n")) if (line && !line.startsWith("#")) result.set(line, 1);
     return result;
   }
+  if (file === ".deslop-please.allow") {
+    for (const line of text.split("\n")) {
+      if (!line || line.startsWith("#")) continue;
+      const lint = line.slice(0, line.indexOf(" "));
+      result.set(lint, (result.get(lint) || 0) + line.split(",").length);
+    }
+    return result;
+  }
   const value = JSON.parse(text);
   if (file === "eslint-suppressions.json") {
     for (const [path, rules] of Object.entries(value)) {
@@ -38,7 +46,7 @@ function counts(file, text) {
 
 let failed = false;
 git("rev-parse", "--verify", `${base}^{commit}`); // Missing base must fail closed.
-for (const file of ["eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore"]) {
+for (const file of ["eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore", ".deslop-please.allow"]) {
   const baseline = readFileSync(pathFromRoot(file), "utf8");
   const current = counts(file, baseline);
   if (file === "eslint-suppressions.json") {

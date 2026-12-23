@@ -31,7 +31,7 @@ gh-axi pr edit <number> --add-label full-suite
 ```
 
 `check:static` runs the baseline budget check, both TypeScript checks, typed
-ESLint, the import gate, and Knip. It never starts Bao or a browser. Run `npm ci`
+ESLint, the import gate, the code structure check, and Knip. It never starts Bao or a browser. Run `npm ci`
 first; the static checks need its packages.
 
 `npm run hooks:enable` turns on two hooks. `pre-commit` runs
@@ -147,6 +147,43 @@ removed. Runtime cycles have no baseline and must stay at zero. Type-only
 cycles are not runtime initialization bugs and are not banned here. Static
 imports do not cover HTTP calls, subprocess links, or dynamically built paths.
 
+## Code structure
+
+The `architecture` gate runs `npm run deslop`:
+[deslop-please](https://github.com/deterministic-machines/deslop-please) 0.3.0
+over the TypeScript and JavaScript files. `scripts/deslop.sh` pins it by sha256
+and downloads it into `node_modules/.cache` on first use. It has builds for
+Apple-chip Macs and Linux only. It finds seven things: a module cycle, a tangle,
+a field used outside its module, a shallow module (one that exports most of its
+functions), a directory with more than 15 entries, a file with more than 2,000
+lines, and a test that sleeps or reads the real clock.
+
+`.deslop-please.allow` lists the 121 findings that were there on 2026-12-23.
+Those pass, and a new one fails. Fix a new finding by asking what the code is
+for, not by moving files until the check passes:
+
+- **Module cycle or tangle**: decide which module sits on which layer, and make
+  the lower one stop using the upper one.
+- **Field leak or shallow module**: find how callers use the module and hide the
+  rest behind a narrow interface, all at once, not one export at a time.
+- **Wide directory**: group the files by what they are for. Do not make a folder
+  for one file.
+- **Long file**: split it where its parts stop sharing state.
+- **Time in test**: wait for the thing the test waits for, such as an event, a
+  process exit or a file, or pass the clock in and let the test set it. A test
+  that must poll Chrome uses one shared helper, not its own loop.
+
+Never add a finding to the list to get past the check. `baselines:check` counts
+what the list names for each kind of finding, each module of a cycle or tangle
+counting as one, and fails a count above the target commit's. So a new finding
+passes only when the same pull request fixes an old one of its kind: one shared
+wait helper can replace a hundred hand-written loops. After you fix a listed
+finding, run `npm run deslop:allow` to drop it; `npm run deslop` fails while the
+list names a finding that is gone.
+
+A listed wide directory or shallow module can still get worse, because
+deslop-please names the entry by its path alone.
+
 ## Dead code
 
 The `dead-code` gate runs `npm run dead-code:check`: [Knip](https://knip.dev)
@@ -189,9 +226,9 @@ Treat a real secret as leaked once it is pushed: revoke it first.
 
 ## Baselines only shrink
 
-CI compares each lint file/rule count, each graph rule/source/target edge and
-each `.gitleaksignore` line
-to the trusted target commit. Pushes to `main` compare to the previous commit.
+CI compares each lint file/rule count, each graph rule/source/target edge,
+each `.gitleaksignore` line and each `.deslop-please.allow` count by kind of
+finding to the trusted target commit. Pushes to `main` compare to the previous commit.
 Local checks default to `origin/main`; run `git fetch origin main` to refresh it.
 `BASELINE_REF=<commit>` selects a different reference for a local check. A
 missing reference fails, rather than silently skipping the comparison.
@@ -208,6 +245,7 @@ After fixing old findings, prune the built-in files:
 ```sh
 npm run lint:prune
 npm run arch:prune
+npm run deslop:allow
 npm run check:static
 ```
 
@@ -217,7 +255,8 @@ The initial adoption used ESLint's `--suppress-all` and dependency-cruiser's
 
 `test:guardrails` runs the actual tools in throwaway repositories. It proves
 that floating promises, type-only and runtime forbidden imports, runtime
-cycles, increased/new suppressions, and unused entries fail. It also proves
+cycles, increased/new suppressions, a test that sleeps, a longer structure
+list, and unused entries fail. It also proves
 safe `node:test` registration, type-only cycles, and budget pruning pass.
 
 ## Desktop runner
