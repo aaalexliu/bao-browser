@@ -181,7 +181,7 @@ test("native and JS socket paths match, bind and clean with deep TMPDIR", { skip
     await writeFile(fixture, `#define main bao_launcher_main
 #include "bao-main.c"
 #undef main
-int bao_window_run(const char *url, int pid) { (void)url; (void)pid; return 1; }
+int bao_window_run(BaoStart (*start)(BaoServer *server)) { (void)start; return 1; }
 int bao_permissions_show(const void *opts) { (void)opts; return 1; }
 int main(int argc, char **argv) {
   if (argc != 3) return 1;

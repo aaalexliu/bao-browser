@@ -64,7 +64,7 @@ rm -rf "$SMOKE"
 CERT_FLAG=""
 [[ "$IDENTITY" == "-" ]] || CERT_FLAG="-DBAO_CERT_SIGNED"
 /usr/bin/clang -fobjc-arc -O2 $CERT_FLAG \
-  -framework Foundation -framework AppKit -framework WebKit -framework UserNotifications -framework ApplicationServices \
+  -framework Foundation -framework AppKit -framework WebKit -framework UserNotifications -framework ApplicationServices -framework QuartzCore \
   -o "$APP/Contents/MacOS/bao" \
   desktop/packaging/macos/bao-main.c desktop/packaging/macos/bao-launch.c desktop/packaging/macos/bao-run-node.c \
   desktop/packaging/macos/bao-window.m desktop/packaging/macos/bao-notify.m desktop/packaging/macos/bao-permissions.m

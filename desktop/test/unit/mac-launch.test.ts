@@ -53,7 +53,7 @@ test("the native URL handler excludes imports and forwards receipt, workflow and
     const bin = path.join(root, "bao-open-links-test");
     execFileSync("cc", [
       "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
-      "-framework", "Foundation", "-framework", "AppKit", "-framework", "WebKit", "-framework", "UserNotifications",
+      "-framework", "Foundation", "-framework", "AppKit", "-framework", "WebKit", "-framework", "UserNotifications", "-framework", "QuartzCore",
       path.join(MACOS, "bao-open-links-test.m"), path.join(MACOS, "bao-notify.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root };
@@ -71,7 +71,7 @@ test("the native window shrinks for the tour and grows back, and keeps navigatio
     const bin = path.join(root, "bao-window-test");
     execFileSync("cc", [
       "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
-      "-framework", "Foundation", "-framework", "AppKit", "-framework", "WebKit", "-framework", "UserNotifications",
+      "-framework", "Foundation", "-framework", "AppKit", "-framework", "WebKit", "-framework", "UserNotifications", "-framework", "QuartzCore",
       path.join(MACOS, "bao-window-test.m"), path.join(MACOS, "bao-notify.m"), "-o", bin,
     ], { stdio: "inherit", timeout: scaledMs(60_000) });
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, CFFIXED_USER_HOME: root, BAO_HOME: root };

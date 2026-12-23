@@ -54,6 +54,10 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
 @end
 
 void bao_show_alert(const char *title, const char *body) {
+    if (!NSThread.isMainThread) {
+        dispatch_sync(dispatch_get_main_queue(), ^{ bao_show_alert(title, body); });
+        return;
+    }
     @autoreleasepool {
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
