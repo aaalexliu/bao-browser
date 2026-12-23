@@ -61,10 +61,12 @@ export default defineConfig([
   {
     files: [
       "desktop/src/app/**/*.ts",
+      "desktop/src/cdp-live/**/*.ts",
       "desktop/src/engines/**/*.ts",
       "desktop/src/extension/**/*.ts",
       "desktop/src/login-import/**/*.ts",
       "desktop/src/mcp/**/*.ts",
+      "desktop/src/profiles/**/*.ts",
       "desktop/src/proxy/**/*.ts",
       "desktop/src/recording/**/*.ts",
       "desktop/src/v1/**/*.ts",

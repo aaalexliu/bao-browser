@@ -1,5 +1,3 @@
-/** Browser-safe types and display helpers for historical live-session records. */
-
 interface AuditRow {
   action: string;
   label: string;
@@ -55,7 +53,6 @@ export function liveShotUrl(name: string): string {
 
 export const AUDIT_PAGE_SIZE = 40;
 
-/** One window of a log. The file keeps every row; the view asks for a page. */
 export function auditPage<T>(rows: readonly T[], page?: number, size = AUDIT_PAGE_SIZE): {
   rows: T[];
   page: number;

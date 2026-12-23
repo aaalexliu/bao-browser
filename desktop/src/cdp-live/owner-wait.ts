@@ -5,7 +5,6 @@ export interface OwnerPage {
 
 export type OwnerWall = "login_wall" | "bot_wall";
 
-/** A redirect to a sign-in or check address. A title on the page the agent was already on is not one. */
 function addressWall(url: URL): OwnerWall | null {
   const path = url.pathname;
   if (/^\/(?:_Incapsula_Resource|_ips_check)(?:\/|$)/i.test(path)
@@ -15,7 +14,6 @@ function addressWall(url: URL): OwnerWall | null {
   return null;
 }
 
-/** Metadata only. An unclear page must stay private until its URL or title changes. */
 export function ownerWall(page: OwnerPage): OwnerWall | null {
   let url: URL;
   try { url = new URL(page.url); } catch { return null; }
@@ -26,12 +24,10 @@ export function ownerWall(page: OwnerPage): OwnerWall | null {
   return null;
 }
 
-/** The wall matched the address, not only the title. */
 export function ownerWallOnAddress(page: OwnerPage): boolean {
   try { return addressWall(new URL(page.url)) !== null; } catch { return false; }
 }
 
-/** What the page asks the owner to do, read from its title first, then its address. */
 export type OwnerAsk = "sign-in" | "check" | "other";
 
 export function ownerAsk(page: OwnerPage): OwnerAsk {
@@ -49,7 +45,6 @@ export function ownerSite(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
 }
 
-/** The owner's task as a verb phrase, such as "sign in to nytimes.com". A page Bao does not recognize gets neutral words. */
 export function ownerTask(page: OwnerPage | undefined): string {
   if (!page) return "finish the check on the page";
   const site = ownerSite(page.url);
@@ -60,7 +55,6 @@ export function ownerTask(page: OwnerPage | undefined): string {
   }
 }
 
-/** A recognized sign-in or check wait ends by itself this long after it started or the latest wait_for_owner call returned. A wait on any other page ends at the call deadline. */
 export const OWNER_WAIT_LIMIT_MS = 30 * 60 * 1000;
 
 export function ownerCanResume(before: OwnerPage, now: OwnerPage): boolean {

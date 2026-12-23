@@ -1,6 +1,5 @@
 import { closeSync, constants, openSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
 
-/** One browser socket at a time. Two agents otherwise race the Allow dialog. */
 const CDP_LOCK_PATH = "/tmp/bao-cdp-session.lock";
 const CDP_LOCK_STALE_MS = 20 * 60 * 1000;
 
@@ -131,6 +130,5 @@ export function releaseCdpLock(agentId: string, file = CDP_LOCK_PATH): void {
   try {
     unlinkSync(file);
   } catch {
-    /* already gone */
   }
 }

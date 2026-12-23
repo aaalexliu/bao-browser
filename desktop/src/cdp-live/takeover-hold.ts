@@ -1,6 +1,3 @@
-// The hold process owns the overlay on Running Chrome. A session speaks on the socket the hold already counted.
-// It does not open another debugging connection.
-
 import type { Socket } from "node:net";
 import type { FinishOutcome } from "../../../shared/takeover-overlay";
 import type { CdpSocket } from "./socket";
@@ -49,7 +46,6 @@ export interface TakeoverHold {
   close(): Promise<void>;
 }
 
-/** Serves overlay commands on sockets the hold has already counted. */
 export function serveTakeoverHold(cdp: CdpSocket): TakeoverHold {
   const sessions = new Set<HoldOverlay>();
   return {
@@ -227,7 +223,6 @@ class HoldOverlay {
   }
 }
 
-/** The session side of the hold's overlay. Commands go out on the counted socket. */
 export class AdmittedTakeover {
   private nextId = 1;
   private buffer = "";

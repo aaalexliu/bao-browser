@@ -1,9 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createConnection, type Socket } from "node:net";
 
-/** Local browser socket. The upgrade carries no Origin header. */
-
-/** Chrome's own DevTools send buffer. Other clients' replies, such as a full-page screenshot, can share Bao's connection. */
 const MAX_FRAME = 256 * 1024 * 1024;
 
 export function handshakeRequest(resource: string, host: string, key: string): string {
@@ -94,7 +91,6 @@ export class ServerFrameDecoder {
     return out;
   }
 
-  /** Removes the first `n` buffered bytes into one new buffer, copying each byte once. */
   private take(n: number): Buffer {
     const out = Buffer.allocUnsafe(n);
     let pos = 0;
@@ -116,7 +112,6 @@ export class ServerFrameDecoder {
   }
 }
 
-/** A server frame is never masked. */
 export function serverFrame(opcode: number, payload: Buffer): Buffer {
   const length = payload.length;
   if (length < 126) return Buffer.concat([Buffer.from([0x80 | opcode, length]), payload]);
@@ -157,7 +152,6 @@ interface Pending {
   sessionId?: string | undefined;
 }
 
-/** Chrome's answer to a call on a session it no longer has. It names no session. */
 export const SESSION_GONE = { code: -32001, message: "Session with given id not found." };
 
 type Handler = (params: Record<string, unknown>) => void;
@@ -171,7 +165,6 @@ export interface CdpMessage {
   error?: { code?: number; message?: string };
 }
 
-/** Takes the messages of a session that another client owns, and the replies to that client's commands. */
 export type CdpRoute = (text: string, message: CdpMessage) => void;
 
 interface ClientCall {
@@ -226,10 +219,6 @@ export class CdpSocket {
     });
   }
 
-  /**
-   * Waits for the reply while the peer sends frames. Silence ends the wait.
-   * A deadline counted from the start does not.
-   */
   sendUntilProgress<T>(method: string, params: Record<string, unknown> = {}, sessionId?: string, opts: { silenceMs?: number; signal?: AbortSignal } = {}): Promise<T> {
     if (this.closed) return Promise.reject(new Error(`cdp closed before ${method}`));
     const silenceMs = opts.silenceMs ?? CDP_SILENCE_MS;
@@ -284,7 +273,6 @@ export class CdpSocket {
     });
   }
 
-  /** Returns the call that removes this listener. */
   on(method: string, sessionId: string | undefined, handler: Handler): () => void {
     const listener = { method, sessionId, handler };
     this.listeners.push(listener);
@@ -294,13 +282,11 @@ export class CdpSocket {
     };
   }
 
-  /** Sends the messages of `sessionId` to `route` instead of Bao. No route gives them back to Bao. */
   route(sessionId: string, route: CdpRoute | undefined): void {
     if (route) this.routes.set(sessionId, route);
     else this.routes.delete(sessionId);
   }
 
-  /** Sends a command another client wrote under an id of this socket. Its reply comes back to `route` with the client's id. */
   write(message: CdpMessage, route: CdpRoute): void {
     if (this.closed) return;
     const id = this.nextId++;
@@ -308,7 +294,6 @@ export class CdpSocket {
     this.socket.write(clientFrame(1, Buffer.from(JSON.stringify({ ...message, id }))));
   }
 
-  /** Any frame from the peer, including a pong, means the wait is still making progress. */
   noteLife(): void {
     for (const wake of this.lifeWaiters) wake();
   }
@@ -354,10 +339,6 @@ export class CdpSocket {
     if (typeof detached === "string") this.endSession(detached);
   }
 
-  /**
-   * Chrome never answers a call still waiting on a session when that session detaches, as it does when a tab closes.
-   * Each such call, a client's or Bao's, gets the error Chrome gives a call sent after the detach.
-   */
   private endSession(sessionId: string): void {
     for (const [id, call] of this.calls) {
       if (call.sessionId !== sessionId) continue;
@@ -377,7 +358,6 @@ export class CdpSocket {
     if (!this.closed) this.socket.write(clientFrame(10, Buffer.from(payload ?? new Uint8Array())));
   }
 
-  /** `cause` says why Bao dropped the connection, such as a frame it could not decode. */
   close(cause?: Error): void {
     if (this.closed) return;
     this.closed = true;
@@ -390,10 +370,8 @@ export class CdpSocket {
   }
 }
 
-/** How long a progress wait stays open after the last frame from the peer. */
 const CDP_SILENCE_MS = 120_000;
 
-/** A capture, active-page read, or shared-endpoint join stops here even when the peer keeps answering pings. */
 export const CDP_PROGRESS_CEILING_MS = 30_000;
 
 export interface ConnectOptions {
@@ -408,10 +386,6 @@ function refusedConnection(error: unknown): boolean {
   return typeof code === "string" && REFUSED_CONNECTION.has(code);
 }
 
-/**
- * Chrome can print its debugging line before the port accepts. A refused connection is retried
- * until two seconds have passed, and never past the caller's own timeout.
- */
 export function connectCdp(port: number, browserPath: string, opts: ConnectOptions = {}): Promise<CdpSocket> {
   if (!browserPath.startsWith("/devtools/browser")) {
     return Promise.reject(new Error("refusing a non-browser debugging path"));

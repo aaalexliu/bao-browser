@@ -1,12 +1,3 @@
-// One debugging connection per running Chrome. The detached chrome-hold process owns that socket and is the only
-// process that turns the remote-debugging switch on or off. It keeps an exclusive lock from the moment it starts
-// until that off has finished. The kernel drops the lock when the process exits, so a crash leaves nothing to
-// reclaim, and no client ever takes it. A session is a connection the holder has counted and confirmed on that
-// socket. The client uses the shared connection only after that confirmation. When Bao turned the switch on, the
-// last confirmed connection to close turns it off. When the owner had already turned it on, the hold stays while
-// Chrome runs. Chrome quitting does not delete a claim Bao still owns, and the claim lives outside /tmp (switchDir). A holder from an older Bao takes no lock, so
-// the new owner ends it before connecting.
-
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fchmodSync, futimesSync, lstatSync, openSync, readFileSync, read as readFd, unlinkSync, writeSync } from "node:fs";
@@ -28,15 +19,8 @@ import { serveTakeoverHold, type TakeoverHold } from "./takeover-hold";
 const HOLD_WAIT_MS = 120_000;
 const ADMITTED = 0x31;
 
-/**
- * The access and modify time of every file a holder writes. macOS's daily /usr/libexec/tmp_cleaner deletes /tmp files
- * whose access, change and modify times are all more than 3 days old. A hold can stay up for days, and the Mac can sleep
- * through them and run the missed cleaner at wake, so a date ahead of the clock keeps a live hold's lock and records.
- * /tmp empties at boot, so files a hold left do not pile up.
- */
 const PAST_TMP_CLEANER = new Date("2100-01-01T00:00:00Z");
 
-/** Shared by every Bao home on this Mac, and private to this user. A private TMPDIR must not split the owner's Chrome into two sheets. */
 function holdRoot(): string {
   const id = process.getuid?.();
   if (id === undefined) throw new Error("Bao's Chrome connection needs a user id");
@@ -47,9 +31,7 @@ export interface HoldOptions {
   root: string;
   axLog: string;
   signal?: AbortSignal;
-  /** Attach to a Chrome that is already listening. Do not start Chrome or turn the switch on. */
   listenOnly?: boolean;
-  /** Turn off a leftover claim and exit. Not a session. */
   settle?: boolean;
 }
 
@@ -90,11 +72,6 @@ export function holdDir(root: string): string {
   return path.join(holdRoot(), holdKey(root));
 }
 
-/**
- * Where the hold keeps its switch claim for this Chrome. Not /tmp: macOS's daily tmp_cleaner deletes /tmp files
- * untouched for 3 days, and Chrome keeps the switch on across restarts, so a claim there could vanish while the switch
- * Bao turned on stays on. The account's home, not $HOME, so every Bao process of this user reads one claim.
- */
 export function switchDir(root: string): string {
   return path.join(userInfo().homedir, "Library", "Application Support", "bao-chrome-switch", holdKey(root));
 }
@@ -109,7 +86,6 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/** A live holder is waited on, including one that is still opening or turning the switch off. A dead start is replaced. */
 export function starterReusable(
   starting: { holderPid: number; startedAt?: number; stopping?: boolean } | undefined,
   alive: (pid: number) => boolean,
@@ -118,7 +94,6 @@ export function starterReusable(
   return "wait";
 }
 
-/** Whether this hold should turn the switch off, leave it, or keep serving. */
 export function holdEnd(input: {
   signaled: boolean;
   chromeClosed: boolean;
@@ -135,10 +110,6 @@ function cliPath(): string {
   return path.join(__dirname, "../app/cli.js");
 }
 
-/**
- * Inside Bao.app, Node must stay a child of `bao --run-node` so macOS attributes the Chrome folder read to Bao.
- * A checkout has no app executable, so it starts Node directly, as `bao mcp` does there.
- */
 export function holdLaunch(cli: string, options: HoldOptions, bao?: string): { command: string; args: string[] } {
   const args = ["chrome-hold", "--root", options.root, "--ax-log", options.axLog];
   if (options.listenOnly) args.push("--listen-only");
@@ -239,7 +210,6 @@ function lockBusy(error: unknown): boolean {
   return message.includes("database is locked") || message.includes("database is busy");
 }
 
-/** Exclusive lock this process keeps open until switch cleanup finishes. A second holder gets false. The kernel drops it on exit. */
 function takeOwnerLock(dir: string): boolean {
   if (ownerDb) return true;
   const file = path.join(dir, "owner.lock");
@@ -265,7 +235,7 @@ function takeOwnerLock(dir: string): boolean {
 function releaseOwnerLock(): void {
   const db = ownerDb;
   ownerDb = undefined;
-  try { db?.close(); } catch { /* the process is leaving */ }
+  try { db?.close(); } catch {}
 }
 
 function readJson<T>(file: string): T | undefined {
@@ -280,7 +250,6 @@ function isRecord(value: HoldRecord | undefined, root: string): value is HoldRec
     && Number.isInteger(value.holderPid) && Number.isInteger(value.chromePid) && typeof value.executable === "string";
 }
 
-/** The published hold, if its process is still alive. */
 function readLive(dir: string, root: string): HoldRecord | undefined {
   const record = readJson<HoldRecord>(path.join(dir, "hold.json"));
   if (!isRecord(record, root) || !pidAlive(record.holderPid)) return undefined;
@@ -349,7 +318,6 @@ export interface HoldSessions {
   close(): void;
 }
 
-/** Loopback sockets the hold counts as sessions. A drain closes a new socket without confirming it. `onAdmit` runs after the session is counted. */
 export function bindHoldSessions(onAdmit?: (socket: net.Socket) => void): Promise<HoldSessions> {
   let count = 0;
   let draining = false;
@@ -398,7 +366,6 @@ export function bindHoldSessions(onAdmit?: (socket: net.Socket) => void): Promis
   });
 }
 
-/** Resolves only after the holder has counted this socket and said so. A drain or a close rejects. */
 function admitSession(port: number, signal?: AbortSignal): Promise<net.Socket> {
   const socket = net.connect({ host: "127.0.0.1", port });
   return new Promise((resolve, reject) => {
@@ -469,13 +436,11 @@ async function waitForPublished(
   return undefined;
 }
 
-/** The opener we are waiting on failed. A published hold is not that failure. */
 function openerFailure(dir: string, root: string, holderPid: number | undefined): string | undefined {
   if (holderPid === undefined || readLive(dir, root)) return undefined;
   return readErr(dir, holderPid);
 }
 
-/** Joins the hold for this user-data-dir, starting it when Chrome has none. A second call does not open a second Chrome socket. */
 export async function joinOrStartHold(options: HoldOptions): Promise<CurrentChrome> {
   const root = chromeDataPath(options.root);
   const dir = holdDir(root);
@@ -578,13 +543,11 @@ async function connectFixture(root: string, fixture: HoldFixture): Promise<Curre
   };
 }
 
-/** The throwaway listener a test named. Absent in a normal session, so that session cannot skip the Allow sheet. */
 export function holdFixtureEndpoint(): { port: number; browserPath: string; chromePid: number; executable: string } | undefined {
   const fixture = readFixture();
   return fixture ? { port: fixture.port, browserPath: fixture.browserPath, chromePid: fixture.chromePid, executable: fixture.executable } : undefined;
 }
 
-/** Joins a published hold only after that hold has counted this session. Undefined when none is published. */
 export async function joinLiveHold(root: string, signal?: AbortSignal): Promise<CurrentChrome | undefined> {
   const dataRoot = chromeDataPath(root);
   const dir = holdDir(dataRoot);
@@ -606,7 +569,6 @@ export async function joinLiveHold(root: string, signal?: AbortSignal): Promise<
 }
 
 function readFixture(): HoldFixture | undefined {
-  // A test points the hold at a throwaway browser. A normal session never has these, so it cannot skip the Allow sheet.
   if (!process.env.BAO_TEST_BROWSER && !process.env.BAO_LANE) return undefined;
   const raw = process.env.BAO_CHROME_HOLD_FIXTURE;
   if (!raw) return undefined;
@@ -617,7 +579,6 @@ function readFixture(): HoldFixture | undefined {
   return fixture;
 }
 
-/** Owns the Chrome socket until that socket closes or the signal fires, and publishes the endpoint sessions join. */
 export async function serveHold(
   chrome: CurrentChrome,
   signal?: AbortSignal,
@@ -661,11 +622,6 @@ async function clearForeign(dir: string): Promise<void> {
   await rm(path.join(dir, "hold.err"), { force: true });
 }
 
-/**
- * Holders from a Bao before the owner lock, for this root. Their command line has no flag a current holder passes.
- * A current holder that lost the lock holds no Chrome connection, and the one that won it is this process.
- * An unreadable process list finds none, so the hold still opens.
- */
 async function olderHolders(root: string): Promise<{ pid: number; axLog: string }[]> {
   const { processesNaming } = await import("../launch");
   let rows: { pid: number; command: string }[];
@@ -690,10 +646,6 @@ function processStart(pid: number): number | undefined {
   }
 }
 
-/**
- * An older Bao kept no claim. It logged a checkbox press only when it turned the switch on, so a press in that
- * holder's own audit log after this Chrome started means Bao turned it on. No such press leaves the switch the owner's.
- */
 async function olderBaoTurnedSwitchOn(root: string, axLogs: readonly string[]): Promise<boolean> {
   const pid = readFixture()?.chromePid ?? await oneChromePid(root);
   const started = pid ? processStart(pid) : undefined;
@@ -706,21 +658,20 @@ async function olderBaoTurnedSwitchOn(root: string, axLogs: readonly string[]): 
       try {
         const entry = JSON.parse(line) as { role?: unknown; name?: unknown; at?: unknown };
         if (entry.role === "AXCheckBox" && entry.name === REMOTE_CHECKBOX && typeof entry.at === "string") pressed = Date.parse(entry.at);
-      } catch { /* not a log entry */ }
+      } catch {}
     }
     if (pressed !== undefined && pressed >= started) return true;
   }
   return false;
 }
 
-/** Ends every older holder before this one connects, so Chrome never has two Bao connections. */
 async function retireOlderHolders(root: string): Promise<void> {
   const older = await olderHolders(root);
   if (!older.length) return;
   const pids = older.map((holder) => holder.pid);
   for (const signal of ["SIGTERM", "SIGKILL"] as const) {
     for (const pid of pids) {
-      try { process.kill(pid, signal); } catch { /* already gone */ }
+      try { process.kill(pid, signal); } catch {}
     }
     const deadline = Date.now() + 10_000;
     while (pids.some(pidAlive) && Date.now() < deadline) await sleep(50);
@@ -730,7 +681,6 @@ async function retireOlderHolders(root: string): Promise<void> {
   if (await olderBaoTurnedSwitchOn(root, older.map((holder) => holder.axLog))) writeClaim(switchDir(root), true);
 }
 
-/** An earlier Bao kept the claim in the /tmp hold folder. The holder moves it under its lock; only a holder writes there. */
 function adoptTmpClaim(dir: string, claim: string): void {
   const earlier = readClaim(dir);
   if (!earlier) return;
@@ -753,11 +703,6 @@ async function oneChromePid(root: string): Promise<number | undefined> {
   }
 }
 
-/**
- * The hold's connection for the off, when it still reaches this Chrome and Chrome's debugging port can be read first.
- * `stopped` is true only when lsof answers, that port is gone, and Chrome still runs: a Chrome that exited (or crashed)
- * kept its saved switch on, so its claim must stay. An lsof failure rejects, so it never clears the claim.
- */
 export async function heldForOff(
   chrome: { pid: number; cdp: HeldConnection["cdp"]; isClosed(): boolean } | undefined,
   pid: number,
@@ -771,7 +716,6 @@ export async function heldForOff(
   return { cdp: chrome.cdp, stopped: async () => !(await ports(pid)).includes(port) && alive(pid) };
 }
 
-/** Turns the switch off only when this hold owns it and Chrome is still the one process we can see. A miss keeps the claim. */
 async function ownedOff(root: string, axLog: string, chrome?: CurrentChrome): Promise<void> {
   const claim = switchDir(root);
   if (!claimOwned(claim) || testProcess()) return;
@@ -792,10 +736,6 @@ function onceAborted(signal: AbortSignal): Promise<void> {
   });
 }
 
-/**
- * A starter that leaves while the hold still waits for its first session stops the hold: no session is coming.
- * After that wait, sessions alone end the hold, because the starter's exit can be read after the last session closed.
- */
 function watchInitiator(fd: number, noSessionYet: () => boolean, stopping: AbortController): void {
   const buf = Buffer.alloc(16);
   const pull = () => {
@@ -834,10 +774,6 @@ async function waitForFirstSession(sessions: HoldSessions, signal: AbortSignal):
   return sessions.count() > 0 && !signal.aborted;
 }
 
-/**
- * A holder that lost the lock leaves once another holder shows. The lock may belong to a holder that has removed its
- * records and is exiting, which shows nothing, so it takes the lock when that holder lets go. True once it has the lock.
- */
 async function takeLockOrYield(dir: string, root: string): Promise<boolean> {
   const deadline = Date.now() + HOLD_WAIT_MS;
   while (Date.now() < deadline) {
@@ -900,7 +836,6 @@ async function openHeldChrome(
   throw new Error("bao chrome-hold was started without its Chrome opener");
 }
 
-/** `bao chrome-hold`. Not a user command: sessions start it and then join its endpoint. The opener is passed in so this module does not import the session entry that joins it. */
 export async function holdMain(
   args: readonly string[],
   openChrome?: (options: { root: string; axLog: string; signal?: AbortSignal; recordClaim?: boolean }) => Promise<CurrentChrome>,
@@ -940,7 +875,6 @@ export async function holdMain(
         const initiatorFd = Number(flag(args, "--initiator-fd"));
         let waitingForFirst = true;
         if (Number.isInteger(initiatorFd) && initiatorFd >= 0) watchInitiator(initiatorFd, () => waitingForFirst && sessions.count() === 0, stopping);
-        /** Before serving starts, every exit turns off the debugging switch this hold turned on. */
         const turnOwnedOff = async () => {
           if (!claimOwned(claim)) return;
           markStopping(dir, sessions.port);
@@ -1004,7 +938,6 @@ export async function holdMain(
   process.exit(exitCode);
 }
 
-/** Next Bao start: a crash that skipped the off leaves the claim. The hold turns it off. This process does not. */
 export async function settleDebugSwitch(): Promise<void> {
   if (testProcess()) return;
   if (process.platform !== "darwin") return;

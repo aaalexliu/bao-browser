@@ -1,5 +1,3 @@
-/** Pure checks for the Chrome remote-debugging approval dialog. No AX calls. */
-
 const ALLOW_DIALOG_TITLE = "Allow remote debugging?";
 const ALLOW_BUTTON = "Allow";
 export const REMOTE_CHECKBOX = "Allow remote debugging for this browser instance";
@@ -54,10 +52,6 @@ export function dialogFromNodes(nodes: AxLike[]): DialogShape {
   };
 }
 
-/**
- * Click Allow only for the dialog that appeared after this process opened the socket.
- * A dialog that was already on screen, a second Allow button, or a stale timestamp stays unclicked.
- */
 export function mayClickAllow(input: AllowClickInput): boolean {
   if (!input.openedByBao) return false;
   if (input.connectionStartedAt == null) return false;
@@ -107,7 +101,6 @@ function windowLabel(node: AxLike): string {
   return "";
 }
 
-/** Dialog vocabulary only. Other window titles are counted in `roles` and then dropped. */
 export function summarizeAx(nodes: AxLike[]): AxSummary {
   const roles: Record<string, number> = {};
   for (const node of nodes) roles[node.role || ""] = (roles[node.role || ""] || 0) + 1;
@@ -128,7 +121,6 @@ export function summarizeAx(nodes: AxLike[]): AxSummary {
   };
 }
 
-/** No window in the AX tree means the checkbox cannot be reached. Do not type into Chrome. */
 export function checkboxReach(summary: { checkbox: { found: boolean }; roles: Record<string, number> }): "ready" | "open-inspect" | "stop" {
   if (summary.checkbox.found) return "ready";
   if ((summary.roles.AXWindow || 0) > 0) return "open-inspect";

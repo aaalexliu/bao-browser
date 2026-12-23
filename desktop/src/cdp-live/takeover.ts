@@ -5,7 +5,6 @@ import {
   type Control, type FinishOutcome, type OverlayView,
 } from "../../../shared/takeover-overlay";
 
-/** A CDP send that is already attached to one page, or a browser socket that also takes a session id. */
 export interface CdpSend {
   send<T>(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<T>;
 }
@@ -14,7 +13,6 @@ export interface TakeoverOptions {
   watchdogMs?: number;
   heartbeatMs?: number;
   finishHoldMs?: number;
-  /** Skip the poll and heartbeat. The fail-open test uses this so the page watchdog can fire. */
   quiet?: boolean;
   onDisconnect?: () => void;
   onOpen?: () => void;
@@ -24,7 +22,6 @@ export interface TakeoverOptions {
   onConfirm?: (open: boolean) => void;
 }
 
-/** Bracket returns this when the owner holds the tab, so the command must not run. */
 export const HELD_SKIP = Symbol("bao.held");
 
 interface BoundPage {
@@ -37,11 +34,6 @@ interface BoundPage {
 
 const WORLD = "bao-takeover";
 
-/**
- * One control chart for a run.
- * Input.setIgnoreInputEvents on this connection also drops agent-browser's own dispatch, so the shield is the only block.
- * It is down for the one command the agent is running.
- */
 export class Takeover {
   private control: Control = controlState();
   private activity = "Working…";
@@ -105,7 +97,6 @@ export class Takeover {
     await this.refreshLastTab();
   }
 
-  /** Opens its own socket on a Bao profile or copy. Callers do not share this connection. */
   async attachPort(portFile: string, targetId?: string): Promise<void> {
     const endpoint = await readDevToolsActivePort(portFile);
     const cdp = await connectCdp(endpoint.port, endpoint.browserPath, { timeoutMs: 5000 });
@@ -116,7 +107,6 @@ export class Takeover {
     this.startLoops();
   }
 
-  /** Uses a connection the caller owns. dispose does not close it. */
   async attachShared(cdp: CdpSocket, targetId?: string): Promise<void> {
     this.cdp = cdp;
     this.ownedSocket = false;
@@ -125,7 +115,6 @@ export class Takeover {
     this.startLoops();
   }
 
-  /** A page session that is already attached, such as Playwright's CDP session. */
   async attachPage(send: CdpSend): Promise<void> {
     this.sendApi = send;
     await this.install();
@@ -150,7 +139,6 @@ export class Takeover {
     if (this.control.phase === "agent") await this.push().catch(() => undefined);
   }
 
-  /** Lowers the shield for one command, then raises it. A hold taken before the command does not lower the shield and does not run. */
   async bracket<T>(fn: () => Promise<T>, signal?: AbortSignal, skip?: () => boolean): Promise<T | typeof HELD_SKIP> {
     if (this.confirmOpen) await this.waitConfirm(signal ?? AbortSignal.timeout(12_000));
     if (signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
@@ -236,7 +224,6 @@ export class Takeover {
     if (shown && this.finishHoldMs > 0) await new Promise((resolve) => setTimeout(resolve, this.finishHoldMs));
   }
 
-  /** Stops the poll and heartbeat so the page watchdog can fail open. */
   stopCalling(): void {
     this.calling = false;
     if (this.heart) clearInterval(this.heart);

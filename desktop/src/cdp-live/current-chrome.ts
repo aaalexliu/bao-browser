@@ -1,8 +1,3 @@
-// The owner's running Chrome over remote debugging. BaoOSHelper turns on Chrome's remote-debugging setting and presses
-// Chrome's Allow prompt with Bao's Device Control and Data Access grant. Chrome asks for every new connection, so a detached chrome-hold
-// process holds one connection per user-data-dir and every session joins it while that hold is live. Bao's task tab opens in a window of the Chrome profile
-// the call chose.
-
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { Socket } from "node:net";
@@ -27,30 +22,21 @@ import { remoteDebuggingBlock } from "../helper-capabilities";
 interface CurrentChromeDeps {
   helper: Pick<ChromeAx, "exec" | "permissions" | "screenLocked">;
   findChrome: (root: string) => Promise<number[]>;
-  /** Starts the owner's Chrome app as he would, with no flags, when `root` is its own user data. False when Bao cannot. */
   startChrome: (root: string) => Promise<boolean>;
-  /** The executable of the Chrome browser process. */
   executable: (pid: number) => string;
   readPort: typeof readDevToolsActivePort;
   listener: typeof listenPid;
-  /** Loopback ports this Chrome pid listens on. Used when the port file cannot be read. */
   listenPorts: typeof listenPorts;
-  /** HTTP GET /json/version. Undefined when the port does not answer. Never a WebSocket. */
   probeVersion: (port: number) => Promise<VersionProbe | undefined>;
   connect: typeof connectCdp;
 }
 
 export interface CurrentChrome {
   pid: number;
-  /** The Chrome app's executable, which opens a tab in a chosen profile. */
   executable: string;
-  /** Chrome's user-data-dir. */
   root: string;
-  /** The local endpoint for this Chrome. Every session and agent connects here, so Chrome is not asked again. */
   endpoint: DevToolsEndpoint;
-  /** This session's browser session on the shared connection. Closing it leaves the connection up. */
   cdp: CdpSocket;
-  /** The counted session. Overlay commands travel here. detach closes it. */
   admitted?: Socket;
   closed: Promise<void>;
   isClosed(): boolean;
@@ -63,7 +49,6 @@ async function withConsent<T>(helper: CurrentChromeDeps["helper"], pid: number, 
   signal.throwIfAborted();
   let finished = false;
   let pollError: unknown;
-  // One press when a sheet appears. While this connection is still waiting, a sheet still up 1s after the last press gets one more, and a hold stops at three.
   let presses = 0;
   let lastPressAt = 0;
   let covered = false;
@@ -103,7 +88,6 @@ async function closeOpenedInspect(helper: CurrentChromeDeps["helper"], pid: numb
     const args = inspectTabCloseArgs(tree.nodes || [], pid);
     if (args) await helper.exec(args, 15_000);
   } catch {
-    // The startup error stays the caller-visible error.
   }
 }
 
@@ -113,7 +97,6 @@ const runFile: RunFile = (file, args, env) => new Promise((resolve, reject) => e
 
 type ProbeRun = (args: string[]) => Promise<{ stderr: string }>;
 
-/** `open` without `-W` exits 0 and prints nothing when LaunchServices stalls, so this asks `open -W` to start the signed helper first. The helper draws no window. A stall never reaches Chrome. */
 export async function assertLaunchServicesReady(openProbe?: ProbeRun): Promise<void> {
   if (!openProbe && process.platform !== "darwin") return;
   const app = helperApp();
@@ -161,7 +144,7 @@ function openHelperProbe(args: string[]): Promise<{ stderr: string }> {
       if (error) reject(error);
       else resolve({ stderr });
     };
-    const stop = () => { try { child.kill("SIGKILL"); } catch { /* already gone */ } };
+    const stop = () => { try { child.kill("SIGKILL"); } catch {} };
     timer = setTimeout(stop, 3_000);
     cap = setTimeout(() => finish(), 3_500);
     child.stderr?.on("data", (chunk: Buffer) => {
@@ -173,10 +156,6 @@ function openHelperProbe(args: string[]): Promise<{ stderr: string }> {
   });
 }
 
-/**
- * Starts the owner's Chrome app as he would, in the background, when `root` is his own Chrome user data; false otherwise, and off macOS unless `ownerRoot` is given. `-n`
- * starts his Chrome even while a Bao-owned Chrome of the same app runs, so LaunchServices never brings that window up instead.
- */
 export async function startOwnerChrome(root: string, ownerRoot?: string, run: RunFile = runFile, confirmLaunchServices: () => Promise<void> = assertLaunchServicesReady): Promise<boolean> {
   if (ownerRoot === undefined && process.platform !== "darwin") return false;
   if (path.resolve(root) !== path.resolve(ownerRoot ?? chromeProfilesRoot())) return false;
@@ -196,17 +175,14 @@ export async function openCurrentChrome(options: {
   axLog: string;
   signal?: AbortSignal;
 }, overrides: Partial<CurrentChromeDeps> = {}): Promise<CurrentChrome> {
-  // A test injects the helper and the socket. Production sessions join the hold instead of opening their own.
   if (Object.keys(overrides).length === 0) return joinOrStartHold(options);
   return connectOwnerChrome(options, overrides);
 }
 
-/** The one Chrome socket. `bao chrome-hold` passes this into the hold. A session joins the endpoint it publishes. */
 export async function connectOwnerChrome(options: {
   root: string;
   axLog: string;
   signal?: AbortSignal;
-  /** The hold sets this. A missing listener is not a claim; the checkbox is read first. */
   recordClaim?: boolean;
 }, overrides: Partial<CurrentChromeDeps> = {}): Promise<CurrentChrome> {
   if (process.platform !== "darwin" && !overrides.helper) throw new Error("Current Chrome control needs BaoOSHelper on a Mac");
@@ -227,7 +203,6 @@ export async function connectOwnerChrome(options: {
     connect: connectCdp,
     ...overrides,
   };
-  // A refused folder is not a reason to open chrome://inspect. A listener is found without the file.
   let folderDenied: ChromeFolderDenied | undefined;
   try { assertChromeReadable(options.root); }
   catch (error) { if (error instanceof ChromeFolderDenied) folderDenied = error; }
@@ -251,7 +226,6 @@ export async function connectOwnerChrome(options: {
       let endpoint: DevToolsEndpoint;
       try { endpoint = await deps.readPort(portFile); }
       catch (error) {
-        // Missing or half written means remote debugging is not on yet. A refused read is not that.
         const denied = chromeDenied(error, options.root);
         if (denied) throw denied;
         return undefined;
@@ -305,8 +279,6 @@ export async function connectOwnerChrome(options: {
       await helper.exec(["inspect-open-ax", "--pid", String(pid)], 30_000);
       openedInspect = true;
       await logAx(options.axLog, { what: "inspect-open-ax", name: INSPECT_URL, window: "Inspect with Chrome Developer Tools", why: "turn on", at: new Date().toISOString(), via: "BaoOSHelper" });
-      // The page this call opened is read until the checkbox says on or off. An unreadable value is a page still loading,
-      // not a reason to give up on it: a caller that gives up opens the page again later.
       const deadline = Date.now() + 60_000;
       let readOn = false;
       let unread: string | undefined;
@@ -382,7 +354,6 @@ function samePath(left: string, right: string): boolean {
 
 const PROFILE_DIRECTORY = /^(?:Default|Profile \d+)$/;
 
-/** The profile folder a chrome://version path names under this root. Not a path, or not under the root, confirms nothing. Never invents Default. */
 function profileDirectoryFromReported(reported: string | undefined, root: string): string | undefined {
   if (!reported || !path.isAbsolute(reported)) return undefined;
   const directory = path.basename(reported);
@@ -390,14 +361,6 @@ function profileDirectoryFromReported(reported: string | undefined, root: string
   return directory;
 }
 
-/**
- * Reads through the approved connection when one is already published, and otherwise attaches to an endpoint
- * that is already listening while pressing Allow. Does not turn debugging on, open Inspect, or launch Chrome.
- * A one-shot read closes its socket and starts no hold. A profile read starts a detached listen-only hold,
- * which keeps the Chrome socket after this read ends, so a later open joins it and Chrome is not asked Allow again.
- * Undefined when nothing listens, the listener is gone, or the read fails. A hermetic run uses only the throwaway
- * listener a test named.
- */
 export async function withListeningConnection<T>(root: string, read: (cdp: CdpSocket) => Promise<T>, axLog?: string, retain = false): Promise<T | undefined> {
   const fixture = holdFixtureEndpoint();
   if (!fixture && process.env.BAO_LANE === "hermetic") return undefined;
@@ -437,7 +400,6 @@ export async function withListeningConnection<T>(root: string, read: (cdp: CdpSo
   } finally { cdp?.close(); }
 }
 
-/** Attaches to a Chrome that is already listening. Does not start Chrome, open Inspect, or turn the switch on. */
 export async function connectListeningChrome(options: {
   root: string;
   axLog: string;
@@ -469,12 +431,6 @@ function listenerExecutable(pid: number): string | undefined {
   return processesNaming(CHROME_APP_EXE).find((row) => row.pid === pid)?.command.split(" --")[0]?.trim();
 }
 
-/**
- * The profile the listening browser reports, found without DevToolsActivePort. The version page is read on the
- * approved connection, or through a detached listen-only hold that presses Allow and does not turn debugging on.
- * That hold keeps the socket after this read, so a later open joins it. Undefined when nothing listens, the
- * listener is gone, the report fails, or it times out. A hermetic run uses only the throwaway listener a test named.
- */
 export async function listeningProfileDirectory(root: string, axLog?: string): Promise<string | undefined> {
   return withListeningConnection(root, async (cdp) => profileDirectoryFromReported(await defaultContextProfile(cdp), root), axLog, true);
 }
@@ -487,7 +443,6 @@ async function dailyListener(root: string): Promise<{ endpoint: DevToolsEndpoint
   return { endpoint, pid: pids[0]! };
 }
 
-/** True when both paths name one profile. A refused folder is compared as text, including macOS /tmp and /private/tmp. */
 function sameProfilePath(reported: string, wanted: string, root: string): boolean {
   for (const key of pathKeys(reported)) if (pathKeys(wanted).has(key)) return true;
   try { return realpathSync(wanted) === realpathSync(reported); }
@@ -497,7 +452,6 @@ function sameProfilePath(reported: string, wanted: string, root: string): boolea
   }
 }
 
-/** The profile folder of Chrome's default debugging context, read from a hidden chrome://version tab the owner never sees. */
 async function defaultContextProfile(cdp: CdpSocket): Promise<string | undefined> {
   const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "chrome://version", background: true, hidden: true }, undefined, 5000);
   try {
@@ -515,12 +469,6 @@ async function defaultContextProfile(cdp: CdpSocket): Promise<string | undefined
   }
 }
 
-/**
- * Opens Bao's task tab in a window of this Chrome profile, and never in another one. Chrome's debugging protocol opens tabs only
- * in its default context, the profile the owner used last. When that is the chosen profile, the tab opens in a background window of
- * its own, which Chrome keeps drawing for page pictures while the owner's window stays in front with its active tab.
- * Otherwise Chrome's own command line opens it with --profile-directory, in front, in a window of that profile.
- */
 export async function openTaskTab(chrome: Pick<CurrentChrome, "cdp" | "executable" | "root">, directory: string,
   signal?: AbortSignal): Promise<{ targetId: string; background: boolean }> {
   const wanted = path.resolve(path.join(chrome.root, directory));
@@ -530,7 +478,6 @@ export async function openTaskTab(chrome: Pick<CurrentChrome, "cdp" | "executabl
     const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true, newWindow: true }, undefined, 5000);
     const { targetInfo } = await chrome.cdp.send<{ targetInfo: { browserContextId?: string } }>("Target.getTargetInfo", { targetId }, undefined, 5000);
     if (targetInfo.browserContextId === defaultBrowserContextId) return { targetId, background: true };
-    // The owner switched profiles in between. Close the stray tab and let Chrome open one in the right profile.
     await chrome.cdp.send("Target.closeTarget", { targetId }, undefined, 5000).catch(() => undefined);
   }
   const token = randomUUID();
