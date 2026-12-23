@@ -19,9 +19,11 @@ instead of skipping.
 
 The label also starts `full-suite-mac`, which runs the tests that need macOS on
 GitHub's `macos-15-intel` machine. They skip on Linux. The job takes every file
-in `desktop/test/unit` that compares `process.platform` with `"darwin"`, so a
-new Mac-only test runs there with no list to update. It needs no macOS
-permission, installed Google Chrome or sign-in.
+in `desktop/test/unit` that skips a test off macOS, so a new Mac-only test runs
+there with no list to update.
+[Desktop tests](../desktop/test/README.md#required-local-fixtures) says how to
+write that skip. The job needs no macOS permission, installed Google Chrome or
+sign-in.
 
 The machine is an Intel Mac because GitHub is
 [short of Apple silicon ones](https://github.com/orgs/community/discussions/211885)

@@ -17,7 +17,7 @@ import { ownerChrome, stripWhen } from "../support/owner-chrome";
 import { applyHermeticApp, scaledMs } from "../runtime";
 
 const mac = process.platform === "darwin";
-const needsDitto = mac ? false : "release zips are unpacked with ditto";
+const skip = process.platform !== "darwin" ? "release zips are unpacked with ditto" : false;
 
 function fakeApp(dir: string, version: string, id = "dev.bao.desktop"): string {
   const app = path.join(dir, "Bao.app");
@@ -137,7 +137,7 @@ test("a release Bao starts from a folder it cannot list or write, and offers no 
   assert.equal(existsSync(s.downloads), false, "nothing is downloaded");
 });
 
-test("a release Bao offers a newer release once its download passes every check", { skip: needsDitto }, async (t) => {
+test("a release Bao offers a newer release once its download passes every check", { skip }, async (t) => {
   const s = setup("0.3.6", "0.3.10");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   const { u } = updater(s, { trust: trust(s.app, true) });
@@ -147,7 +147,7 @@ test("a release Bao offers a newer release once its download passes every check"
   assert.deepEqual(readdirSync(s.downloads), ["Bao-0.3.10-darwin-arm64.zip"]);
 });
 
-test("the window coming to the front shows the pill for a new release, and checks again only after five minutes", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+test("the window coming to the front shows the pill for a new release, and checks again only after five minutes", { skip, timeout: scaledMs(60_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.10");
   const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
   process.env.HOME = s.root;
@@ -199,7 +199,7 @@ test("the window coming to the front shows the pill for a new release, and check
   assert.deepEqual(readdirSync(s.downloads), ["Bao-0.3.11-darwin-arm64.zip"]);
 });
 
-test("a download that fails a check is never offered", { skip: needsDitto }, async (t) => {
+test("a download that fails a check is never offered", { skip }, async (t) => {
   const cases: { name: string; s: Setup; download?: { signed: boolean; notarized: boolean } }[] = [
     { name: "wrong SHA-256", s: setup("0.3.6", "0.3.7", { sha256: "f".repeat(64) }) },
     { name: "not signed by the team", s: setup("0.3.6", "0.3.7"), download: { signed: false, notarized: true } },
@@ -221,7 +221,7 @@ test("a download that fails a check is never offered", { skip: needsDitto }, asy
   }
 });
 
-test("a manual check retries a release that an earlier check rejected", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+test("a manual check retries a release that an earlier check rejected", { skip, timeout: scaledMs(60_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   const previous = { home: process.env.HOME, feed: process.env.BAO_UPDATE_RELEASE };
   process.env.HOME = s.root;
@@ -330,7 +330,7 @@ test("Check for updates in Settings says Bao is up to date and when it checked",
   assert.equal(await page.locator('[data-settings-jump="updates"] .settings-subtitle').innerText(), "Bao 0.3.6, up to date");
 });
 
-test("Check for updates in Settings shows why a download failed, and a second click retries it until Update shows", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+test("Check for updates in Settings shows why a download failed, and a second click retries it until Update shows", { skip, timeout: scaledMs(60_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   const download = { signed: true, notarized: false };
   let hold: Promise<void> | undefined;
@@ -368,7 +368,7 @@ test("Check for updates in Settings shows why a download failed, and a second cl
   await page.waitForFunction(() => document.querySelector("#settings-feedback")?.textContent === "Finish or stop the run first. Updating restarts Bao.");
 });
 
-test("Update waits for Bao to quit, swaps the app, and opens the new one", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
+test("Update waits for Bao to quit, swaps the app, and opens the new one", { skip, timeout: scaledMs(30_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   const window = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
@@ -414,7 +414,7 @@ test("the swap keeps the old app in the stage and opens nothing when the new app
   assert.equal(existsSync(opened), false, "nothing is opened");
 });
 
-test("a check still running when Update is clicked leaves the chosen update alone", { skip: needsDitto, timeout: scaledMs(30_000) }, async (t) => {
+test("a check still running when Update is clicked leaves the chosen update alone", { skip, timeout: scaledMs(30_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   const window = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
@@ -459,7 +459,7 @@ test("a check still running when Update is clicked leaves the chosen update alon
   assert.equal(appVersion(s.app), "0.3.7");
 });
 
-test("Update refuses while work would be cut off, says why, and leaves the app alone", { skip: needsDitto }, async (t) => {
+test("Update refuses while work would be cut off, says why, and leaves the app alone", { skip }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   let quit = 0;
@@ -511,7 +511,7 @@ async function offered(port: number, version: string): Promise<void> {
 const SIGN_IN_REFUSAL = { status: 409, body: { error: "Finish or cancel the sign-in import first. Updating restarts Bao." } };
 const RUN_REFUSAL = { status: 409, body: { error: "Finish or stop the run first. Updating restarts Bao." } };
 
-test("the app refuses Update while a sign-in import runs, and updates once it ends", { skip: needsDitto, timeout: scaledMs(60_000) }, async (t) => {
+test("the app refuses Update while a sign-in import runs, and updates once it ends", { skip, timeout: scaledMs(60_000) }, async (t) => {
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
   const update = appUpdate(t, s);
@@ -547,7 +547,7 @@ test("the app refuses Update while a sign-in import runs, and updates once it en
   assert.equal(appVersion(s.app), "0.3.7");
 });
 
-test("the app refuses Update while an agent run drives Running Chrome through it, and updates once the run lets go", { skip: needsDitto, timeout: scaledMs(90_000) }, async (t) => {
+test("the app refuses Update while an agent run drives Running Chrome through it, and updates once the run lets go", { skip, timeout: scaledMs(90_000) }, async (t) => {
   pinTestBrowser();
   const s = setup("0.3.6", "0.3.7");
   t.after(() => rmSync(s.root, { recursive: true, force: true }));
