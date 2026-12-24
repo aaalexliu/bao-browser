@@ -33,7 +33,7 @@ function mcp(env: NodeJS.ProcessEnv) {
       run = command === "close" && !result.isError ? undefined : named ?? run;
       return result;
     },
-    async stop() { driver.child.kill("SIGTERM"); await driver.close(); },
+    async stop() { driver.child.kill("SIGTERM"); await driver.exited; },
   };
 }
 

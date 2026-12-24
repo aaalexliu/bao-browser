@@ -155,8 +155,6 @@ setInterval(() => {
 }, 50);
 `;
 
-const RELIST_LIMIT_MS = 10_000;
-
 test("a host that reads the new tools while a request is still open keeps its connection", { timeout: scaledMs(60_000) }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "bao-mcp-relist-"));
   writeFileSync(path.join(dir, "server.js"), FAKE_SERVER);
@@ -164,7 +162,7 @@ test("a host that reads the new tools while a request is still open keeps its co
   const relay = path.resolve(__dirname, "../../src/mcp/relay.js");
   const host = client(["-e", `const startTimer = setTimeout;
     let relistLimit;
-    globalThis.setTimeout = (run, ms, ...rest) => ms === ${RELIST_LIMIT_MS} ? void (relistLimit = run) : startTimer(run, ms, ...rest);
+    globalThis.setTimeout = (run, ms, ...rest) => ms > 5_000 ? void (relistLimit = run) : startTimer(run, ms, ...rest);
     process.on("SIGUSR2", () => { relistLimit(); process.stderr.write("limit passed\\n"); });
     require(${JSON.stringify(relay)}).mcpRelay([process.execPath, ${JSON.stringify(path.join(dir, "server.js"))}, ${JSON.stringify(dir)}])`], dir, process.env);
   try {
