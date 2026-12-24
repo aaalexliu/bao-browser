@@ -5,7 +5,7 @@ import { readDevToolsActivePort } from "../cdp/endpoint";
 import { CDP_PROGRESS_CEILING_MS, connectCdp, type CdpSocket } from "../cdp/socket";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
-import { handbackResult, handedBack, replyResult, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
+import { handbackResult, handedBack, ownerReply, replyResult, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
 import { agentBrowserExecutable, prepareDaemon, type AgentBrowserDaemon, type DaemonOptions } from "./agent-browser-daemon";
 import { findOnSnapshot } from "./find-by-snapshot";
 import * as copyFront from "./page/copy-front";
@@ -19,7 +19,7 @@ import { BROWSER_CHOICES } from "../profiles/browser-choice";
 import { targetBox } from "../v1/caption";
 import { HELD_SKIP, Takeover } from "../cdp-live/takeover";
 import { AdmittedTakeover } from "../cdp-live/takeover-hold";
-import { askLine, holdCommand, isActing, staleHold } from "../../../shared/takeover-overlay";
+import { askLine, holdCommand, isActing, isHeldMutation, OWNER_IN_CONTROL, staleHold } from "../../../shared/takeover-overlay";
 import { snapshotResult, snapshotView } from "./snapshot-view";
 import { AGENT_DISCONNECTED, AGENT_IDLE_REASON, NEWER_TASK_REASON } from "../v1/stop-copy";
 import { validateAgentBrowserCommand } from "./agent-browser-commands";
@@ -152,6 +152,7 @@ interface SessionData {
   outcome?: AgentBrowserTaskOutcome;
   idleTimer?: ReturnType<typeof setTimeout>;
   snapshots: Map<string, string>;
+  toldOwnerHasTab?: boolean;
 }
 
 const ELEMENT_WAIT_MS = 10_000;
@@ -414,7 +415,7 @@ export class AgentBrowserProxy {
     clearTimeout(session.idleTimer);
     let commandDone!: () => void;
     session.commandDone = new Promise<void>((resolve) => { commandDone = resolve; });
-    this.takenDuringCommand = this.takeover?.held === true;
+    this.takenDuringCommand = this.takeover?.held === true || command === "wait_for_owner" && session.toldOwnerHasTab === true;
     const before = continuing && !ownerPrivate && command !== "wait_for_owner" ? await this.capturePage(session, "before") : undefined;
     if (continuing && !ownerPrivate) {
       step = recording.begin(command as string, args, why);
@@ -559,7 +560,8 @@ export class AgentBrowserProxy {
         const key = args.join("\0");
         const before = session.snapshots.get(key);
         session.snapshots.set(key, native);
-        const stdout = snapshotResult(native, view, args, before, this.takeover?.held === true);
+        session.toldOwnerHasTab = this.takeover?.held === true;
+        const stdout = snapshotResult(native, view, args, before, session.toldOwnerHasTab);
         if (stdout !== native) return [{ ...results[0], stdout }];
       }
       if (command === "open" && results[0]!.exitCode === 0 && !handedBack(results[0]!)) {
@@ -593,6 +595,7 @@ export class AgentBrowserProxy {
       } finally {
         commandDone();
         this.takenDuringCommand = false;
+        if (results.length && !ownerReply(results) && isHeldMutation(command as string, args)) session.toldOwnerHasTab = false;
         const timedOut = this.ownerTimeout === session;
         if (timedOut) this.ownerTimeout = undefined;
         if (timedOut || command === "close" || session.kind === "current" && session.abort.signal.aborted && !this.removingOf(session) && !this.gone()) {
@@ -993,7 +996,7 @@ export class AgentBrowserProxy {
       }
       const old = { chrome: session.chrome, background: session.background, daemon: session.daemon };
       const waiting = this.waitOf(session) !== "off";
-      Object.assign(session, moving, { browser: openedChoice(next.pick), missed: undefined, page: undefined, agentTarget: undefined });
+      Object.assign(session, moving, { browser: openedChoice(next.pick), missed: undefined, page: undefined, agentTarget: undefined, toldOwnerHasTab: false });
       session.recording.pickBrowser(next.pick);
       if (waiting) this.setWait(session, "off");
       await this.reloadBanner.disarm();
@@ -1053,11 +1056,13 @@ export class AgentBrowserProxy {
 
   private ownerResult(kind: "halted" | "waiting" | "ready" | "closed" | "recording", session: Session): AgentBrowserCommandResult[] {
     const current = session.kind === "current";
+    const held = kind !== "closed" && this.takeover?.held === true;
+    session.toldOwnerHasTab = held;
     const instruction = kind === "ready" ? "The page left the sign-in/check state. Take a fresh snapshot and continue in this same session. This is not proof of authentication."
-      : kind === "recording" ? "The wait is over and the run is recording. Take a fresh snapshot and continue in this same session."
+      : kind === "recording" ? held ? "This wait reached its time limit before the owner clicked Done. Call wait_for_owner again to keep waiting." : "The wait is over and the run is recording. Take a fresh snapshot and continue in this same session."
         : kind === "closed" ? current ? CURRENT_CHROME_ENDED : "The owner closed the Bao window. Report that this session cannot continue."
           : ownerWaitInstruction(current, session.raised === true, session.recording.id, ownerWaitPage(this.waitOf(session), session.ownerPage));
-    const shown = kind === "recording" ? instruction : `${instruction}${this.fallback(session)}`;
+    const shown = `${held ? `${OWNER_IN_CONTROL} ` : ""}${instruction}${kind === "recording" ? "" : this.fallback(session)}`;
     return [replyResult(kind === "closed" ? { outcome: kind, ended: current ? "chrome" : "window", instruction: shown } : { outcome: kind, instruction: shown })];
   }
 
@@ -1398,7 +1403,7 @@ export class AgentBrowserProxy {
             this.setWait(session, waiting);
             await this.ownerBanner(session, waiting.targetId, true, { raise: false });
           } else if (ownerWall(page) && !this.takeover) await this.armReloadBanner(session, waiting.targetId, this.bannerText(session)).catch(() => undefined);
-          const ready = ownerCanResume(waiting.page, page);
+          const ready = !this.takenDuringCommand && ownerCanResume(waiting.page, page);
           const signature = ready ? JSON.stringify([page.url, page.title]) : "";
           if (!ready || candidate !== signature) { candidate = signature; stableAt = Date.now(); }
           if (ready && Date.now() - stableAt >= 750) {

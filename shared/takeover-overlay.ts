@@ -24,7 +24,7 @@ function tabHead(args: readonly string[]): string | undefined {
   return args.find((arg) => arg === "close" || arg === "list" || arg === "new" || !arg.startsWith("-"));
 }
 
-function isHeldMutation(command: string, args: readonly string[] = []): boolean {
+export function isHeldMutation(command: string, args: readonly string[] = []): boolean {
   if (isActing(command, args) || command === "open") return true;
   return command === "tab" && tabHead(args) === "close";
 }
