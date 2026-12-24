@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { validateAgentBrowserCommand } from "../../src/engines/agent-browser-proxy";
+import { validateAgentBrowserCommand } from "../../src/engines/agent-browser-commands";
 import { commandWords, parseBatch } from "../../src/engines/agent-browser-batch";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";

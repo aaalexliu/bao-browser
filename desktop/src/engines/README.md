@@ -2,12 +2,12 @@
 
 [agent-browser pass-through](../../../docs/agent-browser-engine.md) covers the commands, the browser routes, the owner's turn, session end and the saved evidence. This page holds what neither it nor the code shows. "The CLI" is the pinned native agent-browser.
 
+The files here run one command after another. `page/` holds what Bao does to the page and its window itself.
+
 ## Commands and runs, `agent-browser-proxy.ts`
 
 - Fields an MCP client sends stay `unknown` until `execute` checks them.
 - `visual` means the client shows Bao's tool card, so the step's picture also records the viewport.
-- `acceptedCliFlags`, `tabNewWords`, `parseTabArgs` and `parseTabRef` copy how agent-browser 0.41.2 reads a tab command. Check them when the pin moves. Bao does not forward a tab reference it cannot find.
-- The CLI's tab titles can be labels made from the URL. Read the title from Chrome.
 - `finishTask` keeps the latest command's `moved`, because its browser lines still name that move.
 - Bao starts HAR once per daemon. `harArmed` is the state folder of the daemon that records, or `failed:` and that folder, so a failed start is not tried again.
 - The HAR export has its own timeout, so ending the session does not cancel it.
@@ -31,14 +31,22 @@
 - Focus emulation lasts only while the session that set it stays attached.
 - On a Bao profile or copy, Bao opens its own socket for each job and closes it after. On the owner's Chrome all jobs share one socket, so a job only detaches.
 
+## Reading a tab command, `agent-browser-tabs.ts`
+
+- `acceptedCliFlags`, `tabNewWords`, `parseTabArgs` and `parseTabRef` copy how agent-browser 0.41.2 reads a tab command. Check them when the pin moves. Bao does not forward a tab reference it cannot find.
+- The CLI's tab titles can be labels made from the URL. Read the title from Chrome.
+
 ## The owner's turn, `agent-browser-proxy.ts`
 
-- Chrome refuses to zoom a window it still counts as minimized or full screen, so `windowOnTop` restores the window first.
-- If Bao cannot read the front app's pid, it still raises the window.
 - The pill is best effort. A missing overlay must not skip the window raise.
 - Chrome runs a script for the next document only after `Page.enable`. The banner needs that, and Bao ignores the events it brings.
 - When a page rejects the banner or closes, the notice in the Library is still there.
 - The owner's Chrome shows the finished pill on the task tab before Bao closes that tab. Bao skips the pill for a window that closes, which cannot show it, and for a dead browser, which would hold the end until a CDP timeout.
+
+## Raising a window, `page/front-window.ts`
+
+- Chrome refuses to zoom a window it still counts as minimized or full screen, so `windowOnTop` restores the window first.
+- If Bao cannot read the front app's pid, it still raises the window.
 
 ## A batch, `agent-browser-batch.ts`
 
@@ -73,19 +81,19 @@
 - `request` returns undefined only when the socket refused the connection. Nothing was sent, so the caller can run the CLI.
 - An aborted request rejects with the same error as an aborted child process, so callers treat both alike.
 
-## Files, `agent-browser-transfer.ts`
+## Files, `page/transfer.ts`
 
 - `NOT_FILE_INPUT` matches agent-browser 0.41.2's error for an upload to anything but an `<input type=file>`.
 - The click did not open the background tab, so that tab has no opener and `pdfPage` does not find it. `saveBackground` watches it instead.
 - A file crosses CDP as base64 in pieces of 8 MiB.
 - Bao reads a file's size and SHA-256 after the step. A file it cannot read stays in the record with the reason.
 
-## Keeping Bao's Chrome behind, `copy-front.ts`
+## Keeping Bao's Chrome behind, `page/copy-front.ts`
 
 - `bao-front` sits beside `bao-mcp` in the app. A checkout can name one with `BAO_FRONT_TOOL`.
 - A copy's browser pid is never a helper process, nor a Chrome with another `--user-data-dir`.
 
-## Scroll distance, `scroll-measure.ts`
+## Scroll distance, `page/scroll-measure.ts`
 
 - With no arguments the CLI scrolls the page down 300 px. `scrollArgs` uses the same defaults.
 - A distance is in CSS pixels. Positive is right and down.

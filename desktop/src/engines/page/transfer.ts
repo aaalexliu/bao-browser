@@ -1,8 +1,8 @@
 import { rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import type { CdpSocket } from "../cdp/socket";
-import { handedBack, type AgentBrowserCommandResult } from "./command-result";
+import type { CdpSocket } from "../../cdp/socket";
+import { handedBack, type AgentBrowserCommandResult } from "../command-result";
 
 export type DownloadOutcome = { result: AgentBrowserCommandResult; from?: { source: "download"; url?: string } | { source: "pdf-viewer"; url: string } | { source: "link"; url: string } };
 

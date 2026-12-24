@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
-import { downloadByClick } from "../../src/engines/agent-browser-transfer";
+import { downloadByClick } from "../../src/engines/page/transfer";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
 import { until } from "../support/wait";
 import { scaledMs } from "../runtime";

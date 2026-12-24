@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { bringCopyFront } from "../../src/engines/copy-front";
+import { bringCopyFront } from "../../src/engines/page/copy-front";
 import { pinTestBrowser } from "../../src/chrome/launch";
 import { scaledMs } from "../runtime";
 
