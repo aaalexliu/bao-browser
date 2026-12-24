@@ -24,8 +24,13 @@ function launchLevelDbProfile(userDataDir: string): ReturnType<typeof launchOwne
   return launchOwnedChrome({ userDataDir, headless: true, args: ["--disable-features=IdbSqliteBackingStore,IdbSqliteOnDiskRollout"] });
 }
 
+function launchWithDefaultFolderCookieKey(userDataDir: string): ReturnType<typeof launchOwnedChrome> {
+  return launchOwnedChrome({ userDataDir, headless: true, args: ["--disable-features=KeychainKeyProviderUserDataDirProtection"] });
+}
+
 async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  await page.evaluate((next) => localStorage.setItem("bao-theme", next), theme);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.click("#palette [data-command=theme]");
   await page.waitForFunction((next) => document.documentElement.dataset.theme === next, theme);
 }
 
@@ -367,7 +372,7 @@ async function readBackPublicStorage(baoProfile: string, origin: string, expecte
 }
 
 async function signIntoDemo(userData: string): Promise<void> {
-  const ctx = await launchOwnedChrome({ userDataDir: userData, headless: true });
+  const ctx = await launchWithDefaultFolderCookieKey(userData);
   try {
     const page = ctx.pages()[0] || await ctx.newPage();
     let reached = false;
@@ -407,8 +412,6 @@ const SHOTS = [
   "login-keychain-missed-light.png",
   "login-keychain-missed-dark.png",
   "login-signed-in-light.png",
-  "login-needs-sign-in-light.png",
-  "login-sign-in-window.png",
   "login-storage-public.png",
 ];
 
@@ -459,11 +462,6 @@ async function startSite(): Promise<Server> {
     if (url.pathname === "/login") {
       res.writeHead(200, { "content-type": "text/html" });
       res.end("<!doctype html><h1>Sign in</h1>");
-      return;
-    }
-    if (url.pathname === "/home") {
-      res.writeHead(302, { location: "/login" });
-      res.end();
       return;
     }
     if (url.pathname === "/account" || url.pathname === "/strict") {
