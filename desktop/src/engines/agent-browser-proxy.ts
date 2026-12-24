@@ -22,6 +22,7 @@ import { agentBrowserExecutable } from "./agent-browser";
 import { findOnSnapshot } from "./find-by-snapshot";
 import { openWhenUsable } from "./agent-browser-open";
 import * as copyFront from "./page/copy-front";
+import { paintOwnerBanner, ReloadBanner } from "./page/owner-banner";
 import { chromeIsFront, uncoverCopyWindow, windowOnTop } from "./page/front-window";
 import { chromeProfilesRoot } from "../chrome/chrome-path";
 import { openCopiedChromeForProxy } from "../profiles/chrome-profile-copy";
@@ -242,47 +243,6 @@ function ownerWaitPage(wait: OwnerWait, ownerPage: OwnerPage | undefined): Owner
   return wait !== "off" && wait !== "pending" ? wait.page : ownerPage;
 }
 
-const OWNER_BANNER_STYLE = "position:fixed;bottom:16px;left:16px;right:16px;padding:16px 20px;background:#fff3dd;color:#492800;border:2px solid #e88600;border-radius:12px;font:600 15px/1.5 system-ui;box-shadow:0 4px 20px #0003;z-index:2147483647;pointer-events:none";
-const OWNER_BANNER_CANCEL = "baoOwnerWaitCancel";
-
-function ownerBannerScript(text: string): string {
-  const handle = JSON.stringify(OWNER_BANNER_CANCEL);
-  return `(() => {
-    try { if (window.top !== window) return; } catch { return; }
-    const place = () => {
-      const root = document.documentElement;
-      if (!root) return;
-      document.getElementById("bao-owner-wait")?.remove();
-      const banner = document.createElement("div");
-      banner.id = "bao-owner-wait";
-      banner.setAttribute("role", "status");
-      banner.textContent = ${JSON.stringify(text)};
-      banner.style.cssText = ${JSON.stringify(OWNER_BANNER_STYLE)};
-      root.append(banner);
-    };
-    const handle = ${handle};
-    const prior = window[handle];
-    window[handle] = () => {
-      document.removeEventListener("DOMContentLoaded", place);
-      try { if (typeof prior === "function") prior(); } catch {}
-    };
-    // A new document is still loading when Chrome runs this. Placing now loses the node to the parser.
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place, { once: true });
-    else place();
-  })()`;
-}
-
-function ownerBannerGone(): string {
-  const handle = JSON.stringify(OWNER_BANNER_CANCEL);
-  return `(() => {
-    const handle = ${handle};
-    const cancel = window[handle];
-    window[handle] = undefined;
-    try { if (typeof cancel === "function") cancel(); } catch {}
-    document.getElementById("bao-owner-wait")?.remove();
-  })()`;
-}
-
 export class AgentBrowserProxy {
   private seat: ProxySeat = { phase: "ended", reason: "closed" };
   private pendingCloses = 0;
@@ -343,14 +303,7 @@ export class AgentBrowserProxy {
   private untoldEndedWait: string | undefined;
   private endedRuns = new Map<string, "chrome" | "task-tab">();
   private endedByNewer = new Set<string>();
-  private reloadBanner: {
-    targetId: string;
-    source: string;
-    cdp: CdpSocket;
-    sessionId: string;
-    identifier: string;
-    ownSocket: boolean;
-  } | undefined;
+  private readonly reloadBanner = new ReloadBanner();
 
   constructor(private readonly options: {
     home: string; sourceRoot?: string | undefined; executable?: string | undefined; keepOpen?: () => boolean;
@@ -1218,7 +1171,7 @@ export class AgentBrowserProxy {
       Object.assign(session, moving, { browser: openedChoice(next.pick), missed: undefined, page: undefined, agentTarget: undefined });
       session.recording.pickBrowser(next.pick);
       if (waiting) this.setWait(session, "off");
-      await this.disarmReloadBanner();
+      await this.reloadBanner.disarm();
       this.watch(session);
       await this.rebindTakeover(session);
       session.moveError = undefined;
@@ -1535,7 +1488,7 @@ export class AgentBrowserProxy {
       this.setWait(session, "off");
       session.recording.ownerWaiting(false);
     }
-    await this.disarmReloadBanner();
+    await this.reloadBanner.disarm();
     session.abort.abort();
     return [replyResult({ outcome: "closed", ended: "task-tab", instruction: TASK_TAB_CLOSED })];
   }
@@ -1627,54 +1580,8 @@ export class AgentBrowserProxy {
     return `Bao is waiting for you to ${ownerTask(ownerWaitPage(this.waitOf(session), session.ownerPage))}. The agent will continue in this window. Only URL and title are read while waiting.`;
   }
 
-  private async armReloadBanner(session: Session, targetId: string, text: string): Promise<void> {
-    const source = ownerBannerScript(text);
-    const armed = this.reloadBanner;
-    if (armed?.targetId === targetId && armed.source === source && armed.cdp.isOpen) return;
-    if (armed?.targetId === targetId && armed.cdp.isOpen) {
-      try {
-        await armed.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: armed.identifier }, armed.sessionId, 2000);
-        const { identifier } = await armed.cdp.send<{ identifier: string }>("Page.addScriptToEvaluateOnNewDocument", { source }, armed.sessionId, 2000);
-        armed.identifier = identifier;
-        armed.source = source;
-        return;
-      } catch {
-        await this.disarmReloadBanner();
-      }
-    } else if (armed) await this.disarmReloadBanner();
-    const ownSocket = session.kind === "copy";
-    let cdp: CdpSocket | undefined;
-    let sessionId: string | undefined;
-    try {
-      if (ownSocket) {
-        const endpoint = await readDevToolsActivePort(session.chrome.target.portFile);
-        cdp = await connectCdp(endpoint.port, endpoint.browserPath, { timeoutMs: 2000, signal: session.abort.signal });
-      } else cdp = session.chrome.cdp;
-      if (!cdp.isOpen) return;
-      ({ sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 2000));
-      await cdp.send("Page.enable", {}, sessionId, 2000);
-      const { identifier } = await cdp.send<{ identifier: string }>("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId, 2000);
-      this.reloadBanner = { targetId, source, cdp, sessionId, identifier, ownSocket };
-    } catch (error) {
-      if (cdp?.isOpen && sessionId) await cdp.send("Target.detachFromTarget", { sessionId }, undefined, 2000).catch(() => undefined);
-      if (ownSocket) cdp?.close();
-      throw error;
-    }
-  }
-
-  private async disarmReloadBanner(): Promise<void> {
-    const armed = this.reloadBanner;
-    this.reloadBanner = undefined;
-    if (!armed) return;
-    try {
-      if (armed.cdp.isOpen) {
-        await armed.cdp.send("Runtime.evaluate", { expression: ownerBannerGone(), returnByValue: true }, armed.sessionId, 2000).catch(() => undefined);
-        await armed.cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: armed.identifier }, armed.sessionId, 2000).catch(() => undefined);
-        await armed.cdp.send("Target.detachFromTarget", { sessionId: armed.sessionId }, undefined, 2000).catch(() => undefined);
-      }
-    } finally {
-      if (armed.ownSocket) armed.cdp.close();
-    }
+  private armReloadBanner(session: Session, targetId: string, text: string): Promise<void> {
+    return this.reloadBanner.arm(targetId, text, session.kind === "copy", () => this.connectSession(session, { timeoutMs: 2000, signal: session.abort.signal }));
   }
 
   private async ownerBanner(session: Session, targetId: string, waiting: boolean, options?: { raise?: boolean }): Promise<void> {
@@ -1687,7 +1594,7 @@ export class AgentBrowserProxy {
       if (!takeover.held && waiting) await takeover.showAsk(askLine(ownerTask(ownerWaitPage(this.waitOf(session), session.ownerPage)))).catch(() => undefined);
       else if (!takeover.held) await takeover.clearAsk().catch(() => undefined);
     } else if (waiting) await this.armReloadBanner(session, targetId, text).catch(() => undefined);
-    else await this.disarmReloadBanner();
+    else await this.reloadBanner.disarm();
     const cdp = await this.connectSession(session, { timeoutMs: 2000, signal: session.abort.signal });
     let attached: string | undefined;
     try {
@@ -1706,10 +1613,7 @@ export class AgentBrowserProxy {
       }
       const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 2000);
       attached = sessionId;
-      if (!takeover) {
-        const expression = waiting ? ownerBannerScript(text) : ownerBannerGone();
-        await cdp.send("Runtime.evaluate", { expression, returnByValue: true }, sessionId, 2000);
-      }
+      if (!takeover) await paintOwnerBanner(cdp, sessionId, waiting ? text : undefined);
     } catch {
     } finally {
       if (session.kind === "copy") cdp.close();
@@ -1718,7 +1622,7 @@ export class AgentBrowserProxy {
   }
 
   private async ownerClosed(session: Session): Promise<AgentBrowserCommandResult[]> {
-    void this.disarmReloadBanner();
+    void this.reloadBanner.disarm();
     const result = this.ownerResult("closed", session);
     session.abort.abort();
     await session.recording.finish("session_closed");
@@ -2429,7 +2333,7 @@ export class AgentBrowserProxy {
       : undefined;
     if (overlay && this.takeover === overlay && !painting) await overlay.dispose().catch(() => undefined);
     if (overlay && this.takeover === overlay) this.takeover = undefined;
-    await this.disarmReloadBanner();
+    await this.reloadBanner.disarm();
     session.abort.abort();
     await session.commandDone;
     await this.flushHar(session);
