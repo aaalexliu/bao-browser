@@ -8,8 +8,9 @@ const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8"
 const pathFromRoot = (file) => new URL(`../${file}`, import.meta.url);
 const deslopPinnedIn = "scripts/deslop.sh";
 function pinnedDeslop(script, where) {
-  const version = /^version=(\d+\.\d+\.\d+)$/m.exec(script)?.[1];
-  if (!version) throw new Error(`${deslopPinnedIn} ${where} has no line version=<number>, such as version=0.3.0`);
+  const sets = script.split("\n").filter((line) => /^\s*version=/.test(line));
+  const version = sets.length === 1 ? /^version=(\d+\.\d+\.\d+)$/.exec(sets[0])?.[1] : undefined;
+  if (!version) throw new Error(`${deslopPinnedIn} ${where} must set version once, on a line such as version=0.3.0`);
   return version;
 }
 
