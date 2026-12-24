@@ -3,9 +3,7 @@ import type { RouteWhy, RunPlan } from "../v1/store";
 import path from "node:path";
 import { readDevToolsActivePort } from "../cdp/endpoint";
 import { CDP_PROGRESS_CEILING_MS, connectCdp, type CdpSocket } from "../cdp/socket";
-import type { CurrentChrome } from "../cdp-live/chrome-hold";
 import { openCurrentChrome, openTaskTab } from "../cdp-live/current-chrome";
-import { isChromeTab, type ChromeTarget } from "../cdp/chrome-tabs";
 import { openRunningChrome, type RunningChrome } from "../extension/running-chrome";
 import { resolveNormalChrome } from "../chrome/launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
@@ -35,7 +33,8 @@ import { snapshotResult, snapshotView } from "./snapshot-view";
 import { AGENT_DISCONNECTED, AGENT_IDLE_REASON, NEWER_TASK_REASON } from "../v1/stop-copy";
 import { openBackgroundCdp, type BackgroundCdp } from "../cdp/background-cdp";
 import { validateAgentBrowserCommand } from "./agent-browser-commands";
-import { activeNativeTab, canOpenTab, opensTab, parseNativeTabs, parseTabArgs, resolveTabRef, type NativeTab } from "./agent-browser-tabs";
+import { activeNativeTab, canOpenTab, opensTab, parseNativeTabs, parseTabArgs, type NativeTab } from "./agent-browser-tabs";
+import { focusTab, forwardTab, hasTaskTab, keepTab, queueFresh, targetIds, type TabCli, type TaskTabs } from "./agent-browser-task-tabs";
 import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./page/transfer";
@@ -179,11 +178,9 @@ const ELEMENT_MISSING = /Element not found|No element found|No element at index|
 const waitsForElement = (command: string, args: readonly string[]) => command === "find"
   || ["click", "fill", "type", "upload", "download"].includes(command) && !/^@?e\d+$/.test(fileOperands(args).selector?.trim() ?? "e0");
 
-type DebuggingChrome = { kind: "current"; relay?: undefined; chrome: CurrentChrome; taskTabs: Set<string>; targetId: string; openedInCommand: Set<string>; targetsAtReturn?: ReadonlySet<string> | undefined; justClosed?: string };
-
 type Opened = { pick: BrowserPick } & (
   | { kind: "copy"; chrome: OwnedChrome; background: BackgroundCdp; targetId?: string | undefined }
-  | DebuggingChrome
+  | { kind: "current"; relay?: undefined } & TaskTabs
   | { kind: "current"; relay: true; chrome: RunningChrome; targetId: string }
 );
 
@@ -1208,72 +1205,6 @@ export class AgentBrowserProxy {
     return parseNativeTabs(tabs.stdout);
   }
 
-  private async keepTab(session: Session & DebuggingChrome, tabs: NativeTab[], ceiling: AbortSignal): Promise<NativeTab[]> {
-    const listed = (targetId: string | undefined) => tabs.find((tab) => tab.targetId === targetId);
-    let want = session.targetId;
-    const adopt: ChromeTarget[] = [];
-    const waiting = new Set<string>();
-    if (session.openedInCommand.size) {
-      const { targetInfos } = await session.chrome.cdp.sendUntilProgress<{ targetInfos: ChromeTarget[] }>("Target.getTargets", {}, undefined, { signal: ceiling });
-      const alive = new Set(targetInfos.map((info) => info.targetId));
-      for (const targetId of [...session.openedInCommand]) if (!alive.has(targetId)) session.openedInCommand.delete(targetId);
-      const owned = (targetId: string) => session.taskTabs.has(targetId) || adopt.some((item) => item.targetId === targetId);
-      const skipped = new Set<string>();
-      let progressed = true;
-      while (progressed && !ceiling.aborted) {
-        progressed = false;
-        for (const info of targetInfos) {
-          if (!session.openedInCommand.has(info.targetId) || waiting.has(info.targetId) || skipped.has(info.targetId) || adopt.some((item) => item.targetId === info.targetId)) continue;
-          if (info.openerId && waiting.has(info.openerId)) {
-            waiting.add(info.targetId);
-            progressed = true;
-            continue;
-          }
-          if (info.openerId !== want || !owned(want)) continue;
-          if (!listed(info.targetId)?.tabId) {
-            waiting.add(info.targetId);
-            progressed = true;
-            continue;
-          }
-          if (!await isChromeTab(session.chrome.cdp, info, ceiling)) {
-            skipped.add(info.targetId);
-            continue;
-          }
-          adopt.push(info);
-          want = info.targetId;
-          progressed = true;
-        }
-      }
-      if (ceiling.aborted) throw new Error("cdp aborted Browser.getWindowForTarget");
-      for (const targetId of [...session.openedInCommand]) {
-        if (waiting.has(targetId) || adopt.some((info) => info.targetId === targetId)) continue;
-        session.openedInCommand.delete(targetId);
-      }
-    }
-    if (!listed(want) || adopt.at(-1)?.targetId !== want) {
-      adopt.length = 0;
-      if (!listed(want)) want = [...session.taskTabs].reverse().find((targetId) => listed(targetId)) ?? want;
-    }
-    const tab = listed(want);
-    if (!tab?.tabId) return tabs;
-    for (const info of adopt) session.taskTabs.add(info.targetId);
-    await this.syncOwned(session);
-    if (!tab.active) {
-      const back = await this.run(session, "tab", [tab.tabId], undefined, ceiling);
-      if (back.exitCode !== 0) {
-        for (const info of adopt) session.taskTabs.delete(info.targetId);
-        await this.syncOwned(session);
-        throw new Error(`Bao could not keep the agent in its tab ${tab.tabId}: ${back.stderr || back.stdout || `exit ${back.exitCode}`}`);
-      }
-    }
-    session.targetId = want;
-    for (const info of adopt) {
-      session.openedInCommand.delete(info.targetId);
-      await this.focusTab(session, info.targetId, ceiling);
-    }
-    return tab.active ? tabs : this.nativeTabs(session, ceiling);
-  }
-
   private async transfer(session: Session, command: FileCommand, files: FileArgs): Promise<{ result: AgentBrowserCommandResult; transfer?: FileTransfer }> {
     if (command === "upload") {
       const native = await this.runNative(session, "upload", files.forwarded);
@@ -1328,104 +1259,32 @@ export class AgentBrowserProxy {
       return this.forward(session, command, args);
     }
     session.targetsAtReturn = undefined;
-    const baseline = await this.targetIds(session);
+    const baseline = await targetIds(session, session.abort.signal);
     const result = await this.forward(session, command, args);
-    this.queueFresh(session, baseline);
+    queueFresh(session, baseline);
     return result;
   }
 
-  private async targetIds(session: Session & DebuggingChrome): Promise<Set<string>> {
-    const { targetInfos } = await session.chrome.cdp.sendUntilProgress<{ targetInfos: ChromeTarget[] }>("Target.getTargets", {}, undefined, { signal: session.abort.signal });
-    return new Set(targetInfos.map((info) => info.targetId));
+  private forward(session: Session, command: string, args: string[]): Promise<AgentBrowserCommandResult> {
+    if (command !== "tab") return this.run(session, command, args);
+    const parsed = parseTabArgs(args);
+    if (parsed.action === "close" && parsed.ref !== undefined && !parsed.ref.trim()) {
+      return Promise.resolve({ stdout: "", stderr: "\u2717 Empty tab reference; expected `t<N>` (e.g. `t2`) or a label\n", exitCode: 1 });
+    }
+    if (session.kind !== "current" || session.relay || parsed.action === "new") return this.run(session, command, parsed.forwarded);
+    return forwardTab(session, this.tabCli(session), parsed);
   }
 
-  private queueFresh(session: Session & DebuggingChrome, baseline: ReadonlySet<string>): void {
-    const atReturn = session.targetsAtReturn;
-    session.targetsAtReturn = undefined;
-    if (!atReturn) return;
-    for (const targetId of atReturn) {
-      if (!baseline.has(targetId) && !session.taskTabs.has(targetId)) session.openedInCommand.add(targetId);
-    }
-  }
-
-  private async focusTab(session: Session & DebuggingChrome, targetId: string, ceiling: AbortSignal): Promise<void> {
-    const { sessionId } = await session.chrome.cdp.sendUntilProgress<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, { signal: ceiling });
-    await session.chrome.cdp.sendUntilProgress("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId, { signal: ceiling });
-  }
-
-  private async forward(session: Session, command: string, args: string[]): Promise<AgentBrowserCommandResult> {
-    const parsed = command === "tab" ? parseTabArgs(args) : undefined;
-    if (parsed?.action === "close" && parsed.ref !== undefined && !parsed.ref.trim()) {
-      return { stdout: "", stderr: "\u2717 Empty tab reference; expected `t<N>` (e.g. `t2`) or a label\n", exitCode: 1 };
-    }
-    if (!parsed || session.kind !== "current" || session.relay || parsed.action === "new") return this.run(session, command, parsed ? parsed.forwarded : args);
-    const tabs = await this.nativeTabs(session);
-    const resolved = parsed.ref === undefined ? parsed.action === "close" ? tabs.find((tab) => tab.active) : undefined : resolveTabRef(parsed.ref, tabs);
-    if (parsed.ref !== undefined && resolved && "message" in resolved) return { stdout: "", stderr: `\u2717 ${resolved.message}\n`, exitCode: 1 };
-    const named = resolved && "tabId" in resolved ? resolved : undefined;
-    if (parsed.action === "close" && parsed.ref === undefined && !named?.tabId) return { stdout: "", stderr: "\u2717 No current tab to close.\n", exitCode: 1 };
-    const list = parsed.action === "list";
-    const ref = parsed.ref ?? named?.tabId;
-    const { targetInfos } = await session.chrome.cdp.send<{ targetInfos: (ChromeTarget & { browserContextId?: string })[] }>("Target.getTargets", {}, undefined, 5000);
-    const profileContext = targetInfos.find((target) => target.targetId === session.targetId)?.browserContextId;
-    const surfaces = new Set<string>();
-    for (const tab of list ? tabs : named ? [named] : []) {
-      const info = targetInfos.find((target) => target.targetId === tab.targetId);
-      if (tab.tabId && (!info || !await isChromeTab(session.chrome.cdp, info))) surfaces.add(tab.tabId);
-    }
-    if (named?.tabId && surfaces.has(named.tabId)) {
-      return { stdout: "", stderr: `✗ ${ref} is not a tab in a Chrome window, such as the Gemini panel or a side panel. Stay in Bao's task tab.\n`, exitCode: 1 };
-    }
-    if (named?.tabId && named.targetId && !session.taskTabs.has(named.targetId)) {
-      const url = targetInfos.find((target) => target.targetId === named.targetId)?.url;
-      const where = url ? `: ${url}` : "";
-      return { stdout: "", stderr: `✗ ${ref} is a tab the owner opened. When the owner wants work done on a page he has open, open that page's URL in your task tab (it shares his sign-ins)${where}.\n`, exitCode: 1 };
-    }
-    const forwarded = parsed.action === "list" ? parsed.forwarded : parsed.action === "close" ? [...(named?.tabId ? ["close", named.tabId] : ["close"]), ...parsed.flags] : [named?.tabId ?? "", ...parsed.flags];
-    const result = await this.run(session, command, forwarded);
-    if (handedBack(result) || result.exitCode !== 0) return result;
-    if (parsed.action === "close" && named?.targetId && session.taskTabs.has(named.targetId)) {
-      session.taskTabs.delete(named.targetId);
-      session.justClosed = named.targetId;
-      if (session.targetId === named.targetId) session.targetId = [...session.taskTabs].at(-1) ?? "";
-      await this.syncOwned(session);
-    }
-    if (parsed.action === "switch" && named?.targetId) {
-      session.targetId = named.targetId;
-      return result;
-    }
-    if (parsed.action !== "list") return result;
-    const task = (tab: NativeTab | undefined) => !!tab?.targetId && session.taskTabs.has(tab.targetId);
-    const inProfile = (tab: NativeTab | undefined) => {
-      if (!profileContext || !tab?.targetId) return true;
-      const info = targetInfos.find((target) => target.targetId === tab.targetId);
-      return info?.browserContextId === undefined || info.browserContextId === profileContext;
+  private tabCli(session: Session): TabCli {
+    return {
+      run: (command, args, timeoutMs, ceiling) => this.run(session, command, args, timeoutMs, ceiling),
+      list: (ceiling) => this.nativeTabs(session, ceiling),
+      ownedChanged: () => this.syncOwned(session),
     };
-    const shown = (tab: NativeTab | undefined) => task(tab) && inProfile(tab) && (!tab?.tabId || !surfaces.has(tab.tabId));
-    if (parsed.json) {
-      try {
-        const body = JSON.parse(result.stdout) as { data?: { tabs?: (NativeTab & { baoTaskTab?: boolean })[] } };
-        if (body.data?.tabs) body.data.tabs = body.data.tabs.filter(shown).map((tab) => ({ ...tab, baoTaskTab: true }));
-        return { ...result, stdout: `${JSON.stringify(body)}\n` };
-      } catch {
-        return { stdout: "", stderr: result.stderr || "Native tab list was not JSON.\n", exitCode: 1 };
-      }
-    }
-    const stdout = result.stdout.split("\n").flatMap((line) => {
-      const tabId = /^(?:→|\s) \[([^\]]+)\] /u.exec(line)?.[1];
-      if (!tabId) return [line];
-      if (!shown(tabs.find((tab) => tab.tabId === tabId))) return [];
-      return [line.replace(`[${tabId}] `, `[${tabId}] (Bao task tab) `)];
-    }).join("\n");
-    return { ...result, stdout };
   }
 
   private noTaskTabLeft(session: Session, tabs: readonly { targetId?: string }[]): boolean {
-    if (session.kind !== "current" || session.relay) return false;
-    const listed = new Set(tabs.flatMap((tab) => tab.targetId ? [tab.targetId] : []));
-    if (session.justClosed) listed.delete(session.justClosed);
-    if (listed.has(session.targetId)) return false;
-    return ![...session.taskTabs].some((id) => listed.has(id));
+    return session.kind === "current" && !session.relay && !hasTaskTab(session, tabs);
   }
 
   private async taskTabClosedInChrome(session: Session): Promise<boolean> {
@@ -1468,7 +1327,7 @@ export class AgentBrowserProxy {
       let tabs = await this.nativeTabs(session, signal);
       arm();
       if (session.kind === "current" && !session.relay) {
-        tabs = await this.keepTab(session, tabs, signal);
+        tabs = await keepTab(session, this.tabCli(session), tabs, signal);
         if (this.noTaskTabLeft(session, tabs) && await this.taskTabClosedInChrome(session)) throw new TaskTabClosed();
       }
       const active = activeNativeTab(tabs);
@@ -1796,7 +1655,7 @@ export class AgentBrowserProxy {
       if (blocked) return blocked;
     }
     const result = await session.daemon.run(command, args, readTimeoutMs, bound);
-    if (session.kind === "current" && !session.relay && canOpenTab(command, args)) session.targetsAtReturn = await this.targetIds(session);
+    if (session.kind === "current" && !session.relay && canOpenTab(command, args)) session.targetsAtReturn = await targetIds(session, session.abort.signal);
     if (session.kind === "current" && !session.relay && opensTab(command, args) && result.exitCode === 0) {
       try {
         const tabs = await session.daemon.run("tab", ["list", "--json"], 5000);
@@ -1806,7 +1665,7 @@ export class AgentBrowserProxy {
         session.taskTabs.add(targetId);
         session.targetId = targetId;
         await this.syncOwned(session);
-        await this.focusTab(session, targetId, bound ?? session.abort.signal);
+        await focusTab(session, targetId, bound ?? session.abort.signal);
       } catch (error) {
         process.stderr.write(`Bao task tab tracking unavailable: ${error instanceof Error ? error.message : String(error)}\n`);
       }

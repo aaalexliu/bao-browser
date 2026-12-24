@@ -18,7 +18,7 @@ export function activeNativeTab(tabs: readonly NativeTab[]): { targetId: string 
   return active?.targetId ? { targetId: active.targetId } : undefined;
 }
 
-interface ParsedTab { action: "list" | "new" | "close" | "switch"; ref?: string; json: boolean; flags: string[]; forwarded: string[] }
+export interface ParsedTab { action: "list" | "new" | "close" | "switch"; ref?: string; json: boolean; flags: string[]; forwarded: string[] }
 
 function acceptedCliFlags(args: readonly string[]): string[] {
   const flags: string[] = [];
