@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
 import { MacOsHelper } from "../../src/proxy/os-macos";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 
 test("Settings technical details names Running Chrome as the default route", async (t) => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-settings-route-"));

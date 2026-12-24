@@ -5,7 +5,7 @@ import test from "node:test";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ACCOUNT_CHROME_MAC, ChromeMissing, LAUNCH_SERVICES_RESTART, LINUX_CHROME, accountLaunchArgs, assertChromeProfileAvailable, assessOwnedCommand, discardRestoredTabs, guiChromeBrowserPid, guiChromeLaunchArgs, killCommandToken, killStalledProfile, launchServicesStalled, ownedChromeLaunchArgs, ownedChromeStalled, pidsForDataDir, pinTestBrowser, readOwnedCommand, resolveNormalChrome, stopOwnedChrome, testLaneBrowser, testLaneKeychainArgs, testLaneMediaArgs } from "../../src/launch";
+import { ACCOUNT_CHROME_MAC, ChromeMissing, LAUNCH_SERVICES_RESTART, LINUX_CHROME, accountLaunchArgs, assertChromeProfileAvailable, assessOwnedCommand, discardRestoredTabs, guiChromeBrowserPid, guiChromeLaunchArgs, killCommandToken, killStalledProfile, launchServicesStalled, ownedChromeLaunchArgs, ownedChromeStalled, pidsForDataDir, pinTestBrowser, readOwnedCommand, resolveNormalChrome, stopOwnedChrome, testLaneBrowser, testLaneKeychainArgs, testLaneMediaArgs } from "../../src/chrome/launch";
 import { holds, until } from "../support/wait";
 import { scaledMs } from "../runtime";
 

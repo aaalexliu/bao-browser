@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { scaledMs } from "../runtime";
 
 function luminance(color: string): number {

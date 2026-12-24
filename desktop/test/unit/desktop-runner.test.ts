@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { cpus, tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { pidsForDataDir, processesNaming } from "../../src/launch";
+import { pidsForDataDir, processesNaming } from "../../src/chrome/launch";
 import { laneChildEnv, playwrightVersionError, scaledMs, testTimeScale } from "../runtime";
 
 const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
@@ -492,7 +492,7 @@ function leakyChromeFixture(log: string): string {
 const { appendFileSync, mkdtempSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
-const { launchOwnedChromeEndpoint } = require(${JSON.stringify(path.resolve("desktop/dist/desktop/src/launch.js"))});
+const { launchOwnedChromeEndpoint } = require(${JSON.stringify(path.resolve("desktop/dist/desktop/src/chrome/launch.js"))});
 require("node:test")("launches Chrome and outlives its timeout", async () => {
   const userDataDir = mkdtempSync(path.join(tmpdir(), "bao-leak-"));
   const chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true, args: ["--no-startup-window"] });

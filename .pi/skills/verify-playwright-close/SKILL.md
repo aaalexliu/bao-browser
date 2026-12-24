@@ -1,6 +1,6 @@
 ---
 name: verify-playwright-close
-description: Verify Bao's Playwright-owned Chrome shutdown ordering after changes to bindPlaywrightOwned, PlaywrightOwned, launchAccountChrome, or launchOwnedChrome in desktop/src/launch.ts. Use for close/disconnect races, shared completion promises, or changes to the shutdown sequence.
+description: Verify Bao's Playwright-owned Chrome shutdown ordering after changes to bindPlaywrightOwned, PlaywrightOwned, launchAccountChrome, or launchOwnedChrome in desktop/src/chrome/launch.ts. Use for close/disconnect races, shared completion promises, or changes to the shutdown sequence.
 ---
 
 # Verify Playwright shutdown
@@ -9,7 +9,7 @@ All close and disconnect calls must share one shutdown job and one completion pr
 
 ## Check the source mapping
 
-Read [the model and coverage record](./README.md) and `desktop/src/launch.ts` before trusting a pass. The last source-sync commit is `528f03cc6cea4f10c1dde3f44eab2e212590b325`.
+Read [the model and coverage record](./README.md) and `desktop/src/chrome/launch.ts` before trusting a pass. The last source-sync commit is `528f03cc6cea4f10c1dde3f44eab2e212590b325`.
 
 Compare `bindPlaywrightOwned`, `PlaywrightOwned`, and both callers against that commit. Check that the synchronous guard and assignment still happen before the shutdown microtask, and that `finally` retains the same completion. If any assumption changed, update the model first. Move the sync commit forward only after confirming the mapping at the new commit.
 

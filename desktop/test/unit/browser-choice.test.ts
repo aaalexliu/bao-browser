@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
-import { BROWSER_CHOICES, BROWSER_OPTIONS, DEFAULT_BROWSER, browserChoice } from "../../src/browser-choice";
+import { BROWSER_CHOICES, BROWSER_OPTIONS, DEFAULT_BROWSER, browserChoice } from "../../src/profiles/browser-choice";
 import { TOOLS } from "../../src/mcp/server";
 import * as profiles from "../../src/profiles/chrome-profile-copy";
 

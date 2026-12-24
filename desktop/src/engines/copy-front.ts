@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { guiChromeBrowserPid, processesNaming, type ProcessRow } from "../launch";
+import { guiChromeBrowserPid, processesNaming, type ProcessRow } from "../chrome/launch";
 
 function frontTool(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string | undefined {
   const fromEnv = env.BAO_FRONT_TOOL?.trim();

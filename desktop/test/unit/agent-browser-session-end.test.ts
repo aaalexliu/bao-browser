@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { closeRetainedChrome, launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
+import { closeRetainedChrome, launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/chrome/launch";
 import * as cdpSocket from "../../src/cdp/socket";
 import { Library } from "../../src/v1/store";
 import { laneChildEnv, scaledMs } from "../runtime";

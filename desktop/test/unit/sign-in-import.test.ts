@@ -5,7 +5,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import type { BrowserContext } from "playwright";
-import * as launch from "../../src/launch";
+import * as launch from "../../src/chrome/launch";
 import { SignInImport, type ImportRefusal, type PublicImport } from "../../src/login-import/sign-in-import";
 import * as siteLogin from "../../src/login-import/site-login";
 import { holds, until } from "../support/wait";

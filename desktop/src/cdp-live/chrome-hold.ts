@@ -7,7 +7,8 @@ import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { appBundleOf } from "../app/host/bundle";
-import { chromeDataPath } from "../chrome-access";
+import { chromeDataPath } from "../chrome/chrome-access";
+import { chromeProfilesRoot } from "../chrome/chrome-path";
 import { REMOTE_CHECKBOX } from "./consent";
 import { claimOwned, clearClaim, finishOwnedSwitch, readClaim, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
 import { endpointOnPid, listenPorts, type DevToolsEndpoint } from "../cdp/endpoint";
@@ -634,7 +635,7 @@ async function clearForeign(dir: string): Promise<void> {
 }
 
 async function olderHolders(root: string): Promise<{ pid: number; axLog: string }[]> {
-  const { processesNaming } = await import("../launch");
+  const { processesNaming } = await import("../chrome/launch");
   let rows: { pid: number; command: string }[];
   try { rows = processesNaming("chrome-hold --root "); } catch { return []; }
   return rows.flatMap((row) => {
@@ -953,7 +954,6 @@ export async function settleDebugSwitch(): Promise<void> {
   if (testProcess()) return;
   if (process.platform !== "darwin") return;
   try {
-    const { chromeProfilesRoot } = await import("../profiles/chrome-profile-copy");
     const root = chromeDataPath(chromeProfilesRoot());
     const dir = holdDir(root);
     if (!claimOwned(switchDir(root)) && !claimOwned(dir)) return;

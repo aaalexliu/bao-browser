@@ -17,7 +17,6 @@
 
 ## A Chrome copy, `chrome-profile-copy.ts`
 
-- Tests set `BAO_CHROME_USER_DATA`, because the path to the owner's Chrome comes from the passwd home and not from `$HOME`.
 - The source Chrome keeps running, so a file such as a SQLite journal can vanish after the copy lists it. The copy skips it.
 - A removal can fail after it has deleted the lease and still leave the copy. Bao then writes a `retained` lease back, so the next run tries again.
 - An unreadable process list counts as a Chrome that is still open. The copy stays for the next run to remove.

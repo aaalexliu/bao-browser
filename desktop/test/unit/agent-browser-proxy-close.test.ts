@@ -9,8 +9,8 @@ import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp } from "../../src/cdp/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import * as profileCopy from "../../src/profiles/chrome-profile-copy";
-import * as launch from "../../src/launch";
+import * as chromePath from "../../src/chrome/chrome-path";
+import * as launch from "../../src/chrome/launch";
 import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
@@ -47,7 +47,7 @@ for (const { mode, force, deny } of [
   });
   let detached = false;
   let resolveClosed!: () => void;
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
+  t.mock.method(chromePath, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
   await chromeProfiles(path.join(root, "source"));
   fakeTaskTab(t);
   t.mock.method(currentChrome, "openCurrentChrome", async () => ({
@@ -122,7 +122,7 @@ test("a close after the owner's Chrome ended still names the owner's Chrome", { 
   const root = await mkdtemp(path.join(tmpdir(), "bao-current-ended-"));
   let detached = false;
   let resolveClosed!: () => void;
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
+  t.mock.method(chromePath, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
   await chromeProfiles(path.join(root, "source"));
   fakeTaskTab(t);
   t.mock.method(currentChrome, "openCurrentChrome", async () => ({
@@ -193,7 +193,7 @@ if (command === 'tab' && args.includes('--json')) {
     return remove(file, options);
   });
   let currentStarts = 0;
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
+  t.mock.method(chromePath, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     currentStarts++;
     await assert.rejects(access(copies[0]!), /ENOENT/);

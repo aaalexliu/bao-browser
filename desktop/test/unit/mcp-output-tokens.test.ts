@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { countTokens } from "gpt-tokenizer/encoding/o200k_base";
-import { pinTestBrowser } from "../../src/launch";
+import { pinTestBrowser } from "../../src/chrome/launch";
 import { UI_EXTENSION, VIEWER_MIME } from "../../src/mcp/viewer";
 import type { Library } from "../../src/v1/store";
 import { fakeNative, startMcp, type Block } from "../support/scripted-mcp";

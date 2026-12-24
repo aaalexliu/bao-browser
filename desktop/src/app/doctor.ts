@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import path from "node:path";
-import { agentsNote, askedApp, chromeFolderAccess } from "../chrome-access";
+import { agentsNote, askedApp, chromeFolderAccess } from "../chrome/chrome-access";
 import { appVersion, mcpLauncher } from "./host/bundle";
 import { ACCESSIBILITY_GRANT, openPermissionWindow, readMacGrants } from "./host/mac-permissions";
 import { baoCommand, defaultProbe, detectTargets, parseSetup, type Probe } from "./config/setup";

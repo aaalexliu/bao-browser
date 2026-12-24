@@ -5,7 +5,7 @@ import { importErrorView } from "../../src/app/browser/import-error";
 import { liveSessionView } from "../../src/app/browser/live-view";
 import { emptyLogin, loginsScreen } from "../../src/app/browser/logins-view";
 import { ownerStopMessage, ownerStopText } from "../../src/v1/stop-copy";
-import { testChromium } from "../../src/test-browser.js";
+import { testChromium } from "../../src/chrome/test-browser.js";
 
 const stopCodes = [
   "login_wall", "experian_commit", "stop_before_confirm", "bot_wall", "stop-path", "new_target", "credential_field", "focus_moved",

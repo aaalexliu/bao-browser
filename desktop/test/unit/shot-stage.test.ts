@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { testChromium as chromium } from "../../src/test-browser.js";
+import { testChromium as chromium } from "../../src/chrome/test-browser.js";
 import { startApp } from "../../src/app/server";
 import { applyHermeticApp, scaledMs } from "../runtime";
 import { openEvidence } from "../run-evidence";

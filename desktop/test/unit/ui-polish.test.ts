@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
 import type { LiveSessionRecord } from "../../src/cdp-live/live-record";
-import { testChromium as chromium } from "../../src/test-browser.js";
+import { testChromium as chromium } from "../../src/chrome/test-browser.js";
 import { applyHermeticApp, scaledMs } from "../runtime";
 import { openEvidence } from "../run-evidence";
 

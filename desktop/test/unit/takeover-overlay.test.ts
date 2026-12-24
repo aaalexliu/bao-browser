@@ -14,7 +14,7 @@ import { Takeover } from "../../src/cdp-live/takeover";
 import { AdmittedTakeover } from "../../src/cdp-live/takeover-hold";
 import { pageMap } from "../../src/app/host/step-record-view";
 import { readPage } from "../../src/recording/step-page";
-import { launchOwnedChromeEndpoint } from "../../src/launch";
+import { launchOwnedChromeEndpoint } from "../../src/chrome/launch";
 
 const exec = promisify(execFile);
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;

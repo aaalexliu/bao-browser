@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Browser, Page } from "playwright";
-import { pinTestBrowser } from "../../src/launch";
+import { pinTestBrowser } from "../../src/chrome/launch";
 import { ChromeProfileQuestion } from "../../src/profiles/browser-pick";
 import { profileQuestionResult } from "../../src/mcp/tool-card";
 import { viewerHtml } from "../../src/mcp/viewer";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 
 type HostWindow = Window & { viewerCalls: { id: number; params: { name: string } }[] };
 

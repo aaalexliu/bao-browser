@@ -9,7 +9,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { EXTENSION_NOT_LINKED } from "../../src/extension/cdp-relay";
 import { openRunningChrome, RUNNING_CHROME_EXTENSION_OFF, RUNNING_CHROME_NEEDS_APP } from "../../src/extension/running-chrome";
-import { pinTestBrowser } from "../../src/launch";
+import { pinTestBrowser } from "../../src/chrome/launch";
 import { Library } from "../../src/v1/store";
 import { ownerChrome, stripWhen, type Strip } from "../support/owner-chrome";
 import { until } from "../support/wait";

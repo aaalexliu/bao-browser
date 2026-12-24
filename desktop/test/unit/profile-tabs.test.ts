@@ -19,7 +19,7 @@ import {
 import { openTabsFromSnss, readSavedProfileTabs } from "../../src/profiles/snss-tabs";
 import { profileQuestionResult } from "../../src/mcp/tool-card";
 import { getRun } from "../../src/mcp/catalog";
-import { testChromium } from "../../src/test-browser.js";
+import { testChromium } from "../../src/chrome/test-browser.js";
 import { Library } from "../../src/v1/store";
 import { trapPort } from "../support/trap-port";
 import { inTime, until } from "../support/wait";

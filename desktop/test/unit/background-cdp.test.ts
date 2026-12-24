@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp, serverFrame, ServerFrameDecoder } from "../../src/cdp/socket";
 import { keepBehind, openBackgroundCdp } from "../../src/cdp/background-cdp";
-import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
+import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
 import { scaledMs } from "../runtime";
 import { inTime, until } from "../support/wait";
 

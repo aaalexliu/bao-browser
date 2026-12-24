@@ -18,8 +18,8 @@ import {
   type RemoteDebuggingDeps,
 } from "../../src/cdp-live/remote-debugging";
 import { MacOsHelper, type AxHit } from "../../src/proxy/os-macos";
-import * as profileCopy from "../../src/profiles/chrome-profile-copy";
-import * as launch from "../../src/launch";
+import * as chromePath from "../../src/chrome/chrome-path";
+import * as launch from "../../src/chrome/launch";
 import { trapPort } from "../support/trap-port";
 
 const DIR = "/Users/me/Library/Application Support/Google/Chrome";
@@ -109,7 +109,7 @@ test("synthetic profile discovery excludes untagged owner Chrome while BAO_CHROM
     if (prior === undefined) delete process.env.BAO_CHROME_USER_DATA;
     else process.env.BAO_CHROME_USER_DATA = prior;
   });
-  assert.equal(profileCopy.chromeProfilesRoot(), syntheticRoot);
+  assert.equal(chromePath.chromeProfilesRoot(), syntheticRoot);
   assert.equal(bareChromeRoot(), path.join(userInfo().homedir, "Library", "Application Support", "Google", "Chrome"));
   let ps = "101 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n";
   t.mock.method(launch, "processesNaming", (text: string) => {

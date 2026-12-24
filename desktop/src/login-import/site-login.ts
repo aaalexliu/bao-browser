@@ -5,8 +5,8 @@ import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { ChromeFolderDenied } from "../chrome-access";
-import { ChromeMissing } from "../launch";
+import { ChromeFolderDenied } from "../chrome/chrome-access";
+import { ChromeMissing } from "../chrome/launch";
 import { boundCookie } from "../cookies/bound-sign-in";
 import { decryptAes, deriveAesKey, MAC_ITERATIONS } from "../cookies/crypto";
 

@@ -11,9 +11,9 @@ import { shareConnection } from "../../src/cdp-live/shared-connection";
 import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
-import * as profileCopy from "../../src/profiles/chrome-profile-copy";
+import * as chromePath from "../../src/chrome/chrome-path";
 import { Library } from "../../src/v1/store";
-import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
+import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { snapshotRefs } from "../helpers/driver";
 import { scaledMs, testTimeScale } from "../runtime";
@@ -66,7 +66,7 @@ test("Running Chrome open returns once the page is usable while an image never f
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   const probe = await connectCdp(endpoint.port, endpoint.browserPath);
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => root);
+  t.mock.method(chromePath, "chromeProfilesRoot", () => root);
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     const shared = await shareConnection(cdp);
     return { pid: 7, executable: pinTestBrowser(), root: path.join(root, "chrome"), endpoint: shared.endpoint, cdp, closed: cdp.disconnected,
@@ -129,7 +129,7 @@ test("the owner's Chrome keeps its active tab while the agent works in a backgro
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   const probe = await connectCdp(endpoint.port, endpoint.browserPath);
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => root);
+  t.mock.method(chromePath, "chromeProfilesRoot", () => root);
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     const shared = await shareConnection(cdp);
     return { pid: 7, executable: pinTestBrowser(), root: path.join(root, "chrome"), endpoint: shared.endpoint, cdp, closed: cdp.disconnected,
@@ -191,7 +191,7 @@ test("on the owner's Chrome the agent keeps its task tab when the owner opens a 
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   const probe = await connectCdp(endpoint.port, endpoint.browserPath);
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => root);
+  t.mock.method(chromePath, "chromeProfilesRoot", () => root);
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     const shared = await shareConnection(cdp);
     return { pid: 7, executable: pinTestBrowser(), root: path.join(root, "chrome"), endpoint: shared.endpoint, cdp, closed: cdp.disconnected,
@@ -263,7 +263,7 @@ test("on the owner's Chrome the agent uploads through an upload button and downl
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   const probe = await connectCdp(endpoint.port, endpoint.browserPath);
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => root);
+  t.mock.method(chromePath, "chromeProfilesRoot", () => root);
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     const shared = await shareConnection(cdp);
     return { pid: 7, executable: pinTestBrowser(), root: path.join(root, "chrome"), endpoint: shared.endpoint, cdp, closed: cdp.disconnected,
@@ -376,7 +376,7 @@ test("Running Chrome open returns only Bao's task tab, not every profile's tabs"
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
   const probe = await connectCdp(endpoint.port, endpoint.browserPath);
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => userData);
+  t.mock.method(chromePath, "chromeProfilesRoot", () => userData);
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     const shared = await shareConnection(cdp);
     return { pid: chrome.pid ?? 7, executable: pinTestBrowser(), root: userData, endpoint: shared.endpoint, cdp, closed: cdp.disconnected,

@@ -2,7 +2,7 @@
 // The tile sits on Apple's macOS icon grid: an 824 px rounded square with a soft shadow on a
 // 1024 px canvas. Uses the already-installed Playwright Chromium and macOS iconutil.
 //   node assets/gen-mac-icon.mjs
-import { testChromium as chromium } from "../desktop/src/test-browser.js";
+import { testChromium as chromium } from "../desktop/src/chrome/test-browser.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";

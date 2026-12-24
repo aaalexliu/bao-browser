@@ -2,7 +2,7 @@
 
 ## Property and bounds
 
-`OneShutdownCompletion` says that all close and disconnect calls share at most one shutdown job and one completion promise. It covers `bindPlaywrightOwned` in `desktop/src/launch.ts`, used by `launchAccountChrome` and `launchOwnedChrome` after successful attachment. Source-sync commit: `528f03cc6cea4f10c1dde3f44eab2e212590b325`.
+`OneShutdownCompletion` says that all close and disconnect calls share at most one shutdown job and one completion promise. It covers `bindPlaywrightOwned` in `desktop/src/chrome/launch.ts`, used by `launchAccountChrome` and `launchOwnedChrome` after successful attachment. Source-sync commit: `528f03cc6cea4f10c1dde3f44eab2e212590b325`.
 
 TLC exhausts a finite model of three calls to one bound context: `disconnect`, `close`, and `closeAgain`. Each calls the same closure once, in any order, before, during, or after shutdown. Three calls cover disconnect, an explicit close, and a repeated close without increasing the state space for more followers. This is a bounded model check, not a proof for an unbounded number of calls.
 

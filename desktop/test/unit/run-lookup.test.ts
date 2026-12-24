@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { launchOwnedChrome } from "../../src/launch";
+import { launchOwnedChrome } from "../../src/chrome/launch";
 import { getRun, type WorkflowOutcome } from "../../src/mcp/catalog";
 import { blankPng } from "../../src/v1/redacted-png";
 import { shotFile } from "../../src/v1/shots";

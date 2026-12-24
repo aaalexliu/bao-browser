@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { bringCopyFront } from "../../src/engines/copy-front";
-import { pinTestBrowser } from "../../src/launch";
+import { pinTestBrowser } from "../../src/chrome/launch";
 import { scaledMs } from "../runtime";
 
 pinTestBrowser();

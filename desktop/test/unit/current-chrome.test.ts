@@ -10,6 +10,7 @@ import * as endpoints from "../../src/cdp/endpoint";
 import { shareConnection } from "../../src/cdp-live/shared-connection";
 import * as sockets from "../../src/cdp/socket";
 import { inspectTabCloseArgs, INSPECT_URL } from "../../src/cdp-live/ax";
+import * as chromePath from "../../src/chrome/chrome-path";
 import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import * as baoProfile from "../../src/profiles/bao-profile";
 import * as copyFront from "../../src/engines/copy-front";
@@ -17,7 +18,7 @@ import { CURRENT_CHROME_ENDED, describeStep, TASK_TAB_CLOSED, RUN_ENDED } from "
 import { AgentBrowserProxy, type CommandReply } from "../../src/engines/agent-browser-proxy";
 import { getRun } from "../../src/mcp/catalog";
 import { browserToolResult, finishToolResult, pageShotLine, stepSentence, textToolResult } from "../../src/mcp/tool-card";
-import { LAUNCH_SERVICES_RESTART, launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
+import { LAUNCH_SERVICES_RESTART, launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
 import { MacOsHelper, type AxHit, type AxNode } from "../../src/proxy/os-macos";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { Library } from "../../src/v1/store";
@@ -413,7 +414,7 @@ test("a failed handshake exposes the helper reason in the public error and run r
       return exec(args, timeout);
     };
     const realOpen = currentChrome.openCurrentChrome;
-    t.mock.method(profileCopy, "chromeProfilesRoot", () => path.join(f.root, "default-chrome"));
+    t.mock.method(chromePath, "chromeProfilesRoot", () => path.join(f.root, "default-chrome"));
     t.mock.method(currentChrome, "openCurrentChrome", () => realOpen(f.options, f.deps));
     const executable = path.join(f.root, "native");
     await writeFile(executable, `#!${process.execPath}\nprocess.exitCode = 99;\n`, { mode: 0o700 });
@@ -503,7 +504,7 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
   } else console.log('native output');
 })().catch(e => { console.error(e); process.exitCode = 1; });
 `, { mode: 0o700 });
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => root);
+  t.mock.method(chromePath, "chromeProfilesRoot", () => root);
   const sent: { method: string; params?: Record<string, unknown> | undefined }[] = [];
   const send = cdp.send.bind(cdp);
   t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>, sessionId?: string, timeoutMs?: number) => {
@@ -1391,7 +1392,7 @@ test("unexpected current disconnect requires a browser choice, unlike fresh or e
   const fixtures: Awaited<ReturnType<typeof fixture>>[] = [];
   let copies = 0;
   let lasting = 0;
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
+  t.mock.method(chromePath, "chromeProfilesRoot", () => path.join(root, "default-chrome"));
   t.mock.method(profileCopy, "openCopiedChromeForProxy", () => { copies++; return Promise.reject(new Error("copy startup reached")); });
   t.mock.method(baoProfile, "openBaoChromeForProxy", () => { lasting++; return Promise.reject(new Error("Bao startup reached")); });
   t.mock.method(currentChrome, "openCurrentChrome", async () => {

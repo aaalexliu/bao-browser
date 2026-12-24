@@ -8,7 +8,7 @@ import { startApp } from "../../src/app/server";
 import type { HelperStatus } from "../../src/helper-capabilities";
 import { GRANTS_SHOWN_HEADER } from "../../src/app/browser/state-poll";
 import { MacOsHelper } from "../../src/proxy/os-macos";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { scaledMs } from "../runtime";
 
 test("app status and UI never ask for retired Chrome helper permissions", { timeout: scaledMs(60_000) }, async (t) => {

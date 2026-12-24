@@ -4,23 +4,16 @@ import { constants, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
-import { assertChromeReadable, chromeDenied, ChromeFolderDenied } from "../chrome-access";
+import { assertChromeReadable, chromeDenied, ChromeFolderDenied } from "../chrome/chrome-access";
 import { readDevToolsActivePort } from "../cdp/endpoint";
 import { connectCdp } from "../cdp/socket";
 import { boundSessionSites, deleteChromeTokens, deleteCookieRows, signedOutPreferences } from "../cookies/bound-sign-in";
-import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir, startupUrl } from "../launch";
+import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir, startupUrl } from "../chrome/launch";
 
 export interface ChromeProfileChoice {
   directory: string;
   name: string;
   email: string;
-}
-
-export function chromeProfilesRoot(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env.BAO_CHROME_USER_DATA?.trim();
-  if (override) return path.resolve(override);
-  if (process.platform !== "darwin") throw new Error("Chrome profile copies are a Mac-only trial");
-  return path.join(userInfo().homedir, "Library", "Application Support", "Google", "Chrome");
 }
 
 function object(value: unknown): Record<string, unknown> {

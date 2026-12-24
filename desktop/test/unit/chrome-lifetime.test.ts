@@ -6,14 +6,14 @@ import test from "node:test";
 import ts from "typescript";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
-import { launchOwnedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
+import { launchOwnedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/chrome/launch";
 import { holds } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 pinTestBrowser();
 
 async function appendedLaunchDiagnostics(appended: string): Promise<number[]> {
-  const sourcePath = path.resolve("desktop/src/launch.ts");
+  const sourcePath = path.resolve("desktop/src/chrome/launch.ts");
   const original = await readFile(sourcePath, "utf8");
   const configPath = path.resolve("tsconfig.desktop.json");
   const configFile = ts.readConfigFile(configPath, ts.sys.readFile);

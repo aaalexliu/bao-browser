@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
-import { launchAccountChrome, launchOwnedChrome, needsLinuxNoSandbox, pinTestBrowser } from "../../src/launch";
-import { launchTestBrowser, launchTestContext } from "../../src/test-browser.js";
-import { TEST_MEDIA_ARGS } from "../../src/test-media-args.js";
+import { launchAccountChrome, launchOwnedChrome, needsLinuxNoSandbox, pinTestBrowser } from "../../src/chrome/launch";
+import { launchTestBrowser, launchTestContext } from "../../src/chrome/test-browser.js";
+import { TEST_MEDIA_ARGS } from "../../src/chrome/test-media-args.js";
 import { scaledMs } from "../runtime";
 import { holds, until } from "../support/wait";
 

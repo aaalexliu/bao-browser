@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { swapTestHome } from "../../src/playwright-cache.js";
+import { swapTestHome } from "../../src/chrome/playwright-cache.js";
 import { laneChildEnv, scaledMs } from "../runtime";
 
 function realCache(): string {
@@ -64,7 +64,7 @@ test("laneChildEnv pins the real cache even when HOME is already a temp dir", ()
 
 test("a temp HOME with an empty cache still launches a headless test browser", { timeout: scaledMs(60_000) }, () => {
   const home = mkdtempSync(path.join(tmpdir(), "bao-pw-launch-"));
-  const browserModule = path.resolve("desktop/dist/desktop/src/test-browser.js");
+  const browserModule = path.resolve("desktop/dist/desktop/src/chrome/test-browser.js");
   const script = `
     const { testChromium } = require(${JSON.stringify(browserModule)});
     (async () => {

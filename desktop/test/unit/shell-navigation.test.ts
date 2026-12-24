@@ -6,7 +6,7 @@ import test from "node:test";
 import { startApp } from "../../src/app/server";
 import { shellPlaces, shellScreen, shellScreens, type Screen } from "../../src/app/browser/shell-navigation";
 import { commandItems, rail, shellList, type ShellState } from "../../src/app/browser/views";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { scaledMs } from "../runtime";
 
 const routes = [

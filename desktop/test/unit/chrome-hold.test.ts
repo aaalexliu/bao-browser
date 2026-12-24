@@ -11,7 +11,7 @@ import { openCurrentChrome } from "../../src/cdp-live/current-chrome";
 import { claimOwned, writeClaim } from "../../src/cdp-live/debug-switch";
 import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp/endpoint";
 import { connectCdp, ServerFrameDecoder, serverFrame } from "../../src/cdp/socket";
-import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
+import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
 

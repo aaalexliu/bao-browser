@@ -1,3 +1,3 @@
-import { pinPlaywrightBrowsers } from "../src/playwright-cache.js";
+import { pinPlaywrightBrowsers } from "../src/chrome/playwright-cache.js";
 
 pinPlaywrightBrowsers(process.env);

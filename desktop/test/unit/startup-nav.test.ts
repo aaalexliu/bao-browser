@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { launchOwnedChrome, testLaneBrowser } from "../../src/launch";
+import { launchOwnedChrome, testLaneBrowser } from "../../src/chrome/launch";
 import { scaledMs } from "../runtime";
 
 function delay(ms: number): Promise<void> {

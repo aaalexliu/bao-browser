@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import path from "node:path";
 
 export function defaultChromeUserData(): string {
@@ -13,4 +13,11 @@ export function defaultChromeUserData(): string {
     return path.join(local, "Google", "Chrome", "User Data");
   }
   return path.join(home, ".config", "google-chrome");
+}
+
+export function chromeProfilesRoot(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env.BAO_CHROME_USER_DATA?.trim();
+  if (override) return path.resolve(override);
+  if (process.platform !== "darwin") throw new Error("Chrome profile copies are a Mac-only trial");
+  return path.join(userInfo().homedir, "Library", "Application Support", "Google", "Chrome");
 }
