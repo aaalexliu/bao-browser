@@ -8,12 +8,11 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { appBundleOf } from "../app/host/bundle";
 import { chromeDataPath } from "../chrome-access";
-import type { CurrentChrome } from "./current-chrome";
 import { REMOTE_CHECKBOX } from "./consent";
 import { claimOwned, clearClaim, finishOwnedSwitch, readClaim, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
-import { endpointOnPid, listenPorts } from "./endpoint";
+import { endpointOnPid, listenPorts, type DevToolsEndpoint } from "./endpoint";
 import { shareConnection } from "./shared-connection";
-import { connectCdp } from "./socket";
+import { connectCdp, type CdpSocket } from "./socket";
 import { serveTakeoverHold, type TakeoverHold } from "./takeover-hold";
 
 const HOLD_WAIT_MS = 120_000;
@@ -25,6 +24,18 @@ function holdRoot(): string {
   const id = process.getuid?.();
   if (id === undefined) throw new Error("Bao's Chrome connection needs a user id");
   return `/tmp/bao-chrome-hold-${id}`;
+}
+
+export interface CurrentChrome {
+  pid: number;
+  executable: string;
+  root: string;
+  endpoint: DevToolsEndpoint;
+  cdp: CdpSocket;
+  admitted?: net.Socket;
+  closed: Promise<void>;
+  isClosed(): boolean;
+  detach(): void;
 }
 
 export interface HoldOptions {

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { TestContext } from "node:test";
+import type { CurrentChrome } from "../../src/cdp-live/chrome-hold";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import type { CdpSocket } from "../../src/cdp-live/socket";
 import { until } from "./wait";
@@ -34,7 +35,7 @@ export async function profileOfTab(cdp: CdpSocket, targetId: string): Promise<st
 }
 
 export function fakeTaskTab(t: TestContext): void {
-  t.mock.method(currentChrome, "openTaskTab", async (chrome: Pick<currentChrome.CurrentChrome, "cdp">) => {
+  t.mock.method(currentChrome, "openTaskTab", async (chrome: Pick<CurrentChrome, "cdp">) => {
     const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true, newWindow: true }, undefined, 5000);
     return { targetId, background: true };
   });

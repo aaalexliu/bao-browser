@@ -7,6 +7,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { shareConnection } from "../../src/cdp-live/shared-connection";
 import { ServerFrameDecoder, connectCdp, serverFrame } from "../../src/cdp-live/socket";
+import type { CurrentChrome } from "../../src/cdp-live/chrome-hold";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
@@ -147,7 +148,7 @@ test("opening the owner's Chrome waits out a slow attach reply", { timeout: scal
   const cdp = await connectCdp(fake.port, fake.browserPath);
   t.mock.method(currentChrome, "openCurrentChrome", () => Promise.resolve(({
     cdp, executable: "/usr/bin/false", root: userDataDir, detach() { cdp.close(); },
-  }) as unknown as currentChrome.CurrentChrome));
+  }) as unknown as CurrentChrome));
   fakeTaskTab(t);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable: "/usr/bin/false" });
   const started = Date.now();
@@ -180,7 +181,7 @@ test("opening the owner's Chrome waits out a slow focus-emulation reply", { time
   const cdp = await connectCdp(fake.port, fake.browserPath);
   t.mock.method(currentChrome, "openCurrentChrome", () => Promise.resolve(({
     cdp, executable: "/usr/bin/false", root: userDataDir, detach() { cdp.close(); },
-  }) as unknown as currentChrome.CurrentChrome));
+  }) as unknown as CurrentChrome));
   fakeTaskTab(t);
   const proxy = new AgentBrowserProxy({ home, sourceRoot: userDataDir, executable: "/usr/bin/false" });
   const started = Date.now();

@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { runRecordDir } from "./step-har";
+import { runRecordDir } from "./run-files";
 
 const gzipAsync = promisify(gzip);
 
