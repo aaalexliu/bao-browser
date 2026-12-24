@@ -129,7 +129,7 @@ async function parity(commandsFor: (url: string, root: string) => Command[], art
         if (args[0]!.includes("signed-in")) assert.equal(content.at(-1)!.match(/\[t\d+\]/g)?.length, 2, "open lists both same-host tabs");
         proxyCopy = await currentCopy(home);
       }
-      assert.equal(notices.filter((line) => /^Browser: /.test(line)).length, 1, `${command} names its browser once after the native output: ${JSON.stringify(notices)}`);
+      assert.equal(notices.filter((line) => /^Browser: /.test(line)).length, command === "open" ? 1 : 0, `only open names its browser, once, after the native output; ${command} got ${JSON.stringify(notices)}`);
       if (expectedText) assert.match(content[0]!, expectedText);
       transcript.push({ command, args, bao: content, notices, raw: output });
     }
@@ -219,8 +219,7 @@ test("relative, implicit and JPEG native screenshots survive MCP close, disconne
           const native = step.native.results.flatMap((result) => [result.stdout, result.stderr].filter(Boolean));
           const reply = blocks(replies[index]!, native.length);
           assert.deepEqual(reply.native, native);
-          assert.equal(reply.notices.length, 1, JSON.stringify(reply.notices));
-          assert.match(reply.notices[0]!, /^Browser: /);
+          assert.deepEqual(reply.notices, [], "a later result does not repeat the browser");
           assert.equal(step.native.screenshots.length, 1);
           const artifact = step.native.screenshots[0]!;
           const implicit = JSON.parse(steps[2]!.native.results[0]!.stdout) as { data: { path: string } };
