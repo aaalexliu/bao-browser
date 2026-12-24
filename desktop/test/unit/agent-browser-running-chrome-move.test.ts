@@ -23,7 +23,8 @@ import { closeRetainedChrome, pidsForDataDir, pinTestBrowser } from "../../src/c
 import { Library } from "../../src/v1/store";
 import { boundSessions, chromeProfiles } from "../support/chrome-profiles";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
-import { scaledMs } from "../runtime";
+import { scaledMs, testTimeScale } from "../runtime";
+import { holds, until } from "../support/wait";
 import { replyOf } from "../support/command-reply";
 
 pinTestBrowser();
@@ -102,7 +103,7 @@ test("an in-page wall is a sign-in dialog or main heading beside a password fiel
 
 async function harness(t: TestContext, initial: "works" | "refused") {
   let attach = initial;
-  let delay = 0;
+  let attachHeld: Promise<void> | undefined;
   const root = await mkdtemp(path.join(tmpdir(), "bao-move-"));
   const server = createServer((request, response) => {
     const known = request.headers.cookie?.includes("device=known") ?? false;
@@ -148,7 +149,7 @@ async function harness(t: TestContext, initial: "works" | "refused") {
   let misses = 0;
   let ownerMisses = 0;
   let missed = 0;
-  let slowOwnerRead = 0;
+  let duringOwnerRead: (() => void) | undefined;
   let duringRaise: (() => Promise<void>) | undefined;
   const realConnect = sockets.connectCdp;
   t.mock.method(sockets, "connectCdp", async (port: number, browserPath: string, opts?: Parameters<typeof connectCdp>[2]) => {
@@ -165,10 +166,10 @@ async function harness(t: TestContext, initial: "works" | "refused") {
           await run();
         }
       }
-      if (method === "DOMSnapshot.captureSnapshot" && port === endpoint.port && slowOwnerRead > 0) {
-        const ms = slowOwnerRead;
-        slowOwnerRead = 0;
-        await new Promise((resolve) => setTimeout(resolve, ms));
+      if (method === "DOMSnapshot.captureSnapshot" && port === endpoint.port) {
+        const run = duringOwnerRead;
+        duringOwnerRead = undefined;
+        run?.();
       }
       return send(method, ...(args as []));
     });
@@ -190,7 +191,7 @@ async function harness(t: TestContext, initial: "works" | "refused") {
   t.mock.method(currentChrome, "openCurrentChrome", async () => {
     attaches++;
     order.push("attach");
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    await attachHeld;
     if (attach === "refused") throw new Error("Chrome is not open. Open Google Chrome, then try again.");
     const cdp: CdpSocket = await connectCdp(endpoint.port, endpoint.browserPath);
     return { pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root: sourceRoot, endpoint, cdp, closed: cdp.disconnected,
@@ -278,8 +279,8 @@ const logLine=(text)=>fs.appendFileSync(pageLog,JSON.stringify({args:[],text,typ
   const ownerTabs = (await pages()).map((target) => target.targetId).sort();
   return { proxy, site, home, sourceRoot, baoDir, endpoint, ownerTabs, calls, pages, attaches: () => attaches, launched: () => [...launched],
     raises: () => raises, order: () => [...order],
-    allow: () => { attach = "works"; }, slow: (ms: number) => { delay = ms; },
-    missNextRead: () => { misses += 1; }, slowNextOwnerPageRead: (ms: number) => { slowOwnerRead = ms; }, missNextOwnerRead: () => { ownerMisses += 1; }, metadataMisses: () => missed,
+    allow: () => { attach = "works"; }, holdAttach: () => { let release!: () => void; attachHeld = new Promise((resolve) => { release = resolve; }); return release; },
+    missNextRead: () => { misses += 1; }, duringNextOwnerPageRead: (run: () => void) => { duringOwnerRead = run; }, missNextOwnerRead: () => { ownerMisses += 1; }, metadataMisses: () => missed,
     failOwnerOpen: (message: string) => writeFile(ownerOpenFail, message),
     breakOwnerDaemonPid: () => writeFile(ownerPidBroken, ""),
     failTabList: () => writeFile(tabListFail, ""),
@@ -333,12 +334,19 @@ async function navigateBao(baoDir: string, from: string, to: string): Promise<vo
   } finally { cdp.close(); }
 }
 
-const baoClosed = async (dir: string) => {
-  for (const deadline = Date.now() + scaledMs(5000); Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 50))) {
-    if (!pidsForDataDir(dir).length) return true;
-  }
-  return false;
-};
+const baoClosed = (dir: string) => until("Bao to close its own window", () => pidsForDataDir(dir).length === 0, 5000);
+
+async function waitWhileMoveIsSlow(h: Awaited<ReturnType<typeof harness>>, whileMoving?: () => Promise<void>) {
+  const attached = h.attaches();
+  const finishMove = h.holdAttach();
+  let ended = false;
+  const waiting = replyOf(h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId })).finally(() => { ended = true; });
+  await until("the move to begin", () => h.attaches() > attached, 30_000);
+  await whileMoving?.();
+  await holds("the wait goes on past its own 2 s while the move runs", () => !ended, 2500);
+  finishMove();
+  return waiting;
+}
 
 for (const { wall, page, before, after } of [
   { wall: "the Times account check", page: "/times", before: /Email me a one-time code/, after: TIMES_ARTICLE },
@@ -391,11 +399,10 @@ for (const { wall, page, before, after } of [
   ]);
 
   assert.ok((await h.proxy.finishTask({ outcome: "passed", reason: "fixture" }, h.proxy.activeRunId)).runId);
-  let left: string[] = [];
-  for (const deadline = Date.now() + scaledMs(3000); Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 50))) {
-    left = (await h.pages()).map((target) => target.targetId).sort();
-    if (left.length === h.ownerTabs.length) break;
-  }
+  const left = await until("Bao's task tab to close", async () => {
+    const open = (await h.pages()).map((target) => target.targetId).sort();
+    return open.length === h.ownerTabs.length ? open : undefined;
+  }, 3000);
   assert.deepEqual(left, h.ownerTabs, "only Bao's task tab closes; the owner's tabs stay");
 });
 
@@ -576,8 +583,9 @@ test("a route open made during a move waits only for the open, not for its befor
   const h = await harness(t, "works");
   assert.equal((await replyOf(h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))).results[0]!.exitCode, 0);
   await navigateBao(h.baoDir, "/article", `${h.site}/login`);
-  const slow = scaledMs(5000);
-  h.slowNextOwnerPageRead(slow);
+  const opens = () => savedSteps(h.home).filter((step) => step.native.command === "open").length;
+  let opensDuringRead: number | undefined;
+  h.duringNextOwnerPageRead(() => { opensDuringRead = opens(); });
   const runId = h.proxy.activeRunId!;
   assert.equal((await replyOf(h.proxy.execute("click", ["@e5"], { runId }))).results[0]!.exitCode, 0);
   const route = savedSteps(h.home).filter((step) => step.native.command === "open").at(-1)!;
@@ -585,9 +593,9 @@ test("a route open made during a move waits only for the open, not for its befor
   const record = await readStepRecord(h.home, runId, route.id);
   const before = record.page?.before;
   assert.ok(before && "file" in before, JSON.stringify(before));
-  assert.ok(before.ms >= slow, `the before read took ${before.ms} ms`);
+  assert.equal(opensDuringRead, 1, "the route open's clock starts only after its before read");
+  assert.equal(opens(), 2);
   assert.equal(record.waits.length, 1);
-  assert.ok(record.waits[0]!.ms < slow, `the open waited ${record.waits[0]!.ms} ms`);
 });
 
 test("a failed route open during a move keeps its error, the destination's console and its page state", { timeout: scaledMs(60_000) }, async (t) => {
@@ -676,9 +684,11 @@ test("wait_for_owner on a Bao profile moves to the owner's running Chrome before
   assert.match(reply2.pick[0]!, /^Browser: Running Chrome over remote debugging, fallback after a sign-in wall\./);
   assert.equal((await replyOf(h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))).results[0]!.stdout, TIMES_ARTICLE);
   assert.ok(await baoClosed(h.baoDir));
-  const begin = Date.now();
-  const { results: [waiting] } = await replyOf(h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId }));
-  assert.ok(Date.now() - begin >= 250, "a wait in Running Chrome is a real wait");
+  let ended = false;
+  const wait = replyOf(h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId })).finally(() => { ended = true; });
+  const wellInsideTheUnscaledWait = 1500 / testTimeScale();
+  await holds("a wait in Running Chrome is a real wait", () => !ended, wellInsideTheUnscaledWait);
+  const { results: [waiting] } = await wait;
   const reply = JSON.parse(waiting!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "recording");
   assert.match(reply.instruction, /The wait is over and the run is recording/);
@@ -903,12 +913,8 @@ test("a recovered page still leaves time to see the owner leave after a slow ref
   const h = await harness(t, "refused");
   assert.equal((await replyOf(h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))).results[0]!.exitCode, 0);
   h.missNextRead();
-  h.slow(3000);
-  const waiting = replyOf(h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId }));
-  for (const deadline = Date.now() + scaledMs(30_000); h.attaches() === 0 && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(h.attaches(), 1, "the recovered move began");
-  await navigateBao(h.baoDir, "/article", `${h.site}/account`);
-  const [ready] = (await waiting).results;
+  const { results: [ready] } = await waitWhileMoveIsSlow(h, () => navigateBao(h.baoDir, "/article", `${h.site}/account`));
+  assert.equal(h.attaches(), 1);
   assert.equal(h.metadataMisses(), 1, "the first page-metadata read failed");
   assert.equal((JSON.parse(ready!.stdout) as { outcome: string }).outcome, "ready", "the refused move still left time to see the owner leave");
   const step = savedSteps(h.home).at(-1)!;
@@ -1002,8 +1008,7 @@ test("a slow failed move on wait_for_owner still leaves time to see the owner cl
   assert.equal((await replyOf(h.proxy.execute("snapshot", [], { runId: h.proxy.activeRunId }))).results[0]!.stdout, TIMES_CHECK);
   assert.equal((JSON.parse((await replyOf(h.proxy.execute("wait_for_owner", ["300"], { runId: h.proxy.activeRunId }))).results[0]!.stdout) as { outcome: string }).outcome, "waiting");
   await navigateBao(h.baoDir, "/times", `${h.site}/article`);
-  h.slow(2500);
-  const { results: [ready] } = await replyOf(h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId }));
+  const { results: [ready] } = await waitWhileMoveIsSlow(h);
   assert.equal((JSON.parse(ready!.stdout) as { outcome: string }).outcome, "ready", "the retry took longer than the timeout, yet Bao still read the page");
   assert.equal(h.attaches(), 3);
 });
@@ -1012,12 +1017,7 @@ test("a sign-in the owner finishes during a slow failed move still ends the wait
   const h = await harness(t, "refused");
   assert.equal((await replyOf(h.proxy.execute("open", [`${h.site}/article`], { browser: "bao" }))).results[0]!.exitCode, 0);
   assert.equal(h.attaches(), 0);
-  h.slow(3000);
-  const waiting = replyOf(h.proxy.execute("wait_for_owner", ["2000"], { runId: h.proxy.activeRunId }));
-  for (const deadline = Date.now() + scaledMs(30_000); h.attaches() === 0 && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(h.attaches(), 1, "the move began");
-  await navigateBao(h.baoDir, "/article", `${h.site}/account`);
-  const [ready] = (await waiting).results;
+  const { results: [ready] } = await waitWhileMoveIsSlow(h, () => navigateBao(h.baoDir, "/article", `${h.site}/account`));
   assert.equal((JSON.parse(ready!.stdout) as { outcome: string }).outcome, "ready", "the page changed after the wait began, during the move");
 });
 

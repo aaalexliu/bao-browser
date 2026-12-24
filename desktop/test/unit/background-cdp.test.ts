@@ -179,9 +179,9 @@ test("a swallowed tab switch drives an unselected tab and does not forward the r
     waiting.set(next, (message) => message.error ? reject(new Error(JSON.stringify(message.error))) : resolve(message.result!));
     socket.send(JSON.stringify({ id: next, method, params, ...sessionId ? { sessionId } : {} }));
   });
-  const read = async <T>(targetId: string, expression: string, timeout = 5_000): Promise<T> => {
+  const read = async <T>(targetId: string, expression: string): Promise<T> => {
     const { sessionId } = await direct.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
-    const result = await direct.send<{ result: { value: T } }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId, timeout);
+    const result = await direct.send<{ result: { value: T } }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
     await direct.send("Target.detachFromTarget", { sessionId }).catch(() => undefined);
     return result.result.value;
   };

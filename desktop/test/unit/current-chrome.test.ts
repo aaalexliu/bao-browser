@@ -22,13 +22,16 @@ import { LAUNCH_SERVICES_RESTART, launchOwnedChromeEndpoint, pinTestBrowser } fr
 import { MacOsHelper, type AxHit, type AxNode } from "../../src/proxy/os-macos";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { Library } from "../../src/v1/store";
-import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
+import { chromeProfiles, fakeTaskTab, profileOfTab } from "../support/chrome-profiles";
 import { trapPort } from "../support/trap-port";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { scaledMs } from "../runtime";
+import { inTime, until } from "../support/wait";
 import { replyOf } from "../support/command-reply";
 
 pinTestBrowser();
+
+const STARTED_AT = Date.parse("2026-01-02T03:04:05Z");
 
 function axNode(partial: Pick<AxNode, "role"> & Partial<AxNode>): AxNode {
   return {
@@ -137,17 +140,23 @@ test("current Chrome enables debugging with the helper and approves the connecti
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
-test("a sheet that stays up is pressed again after a second, not on every poll", async () => {
+test("a sheet that stays up is pressed again after a second, not on every poll", async (t) => {
   const f = await fixture(true);
+  let now = STARTED_AT;
+  t.mock.method(Date, "now", () => now);
   try {
     const polls: string[][] = [];
+    let approve: () => void = () => undefined;
+    const approved = new Promise<void>((resolve) => { approve = resolve; });
     f.deps.helper!.exec = (args) => {
       polls.push(args);
+      now += 250;
+      if (now >= STARTED_AT + 1_600) approve();
       if (args[0] === "debug-allow") return Promise.resolve({ ok: true, found: true, pressed: args.includes("--press") });
       return Promise.resolve({ ok: true });
     };
     f.deps.connect = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1_600));
+      await approved;
       return {
         get isOpen() { return true; },
         disconnected: new Promise<void>(() => undefined),
@@ -164,32 +173,33 @@ test("a sheet that stays up is pressed again after a second, not on every poll",
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
-test("a leftover sheet does not block the next one, and a hold presses at most three times", async () => {
+test("a leftover sheet does not block the next one, and a hold presses at most three times", async (t) => {
   const f = await fixture(true);
+  let now = STARTED_AT;
+  t.mock.method(Date, "now", () => now);
   try {
     let polls = 0;
     let presses = 0;
     let firstPressAt = 0;
     let approve: () => void = () => undefined;
-    const ready = new Promise<void>((resolve) => { approve = resolve; });
+    let giveUp: (error: Error) => void = () => undefined;
+    const ready = new Promise<void>((resolve, reject) => { approve = resolve; giveUp = reject; });
     f.deps.helper!.exec = (args) => {
       if (args[0] !== "debug-allow") return Promise.resolve({ ok: true });
       polls += 1;
+      now += 250;
+      if (now >= STARTED_AT + 5_000) giveUp(new Error(`the connection stayed waiting behind the leftover sheet after ${presses} presses`));
       if (polls <= 4) return Promise.resolve({ ok: true, found: false, pressed: false });
       if (args.includes("--press")) {
         presses += 1;
-        if (presses === 1) firstPressAt = Date.now();
-        else if (Date.now() - firstPressAt >= 1_000) approve();
+        if (presses === 1) firstPressAt = now;
+        else if (now - firstPressAt >= 1_000) approve();
         return Promise.resolve({ ok: true, found: true, pressed: true });
       }
       return Promise.resolve({ ok: true, found: true, pressed: false });
     };
     f.deps.connect = async () => {
-      const opened = await Promise.race([
-        ready.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 4_000)),
-      ]);
-      if (!opened) throw new Error(`the connection stayed waiting behind the leftover sheet after ${presses} presses`);
+      await ready;
       return {
         get isOpen() { return true; },
         disconnected: new Promise<void>(() => undefined),
@@ -233,13 +243,12 @@ test("current Chrome stops without input when Accessibility is absent, the scree
 test("when the owner's Chrome is not running, Bao starts it plainly and attaches with no owner click", async () => {
   const f = await fixture(true);
   try {
-    f.state.pids = [];
     const started: string[] = [];
-    const chrome = await currentChrome.openCurrentChrome(f.options, { ...f.deps, startChrome: (root) => {
-      started.push(root);
-      setTimeout(() => { f.state.pids = [7]; }, 300);
-      return Promise.resolve(true);
-    } });
+    let looks = 0;
+    const chrome = await currentChrome.openCurrentChrome(f.options, { ...f.deps,
+      startChrome: (root) => { started.push(root); return Promise.resolve(true); },
+      findChrome: () => Promise.resolve(started.length && ++looks === 2 ? [7] : []),
+    });
     assert.deepEqual(started, [f.root]);
     assert.equal(f.state.connected, true);
     assert.ok(f.state.helperCalls.every(call => call[0] === "debug-allow"), "only the Allow press, which the helper does itself");
@@ -355,7 +364,7 @@ test("startup reports a missing checkbox without launching a read after the dead
 
 test("startup waits for loading controls through slow helper calls", async (t) => {
   const f = await fixture();
-  let now = Date.now();
+  let now = STARTED_AT;
   t.mock.method(Date, "now", () => now);
   let reads = 0;
   const spawned: { command: string; args: string[]; detached: boolean }[] = [];
@@ -367,12 +376,12 @@ test("startup waits for loading controls through slow helper calls", async (t) =
     const hit = args[0] === "checkbox-set" ? { ok: true, found: true, pressed: true }
       : { ok: true, found: reads > 1, value: "0" };
     writes.push(new Promise<void>((resolve) => {
-      setTimeout(() => {
+      setImmediate(() => {
         now += 6000;
         child.stdout.emit("data", Buffer.from(JSON.stringify(hit)));
         child.emit("close", 0);
         resolve();
-      }, 100);
+      });
     }));
     return child;
   });
@@ -544,20 +553,17 @@ const navigate = (targetId, to) => new Promise((resolve, reject) => {
     const taskDestroyed = new Promise<void>(resolve => { destroyed = resolve; });
     probe.on("Target.targetDestroyed", undefined, params => { if (params.targetId === binding.targetId) destroyed(); });
     await probe.send("Target.setDiscoverTargets", { discover: true });
-    let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
       if (ending === "finish") await proxy.finishTask({ outcome: "passed", reason: "Task finished." }, proxy.activeRunId);
       else if (ending === "disconnect") await proxy.end();
       else await replyOf(proxy.execute("close", [], { runId: proxy.activeRunId }));
       assert.equal(chrome.isClosed(), false);
       await assert.rejects(access(marker), /ENOENT/);
-      await Promise.race([taskDestroyed, new Promise<never>((_resolve, reject) => {
-        deadline = setTimeout(() => reject(new Error("the task tab did not close")), 1000);
-      })]);
+      await inTime("the task tab to close", taskDestroyed, 1000);
       const afterClose = await probe.send<typeof before>("Target.getTargets");
       assert.deepEqual(pageIds(afterClose), pageIds(before), "the task tab closes; every pre-existing owner tab survives");
       for (const owner of pages(before)) assert.equal(pages(afterClose).find(target => target.targetId === owner.targetId)?.url, owner.url);
-    } finally { clearTimeout(deadline); probe.close(); }
+    } finally { probe.close(); }
     const library = new Library(home);
     const runs = library.listRuns();
     assert.equal(runs.length, 1);
@@ -954,11 +960,7 @@ for (const missing of ["task", "active-page"] as const) test(`closing the waitin
   await assert.rejects(replyOf(f.proxy.execute("open", [], { browser: "current", runId: run.id })), /reconnect startup reached/);
 });
 
-async function untilSessionEnds(proxy: AgentBrowserProxy): Promise<void> {
-  const deadline = Date.now() + scaledMs(5_000);
-  while (proxy.hasSession() && Date.now() < deadline) await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(proxy.hasSession(), false);
-}
+const untilSessionEnds = (proxy: AgentBrowserProxy) => until("the session to end", () => !proxy.hasSession(), 5_000);
 
 test("a first wait after finish_task waits on the new run only with the new run's id", async (t) => {
   const f = await lifecycleFixture(t);
@@ -981,18 +983,17 @@ test("a first wait after finish_task waits on the new run only with the new run'
   const { results: [stale] } = await replyOf(f.proxy.execute("wait_for_owner", ["40"], { runId: runX }));
   assert.equal((JSON.parse(stale!.stdout) as { outcome: string }).outcome, "closed", "the finished run's id starts no wait");
   assert.equal(f.library.listRuns().find((run) => run.id === runY)!.status, "recording");
-  const pending = replyOf(f.proxy.execute("wait_for_owner", ["250"], { runId: runY }));
-  const until = Date.now() + 2_000;
-  let during = f.library.readRun(runY).status;
-  while (during !== "needs_human" && Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    during = f.library.readRun(runY).status;
-  }
-  const [waiting] = (await pending).results;
+  const during = new Set<string>();
+  const send = f.cdp.send.bind(f.cdp);
+  t.mock.method(f.cdp, "send", (method: string, ...rest: unknown[]) => {
+    if (method === "Target.getTargets") during.add(f.library.readRun(runY).status);
+    return send(method, ...rest as []);
+  });
+  const { results: [waiting] } = await replyOf(f.proxy.execute("wait_for_owner", ["250"], { runId: runY }));
   const reply = JSON.parse(waiting!.stdout) as { outcome: string; instruction: string };
   assert.equal(reply.outcome, "recording", "a page that is not a wall returns recording at the deadline");
   assert.match(reply.instruction, /The wait is over and the run is recording/);
-  assert.equal(during, "needs_human", "Running Chrome shows the run as needing the owner while the agent waits");
+  assert.ok(during.has("needs_human"), "Running Chrome shows the run as needing the owner while the agent waits");
   assert.equal(reply.instruction.includes(runY), false, "the recording instruction names no run");
   assert.equal(reply.instruction.includes(runX), false);
   const card = describeStep({ command: "wait_for_owner", args: ["250"], results: [waiting!] });
@@ -1436,20 +1437,6 @@ test("unexpected current disconnect requires a browser choice, unlike fresh or e
   }
 });
 
-async function tabProfile(cdp: sockets.CdpSocket, targetId: string): Promise<string> {
-  const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
-  try {
-    await cdp.send("Page.navigate", { url: "chrome://version" }, sessionId);
-    for (let tries = 0; tries < 100; tries++) {
-      const { result } = await cdp.send<{ result: { value?: string } }>("Runtime.evaluate",
-        { expression: "document.getElementById('profile_path')?.textContent || ''", returnByValue: true }, sessionId);
-      if (result.value) return result.value;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    throw new Error("chrome://version never named the profile");
-  } finally { await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); }
-}
-
 test("Bao's task tab opens in a window of the chosen Chrome profile and never in another one", {
   skip: process.env.BAO_LANE === "live" || process.env.BAO_LIVE_TESTS === "1"
     ? process.platform !== "darwin" && "a headed test Chrome is Mac-only here"
@@ -1471,11 +1458,11 @@ test("Bao's task tab opens in a window of the chosen Chrome profile and never in
 
   const home = await currentChrome.openTaskTab(chrome, "Default");
   assert.equal(home.background, true, "the profile used last takes a background tab");
-  assert.equal(await tabProfile(cdp, home.targetId), path.join(root, "Default"));
+  assert.equal(await profileOfTab(cdp, home.targetId), path.join(root, "Default"));
 
   const work = await currentChrome.openTaskTab(chrome, "Profile 1");
   assert.equal(work.background, false, "another profile's tab comes from Chrome's own command line");
-  assert.equal(await tabProfile(cdp, work.targetId), path.join(root, "Profile 1"));
+  assert.equal(await profileOfTab(cdp, work.targetId), path.join(root, "Profile 1"));
 });
 
 test("a refused Chrome folder names the block and does not open chrome://inspect when nothing listens", async () => {

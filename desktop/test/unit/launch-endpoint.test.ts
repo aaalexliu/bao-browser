@@ -10,8 +10,11 @@ import * as sockets from "../../src/cdp/socket";
 import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/chrome/launch";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { laneChildEnv, scaledMs } from "../runtime";
+import { inTime, until } from "../support/wait";
 
 pinTestBrowser();
+
+const NEVER_EXPIRES = Date.parse("2100-01-01T00:00:00Z") / 1000;
 
 for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
   test(`endpoint preserves a persistent cookie after process-group ${signal}`, { timeout: scaledMs(30_000), skip: process.platform === "win32" }, async () => {
@@ -43,7 +46,7 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
       const endpoint = await readDevToolsActivePort(path.join(userDataDir, "DevToolsActivePort"));
       cdp = await sockets.connectCdp(endpoint.port, endpoint.browserPath);
       await cdp.send("Storage.setCookies", { cookies: [{
-        name: "group_shutdown_probe", value: "synthetic", domain: "127.0.0.1", path: "/", expires: Math.floor(Date.now() / 1000) + 3600,
+        name: "group_shutdown_probe", value: "synthetic", domain: "127.0.0.1", path: "/", expires: NEVER_EXPIRES,
       }] });
       process.kill(-worker.pid!, signal);
       const [code, exitSignal] = await exited as [number | null, NodeJS.Signals | null];
@@ -64,9 +67,7 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
         worker.kill("SIGKILL");
         await exited;
       }
-      const deadline = Date.now() + scaledMs(5000);
-      while (pidsForDataDir(userDataDir).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-      assert.deepEqual(pidsForDataDir(userDataDir), [], "test must leave no owned Chrome processes");
+      await until("the test to leave no owned Chrome processes", () => pidsForDataDir(userDataDir).length === 0, 5000);
       await rm(root, { recursive: true, force: true });
     }
   });
@@ -118,22 +119,21 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
   const userDataDir = await mkdtemp(path.join(tmpdir(), "bao-reclaim-cookie-"));
   const connect = sockets.connectCdp;
   const kill = process.kill.bind(process);
-  const signalledAt: number[] = [];
+  const signals: (NodeJS.Signals | number)[] = [];
   t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | number) => {
-    if (signal === "SIGTERM" || signal === "SIGKILL") signalledAt.push(Date.now());
+    if (signal === "SIGTERM" || signal === "SIGKILL") signals.push(signal);
     return kill(pid, signal);
   });
   let delayClose = false;
-  let acknowledgedAt = 0;
+  let chromeCloses: (() => void) | undefined;
   let requestedClose: Promise<unknown> | undefined;
   t.mock.method(sockets, "connectCdp", async (...args: Parameters<typeof connect>) => {
     const cdp = await connect(...args);
     const send = cdp.send.bind(cdp);
     t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>, sessionId?: string, timeoutMs?: number) => {
       if (delayClose && method === "Browser.close") {
-        acknowledgedAt = Date.now();
         const close = cdp.close.bind(cdp);
-        requestedClose = new Promise((resolve) => setTimeout(resolve, 5_000)).then(() => send(method, params, sessionId, timeoutMs)).catch(() => undefined).finally(close);
+        requestedClose = new Promise<void>((resolve) => { chromeCloses = resolve; }).then(() => send(method, params, sessionId, timeoutMs)).catch(() => undefined).finally(close);
         t.mock.method(cdp, "close", () => undefined);
         return Promise.resolve({});
       }
@@ -147,13 +147,22 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
     chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
     let endpoint = await readDevToolsActivePort(chrome.portFile);
     inspector = await connect(endpoint.port, endpoint.browserPath);
-    await inspector.send("Storage.setCookies", { cookies: [{ name: "reclaim_probe", value: "saved", domain: "127.0.0.1", path: "/", expires: Math.floor(Date.now() / 1000) + 3600 }] });
+    await inspector.send("Storage.setCookies", { cookies: [{ name: "reclaim_probe", value: "saved", domain: "127.0.0.1", path: "/", expires: NEVER_EXPIRES }] });
     inspector.close();
     chrome.keepOpen();
     delayClose = true;
+    let waited = 0;
+    const clock = t.mock.method(Date, "now", () => {
+      if (chromeCloses && waited < 14_000) waited += 1_000;
+      if (waited === 14_000) chromeCloses?.();
+      return waited;
+    });
     await closeRetainedChrome(userDataDir);
+    clock.mock.restore();
+    chromeCloses?.();
     await requestedClose;
-    assert.deepEqual(signalledAt.filter((at) => at - acknowledgedAt < 15_000), [], "an accepted close gets reclaim's whole grace before any signal");
+    assert.equal(waited, 14_000, "reclaim still waits 14 s after Chrome accepts the close");
+    assert.deepEqual(signals, [], "an accepted close gets reclaim's whole grace before any signal");
     delayClose = false;
     chrome = await launchOwnedChromeEndpoint({ userDataDir, headless: true });
     endpoint = await readDevToolsActivePort(chrome.portFile);
@@ -162,6 +171,7 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
     assert.ok(cookies.some((cookie) => cookie.name === "reclaim_probe" && cookie.value === "saved"), "the persistent cookie contract survives reclaim and relaunch");
   } finally {
     delayClose = false;
+    chromeCloses?.();
     await requestedClose;
     inspector?.close();
     await chrome?.close();
@@ -170,7 +180,6 @@ test("retained reclaim lets Chrome save a cookie before sending signals", { time
   }
 });
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const running = (pid: number) => {
   try { process.kill(pid, 0); return true; } catch { return false; }
 };
@@ -198,7 +207,7 @@ test("retained reclaim lets the profile's helpers exit before sending signals", 
       async send(method: string) {
         assert.equal(method, "Browser.close");
         for (const pid of pidsForDataDir(userDataDir)) if (pid !== helperPid) kill(pid, "SIGKILL");
-        while (pidsForDataDir(userDataDir).some((pid) => pid !== helperPid)) await delay(20);
+        await until("Chrome to exit", () => pidsForDataDir(userDataDir).every((pid) => pid === helperPid));
         return {};
       },
       close() {},
@@ -226,7 +235,7 @@ test("reclaim leaves no helper that the browser started just before it exited", 
       spawnSync("/bin/sh", ["-c", `"$0" -e 'setTimeout(() => {}, 1000)' Chromium --type=renderer --user-data-dir="$1" >/dev/null 2>&1 &`,
         process.execPath, userDataDir]);
       process.kill(browser, "SIGKILL");
-      while (running(browser)) await delay(20);
+      await until("Chrome to exit", () => !running(browser));
       throw new Error("browser exited");
     });
     await closeRetainedChrome(userDataDir);
@@ -331,13 +340,10 @@ for (const mode of ["close", "retained-close", "failed-close", "disconnect", "pr
             assert.equal(cdp.isOpen, false);
             assert.ok(pidsForDataDir(userDataDir).length > 0);
           }
-          const started = Date.now();
           const closing = chrome.close();
           assert.equal(chrome.close(), closing);
-          await closing;
-          if (mode === "failed-close") {
-            assert.ok(Date.now() - started < 3000, "close without a sent Browser.close must fit within the last four seconds of MCP shutdown");
-          }
+          if (mode === "failed-close") await inTime("a close without a sent Browser.close, which must fit in the last four seconds of MCP shutdown", closing, 3000);
+          else await closing;
           if (mode === "retained-close") assert.ok(methods.includes("Browser.close"));
         }
         await chrome.closed;
