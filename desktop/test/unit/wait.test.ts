@@ -24,3 +24,10 @@ test("inTime passes on the promise's own result and fails when it never settles"
   await assert.rejects(inTime("a reply", Promise.reject(new Error("refused")), 60_000), /refused/);
   await assert.rejects(inTime("a reply", new Promise(() => undefined), 1), /timed out waiting for a reply/);
 });
+
+test("the limits run on the real clock in a test that mocks its timers", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let reads = 0;
+  assert.equal(await until("the second read", () => ++reads === 2), true);
+  await assert.rejects(inTime("a reply", new Promise(() => undefined), 1), /timed out waiting for a reply/);
+});

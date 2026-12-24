@@ -13,7 +13,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { chooseChromeProfile, ChromeProfileQuestion, openOrFallBack, pickLine, RoutesFailed, signInLine, type BrowserPlan } from "../../src/profiles/browser-pick";
 import { BOUND_REASON } from "../../src/profiles/bound-sign-in";
 import { launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
-import { chromeProfiles, type ProfileNames } from "../support/chrome-profiles";
+import { chromeProfiles, profileOfTab, type ProfileNames } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
 
@@ -91,20 +91,6 @@ test("the sign-in import line says what Bao read and wrote, a wall retry, or why
   assert.equal(signInLine({ origin, found: 0, cookies: 0, storage: 0, error: "EPERM: operation not permitted, scandir '/Chrome/Default/Local Storage/leveldb'" }, "Default"),
     'Sign-in import for https://www.nytimes.com from Chrome profile "Default" failed: EPERM: operation not permitted, scandir \'/Chrome/Default/Local Storage/leveldb\'. Bao\'s profile kept its saved sign-ins.');
 });
-
-async function pageProfile(cdp: CdpSocket, targetId: string): Promise<string> {
-  const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
-  try {
-    await cdp.send("Page.navigate", { url: "chrome://version" }, sessionId);
-    for (let tries = 0; tries < 100; tries++) {
-      const { result } = await cdp.send<{ result: { value?: string } }>("Runtime.evaluate",
-        { expression: "document.getElementById('profile_path')?.textContent || ''", returnByValue: true }, sessionId);
-      if (result.value) return result.value;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    throw new Error("chrome://version never named the profile");
-  } finally { await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => undefined); }
-}
 
 async function stopHold(dir: string): Promise<void> {
   try {
@@ -204,10 +190,7 @@ async function listeningFixture(t: TestContext, args: string[], failVersion = fa
     await chmod(root, 0o700).catch(() => undefined);
     await stopHold(held);
     keeper?.close();
-    const closed = chrome?.close();
-    if (closed) await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 3000))]);
-    if (pid) { try { process.kill(pid, "SIGKILL"); } catch {} }
-    await closed?.catch(() => undefined);
+    await chrome?.close().catch(() => undefined);
     gate?.close();
     await rm(held, { recursive: true, force: true });
     for (const home of homes) await rm(home, { recursive: true, force: true });
@@ -216,7 +199,7 @@ async function listeningFixture(t: TestContext, args: string[], failVersion = fa
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   keeper = await connectCdp(endpoint.port, endpoint.browserPath);
   const keeperTab = await keeper.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true });
-  const reported = await pageProfile(keeper, keeperTab.targetId);
+  const reported = await profileOfTab(keeper, keeperTab.targetId);
   pid = chrome.pid ?? pidsForDataDir(root)[0];
   if (!pid) throw new Error("fixture Chrome has no pid");
   gate = await approvalGate(endpoint.port, endpoint.browserPath, failVersion);
@@ -246,7 +229,7 @@ test("a flag-free listening Chrome opens through the agent planner when the prof
     .filter((target) => target.type === "page" && !agentBefore.has(target.targetId));
   assert.equal(agentOpened.some((target) => target.url.includes("chrome://inspect")), false);
   assert.ok(agentOpened.length >= 1, agentError instanceof Error ? agentError.message : "the agent planner opened no tab");
-  try { assert.ok((await pageProfile(keeper, agentOpened[0]!.targetId)).endsWith(`${path.sep}${directory}`)); }
+  try { assert.ok((await profileOfTab(keeper, agentOpened[0]!.targetId)).endsWith(`${path.sep}${directory}`)); }
   finally { await proxy.end(); }
   assert.equal(accepted(), 1, "a second debugging connection was not allowed");
 });
@@ -269,7 +252,7 @@ test("a listening Chrome opens through the agent planner when the whole folder c
     .filter((target) => target.type === "page" && !agentBefore.has(target.targetId));
   assert.equal(agentOpened.some((target) => target.url.includes("chrome://inspect")), false);
   assert.ok(agentOpened.length >= 1, agentError instanceof Error ? agentError.message : "the agent planner opened no tab");
-  try { assert.ok((await pageProfile(keeper, agentOpened[0]!.targetId)).endsWith(`${path.sep}${directory}`)); }
+  try { assert.ok((await profileOfTab(keeper, agentOpened[0]!.targetId)).endsWith(`${path.sep}${directory}`)); }
   finally { await proxy.end(); }
   assert.equal(accepted(), 1, "a second debugging connection was not allowed");
 });

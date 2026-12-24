@@ -4,14 +4,25 @@ import { tmpdir } from "node:os";
 import * as net from "node:net";
 import { createServer } from "node:http";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { CdpSocket, connectCdp } from "../../src/cdp-live/socket";
 import { launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
 import { trapPort } from "../support/trap-port";
 import { scaledMs } from "../runtime";
+import { inTime, until } from "../support/wait";
 
 pinTestBrowser();
+
+const leavesProfile = (userDataDir: string) => until("Chrome to leave its profile", () => pidsForDataDir(userDataDir).length === 0, 3000);
+
+function countRefusals(t: TestContext): () => number {
+  const sockets = require("node:net") as typeof net;
+  const open = sockets.createConnection as (options: net.NetConnectOpts) => net.Socket;
+  let refusals = 0;
+  t.mock.method(sockets, "createConnection", (options: net.NetConnectOpts) => open(options).once("error", () => { refusals += 1; }));
+  return () => refusals;
+}
 
 test("owned Chrome publishes its own nonzero debugging endpoint, replacing a stale file", { timeout: scaledMs(30_000) }, async (t) => {
   const sent: string[] = [];
@@ -31,9 +42,8 @@ test("owned Chrome publishes its own nonzero debugging endpoint, replacing a sta
     const endpoint = await readDevToolsActivePort(portFile);
     assert.notEqual(endpoint.port, stalePort);
     assert.notEqual(endpoint.browserPath, "/devtools/browser/stale");
-    const pid = pidsForDataDir(root)[0]!;
     const { execFileSync } = await import("node:child_process");
-    const argv = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+    const argv = execFileSync("ps", ["-p", String(chrome.pid), "-o", "command="], { encoding: "utf8" });
     assert.ok(argv.includes(`--remote-debugging-port=${endpoint.port}`), argv);
     assert.ok(!argv.includes("--remote-debugging-port=0"), argv);
     assert.ok(!argv.includes("--enable-automation"), argv);
@@ -46,7 +56,7 @@ test("owned Chrome publishes its own nonzero debugging endpoint, replacing a sta
   }
 });
 
-test("a debugging connection refused while the port opens is retried", { timeout: scaledMs(5_000) }, async () => {
+test("a debugging connection refused while the port opens is retried", { timeout: scaledMs(5_000) }, async (t) => {
   const server = net.createServer((socket) => {
     socket.once("data", () => {
       socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
@@ -55,8 +65,9 @@ test("a debugging connection refused while the port opens is retried", { timeout
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as net.AddressInfo).port;
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  const refusals = countRefusals(t);
   const opened = connectCdp(port, "/devtools/browser/retry", { timeoutMs: 4_000 });
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  await until("a refused connection", refusals);
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => { server.off("error", reject); resolve(); });
@@ -69,11 +80,19 @@ test("a debugging connection refused while the port opens is retried", { timeout
   }
 });
 
-test("a refused debugging connection still fails inside the caller's timeout", async () => {
-  const started = Date.now();
-  await assert.rejects(connectCdp(1, "/devtools/browser/closed", { timeoutMs: 400 }));
-  const elapsed = Date.now() - started;
-  assert.ok(elapsed < 1500, `refused connection waited ${elapsed}ms`);
+test("a refused debugging connection still fails inside the caller's timeout", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let failed = false;
+  let passed = 0;
+  const refused = assert.rejects(connectCdp(1, "/devtools/browser/closed", { timeoutMs: 400 })).finally(() => { failed = true; });
+  await until("the refused connection to fail", () => {
+    if (failed) return true;
+    t.mock.timers.tick(50);
+    passed += 50;
+    return false;
+  });
+  await refused;
+  assert.ok(passed < 1_000, `a 400 ms timeout ended after ${passed} ms`);
 });
 
 test("a Chrome that exits once before its debugging port opens is started again", { timeout: scaledMs(60_000) }, async () => {
@@ -95,8 +114,7 @@ exec ${JSON.stringify(pinTestBrowser())} "$@"
     assert.ok(pidsForDataDir(profile).length > 0);
   } finally {
     await chrome.close();
-    const deadline = Date.now() + scaledMs(3000);
-    while (pidsForDataDir(profile).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    await leavesProfile(profile);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -130,8 +148,7 @@ exec ${JSON.stringify(pinTestBrowser())} "$@"
     assert.notEqual((await readDevToolsActivePort(chrome.portFile)).browserPath, "/devtools/browser/ipv6-id");
   } finally {
     await chrome.close();
-    const deadline = Date.now() + scaledMs(3000);
-    while (pidsForDataDir(profile).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    await leavesProfile(profile);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -147,13 +164,10 @@ printf 'Cannot start http server for devtools.\\n' >&2
 exec sleep 60
 `);
   await chmod(wrapper, 0o755);
-  const started = Date.now();
-  await assert.rejects(launchOwnedChromeEndpoint({ userDataDir: profile, headless: true, executablePath: wrapper }), /could not start its debugging server/);
-  assert.ok(Date.now() - started < 10_000, "a dead debugging server must not wait out the startup deadline");
+  await inTime("three failed starts, none of which waits out the 15 s startup deadline", assert.rejects(
+    launchOwnedChromeEndpoint({ userDataDir: profile, headless: true, executablePath: wrapper }), /could not start its debugging server/), 10_000);
   assert.equal((await readFile(marker, "utf8")).trim().split("\n").length, 3);
-  const deadline = Date.now() + scaledMs(3000);
-  while (pidsForDataDir(profile).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.deepEqual(pidsForDataDir(profile), []);
+  await leavesProfile(profile);
   await rm(root, { recursive: true, force: true });
 });
 
@@ -175,9 +189,7 @@ test("a debugging-port bind race fails without connecting to the other listener"
     assert.equal(requests, 0);
   } finally {
     await new Promise<void>(resolve => listener.close(() => resolve()));
-    const deadline = Date.now() + scaledMs(3000);
-    while (pidsForDataDir(root).length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
-    assert.deepEqual(pidsForDataDir(root), []);
+    await leavesProfile(root);
     await rm(root, { recursive: true, force: true });
   }
 });

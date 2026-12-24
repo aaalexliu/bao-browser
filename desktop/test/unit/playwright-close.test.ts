@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { closeRetainedChrome, launchOwnedChrome, pidsForDataDir, pinTestBrowser } from "../../src/launch";
 import { scaledMs } from "../runtime";
+import { holds, until } from "../support/wait";
 
 pinTestBrowser();
 
@@ -32,13 +33,10 @@ test("a disconnect followed by context.close runs one shutdown", { timeout: scal
   });
   try {
     await browser.close();
-    const started = Date.now() + scaledMs(2000);
-    while (sigterms < 1 && Date.now() < started) await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(sigterms, 1, "disconnect must start one shutdown");
+    await until("the disconnect to start a shutdown", () => sigterms > 0, 2000);
     const closing = context.close();
     assert.equal(context.close(), closing, "disconnect and close share one completion");
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    assert.equal(sigterms, 1, "context.close after disconnect must not start a second shutdown");
+    await holds("disconnect and context.close share one shutdown", () => sigterms === 1, 300);
     holdKill = false;
     await closing;
     assert.equal(logs.filter((line) => line.includes("bao shutdown")).length, 1);

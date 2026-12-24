@@ -11,6 +11,7 @@ import { launchOwnedChrome } from "../../src/launch";
 import { copyChromeProfile, listChromeProfiles, openCopiedChrome, openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
 import { startApp } from "../../src/app/server";
 import { scaledMs } from "../runtime";
+import { holds, until } from "../support/wait";
 
 interface TestPreferences {
   profile: { exit_type: string; name: string; using_default_name: boolean; avatar_index: number; using_default_avatar: boolean; using_gaia_avatar: boolean };
@@ -674,15 +675,10 @@ test("copied Chrome restores two tabs through delayed product startup while sour
       preserveRestoredTabs: true, loadExtensions: false });
     const values = async (context: BrowserContext) => Promise.all(context.pages().filter((page) => page.url() === url)
       .map((page) => page.evaluate(() => sessionStorage.getItem("tabToken"))));
-    const sourceDeadline = Date.now() + scaledMs(15000);
-    let sourcePrefs: TestPreferences;
-    do {
-      sourcePrefs = JSON.parse(await readFile(file, "utf8")) as TestPreferences;
-      if (sourcePrefs.profile.exit_type === "Crashed" && (await values(source)).length === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    } while (Date.now() < sourceDeadline);
-    assert.equal(sourcePrefs.profile.exit_type, "Crashed");
-    assert.deepEqual((await values(source)).sort(), ["alpha", "beta"]);
+    const sourceProfile = async () => JSON.parse(await readFile(file, "utf8")) as TestPreferences;
+    const running = source;
+    await until("the source Chrome to mark its profile in use", async () => (await sourceProfile()).profile.exit_type === "Crashed", 15_000);
+    await until("the source Chrome to restore both tabs", async () => (await values(running)).sort().join() === "alpha,beta", 15_000);
     const launches = require("../../src/launch") as typeof import("../../src/launch");
     const launch = launches.launchOwnedChrome;
     t.mock.method(launches, "launchOwnedChrome", (options: Parameters<typeof launch>[0]) =>
@@ -693,27 +689,28 @@ test("copied Chrome restores two tabs through delayed product startup while sour
       const browser = await connect(...args);
       restored = browser.contexts()[0]!;
       const pages = restored.pages.bind(restored);
-      const visibleAt = Date.now() + scaledMs(6000);
+      let now = Date.parse("2026-01-02T03:04:05Z");
+      const clock = t.mock.method(Date, "now", () => now);
       t.mock.method(restored, "pages", () => {
-        if (Date.now() >= visibleAt) return pages();
+        if (emptyReads === 10) { clock.mock.restore(); return pages(); }
         emptyReads++;
+        now += 1000;
         return [];
       });
       return browser;
     });
     opened = await openCopiedChrome({ sourceRoot, directory: "Default", home: path.join(root, "home") });
-    assert.ok(emptyReads > 0);
+    assert.equal(emptyReads, 10, "Bao waits past the 5 s a blank start gets, by its own clock");
     assert.ok(restored);
     const selected = await restored.newCDPSession(restored.pages()[0]!);
     const { targetInfos } = await selected.send("Target.getTargets");
     assert.ok(targetInfos.some((target) => target.targetId === opened!.parkedTargetId && target.url === url));
     await selected.detach();
-    const deadline = Date.now() + scaledMs(5000);
-    while ((await values(restored)).length < 2 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.deepEqual((await values(restored)).sort(), ["alpha", "beta"]);
+    const copy = restored;
+    await until("the copy to restore both tabs", async () => (await values(copy)).sort().join() === "alpha,beta", 5000);
     assert.equal(restored.pages().length, 2);
     assert.deepEqual((await values(source)).sort(), ["alpha", "beta"]);
-    sourcePrefs = JSON.parse(await readFile(file, "utf8")) as TestPreferences;
+    const sourcePrefs = await sourceProfile();
     assert.equal(sourcePrefs.profile.exit_type, "Crashed");
     assert.equal(sourcePrefs.session?.restore_on_startup ?? 5, 5, "Chrome may omit the default new-tab startup preference");
     const browserClosed = restored.waitForEvent("close", { timeout: scaledMs(5000) });
@@ -751,11 +748,9 @@ test("keepOpen joins a copied-profile close instead of retaining a directory bei
     close = opened.close();
     await closing;
     keep = opened.keepOpen();
-    const outcome = await Promise.race([
-      keep.then(() => "retained"),
-      new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 200)),
-    ]);
-    assert.equal(outcome, "waiting", "keepOpen must wait for the close that owns the directory");
+    let kept = false;
+    void keep.then(() => { kept = true; });
+    await holds("keepOpen waits for the close that owns the directory", () => !kept, 200);
     release();
     await Promise.all([close, keep]);
     await assert.rejects(stat(userDataDir), /ENOENT/);

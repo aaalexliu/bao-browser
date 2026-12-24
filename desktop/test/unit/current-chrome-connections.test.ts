@@ -7,13 +7,14 @@ import test, { type TestContext } from "node:test";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp-live/endpoint";
 import { shareConnection } from "../../src/cdp-live/shared-connection";
-import { connectCdp } from "../../src/cdp-live/socket";
+import { connectCdp, ServerFrameDecoder } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import type { AxHit } from "../../src/proxy/os-macos";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
+import { inTime, until } from "../support/wait";
 import { replyOf } from "../support/command-reply";
 
 pinTestBrowser();
@@ -21,6 +22,8 @@ pinTestBrowser();
 async function countingEndpoint(t: TestContext, chrome: DevToolsEndpoint) {
   let upgrades = 0;
   let held: (() => void)[] | undefined;
+  let heldReplies = 0;
+  let frames = new ServerFrameDecoder();
   const sockets = new Set<Socket>();
   const server = createServer((client) => {
     const upstream = createConnection({ host: "127.0.0.1", port: chrome.port });
@@ -34,8 +37,9 @@ async function countingEndpoint(t: TestContext, chrome: DevToolsEndpoint) {
       client.pipe(upstream);
     });
     upstream.on("data", (bytes: Buffer) => {
-      if (held) held.push(() => client.write(bytes));
-      else client.write(bytes);
+      if (!held) { client.write(bytes); return; }
+      held.push(() => client.write(bytes));
+      for (const { text } of frames.push(bytes)) if (text && "id" in (JSON.parse(text) as object)) heldReplies += 1;
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -44,10 +48,10 @@ async function countingEndpoint(t: TestContext, chrome: DevToolsEndpoint) {
     for (const socket of sockets) socket.destroy();
   });
   const hold = (on: boolean) => {
-    if (on) held ??= [];
+    if (on) { held = []; heldReplies = 0; frames = new ServerFrameDecoder(); }
     else if (held) { const writes = held; held = undefined; for (const write of writes) write(); }
   };
-  return { endpoint: { port: (server.address() as AddressInfo).port, browserPath: chrome.browserPath }, upgrades: () => upgrades, hold };
+  return { endpoint: { port: (server.address() as AddressInfo).port, browserPath: chrome.browserPath }, upgrades: () => upgrades, hold, heldReplies: () => heldReplies };
 }
 
 async function testChrome(t: TestContext) {
@@ -136,7 +140,7 @@ test("a reply without a session reaches the one who asked, though Bao and a clie
     const ids = Array.from({ length: 100 }, (_, index) => index + 1);
     for (const id of ids) client.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression: "1" }, sessionId: gone }));
     const baoReply = bao.send<{ targetInfos: unknown[] }>("Target.getTargets");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await until("Chrome to answer Bao and the client under the same ids", () => f.heldReplies() === ids.length + 1);
     const all = new Promise<void>((resolve) => { replied = () => { if (replies.size === ids.length) resolve(); }; });
     f.hold(false);
     assert.ok(Array.isArray((await baoReply).targetInfos));
@@ -160,31 +164,27 @@ test("a call waiting on a tab that closes fails at once with Chrome's error for 
   try {
     type Reply = { id?: unknown; result?: { sessionId?: string }; error?: { code: number; message: string }; sessionId?: string };
     const replies = new Map<number, Reply>();
-    let replied = () => {};
+    const asked = new Map<number, (reply: Reply) => void>();
     client.onmessage = (event) => {
       const message = JSON.parse(String(event.data)) as Reply;
-      if (typeof message.id === "number") { replies.set(message.id, message); replied(); }
+      if (typeof message.id === "number") { replies.set(message.id, message); asked.get(message.id)?.(message); }
     };
     await new Promise((resolve, reject) => { client.onopen = resolve; client.onerror = reject; });
-    const ask = (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => {
+    const ask = (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => new Promise<Reply>((resolve) => {
+      asked.set(id, resolve);
       client.send(JSON.stringify({ id, method, params, ...sessionId ? { sessionId } : {} }));
-      return new Promise<Reply | undefined>((resolve) => {
-        const timer = setTimeout(() => resolve(undefined), scaledMs(5000));
-        replied = () => { if (replies.has(id)) { clearTimeout(timer); resolve(replies.get(id)); } };
-        replied();
-      });
-    };
+    });
     const never = { expression: "new Promise(() => {})", awaitPromise: true };
     const { targetId } = await bao.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true });
-    const tab = (await ask(1, "Target.attachToTarget", { targetId, flatten: true }))!.result!.sessionId!;
+    const tab = (await ask(1, "Target.attachToTarget", { targetId, flatten: true })).result!.sessionId!;
     const own = await bao.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
     const clientCall = ask(2, "Runtime.evaluate", never, tab);
     const baoCall = assert.rejects(bao.send("Runtime.evaluate", never, own.sessionId, scaledMs(5000)), /Session with given id not found/);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await ask(3, "Runtime.evaluate", { expression: "1" }, tab);
     assert.equal(replies.has(2), false, "the call is still waiting while its tab is open");
     await bao.send("Target.closeTarget", { targetId });
 
-    assert.deepEqual(await clientCall, { id: 2, error: { code: -32001, message: "Session with given id not found." } });
+    assert.deepEqual(await inTime("the closed tab's call to fail", clientCall, 5000), { id: 2, error: { code: -32001, message: "Session with given id not found." } });
     await baoCall;
   } finally {
     client.close();

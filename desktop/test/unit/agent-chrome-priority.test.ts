@@ -10,6 +10,7 @@ import { openBaoChromeForProxy } from "../../src/profiles/bao-profile";
 import { openCopiedChrome, openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
 import * as launches from "../../src/launch";
 import { scaledMs } from "../runtime";
+import { holds, until } from "../support/wait";
 
 launches.pinTestBrowser();
 
@@ -51,9 +52,7 @@ test("the copy route's Chrome keeps the agent's background tab at normal rendere
       const browser = listed.find((row) => row.pid === chrome.pid);
       assert.ok(browser?.command.split(/\s+/).includes(KEEP_PRIORITY), `Chrome started with ${browser?.command}`);
       if (process.platform === "darwin") {
-        const { renderers, backgrounded } = await watchRenderers(chrome.pid!);
-        assert.ok(renderers >= 2, "the restored tab and the agent's tab have renderers");
-        assert.deepEqual(backgrounded, [], "no renderer runs at background priority");
+        assert.deepEqual(await backgroundedRenderers(chrome.pid!), [], "no renderer runs at background priority");
       }
     } finally { await chrome.close(); }
   });
@@ -66,23 +65,22 @@ test("the Playwright copy route keeps its restored background tab at normal rend
       const profilePids = launches.pidsForDataDir(path.dirname(opened.target.portFile));
       const browser = processes().find((row) => profilePids.includes(row.pid) && !row.command.includes("--type="));
       assert.ok(browser, "the copy's Chrome is running");
-      const { renderers, backgrounded } = await watchRenderers(browser.pid);
-      assert.ok(renderers >= 2, "both restored tabs have renderers");
-      assert.deepEqual(backgrounded, [], "no renderer runs at background priority");
+      assert.deepEqual(await backgroundedRenderers(browser.pid), [], "no renderer runs at background priority");
     } finally { await opened.close(); }
   });
 });
 
-async function watchRenderers(browserPid: number): Promise<{ renderers: number; backgrounded: number[] }> {
+async function backgroundedRenderers(browserPid: number): Promise<number[]> {
+  const renderers = () => processes().filter((row) => row.ppid === browserPid && row.command.includes("--type=renderer"));
+  await until("a renderer for each of the two tabs", () => renderers().length >= 2);
   const lowReadings: number[][] = [];
-  let renderers = 0;
-  for (const deadline = Date.now() + 3000; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 200))) {
-    const rows = processes().filter((row) => row.ppid === browserPid && row.command.includes("--type=renderer"));
-    renderers = Math.max(renderers, rows.length);
+  await holds("both tabs have renderers", () => {
+    const rows = renderers();
     lowReadings.push(rows.filter((row) => row.pri <= 4).map((row) => row.pid));
-  }
-  const [first = [], ...rest] = lowReadings.slice(-5);
-  return { renderers, backgrounded: first.filter((pid) => rest.every((low) => low.includes(pid))) };
+    return rows.length >= 2;
+  }, 3000);
+  const [first = [], ...rest] = lowReadings.slice(-Math.ceil(lowReadings.length / 3));
+  return first.filter((pid) => rest.every((low) => low.includes(pid)));
 }
 
 test("the Bao-profile route's Chrome keeps its renderers at normal priority", { timeout: scaledMs(60_000) }, async () => {

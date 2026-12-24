@@ -16,7 +16,8 @@ import { Library } from "../../src/v1/store";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { snapshotRefs } from "../helpers/driver";
-import { scaledMs } from "../runtime";
+import { scaledMs, testTimeScale } from "../runtime";
+import { holds, until } from "../support/wait";
 import { replyOf } from "../support/command-reply";
 
 pinTestBrowser();
@@ -36,7 +37,7 @@ async function evaluate<T>(cdp: CdpSocket, targetId: string, expression: string)
 
 async function openOwnerTab(probe: CdpSocket, url: string) {
   const { targetId: owner } = await probe.send<{ targetId: string }>("Target.createTarget", { url });
-  while (await evaluate(probe, owner, "document.readyState === 'complete' && location.href") !== url) await new Promise(resolve => setTimeout(resolve, 20));
+  await until("the owner's tab to load", async () => await evaluate(probe, owner, "document.readyState === 'complete' && location.href") === url);
   assert.equal(await evaluate(probe, owner, `window.ownerEvents = [];
     document.addEventListener('visibilitychange', () => ownerEvents.push(document.visibilityState));
     addEventListener('blur', () => ownerEvents.push('blur')); document.visibilityState`), "visible");
@@ -47,9 +48,10 @@ async function openOwnerTab(probe: CdpSocket, url: string) {
 test("Running Chrome open returns once the page is usable while an image never finishes, and still waits for an image that does", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-current-ready-"));
   const hung: import("node:http").ServerResponse[] = [];
+  let slowImage: import("node:http").ServerResponse | undefined;
   const server = createServer((request, response) => {
     if (request.url?.startsWith("/hung.png")) { hung.push(response); return; }
-    if (request.url === "/slow.png") { setTimeout(() => response.end(), 1500); return; }
+    if (request.url === "/slow.png") { slowImage = response; return; }
     if (request.url === "/broken") { request.socket.destroy(); return; }
     response.setHeader("content-type", "text/html");
     response.end(`<!doctype html><title>News</title><h1>Loading</h1>
@@ -90,7 +92,13 @@ test("Running Chrome open returns once the page is usable while an image never f
     }
     assert.equal(hung.length, 2);
 
-    const { results: [slow] } = await replyOf(proxy.execute("open", [`${base}/slow`], { runId: proxy.activeRunId }));
+    let returned = false;
+    const opening = replyOf(proxy.execute("open", [`${base}/slow`], { runId: proxy.activeRunId })).finally(() => { returned = true; });
+    const image = await until("the page to ask for its slow image", () => slowImage);
+    const wellInsideBaosUnscaledLoadLimit = 1500 / testTimeScale();
+    await holds("the open waits for an image that still loads", () => !returned, wellInsideBaosUnscaledLoadLimit);
+    image.end();
+    const { results: [slow] } = await opening;
     assert.equal(slow!.exitCode, 0, slow!.stderr);
     assert.equal(await read(`${base}/slow`, "document.readyState"), "complete", "an image that finishes still holds the open until load");
 
@@ -148,14 +156,11 @@ test("the owner's Chrome keeps its active tab while the agent works in a backgro
     assert.deepEqual(await ownerState(), { visibility: "visible", events: [] }, "the owner's tab never left the front");
 
     assert.equal((await replyOf(proxy.execute("close", [], { runId: proxy.activeRunId }))).results[0]!.exitCode, 0);
-    const deadline = Date.now() + scaledMs(2000);
-    let pages: string[] = [];
-    while (Date.now() < deadline) {
-      pages = (await probe.send<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets")).targetInfos
+    const pages = await until("the task tab to close", async () => {
+      const open = (await probe.send<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets")).targetInfos
         .filter(target => target.type === "page").map(target => target.targetId);
-      if (!pages.includes(task)) break;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
+      return open.includes(task) ? undefined : open;
+    }, 2000);
     assert.deepEqual(pages, [owner], "only the task tab closes");
     assert.deepEqual(await ownerState(), { visibility: "visible", events: [] });
     const run = new Library(path.join(root, "home")).listRuns()[0]!;
@@ -231,9 +236,10 @@ const FILES = `<!doctype html><title>Statements</title>
 test("on the owner's Chrome the agent uploads through an upload button and downloads a file or a PDF Chrome shows, and his own downloads stay his", { skip: !binary, timeout: scaledMs(120_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-current-files-"));
   const uploads: string[] = [];
+  let exports = 0;
   const server = createServer((request, response) => {
     if (request.url === "/statement.pdf") { response.setHeader("content-type", "application/pdf"); response.end(STATEMENT_PDF); return; }
-    if (request.url === "/attachment") { response.setHeader("content-disposition", "attachment; filename=export.csv"); response.end("a,b\n1,2\n"); return; }
+    if (request.url === "/attachment") { exports += 1; response.setHeader("content-disposition", "attachment; filename=export.csv"); response.end("a,b\n1,2\n"); return; }
     if (request.url === "/missing") { response.writeHead(404); response.end("missing"); return; }
     if (request.url?.startsWith("/uploaded")) {
       let body = "";
@@ -284,8 +290,7 @@ test("on the owner's Chrome the agent uploads through an upload button and downl
     assert.ok(button);
     assert.match(await run("upload", [`@${button}`, "export.csv"]), /file chooser the click opened/);
     await run("upload", ["#lab", w2]);
-    const until = Date.now() + scaledMs(5000);
-    while (uploads.length < 2 && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+    await until("the page to read both files", () => uploads.length >= 2, 5000);
     assert.deepEqual(uploads.sort(), ["?via=button&name=export.csv a,b\n1,2\n", "?via=label&name=w2.pdf W-2 bytes"], "the page read both files, and no file panel opened");
 
     assert.deepEqual(await ownerState(), { visibility: "visible", events: [] }, "a download and both uploads leave the owner's tab in front");
@@ -296,9 +301,10 @@ test("on the owner's Chrome the agent uploads through an upload button and downl
     assert.equal(await statementTabs(), 0, "a link download opens no viewer tab");
     assert.deepEqual(await ownerState(), { visibility: "visible", events: [] }, "a new-tab link download does not switch the owner's tab");
 
+    const agentExports = exports;
     await evaluate(probe, owner, `(() => { const a = document.createElement('a'); a.href = '/attachment'; document.body.append(a); a.click(); })()`);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    assert.deepEqual((await readdir(downloads)).sort(), ["export.csv", "october.pdf"], "the owner's own download did not land in Bao's folder");
+    await until("the owner's own download to start", () => exports > agentExports);
+    await holds("the owner's own download stays out of Bao's folder", async () => (await readdir(downloads)).sort().join() === "export.csv,october.pdf", 1000);
 
     assert.match(await run("download", ["#same", "viewed.pdf"]), /did not open a tab/);
     assert.equal(await readFile(path.join(downloads, "viewed.pdf"), "utf8"), STATEMENT_PDF);
