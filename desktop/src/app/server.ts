@@ -84,7 +84,7 @@ export async function startApp(opts: {
   const profileSourceRoot = opts.chromeProfilesRoot ?? (process.platform === "darwin" && !process.env.BAO_TEST_BROWSER ? systemChromeProfilesRoot() : undefined);
   const settingsDirectory = () => library.settings().chromeProfile;
   const lastingBoundSites = () => ownerBoundSites(profileSourceRoot ?? chromeUserData, settingsDirectory());
-  let signIn: { origin: string; close(): Promise<void> } | undefined;
+  let signIn: { close(): Promise<void> } | undefined;
   const extensionOn = opts.extensionHost === true || process.env.BAO_EXTENSION_HOST === "1";
   const extensionLink: ExtensionLink | undefined = extensionOn
     ? await startExtensionLink({
@@ -336,7 +336,6 @@ export async function startApp(opts: {
         const origin = siteOrigin(body.origin || "");
         if (!sites.has(origin)) return json(res, { error: "That site is not saved." }, 404);
         refuseBoundLoginSite(origin, chromeUserData, undefined, settingsDirectory());
-        const signedInByHand = signIn?.origin === origin;
         await signIn?.close();
         signIn = undefined;
         const config = sites.get(origin);
@@ -344,7 +343,7 @@ export async function startApp(opts: {
         try {
           const probe = await probeOwnedProfile({ baoProfile, config, boundSites: lastingBoundSites(), sites });
           signedIn = probe.signedIn;
-          if (signedIn && (signedInByHand || probe.how === "selector" || probe.how === "text")) sites.clearDropped(origin);
+          if (signedIn && (probe.how === "selector" || probe.how === "text")) sites.clearDropped(origin);
         } catch {
           signedIn = false;
         }
@@ -396,14 +395,13 @@ export async function startApp(opts: {
         const config = rememberSite(sites, body, chromeUserData, settingsDirectory());
         await signIn?.close();
         const signInUrl = config.probeUrl || config.origin;
-        const window = await openOwnedSignIn({
+        signIn = await openOwnedSignIn({
           baoProfile,
           url: signInUrl,
           headless: process.env.BAO_SIGNIN_HEADLESS === "1",
           boundSites: lastingBoundSites(),
           sites,
         });
-        signIn = { origin: config.origin, close: () => window.close() };
         return json(res, { opened: true, url: signInUrl });
       }
       json(res, { error: "not found" }, 404);

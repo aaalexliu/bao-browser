@@ -74,11 +74,9 @@ test("Logins says which saved sites need a new import after Chrome 159 drops the
     await call("POST", "/api/login-sites/recheck", { origin: origin("second") });
     assert.deepEqual(await shown(), { first: "Needs a new import", second: "Live", guest: "Needs a new import", "no-cookies": "Live" });
 
-    await call("POST", "/api/login-sites/recheck", { origin: origin("guest") });
-    assert.equal((await shown()).guest, "Needs a new import", "a page that guests see too does not prove a sign-in");
     await call("POST", "/api/login-import/sign-in", { site: origin("guest"), consent: true });
     await call("POST", "/api/login-sites/recheck", { origin: origin("guest") });
-    assert.equal((await shown()).guest, "Live", "a Re-check after the owner signed in by hand clears the mark");
+    assert.equal((await shown()).guest, "Needs a new import", "a page that guests see too does not prove a sign-in, even after the sign-in window");
     await call("PUT", "/api/login-sites", { origin: origin("first"), probeUrl: `${origin("first")}/login`, signedInText: "Welcome back" });
     await call("POST", "/api/login-sites/recheck", { origin: origin("first") });
     assert.equal((await shown()).first, "Live", "a Re-check that finds the site's own signed-in text clears the mark");

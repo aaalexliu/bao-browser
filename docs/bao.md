@@ -68,7 +68,7 @@ Saved sites appear in Settings → Logins and on the Logins screen, opened with 
 
 On a Mac, Chrome 159 and later cannot read the `v10` cookies an older Chrome saved in a folder other than its default one, and deletes them. Bao's profile is such a folder, so the first time Bao opens it on Chrome 159, every site imported before then loses its sign-in, not only the site Bao opened. Bao does not decrypt the old cookies or turn that protection off.
 
-Each time Bao opens this profile it compares the saved sites that had cookies on disk with the cookies Chrome loaded. A site with none left shows **Needs a new import**. Importing it again reads the person's Chrome and saves cookies the new Chrome can read, which clears the mark. So does a Re-check that finds the site's signed-in selector or text, or that follows **Sign in once in Bao's window** for that site. Any other Re-check leaves the mark, because many sites show a guest the same page.
+Each time Bao opens this profile it compares the saved sites that had cookies on disk with the cookies Chrome loaded. A site with none left shows **Needs a new import**. Importing it again reads the person's Chrome and saves cookies the new Chrome can read, which clears the mark. So does a Re-check that finds the site's signed-in selector or text. Any other Re-check leaves the mark, because many sites show a guest the same page. So a person who signs in by hand in Bao's window sees the mark until they import the site or name a selector or text under Advanced.
 
 ## Sites that tie the session down
 
