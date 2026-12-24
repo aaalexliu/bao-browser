@@ -6,7 +6,7 @@ import test from "node:test";
 import { deflateSync, crc32 } from "node:zlib";
 import { startApp } from "../../src/app/server";
 import { presentAvatar } from "../../src/login-import/avatar";
-import { keepSessionCookies, OWNED_CHROME_ARGS } from "../../src/launch";
+import { keepSessionCookies, OWNED_CHROME_ARGS } from "../../src/chrome/launch";
 import { classifyBotCookie } from "../../src/cookies/bot";
 import { deriveAesKey, decryptCookieValue, encryptCookieValue, LINUX_ITERATIONS, LINUX_PEANUTS, MAC_ITERATIONS, plaintextForCookie } from "../../src/cookies/crypto";
 import { importChromeLogin, observePage, preferredProfile, previewChromeProfiles, PROBE_SETTLE_MS } from "../../src/login-import/import-login";

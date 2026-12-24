@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { launchOwnedChrome } from "../../src/launch";
+import { launchOwnedChrome } from "../../src/chrome/launch";
 import { getRun } from "../../src/mcp/catalog";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { Library, type StoredRun } from "../../src/v1/store";

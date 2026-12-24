@@ -9,8 +9,8 @@ import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp/end
 import { shareConnection } from "../../src/cdp-live/shared-connection";
 import { connectCdp, ServerFrameDecoder } from "../../src/cdp/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import * as profileCopy from "../../src/profiles/chrome-profile-copy";
-import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
+import * as chromePath from "../../src/chrome/chrome-path";
+import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
 import type { AxHit } from "../../src/proxy/os-macos";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
@@ -248,7 +248,7 @@ test("one Running Chrome session makes one browser connection to Chrome, whateve
     },
   };
   const realOpen = currentChrome.openCurrentChrome;
-  t.mock.method(profileCopy, "chromeProfilesRoot", () => f.userDataDir);
+  t.mock.method(chromePath, "chromeProfilesRoot", () => f.userDataDir);
   t.mock.method(currentChrome, "openCurrentChrome", (options: Parameters<typeof realOpen>[0]) => realOpen(options, {
     helper, findChrome: () => Promise.resolve([7]), executable: () => pinTestBrowser(),
     readPort: () => Promise.resolve(f.endpoint), listener: () => Promise.resolve(7),

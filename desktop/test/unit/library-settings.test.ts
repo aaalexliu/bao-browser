@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { Library } from "../../src/v1/store";
 import { scaledMs } from "../runtime";
 

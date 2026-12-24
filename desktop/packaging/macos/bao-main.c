@@ -36,7 +36,7 @@ static const char kNeedChromeTitle[] = "Bao needs Google Chrome";
 static const char kNeedChromeBody[] =
     "Bao runs every task in Google Chrome. Install Google Chrome, then open Bao again.\n\n"
     "https://www.google.com/chrome";
-/* The installed Chrome that desktop/src/launch.ts starts. A test builds with its own path. */
+/* The installed Chrome that desktop/src/chrome/launch.ts starts. A test builds with its own path. */
 #ifndef BAO_GOOGLE_CHROME
 #define BAO_GOOGLE_CHROME "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 #endif

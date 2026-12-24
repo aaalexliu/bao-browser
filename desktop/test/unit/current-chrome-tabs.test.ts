@@ -15,7 +15,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { HANDED_BACK, OWNER_IN_CONTROL } from "../../../shared/takeover-overlay";
 import * as bao from "../../src/profiles/bao-profile";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
-import { pinTestBrowser } from "../../src/launch";
+import { pinTestBrowser } from "../../src/chrome/launch";
 import { stepSentence } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";

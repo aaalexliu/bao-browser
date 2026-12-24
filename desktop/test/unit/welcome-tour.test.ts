@@ -5,7 +5,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import type { Page } from "playwright";
 import { startApp } from "../../src/app/server";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 

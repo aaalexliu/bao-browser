@@ -7,7 +7,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { startApp } from "../../src/app/server";
 import { MacOsHelper } from "../../src/proxy/os-macos";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { inTime, until } from "../support/wait";
 import { scaledMs } from "../runtime";
 

@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
-import { assertChromeReadable } from "../chrome-access";
+import { assertChromeReadable } from "../chrome/chrome-access";
 import { purgeBoundSites } from "../cookies/bound-sign-in";
-import { launchOwnedChrome, productHeadless } from "../launch";
+import { launchOwnedChrome, productHeadless } from "../chrome/launch";
 import { boundLoginSite } from "./import-login";
 import { assertDomain, auditLine, chooseProfile, chromeUserDataDir, importConfirmText, injectCookies, loadChromeSiteCookies, readChromeSafeStoragePassword, readProfileNames, safeImportError, type ChromeProfile, type ImportAudit } from "./site-login";
 

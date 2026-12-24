@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { baoAgentProfileDir } from "../../src/profiles/bao-profile";
-import { closeRetainedChrome, pidsForDataDir } from "../../src/launch";
+import { closeRetainedChrome, pidsForDataDir } from "../../src/chrome/launch";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { until } from "../support/wait";
 import { scaledMs } from "../runtime";

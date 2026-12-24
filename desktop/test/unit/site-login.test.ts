@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { startApp } from "../../src/app/server";
-import { ChromeFolderDenied } from "../../src/chrome-access";
+import { ChromeFolderDenied } from "../../src/chrome/chrome-access";
 import {
   auditLine,
   chooseProfile,

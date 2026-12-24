@@ -71,7 +71,7 @@ export interface ShellState {
     screenCapture?: boolean;
     capabilities?: { id: string; status: string; optional?: boolean }[];
   };
-  chromeAccess?: import("../../chrome-access").ChromeAccess & { app?: string; certSigned?: boolean };
+  chromeAccess?: import("../../chrome/chrome-access").ChromeAccess & { app?: string; certSigned?: boolean };
   runs?: RunSummary[];
   pendingImport?: ImportPending | null;
   update?: UpdateStatus;

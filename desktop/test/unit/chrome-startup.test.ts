@@ -7,7 +7,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { CdpSocket, connectCdp } from "../../src/cdp/socket";
-import { launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
+import { launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/chrome/launch";
 import { trapPort } from "../support/trap-port";
 import { scaledMs } from "../runtime";
 import { inTime, until } from "../support/wait";

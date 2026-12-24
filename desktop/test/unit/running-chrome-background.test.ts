@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import { pinTestBrowser } from "../../src/launch";
+import { pinTestBrowser } from "../../src/chrome/launch";
 import { ownerChrome, stripWhen } from "../support/owner-chrome";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";

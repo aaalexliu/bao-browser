@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { closeRetainedChrome, launchOwnedChrome, pidsForDataDir, pinTestBrowser } from "../../src/launch";
+import { closeRetainedChrome, launchOwnedChrome, pidsForDataDir, pinTestBrowser } from "../../src/chrome/launch";
 import { scaledMs } from "../runtime";
 import { holds, until } from "../support/wait";
 

@@ -4,10 +4,10 @@ import path from "node:path";
 import { userInfo } from "node:os";
 import { createServer } from "node:net";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
-import { parseDevToolsActivePort, readDevToolsActivePort } from "./cdp/endpoint";
-import { connectCdp, type CdpSocket } from "./cdp/socket";
+import { parseDevToolsActivePort, readDevToolsActivePort } from "../cdp/endpoint";
+import { connectCdp, type CdpSocket } from "../cdp/socket";
 import { assertNotDailyChrome } from "./profile";
-import { deleteCookieRows } from "./cookies/bound-sign-in";
+import { deleteCookieRows } from "../cookies/bound-sign-in";
 import { TEST_MEDIA_ARGS } from "./test-media-args.js";
 
 export const ACCOUNT_CHROME_MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

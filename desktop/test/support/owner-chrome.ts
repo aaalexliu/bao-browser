@@ -8,7 +8,7 @@ import { startApp } from "../../src/app/server";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
 import { extensionOrigin } from "../../src/extension/protocol";
-import { launchOwnedChromeEndpoint } from "../../src/launch";
+import { launchOwnedChromeEndpoint } from "../../src/chrome/launch";
 import { applyHermeticApp, scaledMs } from "../runtime";
 
 interface StripTab { id: number; index: number; active: boolean; groupId: number; title: string; url: string }

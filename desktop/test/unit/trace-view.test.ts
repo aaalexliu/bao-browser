@@ -8,7 +8,7 @@ import { runRecordIndex, stepRecordView } from "../../src/app/host/step-record-v
 import { axOutline, openPhase, requestDetail, shotAt, stepAt, traceShell, traceSnapshot, traceTabs, type TraceRun } from "../../src/app/browser/trace-view";
 import { writeStepRecord, type HarEntry, type StepNetworkRecord } from "../../src/recording/step-har";
 import { PAGE_STATE_SCHEMA, writePageState, type PageState } from "../../src/recording/step-page";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { scaledMs } from "../runtime";
 import { cleanup } from "../support/cleanup";
 import { ARCHIVE_PICTURE, sampleArchive } from "../support/mhtml";

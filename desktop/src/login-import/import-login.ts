@@ -1,8 +1,8 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
-import { launchOwnedChrome, productHeadless } from "../launch";
-import { assertNotDailyChrome } from "../profile";
+import { launchOwnedChrome, productHeadless } from "../chrome/launch";
+import { assertNotDailyChrome } from "../chrome/profile";
 import { imageMime, presentAvatar } from "./avatar";
 import { KEYCHAIN_PREVIEW, keyRingFromSources, keychainMessage, type KeySources } from "../cookies/keys";
 import { judgeSignedIn, type ProbeObservation } from "./probe";

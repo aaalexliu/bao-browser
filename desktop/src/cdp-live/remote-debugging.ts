@@ -1,7 +1,7 @@
 import { userInfo } from "node:os";
 import path from "node:path";
-import { chromeDenied } from "../chrome-access";
-import { processesNaming } from "../launch";
+import { chromeDenied } from "../chrome/chrome-access";
+import { processesNaming } from "../chrome/launch";
 import { closeInspectTab, logAx, openInspect, type ChromeAx, INSPECT_URL } from "./ax";
 import { REMOTE_CHECKBOX } from "./consent";
 import { listenPid, readDevToolsActivePort, type DevToolsEndpoint } from "../cdp/endpoint";

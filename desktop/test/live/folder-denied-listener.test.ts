@@ -5,7 +5,7 @@ import { chmod, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { chromeDataPath } from "../../src/chrome-access";
+import { chromeDataPath } from "../../src/chrome/chrome-access";
 import { holdDir } from "../../src/cdp-live/chrome-hold";
 import { listeningProfileDirectory } from "../../src/cdp-live/current-chrome";
 import { until } from "../support/wait";

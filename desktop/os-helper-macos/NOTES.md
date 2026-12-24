@@ -282,7 +282,7 @@ test. `examples/workflows/calculator.json` was not replayed on this v1 binary.
 
 The live drift test "shift, theme, font, order, slow network, and 2x scale"
 failed in 914ms with `Cannot inspect /proc to confirm the owned Chrome
-process.` `desktop/src/launch.ts` reads `/proc` after Chrome has started.
+process.` `desktop/src/chrome/launch.ts` reads `/proc` after Chrome has started.
 macOS has no `/proc`, so the check throws before any variant runs. The
 desktop server returned that string from the drive call. No `drift.json` was
 written. The throwaway Chrome stayed open (headless, a temp `bao-profile`

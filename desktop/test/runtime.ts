@@ -4,8 +4,8 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { pinTestBrowser } from "../src/launch";
-import { swapTestHome } from "../src/playwright-cache.js";
+import { pinTestBrowser } from "../src/chrome/launch.js";
+import { swapTestHome } from "../src/chrome/playwright-cache.js";
 import type { KeySources } from "../src/cookies/keys.js";
 
 const { testTimeScale, scaledMs } = createRequire(__filename)(path.resolve("desktop/test/time-scale.cjs")) as {

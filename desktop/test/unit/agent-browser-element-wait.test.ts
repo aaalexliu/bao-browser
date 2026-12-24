@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { baoAgentProfileDir } from "../../src/profiles/bao-profile";
-import { closeRetainedChrome } from "../../src/launch";
+import { closeRetainedChrome } from "../../src/chrome/launch";
 import { McpClient } from "../support/mcp-client";
 import { laneChildEnv, scaledMs } from "../runtime";
 

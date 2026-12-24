@@ -6,7 +6,7 @@ import test from "node:test";
 import { startApp } from "../../src/app/server";
 import type { PublicImportResult } from "../../src/login-import/types";
 import { MacOsHelper } from "../../src/proxy/os-macos";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 

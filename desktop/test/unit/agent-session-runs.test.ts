@@ -8,7 +8,7 @@ import { runAttention, runReceipt, runsList, runName, runViewer, type RunSummary
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
 import { inspectRunView } from "../../src/mcp/run-view";
 import { TOOLS } from "../../src/mcp/server";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { Library } from "../../src/v1/store";
 import { scaledMs } from "../runtime";
 

@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from "node:path";
 import test from "node:test";
 import type { Page } from "playwright";
-import { testChromium as chromium } from "../../src/test-browser.js";
+import { testChromium as chromium } from "../../src/chrome/test-browser.js";
 import { startApp } from "../../src/app/server";
-import { launchOwnedChrome, pinTestBrowser } from "../../src/launch";
+import { launchOwnedChrome, pinTestBrowser } from "../../src/chrome/launch.js";
 import { encryptCookieValue, LINUX_ITERATIONS, LINUX_PEANUTS, plaintextForCookie } from "../../src/cookies/crypto.js";
 import { indexedDbIdentifier } from "../../src/cookies/storage.js";
 import { testArtifacts } from "../artifacts";

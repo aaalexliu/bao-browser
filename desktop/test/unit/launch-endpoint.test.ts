@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { chromium } from "playwright";
 import * as sockets from "../../src/cdp/socket";
-import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
+import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/chrome/launch";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { laneChildEnv, scaledMs } from "../runtime";
 
@@ -24,7 +24,7 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
     env.HOME = root;
     env.BAO_HOME = path.join(root, "bao");
     const script = `
-      const { launchOwnedChromeEndpoint } = require(${JSON.stringify(path.resolve("desktop/dist/desktop/src/launch.js"))});
+      const { launchOwnedChromeEndpoint } = require(${JSON.stringify(path.resolve("desktop/dist/desktop/src/chrome/launch.js"))});
       (async () => {
         const chrome = await launchOwnedChromeEndpoint({ userDataDir: ${JSON.stringify(userDataDir)}, headless: true, detached: true });
         let closing;

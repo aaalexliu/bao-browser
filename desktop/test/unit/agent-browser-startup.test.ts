@@ -9,7 +9,7 @@ import { chromium } from "playwright";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp } from "../../src/cdp/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import * as launches from "../../src/launch";
+import * as launches from "../../src/chrome/launch";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { until } from "../support/wait";
 import { scaledMs } from "../runtime";

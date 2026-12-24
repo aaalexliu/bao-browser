@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { openBaoChromeForProxy } from "../../src/profiles/bao-profile";
 import { openCopiedChrome, openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
-import * as launches from "../../src/launch";
+import * as launches from "../../src/chrome/launch";
 import { scaledMs } from "../runtime";
 import { holds, until } from "../support/wait";
 

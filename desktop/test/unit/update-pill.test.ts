@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import { scaledMs } from "../runtime";
 
 test("the footer shows Update only for a checked release, a refusal shows as a note under it, and a click asks the server to install it", { timeout: scaledMs(60_000) }, async () => {

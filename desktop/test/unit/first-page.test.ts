@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
-import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
-import { testChromium } from "../../src/test-browser";
+import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
+import { testChromium } from "../../src/chrome/test-browser";
 import { firstPage } from "../support/first-page";
 import { scaledMs } from "../runtime";
 

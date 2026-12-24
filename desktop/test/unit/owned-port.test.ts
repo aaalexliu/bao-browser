@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { BrowserContext } from "playwright";
-import { launchOwnedChrome } from "../../src/launch";
+import { launchOwnedChrome } from "../../src/chrome/launch";
 import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 

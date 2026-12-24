@@ -632,7 +632,7 @@ not remote debugging.
 ### Questions that block a build
 
 1. **Whose session does desktop replay run in?** Decided for spike 1: an
-   **app-owned persistent profile**. `desktop/src/profile.ts` resolves
+   **app-owned persistent profile**. `desktop/src/chrome/profile.ts` resolves
    `BAO_PROFILE_DIR`, otherwise the platform app-data directory
    (`~/Library/Application Support/Bao/chrome-profile`, `%APPDATA%/Bao/chrome-profile`,
    `$XDG_DATA_HOME/bao/chrome-profile`). Logins stick across real runs. Launch

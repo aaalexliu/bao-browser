@@ -16,7 +16,7 @@ import { encodeStorageBytes, indexedDbIdentifier } from "../../src/cookies/stora
 import { copyChromeProfile } from "../../src/profiles/chrome-profile-copy";
 import { startApp } from "../../src/app/server";
 import { setCookiesOneAtATime } from "../../src/cookies/set-cookies";
-import * as launches from "../../src/launch";
+import * as launches from "../../src/chrome/launch";
 import { withCookieDb } from "../../src/cookies/read";
 import { boundSessions, chromeProfiles } from "../support/chrome-profiles";
 import { chromeExpiry, writeCookieDb, writeLocalState, writeSqliteLocalStorage } from "./login-import-fixture";

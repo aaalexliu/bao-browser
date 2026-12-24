@@ -7,7 +7,7 @@ import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { chromium, type BrowserContext } from "playwright";
-import { launchOwnedChrome } from "../../src/launch";
+import { launchOwnedChrome } from "../../src/chrome/launch";
 import { copyChromeProfile, listChromeProfiles, openCopiedChrome, openCopiedChromeForProxy } from "../../src/profiles/chrome-profile-copy";
 import { startApp } from "../../src/app/server";
 import { scaledMs } from "../runtime";
@@ -163,7 +163,7 @@ test("copy is private, fresh, selected-profile-only, and leaves source bytes unc
 
 test("copy leases record claimed, retained and releasing with one owner identity", async (t) => {
   const f = await fixture();
-  const launches = require("../../src/launch") as typeof import("../../src/launch");
+  const launches = require("../../src/chrome/launch") as typeof import("../../src/chrome/launch");
   let copy: Awaited<ReturnType<typeof copyChromeProfile>> | undefined;
   try {
     copy = await copyChromeProfile({ ...f, directory: "Default" });
@@ -198,7 +198,7 @@ test("copy leases record claimed, retained and releasing with one owner identity
 
 test("copy reclaim owns a releasing lease that the old handle cannot alter", async (t) => {
   const f = await fixture();
-  const launches = require("../../src/launch") as typeof import("../../src/launch");
+  const launches = require("../../src/chrome/launch") as typeof import("../../src/chrome/launch");
   const previous = await copyChromeProfile({ ...f, directory: "Default" });
   await previous.keepOpen();
   const leaseFile = path.join(previous.userDataDir, "lease.json");
@@ -234,7 +234,7 @@ test("copy reclaim owns a releasing lease that the old handle cannot alter", asy
 
 test("a failed copy reclaim restores a retained lease and the next copy removes it", async (t) => {
   const f = await fixture();
-  const launches = require("../../src/launch") as typeof import("../../src/launch");
+  const launches = require("../../src/chrome/launch") as typeof import("../../src/chrome/launch");
   let copy: Awaited<ReturnType<typeof copyChromeProfile>> | undefined;
   let privateRoot = "";
   try {
@@ -679,7 +679,7 @@ test("copied Chrome restores two tabs through delayed product startup while sour
     const running = source;
     await until("the source Chrome to mark its profile in use", async () => (await sourceProfile()).profile.exit_type === "Crashed", 15_000);
     await until("the source Chrome to restore both tabs", async () => (await values(running)).sort().join() === "alpha,beta", 15_000);
-    const launches = require("../../src/launch") as typeof import("../../src/launch");
+    const launches = require("../../src/chrome/launch") as typeof import("../../src/chrome/launch");
     const launch = launches.launchOwnedChrome;
     t.mock.method(launches, "launchOwnedChrome", (options: Parameters<typeof launch>[0]) =>
       launch({ ...options, headless: process.env.BAO_HEADED === "0" ? true : options.headless }));
@@ -728,7 +728,7 @@ test("copied Chrome restores two tabs through delayed product startup while sour
 
 test("keepOpen joins a copied-profile close instead of retaining a directory being removed", async (t) => {
   const f = await fixture();
-  const launches = require("../../src/launch") as typeof import("../../src/launch");
+  const launches = require("../../src/chrome/launch") as typeof import("../../src/chrome/launch");
   const launch = launches.launchOwnedChromeEndpoint;
   let userDataDir = "";
   let entered!: () => void;

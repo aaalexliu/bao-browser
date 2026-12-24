@@ -9,7 +9,7 @@ import test from "node:test";
 import { startApp } from "../../src/app/server";
 import { resolveHome, resolveLibraryIdentity } from "../../src/home";
 import { Library } from "../../src/v1/store";
-import { testChromium } from "../../src/test-browser.js";
+import { testChromium } from "../../src/chrome/test-browser.js";
 import { BAO_MCP, baoDriver } from "../helpers/driver";
 
 const cli = path.join(process.cwd(), "desktop/dist/desktop/src/app/cli.js");

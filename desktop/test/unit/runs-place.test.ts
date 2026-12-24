@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
 import { rail, runAttention, runsList, shellAttentionCount, shellList } from "../../src/app/browser/views";
-import { testChromium } from "../../src/test-browser";
+import { testChromium } from "../../src/chrome/test-browser";
 import type { inspectRunView } from "../../src/mcp/run-view";
 import { ROUTE_LABELS, type BrowserPick } from "../../src/profiles/browser-pick";
 import { scaledMs } from "../runtime";

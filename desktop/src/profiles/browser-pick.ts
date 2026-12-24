@@ -1,6 +1,6 @@
-import { ChromeFolderDenied } from "../chrome-access";
+import { ChromeFolderDenied } from "../chrome/chrome-access";
 import { listeningProfileDirectory } from "../cdp-live/current-chrome";
-import { resolveNormalChrome } from "../launch";
+import { resolveNormalChrome } from "../chrome/launch";
 import type { SignInImport } from "./bao-profile";
 import { BOUND_REASON, boundSite } from "../cookies/bound-sign-in";
 import { listChromeProfiles, type ChromeProfileChoice } from "./chrome-profile-copy";
