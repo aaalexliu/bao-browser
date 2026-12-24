@@ -10,14 +10,10 @@ wide-directory desktop/src/login-import/
 wide-directory desktop/test/
 wide-directory desktop/test/unit/
 long-file desktop/src/engines/agent-browser-proxy.ts
-time-in-test bao-browser-m0/desktop/test/live/agent-browser-proxy.test/mcp
-time-in-test bao-browser-m0/desktop/test/unit/agent-browser-native-commands.test/mcp
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-owner-wait.test/waitForAsk
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-proxy.test/waitFor
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-running-chrome-move.test/baoClosed
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-running-chrome-move.test/harness
-time-in-test bao-browser-m0/desktop/test/unit/agent-browser-session-end.test/client
-time-in-test bao-browser-m0/desktop/test/unit/agent-browser-session-end.test/until
 time-in-test bao-browser-m0/desktop/test/unit/cdp-progress-budget.test/fakeCdp
 time-in-test bao-browser-m0/desktop/test/unit/chrome-hold.test/holderAfterLastSession
 time-in-test bao-browser-m0/desktop/test/unit/chrome-hold.test/joinFromOtherProcess
@@ -27,11 +23,8 @@ time-in-test bao-browser-m0/desktop/test/unit/current-chrome.test/tabProfile
 time-in-test bao-browser-m0/desktop/test/unit/current-chrome.test/untilSessionEnds
 time-in-test bao-browser-m0/desktop/test/unit/desktop-runner.test/runStub
 time-in-test bao-browser-m0/desktop/test/unit/desktop-runner.test/until
-time-in-test bao-browser-m0/desktop/test/unit/home.test/mcpCall
 time-in-test bao-browser-m0/desktop/test/unit/installer-latest.test/run
 time-in-test bao-browser-m0/desktop/test/unit/launch-endpoint.test/delay
-time-in-test bao-browser-m0/desktop/test/unit/mcp-update.test/until
-time-in-test bao-browser-m0/desktop/test/unit/mcp.test/startMcp
 time-in-test bao-browser-m0/desktop/test/unit/startup-nav.test/delay
 time-in-test bao-browser-m0/desktop/test/unit/takeover-overlay.test/click
 time-in-test bao-browser-m0/desktop/test/unit/takeover-overlay.test/page
@@ -41,7 +34,6 @@ time-in-test desktop/test/live/login-import.test.ts
 time-in-test desktop/test/unit/agent-browser-owner-wait.test.ts
 time-in-test desktop/test/unit/agent-browser-proxy.test.ts
 time-in-test desktop/test/unit/agent-browser-running-chrome-move.test.ts
-time-in-test desktop/test/unit/agent-browser-session-end.test.ts
 time-in-test desktop/test/unit/agent-session-runs.test.ts
 time-in-test desktop/test/unit/app-permissions.test.ts
 time-in-test desktop/test/unit/bound-sign-in.test.ts
@@ -55,8 +47,6 @@ time-in-test desktop/test/unit/installed-bundle.test.ts
 time-in-test desktop/test/unit/launch-endpoint.test.ts
 time-in-test desktop/test/unit/login-import.test.ts
 time-in-test desktop/test/unit/mac-launch.test.ts
-time-in-test desktop/test/unit/mcp-update.test.ts
-time-in-test desktop/test/unit/mcp.test.ts
 time-in-test desktop/test/unit/notch-step-sentence.test.ts
 time-in-test desktop/test/unit/receipt-plan.test.ts
 time-in-test desktop/test/unit/run-status.test.ts

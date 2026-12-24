@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { frameRpc } from "../../src/mcp/frame";
 import { validateAgentBrowserCommand } from "../../src/engines/agent-browser-proxy";
 import { commandWords, parseBatch } from "../../src/engines/agent-browser-batch";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
+import { baoDriver } from "../helpers/driver";
 import { scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -17,38 +16,15 @@ const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 interface Result { content: { type: string; text: string }[]; isError: boolean; structuredContent?: unknown }
 
 function mcp(env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, [path.resolve(__dirname, "../../src/app/cli.js"), "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
-  let buffer = "";
-  let sequence = 0;
-  const pending = new Map<number, (result: Result) => void>();
-  let stderr = "";
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
-  child.stdout.on("data", (chunk: Buffer) => {
-    buffer += chunk.toString();
-    let newline: number;
-    while ((newline = buffer.indexOf("\n")) >= 0) {
-      const message = JSON.parse(buffer.slice(0, newline)) as { id: number; result: Result };
-      buffer = buffer.slice(newline + 1);
-      pending.get(message.id)?.(message.result);
-      pending.delete(message.id);
-    }
-  });
-  const request = (method: string, params = {}): Promise<Result> => new Promise((resolve, reject) => {
-    const id = ++sequence;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`MCP timed out: ${stderr}`)); }, 60_000);
-    pending.set(id, (result) => { clearTimeout(timer); resolve(result); });
-    child.stdin.write(frameRpc({ jsonrpc: "2.0", id, method, params }, "json"));
-  });
-  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  const driver = baoDriver<Result>(env);
   let run: string | undefined;
   return {
-    request,
+    ...driver,
     async call(command: string, args: string[] = [], extra: Record<string, unknown> = {}) {
-      const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...extra, ...(run ? { run_id: run } : {}) } });
+      const result = await driver.tool("agent_browser", { command, args, ...extra, ...(run ? { run_id: run } : {}) });
       run = result.content.map((block) => /^Run (\S+)(?: · \w+)?$/.exec(block.text)?.[1]).find(Boolean) ?? run;
       return result;
     },
-    async close() { child.stdin.end(); await exited; },
   };
 }
 

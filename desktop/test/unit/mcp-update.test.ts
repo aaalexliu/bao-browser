@@ -1,22 +1,24 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { MCP_UPDATED_EXIT } from "../../src/mcp/version";
 import { UI_EXTENSION, VIEWER_MIME, VIEWER_URI } from "../../src/mcp/viewer";
+import { baoDriver } from "../helpers/driver";
 import { scaledMs } from "../runtime";
+import { inTime, until } from "../support/wait";
 
 const dist = path.resolve(__dirname, "../../..");
 const nodeModules = path.resolve(dist, "../../node_modules");
 
-interface Message {
-  id?: number;
+interface Result {
+  capabilities?: { tools?: unknown };
+  tools?: { name: string; description?: string }[];
+  contents?: { uri?: string; text?: string }[];
+  content?: { text?: string }[];
+  isError?: boolean;
   method?: string;
-  result?: { tools?: { name: string; description?: string }[]; contents?: { uri?: string; text?: string }[]; content?: { text?: string }[]; isError?: boolean };
-  error?: { message?: string };
 }
 
 function install(resources: string, edit?: (server: string) => string): void {
@@ -32,66 +34,26 @@ function install(resources: string, edit?: (server: string) => string): void {
   writeFileSync(server, edited);
 }
 
-const until = async (what: string, ok: () => boolean, ms = 20_000): Promise<void> => {
-  const deadline = Date.now() + scaledMs(ms);
-  while (!ok()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-};
-
 function connect(resources: string, env: NodeJS.ProcessEnv) {
   return client([path.join(resources, "bao", "src", "app", "cli.js"), "mcp"], path.join(resources, "bao"), env);
 }
 
 function client(args: string[], cwd: string, env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
-  const messages: Message[] = [];
-  const io = { stderr: "" };
-  let buf = "";
-  child.stderr.on("data", (chunk: Buffer) => { io.stderr += chunk.toString("utf8"); });
-  child.stdout.on("data", (chunk: Buffer) => {
-    buf += chunk.toString("utf8");
-    for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (line) messages.push(JSON.parse(line) as Message);
-    }
-  });
-  const exited = once(child, "exit");
-  let nextId = 1;
-  const send = (method: string, params?: unknown): number => {
-    const id = nextId++;
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    return id;
+  const driver = baoDriver<Result>(env, undefined, { args, cwd });
+  const { messages, request } = driver;
+  return {
+    ...driver,
+    replies: (id: number) => messages.filter((msg) => msg.id === id && !msg.method),
+    getRun: async () => (await request("tools/list")).tools?.find((tool) => tool.name === "get_run")?.description,
+    start: () => driver.initialize({ protocolVersion: "2024-11-05", capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }, clientInfo: { name: "scripted", version: "0" } }),
+    async answers() {
+      const card = await request("resources/read", { uri: VIEWER_URI });
+      assert.match(card.contents?.[0]?.text ?? "", /<html/i, "resources/read returns the card");
+      const runs = await driver.tool("list_runs", {});
+      assert.equal(runs.isError, false, runs.content?.[0]?.text);
+    },
+    listChanged: () => messages.filter((msg) => msg.method === "notifications/tools/list_changed").length,
   };
-  const replies = (id: number): Message[] => messages.filter((msg) => msg.id === id && !msg.method);
-  const request = async (method: string, params?: unknown): Promise<Message> => {
-    const id = send(method, params);
-    await until(`a reply to ${method}; exit ${child.exitCode}; stderr: ${io.stderr}`, () => replies(id).length > 0);
-    return replies(id)[0]!;
-  };
-  const getRun = async (): Promise<string | undefined> =>
-    (await request("tools/list")).result?.tools?.find((tool) => tool.name === "get_run")?.description;
-  const start = async (): Promise<Message> => {
-    const init = await request("initialize", { protocolVersion: "2024-11-05", capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }, clientInfo: { name: "scripted", version: "0" } });
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
-    return init;
-  };
-  const answers = async (): Promise<void> => {
-    const card = await request("resources/read", { uri: VIEWER_URI });
-    assert.equal(card.error, undefined);
-    assert.match(card.result?.contents?.[0]?.text ?? "", /<html/i, "resources/read returns the card");
-    const runs = await request("tools/call", { name: "list_runs", arguments: {} });
-    assert.equal(runs.error, undefined);
-    assert.equal(runs.result?.isError, false, runs.result?.content?.[0]?.text);
-  };
-  const listChanged = (): number => messages.filter((msg) => msg.method === "notifications/tools/list_changed").length;
-  const close = async (): Promise<void> => {
-    if (child.exitCode === null && child.signalCode === null) child.stdin.end();
-    await exited;
-  };
-  return { child, io, send, replies, request, getRun, start, answers, listChanged, close };
 }
 
 test("a Bao update keeps the MCP stdio connection open and serves the new build on it", { timeout: scaledMs(90_000) }, async () => {
@@ -122,9 +84,10 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
     await host.answers();
 
     update();
-    await until("the old server to see the update", () => /Bao was updated/.test(host.io.stderr));
+    await until("both old servers to see the update", () => [host, deaf].every((agent) => /Bao was updated/.test(agent.stderr())));
     await host.answers();
     assert.equal(await host.getRun(), before);
+    assert.equal(await deaf.getRun(), before);
     assert.equal(host.listChanged(), 0);
 
     update((server) => server.replace("\"Read one run by run id, including", "\"Read one run by run id (newer build), including"));
@@ -144,12 +107,12 @@ test("a Bao update keeps the MCP stdio connection open and serves the new build 
 
     await until("list_changed on the connection that ignores it", () => deaf.listChanged() > 0);
     await deaf.answers();
-    await until("the ignored connection to close", () => deaf.child.exitCode !== null, 30_000);
+    await inTime("the ignored connection to close", deaf.exited, 30_000);
     assert.equal(deaf.child.exitCode, 0);
 
     await host.answers();
     assert.equal(host.child.exitCode, null, "the process the host started still runs");
-    assert.deepEqual((init.result as { capabilities?: { tools?: unknown } }).capabilities?.tools, { listChanged: true });
+    assert.deepEqual(init.capabilities?.tools, { listChanged: true });
   } finally {
     await Promise.all([host.close(), deaf.close()]);
     rmSync(root, { recursive: true, force: true });
@@ -176,6 +139,7 @@ function handle(msg) {
   if (msg.method === "tools/list") return send({ jsonrpc: "2.0", id: msg.id, result: { tools: JSON.parse(fs.readFileSync(dir + "/tools.json", "utf8")) } });
   if (msg.method !== "slow") return send({ jsonrpc: "2.0", id: msg.id, result: { method: msg.method } });
   pending++;
+  fs.writeFileSync(dir + "/slow", "");
   const wait = setInterval(() => {
     if (!fs.existsSync(dir + "/release")) return;
     clearInterval(wait);
@@ -191,12 +155,18 @@ setInterval(() => {
 }, 50);
 `;
 
+const RELIST_LIMIT_MS = 10_000;
+
 test("a host that reads the new tools while a request is still open keeps its connection", { timeout: scaledMs(60_000) }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "bao-mcp-relist-"));
   writeFileSync(path.join(dir, "server.js"), FAKE_SERVER);
   writeFileSync(path.join(dir, "tools.json"), JSON.stringify([{ name: "one" }]));
   const relay = path.resolve(__dirname, "../../src/mcp/relay.js");
-  const host = client(["-e", `require(${JSON.stringify(relay)}).mcpRelay([process.execPath, ${JSON.stringify(path.join(dir, "server.js"))}, ${JSON.stringify(dir)}])`], dir, process.env);
+  const host = client(["-e", `const startTimer = setTimeout;
+    let relistLimit;
+    globalThis.setTimeout = (run, ms, ...rest) => ms === ${RELIST_LIMIT_MS} ? void (relistLimit = run) : startTimer(run, ms, ...rest);
+    process.on("SIGUSR2", () => { relistLimit(); process.stderr.write("limit passed\\n"); });
+    require(${JSON.stringify(relay)}).mcpRelay([process.execPath, ${JSON.stringify(path.join(dir, "server.js"))}, ${JSON.stringify(dir)}])`], dir, process.env);
   try {
     await host.request("initialize", {});
     await host.request("tools/list");
@@ -204,13 +174,14 @@ test("a host that reads the new tools while a request is still open keeps its co
     writeFileSync(path.join(dir, "update"), "");
     await until("list_changed", () => host.listChanged() > 0);
     const slow = host.send("slow");
-    await new Promise((resolve) => setTimeout(resolve, scaledMs(11_000)));
-    assert.deepEqual((await host.request("tools/list")).result?.tools, [{ name: "two" }]);
+    await until("the slow request to open", () => existsSync(path.join(dir, "slow")));
+    host.child.kill("SIGUSR2");
+    await until("the relay's limit on reading the new tools to pass", () => host.stderr().includes("limit passed"));
+    assert.deepEqual((await host.request("tools/list")).tools, [{ name: "two" }]);
     writeFileSync(path.join(dir, "release"), "");
     await until("the open request to end", () => host.replies(slow).length > 0);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    assert.equal(host.child.exitCode, null, host.io.stderr);
-    assert.deepEqual((await host.request("tools/call", { name: "one" })).result, { method: "tools/call" });
+    assert.deepEqual(await host.request("tools/call", { name: "one" }), { method: "tools/call" });
+    assert.equal(host.child.exitCode, null, host.stderr());
   } finally {
     await host.close();
     rmSync(dir, { recursive: true, force: true });

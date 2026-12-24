@@ -11,6 +11,7 @@ import { McpClient } from "../support/mcp-client";
 import type { LibraryIdentity } from "../../src/home";
 import { frameRpc } from "../../src/mcp/frame";
 import { pinTestBrowser } from "../../src/launch";
+import { type McpMessage, baoDriver } from "../helpers/driver";
 import { TOOL_NAMES, TOOLS } from "../../src/mcp/server";
 import { createMcpVersionCheck, McpVersionError } from "../../src/mcp/version";
 import { UI_EXTENSION, VIEWER_MIME, VIEWER_URI } from "../../src/mcp/viewer";
@@ -18,6 +19,7 @@ import { VIEWER_TOOLS } from "../../src/mcp/viewer-tools";
 import type { BrowserToolCard } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";
 import { scaledMs } from "../runtime";
+import { until } from "../support/wait";
 
 interface HistoryPayload {
   library: LibraryIdentity;
@@ -88,31 +90,24 @@ function modelReads(result: { structuredContent?: unknown; content?: { text?: st
   return result.structuredContent ? JSON.stringify(result.structuredContent) : (result.content ?? []).map((block) => block.text ?? "").join("\n");
 }
 
-function frame(msg: unknown): Buffer {
-  return Buffer.from(frameRpc(msg, "json"));
-}
-
-interface Reply {
-  id?: number;
-  error?: { code: number; message: string };
-  result?: {
-    capabilities?: Record<string, unknown>;
-    resources?: { uri: string; mimeType: string }[];
-    contents?: { uri: string; mimeType: string; text: string; _meta?: unknown }[];
-    structuredContent?: unknown;
-    _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; name?: string }; live?: boolean; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
-    tools?: { name: string; description?: string; inputSchema?: unknown; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
-    instructions?: string;
-    serverInfo?: { name?: string };
-    content?: { text?: string }[];
-    isError?: boolean;
-  };
-}
+type Reply = McpMessage<{
+  capabilities?: Record<string, unknown>;
+  resources?: { uri: string; mimeType: string }[];
+  contents?: { uri: string; mimeType: string; text: string; _meta?: unknown }[];
+  structuredContent?: unknown;
+  _meta?: { baoToolCard?: BrowserToolCard; baoViewer?: { run?: { id: string; name?: string }; live?: boolean; runs?: { id: string }[] }; baoPictures?: { pictures: unknown[] }; baoThumbnails?: { runId: string; thumbnails: unknown[] } };
+  tools?: { name: string; description?: string; inputSchema?: unknown; outputSchema?: { required: string[]; properties: Record<string, unknown> }; _meta?: { ui?: { resourceUri?: string; visibility?: string[] } } }[];
+  instructions?: string;
+  serverInfo?: { name?: string };
+  content?: { text?: string }[];
+  isError?: boolean;
+}>;
 
 interface Mcp {
   home: string;
   child: ChildProcessWithoutNullStreams;
-  request(method: string, params?: unknown, timeoutMs?: number): Promise<Reply>;
+  notify(method: string): void;
+  request(method: string, params?: unknown): Promise<Reply>;
   tool(name: string, args?: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
 }
 
@@ -127,46 +122,22 @@ function startMcp(prefix: string, cmd = "mcp", setup?: (user: string, home: stri
   mkdirSync(path.join(sourceRoot, "Default"), { recursive: true });
   writeFileSync(path.join(sourceRoot, "Local State"), JSON.stringify({ profile: { info_cache: { Default: { name: "Fixture" } } } }));
   setup?.(user, home);
-  const child = spawn(process.execPath, bootstrap ? ["-e", bootstrap] : [cli, cmd], {
-    cwd: root,
-    env: { ...process.env, HOME: user, BAO_HOME: automatic ? undefined : home, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  const messages: Reply[] = [];
-  let buf = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    buf += chunk.toString("utf8");
-    let nl = buf.indexOf("\n");
-    while (nl >= 0) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (line.startsWith("{")) messages.push(JSON.parse(line) as Reply);
-      nl = buf.indexOf("\n");
-    }
-  });
-  let nextId = 1;
-  const request = async (method: string, params?: unknown, timeoutMs = 5000): Promise<Reply> => {
-    const id = nextId++;
-    child.stdin.write(frame({ jsonrpc: "2.0", id, method, params }));
-    const start = Date.now();
-    while (Date.now() - start < scaledMs(timeoutMs)) {
-      const hit = messages.find((msg) => msg.id === id);
-      if (hit) return hit;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error(`no reply ${id}`);
-  };
+  const { child, notify, reply: request } = baoDriver<NonNullable<Reply["result"]>>(
+    { ...process.env, HOME: user, BAO_HOME: automatic ? undefined : home, BAO_AGENT_BROWSER_PROFILE_ROOT: sourceRoot },
+    undefined,
+    { cwd: root, args: bootstrap ? ["-e", bootstrap] : [cli, cmd] },
+  );
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
     const reply = await request("tools/call", { name, arguments: args });
     return { text: reply.result?.content?.[0]?.text || "", isError: reply.result?.isError === true };
   };
   child.once("exit", () => rmSync(root, { recursive: true, force: true }));
-  return { home, child, request, tool };
+  return { home, child, notify, request, tool };
 }
 
 async function initialize(mcp: Mcp): Promise<Reply> {
   const reply = await mcp.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "scripted", version: "0" } });
-  mcp.child.stdin.write(frame({ jsonrpc: "2.0", method: "notifications/initialized" }));
+  mcp.notify("notifications/initialized");
   return reply;
 }
 
@@ -290,7 +261,7 @@ test("get_run attaches a bounded exact-run view for a capture larger than two Mi
   try {
     await mcp.request("initialize", { capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } } });
     new Library(mcp.home).saveRun({
-      id: "run-large-capture", kind: "capture", workflowId: "agent-browser", status: "recording", at: Date.now(),
+      id: "run-large-capture", kind: "capture", workflowId: "agent-browser", status: "recording", at: 1_700_000_000_000,
       steps: [{ id: "command-1", status: "passed", native: { command: "snapshot", results: [{ stdout: "large snapshot content ".repeat(150000), stderr: "", exitCode: 0 }] } }],
     });
     const reply = await mcp.request("tools/call", { name: "get_run", arguments: { run_id: "run-large-capture" } });
@@ -448,11 +419,16 @@ test("update polling preserves a long in-flight call and an idle browser session
   const root = mkdtempSync(path.join(tmpdir(), "bao-mcp-inflight-"));
   const entry = path.join(root, "server.js");
   const started = path.join(root, "started");
+  const finish = path.join(root, "finish");
+  const refusals = path.join(root, "refusals");
   writeFileSync(entry, "loaded");
   const bootstrap = `
     const versions = require(${JSON.stringify(path.resolve(__dirname, "../../src/mcp/version.js"))});
     const createCheck = versions.createMcpVersionCheck;
-    versions.createMcpVersionCheck = () => createCheck(${JSON.stringify(entry)});
+    versions.createMcpVersionCheck = () => {
+      const check = createCheck(${JSON.stringify(entry)});
+      return () => check().catch((error) => { require("node:fs").appendFileSync(${JSON.stringify(refusals)}, "."); throw error; });
+    };
     const proxy = require(${JSON.stringify(path.resolve(__dirname, "../../src/engines/agent-browser-proxy.js"))}).AgentBrowserProxy.prototype;
     const abort = new AbortController();
     const disconnect = proxy.disconnect;
@@ -466,9 +442,9 @@ test("update polling preserves a long in-flight call and an idle browser session
       }
       require("node:fs").writeFileSync(${JSON.stringify(started)}, "started");
       const aborted = await new Promise((resolve) => {
-        const timer = setTimeout(() => resolve(false), 6000);
+        const timer = setInterval(() => { if (require("node:fs").existsSync(${JSON.stringify(finish)})) { clearInterval(timer); resolve(false); } }, 20);
         abort.signal.addEventListener("abort", () => {
-          clearTimeout(timer);
+          clearInterval(timer);
           resolve(true);
         }, { once: true });
       });
@@ -478,20 +454,22 @@ test("update polling preserves a long in-flight call and an idle browser session
     };
     require(${JSON.stringify(path.resolve(__dirname, "../../src/mcp/server.js"))}).mcpMain();
   `;
+  const polls = () => existsSync(refusals) ? statSync(refusals).size : 0;
   const mcp = startMcp("bao-mcp-inflight-home-", "mcp", undefined, false, bootstrap);
   try {
     await initialize(mcp);
-    const reply = mcp.request("tools/call", { name: "agent_browser", arguments: { command: "open", args: ["https://example.test/"] } }, 12_000);
-    const deadline = Date.now() + scaledMs(5000);
-    while (!existsSync(started) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.ok(existsSync(started), "browser operation started");
+    const reply = mcp.request("tools/call", { name: "agent_browser", arguments: { command: "open", args: ["https://example.test/"] } });
+    await until("the browser operation to start", () => existsSync(started));
     writeFileSync(entry, "replacement installed");
+    await until("two polls to find the update during the call", () => polls() >= 2);
+    writeFileSync(finish, "");
     const result = await reply;
     assert.equal(result.error, undefined);
     assert.equal(result.result?.isError, false);
     assert.deepEqual(result.result?.content, [{ type: "text", text: "Went to https://example.test/." }, { type: "text", text: "finished" }]);
-    await new Promise((resolve) => setTimeout(resolve, 4500));
-    assert.equal(mcp.child.exitCode, null, "idle browser session prevents poll shutdown");
+    const idle = polls();
+    await until("two polls to leave the idle browser session alone", () => polls() >= idle + 2);
+    assert.equal(mcp.child.exitCode, null);
     const close = await mcp.tool("agent_browser", { command: "close", args: [] });
     assert.equal(close.isError, false);
     assert.equal(close.text, "Closed the Bao browser window.");
@@ -542,17 +520,17 @@ else process.stdout.write('native success');
   try {
     await initialize(mcp);
     await ui.request("initialize", { protocolVersion: "2024-11-05", capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [VIEWER_MIME] } } }, clientInfo: { name: "scripted", version: "0" } });
-    ui.child.stdin.write(frame({ jsonrpc: "2.0", method: "notifications/initialized" }));
-    const opened = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "open", args: [url], browser: "copy" } }, 60_000);
+    ui.notify("notifications/initialized");
+    const opened = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "open", args: [url], browser: "copy" } });
     const openText = (opened.result?.content ?? []).map((block) => block.text ?? "").join("\n");
     assert.equal(opened.result?.isError, false, openText);
     run = openText.match(/Run (run-\S+)/)?.[1] ?? "";
     assert.match(run, /^run-/);
-    const shot = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: run } }, 30_000);
+    const shot = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: run } });
     const shotText = (shot.result?.content ?? []).map((block) => block.text ?? "").join("\n");
     assert.equal(shot.result?.isError, false, shotText);
     assert.match(shotText, /CHAT_A_MARKER/);
-    const uiOpen = await ui.request("tools/call", { name: "start_task", arguments: { url, browser: "copy", task: "Read the marker" } }, 60_000);
+    const uiOpen = await ui.request("tools/call", { name: "start_task", arguments: { url, browser: "copy", task: "Read the marker" } });
     assert.equal(uiOpen.result?.isError, false);
     const runKey = uiOpen.result.content!.map((block) => block.text ?? "").find((text) => text.includes('"card"'));
     uiRun = (JSON.parse(runKey ?? "null") as { run_id?: string } | null)?.run_id ?? "";
@@ -575,12 +553,12 @@ else process.stdout.write('native success');
     assert.equal(uiBadText, "Choose browser=current (default), browser=bao, or browser=copy.");
     assert.equal(uiBad.result?.structuredContent, undefined);
     assert.equal(uiBad.result?.content?.length, 1);
-    const again = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: run } }, 30_000);
+    const again = await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: run } });
     const againText = (again.result?.content ?? []).map((block) => block.text ?? "").join("\n");
     assert.equal(again.result?.isError, false, againText);
     assert.match(againText, /CHAT_A_MARKER/);
     assert.match(againText, new RegExp(run));
-    const uiAgain = await ui.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: uiRun } }, 30_000);
+    const uiAgain = await ui.request("tools/call", { name: "agent_browser", arguments: { command: "snapshot", args: ["-s", "#marker"], run_id: uiRun } });
     assert.equal(uiAgain.result?.isError, false);
     assert.match(modelReads(uiAgain.result), /CHAT_A_MARKER/, "Claude Code in third-party Claude Desktop reads the snapshot text");
     assert.match(modelReads(uiAgain.result), new RegExp(uiRun));
@@ -590,8 +568,8 @@ else process.stdout.write('native success');
     if (nativeEnv === undefined) delete process.env.BAO_AGENT_BROWSER;
     else process.env.BAO_AGENT_BROWSER = nativeEnv;
     rmSync(native, { force: true });
-    if (run) await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "close", run_id: run } }, 20_000).catch(() => undefined);
-    if (uiRun) await ui.request("tools/call", { name: "agent_browser", arguments: { command: "close", run_id: uiRun } }, 20_000).catch(() => undefined);
+    if (run) await mcp.request("tools/call", { name: "agent_browser", arguments: { command: "close", run_id: run } }).catch(() => undefined);
+    if (uiRun) await ui.request("tools/call", { name: "agent_browser", arguments: { command: "close", run_id: uiRun } }).catch(() => undefined);
     for (const child of [mcp, ui]) {
       if (child.child.exitCode === null && child.child.signalCode === null) {
         const exited = once(child.child, "exit");
