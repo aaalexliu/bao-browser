@@ -27,7 +27,7 @@ import {
   withCookiesCopy,
   withoutBotManagerCookies,
 } from "../../src/login-import/site-login";
-import { deriveAesKey, MAC_ITERATIONS } from "../../src/login-import/crypto";
+import { deriveAesKey, MAC_ITERATIONS } from "../../src/cookies/crypto";
 
 const OTHER = "SHOULD-NOT-LEAK";
 const LOOKALIKE = "ALSO-SECRET";

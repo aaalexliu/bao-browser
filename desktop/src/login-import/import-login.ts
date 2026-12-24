@@ -4,7 +4,7 @@ import type { BrowserContext, Page } from "playwright";
 import { launchOwnedChrome, productHeadless } from "../launch";
 import { assertNotDailyChrome } from "../profile";
 import { imageMime, presentAvatar } from "./avatar";
-import { KEYCHAIN_PREVIEW, keyRingFromSources, keychainMessage, type KeySources } from "./keys";
+import { KEYCHAIN_PREVIEW, keyRingFromSources, keychainMessage, type KeySources } from "../cookies/keys";
 import { judgeSignedIn, type ProbeObservation } from "./probe";
 import { buildReport } from "./report";
 import {
@@ -16,11 +16,11 @@ import {
   withCookieDb,
   type DecryptedCookie,
   type ProfileInfo,
-} from "./read";
-import { boundInProfiles, boundSessionSites, ownerProfileDirs } from "../profiles/bound-sign-in";
-import { setCookiesOneAtATime, type CookieSetter } from "./set-cookies";
-import { siteHost, siteOrigin } from "./sites";
-import { clearIndexedDbLocks, copyIndexedDb, matchingIndexedDbOrigins, originsForSite, readLocalStorage, setLocalStorageItems, type StorageItem } from "./storage";
+} from "../cookies/read";
+import { boundInProfiles, boundSessionSites, ownerProfileDirs } from "../cookies/bound-sign-in";
+import { setCookiesOneAtATime, type CookieSetter } from "../cookies/set-cookies";
+import { siteHost, siteOrigin } from "../cookies/site-origin";
+import { clearIndexedDbLocks, copyIndexedDb, matchingIndexedDbOrigins, originsForSite, readLocalStorage, setLocalStorageItems, type StorageItem } from "../cookies/storage";
 import {
   ConsentRequired,
   headline,

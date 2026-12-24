@@ -14,7 +14,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { baoAgentProfileDir, openBaoChromeForProxy } from "../../src/profiles/bao-profile";
 import * as launches from "../../src/launch";
 import { TOOLS } from "../../src/mcp/server";
-import { readLocalStorage } from "../../src/login-import/storage";
+import { readLocalStorage } from "../../src/cookies/storage";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { browserToolResult } from "../../src/mcp/tool-card";

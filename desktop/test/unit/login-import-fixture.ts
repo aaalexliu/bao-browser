@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { zstdCompressSync } from "node:zlib";
-import { indexedDbIdentifier } from "../../src/login-import/storage";
+import { indexedDbIdentifier } from "../../src/cookies/storage";
 
 const EPOCH = 11644473600000000n;
 

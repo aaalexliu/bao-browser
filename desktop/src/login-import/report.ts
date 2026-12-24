@@ -1,5 +1,5 @@
-import { vendorPhrase } from "./bot";
-import { headline, type BotCookiePolicy, type PublicImportResult, type RejectedCookie } from "./types";
+import { vendorPhrase, type BotCookiePolicy } from "../cookies/bot";
+import { headline, type PublicImportResult, type RejectedCookie } from "./types";
 
 export function buildReport(input: {
   imported: number;

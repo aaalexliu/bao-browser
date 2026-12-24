@@ -1,4 +1,4 @@
-import { boundCookie } from "../profiles/bound-sign-in";
+import { boundCookie } from "./bound-sign-in";
 import type { DecryptedCookie } from "./read";
 
 export interface SetCookieCall {

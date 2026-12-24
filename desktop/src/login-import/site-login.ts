@@ -7,8 +7,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ChromeFolderDenied } from "../chrome-access";
 import { ChromeMissing } from "../launch";
-import { boundCookie } from "../profiles/bound-sign-in";
-import { decryptAes, deriveAesKey, MAC_ITERATIONS } from "./crypto";
+import { boundCookie } from "../cookies/bound-sign-in";
+import { decryptAes, deriveAesKey, MAC_ITERATIONS } from "../cookies/crypto";
 
 export interface ChromeProfile {
   directory: string;

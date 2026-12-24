@@ -563,7 +563,7 @@ test("an installed bundle serves the app and trace scripts and imports synthetic
     env: {
       PATH: process.env.PATH,
       BAO_CLASSIC: path.join(bao, "node_modules/classic-level"),
-      BAO_STORAGE: path.join(bao, "src/login-import/storage.js"),
+      BAO_STORAGE: path.join(bao, "src/cookies/storage.js"),
       BAO_PROFILE: profile,
     },
   });

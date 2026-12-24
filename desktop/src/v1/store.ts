@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { RUN_SCHEMA_ID } from "./schema";
 import { libraryRunFiles, readLibraryFile, type BoundedRead } from "./library-read";
-import type { ProfileWhy, RouteWhy } from "../profiles/browser-pick";
 
 export interface Settings {
   chromeProfile?: string;
@@ -140,7 +139,7 @@ const shape = (required: Record<string, Check>, optional: Record<string, Check> 
   && Object.entries(required).every(([key, check]) => check(value[key]))
   && Object.entries(optional).every(([key, check]) => value[key] === undefined || check(value[key]));
 
-const ROUTE_WHYS: Record<RouteWhy, true> = {
+const ROUTE_WHYS = {
   "the default": true,
   "named by the agent": true,
   "fallback after a sign-in wall": true,
@@ -149,7 +148,9 @@ const ROUTE_WHYS: Record<RouteWhy, true> = {
   "the workflow moves files, which running Chrome cannot do yet": true,
   "picked in the Bao app": true,
 };
-const PROFILE_WHYS: Record<ProfileWhy, true> = { "named by the agent": true, "the only profile": true, "picked in Bao Settings": true };
+const PROFILE_WHYS = { "named by the agent": true, "the only profile": true, "picked in Bao Settings": true };
+export type RouteWhy = keyof typeof ROUTE_WHYS;
+export type ProfileWhy = keyof typeof PROFILE_WHYS;
 const routeWhy = oneOf(...Object.keys(ROUTE_WHYS));
 const chosenProfile = shape({ directory: isString, name: isString, email: isString, root: isString, why: oneOf(...Object.keys(PROFILE_WHYS)) });
 const chromeRoute = { why: routeWhy, chrome: isString, userDataDir: isString };

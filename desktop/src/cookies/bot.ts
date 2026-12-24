@@ -1,3 +1,5 @@
+export type BotCookiePolicy = "skip" | "include";
+
 export interface BotMatch {
   vendor: string;
 }

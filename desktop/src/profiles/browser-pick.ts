@@ -2,20 +2,16 @@ import { ChromeFolderDenied } from "../chrome-access";
 import { listeningProfileDirectory } from "../cdp-live/current-chrome";
 import { resolveNormalChrome } from "../launch";
 import type { SignInImport } from "./bao-profile";
-import { BOUND_REASON, boundSite } from "./bound-sign-in";
+import { BOUND_REASON, boundSite } from "../cookies/bound-sign-in";
 import { listChromeProfiles, type ChromeProfileChoice } from "./chrome-profile-copy";
 import type { ProfileSiteListing } from "./profile-sites";
 import type { ProfileTabListing } from "./profile-tabs";
 import { ROUTE_LABELS } from "./route-labels";
+import type { ProfileWhy, RouteWhy } from "../v1/store";
 
 export { ROUTE_LABELS };
 
-export type ProfileWhy = "named by the agent" | "the only profile" | "picked in Bao Settings";
 const RUNNING_CHROME_FALLBACK = "fallback when running Chrome could not be used";
-const FILES_IN_BAO = "the workflow moves files, which running Chrome cannot do yet";
-const PICKED_IN_APP = "picked in the Bao app";
-export type RouteWhy = "the default" | "named by the agent" | "fallback after a sign-in wall" | typeof BOUND_REASON
-  | typeof RUNNING_CHROME_FALLBACK | typeof FILES_IN_BAO | typeof PICKED_IN_APP;
 
 export interface ChosenProfile extends ChromeProfileChoice {
   root: string;

@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { pinTestBrowser } from "../src/launch";
 import { swapTestHome } from "../src/playwright-cache.js";
-import type { KeySources } from "../src/login-import/keys";
+import type { KeySources } from "../src/cookies/keys.js";
 
 const { testTimeScale, scaledMs } = createRequire(__filename)(path.resolve("desktop/test/time-scale.cjs")) as {
   testTimeScale: (env?: NodeJS.ProcessEnv) => number;
