@@ -13,6 +13,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as launches from "../../src/launch";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
+import { inTime } from "../support/wait";
 
 function deepTmpdir(t: TestContext, value: string): void {
   const previous = process.env.TMPDIR;
@@ -37,15 +38,14 @@ async function started(child: ChildProcess, pattern: RegExp): Promise<string> {
   let output = "";
   let errors = "";
   child.stderr!.on("data", chunk => { errors += String(chunk); });
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`startup timed out: ${output}\n${errors}`)), 15_000);
-    child.once("error", error => { clearTimeout(timer); reject(error); });
-    child.once("exit", code => { clearTimeout(timer); reject(new Error(`startup exited ${code}: ${output}\n${errors}`)); });
+  return inTime(`${pattern} from the app`, new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", code => reject(new Error(`startup exited ${code}: ${output}\n${errors}`)));
     child.stdout!.on("data", chunk => {
       output += String(chunk);
-      if (pattern.test(output)) { clearTimeout(timer); resolve(output); }
+      if (pattern.test(output)) resolve(output);
     });
-  });
+  }), 15_000);
 }
 
 test("Unix socket length errors include the path and its byte length", () => {

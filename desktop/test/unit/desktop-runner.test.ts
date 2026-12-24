@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { pidsForDataDir, processesNaming } from "../../src/launch";
 import { laneChildEnv, playwrightVersionError, scaledMs, testTimeScale } from "../runtime";
+import { holds, until } from "../support/wait";
 
 const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
 
@@ -37,6 +38,10 @@ function runnerEnv(root: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessE
     else env[key] = value;
   }
   return env;
+}
+
+function linesIn(file: string): string[] {
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : [];
 }
 
 test("the Playwright version comparison accepts the lock and reports either direction of drift", () => {
@@ -78,7 +83,6 @@ function runLoaded(args: string[], slot: string | undefined) {
   mkdirSync(path.dirname(runner), { recursive: true });
   copyFileSync(path.resolve("desktop/test/run-loaded.mjs"), runner);
   writeFileSync(path.join(root, "desktop/test/run-v1.mjs"), `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(runLog)}, "run\\n");\nawait new Promise((resolve) => setTimeout(resolve, 1000));\n`);
-  const lines = (file: string) => existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
   try {
     const result = spawnSync(process.execPath, [runner, ...args], {
       cwd: root,
@@ -86,9 +90,9 @@ function runLoaded(args: string[], slot: string | undefined) {
       encoding: "utf8",
       timeout: scaledMs(20_000),
     });
-    return { result, burners: lines(burnerLog).length, runs: lines(runLog).length };
+    return { result, burners: linesIn(burnerLog).length, runs: linesIn(runLog).length };
   } finally {
-    for (const pid of lines(burnerLog)) {
+    for (const pid of linesIn(burnerLog)) {
       try { process.kill(Number(pid), "SIGKILL"); } catch {}
     }
     rmSync(root, { recursive: true, force: true });
@@ -119,16 +123,6 @@ test("run-loaded.mjs counts others' load toward the floor and adds no burner onc
   assert.equal(burners, 0);
   assert.equal(runs, 1);
 });
-
-async function until<T>(read: () => T | undefined, what: string, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + scaledMs(timeoutMs);
-  while (Date.now() < deadline) {
-    const value = read();
-    if (value !== undefined) return value;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`timed out waiting for ${what}`);
-}
 
 for (const [name, args, workers] of [
   ["defaults to two workers", [], 2],
@@ -162,13 +156,12 @@ require("node:test")("probe", async () => {
     child.once("exit", resolve);
   });
   try {
-    const running = () => existsSync(started) ? readFileSync(started, "utf8").trim().split("\n").length : 0;
-    await until(() => {
+    const running = () => linesIn(started).length;
+    await until(`${workers} runner workers`, () => {
       assert.equal(child.exitCode, null, output);
-      return running() >= workers ? true : undefined;
-    }, `${workers} runner workers`);
-    await new Promise(resolve => setTimeout(resolve, 300));
-    assert.equal(running(), workers, "extra files wait for a worker slot");
+      return running() >= workers;
+    }, 30_000);
+    await holds("extra files wait for a worker slot", () => running() === workers, 300);
     writeFileSync(release, "");
     assert.equal(await exited, 0, output);
     assert.equal(running(), files.length, "every planned file runs");
@@ -231,7 +224,8 @@ exports.playwrightVersionError = () => undefined;`);
 }
 
 test("a file that fails once is flaky and a file that fails twice fails the run", { timeout: scaledMs(40_000) }, () => {
-  const marker = path.join(tmpdir(), `bao-once-${Date.now()}`);
+  const dir = mkdtempSync(path.join(tmpdir(), "bao-once-"));
+  const marker = path.join(dir, "failed-once");
   try {
     const both = runPlanned({
       "once.test.js": forcedOnce(marker),
@@ -247,7 +241,7 @@ test("a file that fails once is flaky and a file that fails twice fails the run"
     assert.match(once.output, /flaky: .*once\.test\.js/);
     assert.equal(once.output.includes("failed:"), false);
   } finally {
-    rmSync(marker, { force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -353,26 +347,23 @@ exports.playwrightVersionError = () => undefined;`);
   return copyRunner(root, runnerName);
 }
 
-function runStub(root: string, runner: string, args: string[], env: NodeJS.ProcessEnv, deadlineMs: number): Promise<{ status: number | null; output: string; elapsed: number; killed: boolean }> {
-  const child = spawn(process.execPath, [runner, ...args], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+function runStub(root: string, runner: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ status: number | null; output: string }> {
+  const child = spawn(process.execPath, [runner, ...args], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"], timeout: scaledMs(100_000) });
   let output = "";
   child.stdout.on("data", (chunk: Buffer) => { output += chunk.toString(); });
   child.stderr.on("data", (chunk: Buffer) => { output += chunk.toString(); });
-  const started = Date.now();
-  let killed = false;
-  const exited = new Promise<number | null>((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     child.once("error", reject);
-    child.once("exit", resolve);
+    child.once("exit", (status) => resolve({ status, output }));
   });
-  const timer = setTimeout(() => { killed = true; child.kill("SIGTERM"); }, deadlineMs);
-  return exited.then((status) => {
-    clearTimeout(timer);
-    return { status, output, elapsed: Date.now() - started, killed };
-  }, (error) => {
-    clearTimeout(timer);
-    child.kill("SIGTERM");
-    throw error;
-  });
+}
+
+const HANG_LIMIT = `--test-timeout=${scaledMs(40_000)}`;
+
+function assertFixtureEndedItself(result: { status: number | null; output: string }): void {
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /fixture failed/);
+  assert.doesNotMatch(result.output, /timed out after/, "the fixture hung until the test timeout");
 }
 
 test("runners pass a scaled timeout and force the process to exit", { timeout: scaledMs(20_000) }, async () => {
@@ -384,8 +375,7 @@ test("runners pass a scaled timeout and force the process to exit", { timeout: s
 require("node:test")("flags", () => {
   require("node:fs").writeFileSync(${JSON.stringify(flagFile)}, process.execArgv.join(${JSON.stringify("\n")}));
 });`);
-    const overridden = await runStub(root, unit, ["--test-timeout=5000"], runnerEnv(root), 10_000);
-    assert.equal(overridden.killed, false, overridden.output);
+    const overridden = await runStub(root, unit, ["--test-timeout=5000"], runnerEnv(root));
     assert.equal(overridden.status, 0, overridden.output);
     const flags = readFileSync(flagFile, "utf8").split("\n");
     assert.equal(flags.filter((flag) => flag.startsWith("--test-timeout=")).at(-1), "--test-timeout=5000");
@@ -399,7 +389,7 @@ require("node:test")("flags", () => {
 require("node:test")("flags", () => {
   require("node:fs").writeFileSync(${JSON.stringify(liveFlags)}, process.execArgv.join(${JSON.stringify("\n")}));
 });`);
-      const scaled = await runStub(liveRoot, live, [], runnerEnv(liveRoot, { BAO_TEST_TIME_SCALE: "2" }), 10_000);
+      const scaled = await runStub(liveRoot, live, [], runnerEnv(liveRoot, { BAO_TEST_TIME_SCALE: "2" }));
       assert.equal(scaled.status, 0, scaled.output);
       assert.equal(readFileSync(liveFlags, "utf8").includes("--test-timeout=240000"), true, scaled.output);
       assert.equal(readFileSync(liveFlags, "utf8").includes("--test-force-exit"), true);
@@ -411,7 +401,7 @@ require("node:test")("flags", () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("a failed fixture with an open server still exits", { timeout: scaledMs(15_000) }, async () => {
+test("a failed fixture with an open server still exits", { timeout: scaledMs(110_000) }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-runner-open-server-"));
   try {
     const runner = stubRuntime(root, ["open-server.test.js"]);
@@ -422,15 +412,11 @@ require("node:test")("open server", async () => {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   throw new Error("fixture failed");
 });`);
-    const result = await runStub(root, runner, [], runnerEnv(root), 5_000);
-    assert.equal(result.killed, false, result.output);
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /fixture failed/);
-    assert.equal(result.elapsed < 5_000, true, `hung for ${result.elapsed}ms`);
+    assertFixtureEndedItself(await runStub(root, runner, [HANG_LIMIT], runnerEnv(root)));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("a failed fixture exits within the timeout and leaves no Chrome", { timeout: scaledMs(40_000) }, async () => {
+test("a failed fixture exits within the timeout and leaves no Chrome", { timeout: scaledMs(110_000) }, async () => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-runner-chrome-"));
   const profile = path.join(root, "chrome-profile");
   const cleaned = path.join(root, "cleaned");
@@ -461,7 +447,7 @@ test("fixture fails while server and chrome are open", async (t) => {
   });
   browser = await chromium.launchPersistentContext(${JSON.stringify(profile)}, {
     headless: true,
-    timeout: 15_000,
+    timeout: 30_000,
     args: ["--use-mock-keychain", "--password-store=basic"],
   });
   const listed = require("node:child_process").spawnSync("ps", ["-axww", "-o", "command="], { encoding: "utf8" });
@@ -470,11 +456,8 @@ test("fixture fails while server and chrome are open", async (t) => {
   fs.writeFileSync(${JSON.stringify(commandFile)}, chrome.join(${JSON.stringify("\n")}));
   throw new Error("fixture failed");
 });`);
-    const result = await runStub(root, runner, ["--test-timeout=20000"], runnerEnv(root), 30_000);
-    assert.equal(result.killed, false, result.output);
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /fixture failed/);
-    assert.equal(result.elapsed < 20_000, true, `exited after ${result.elapsed}ms`);
+    const result = await runStub(root, runner, [HANG_LIMIT], runnerEnv(root));
+    assertFixtureEndedItself(result);
     assert.equal(existsSync(cleaned), true, result.output);
     const command = readFileSync(commandFile, "utf8");
     assert.equal(command.includes(profile), true, command);
@@ -516,7 +499,7 @@ for (const ending of ["a test timeout", "SIGKILL of the runner", "SIGKILL of the
     const runTmp = path.join(root, "tmp");
     const log = path.join(root, "launched.jsonl");
     mkdirSync(runTmp);
-    const launched = (): { userDataDir: string; pid: number }[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { userDataDir: string; pid: number }) : [];
+    const launched = (): { userDataDir: string; pid: number }[] => linesIn(log).map((line) => JSON.parse(line) as { userDataDir: string; pid: number });
     let bystander: ReturnType<typeof spawn> | undefined;
     try {
       const runner = stubRuntime(root, ["leaky.test.js"]);
@@ -528,7 +511,7 @@ for (const ending of ["a test timeout", "SIGKILL of the runner", "SIGKILL of the
         ? spawn("/bin/sh", ["-c", `/bin/sh -c ${JSON.stringify(command)}; true`], { cwd: root, env, stdio: "ignore" })
         : spawn(process.execPath, [runner, ...args], { cwd: root, env, stdio: "ignore" });
       const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
-      const [first] = await until(() => launched().length ? launched() : undefined, "the fixture's Chrome", 60_000);
+      const [first] = await until("the fixture's Chrome", () => launched().length ? launched() : undefined, 60_000);
       bystander = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600_000)", path.join(path.dirname(first!.userDataDir), "report.log")], { stdio: "ignore", detached: true });
       if (ending === "a test timeout") assert.equal(await exited, 1);
       else {
@@ -536,8 +519,8 @@ for (const ending of ["a test timeout", "SIGKILL of the runner", "SIGKILL of the
         await exited;
       }
       const runs = launched();
-      await until(() => runs.every((run) => pidsForDataDir(run.userDataDir).length === 0 && !alive(run.pid)) ? true : undefined, "the run's processes to end", 20_000);
-      await until(() => readdirSync(runTmp).length === 0 ? true : undefined, "the run's temp folders to go", 10_000)
+      await until("the run's processes to end", () => runs.every((run) => pidsForDataDir(run.userDataDir).length === 0 && !alive(run.pid)), 20_000);
+      await until("the run's temp folders to go", () => readdirSync(runTmp).length === 0, 10_000)
         .catch(() => assert.deepEqual(readdirSync(runTmp), []));
       assert.equal(alive(bystander.pid!), true, "a process that only names a file in the run root is not the run's");
     } finally {

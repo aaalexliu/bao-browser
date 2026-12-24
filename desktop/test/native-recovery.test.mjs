@@ -90,7 +90,7 @@ test("reopen recovers a crashed window's server without killing other listeners"
 
     const first = run({ BAO_TEST_PAUSE: "1" });
     const started = () => first.out().includes("window\n") && /server \d+/.test(first.out());
-    while (!started() && first.child.exitCode === null) await Promise.race([once(first.child.stdout, "data"), first.done]);
+    while (!started() && first.child.exitCode === null && first.child.signalCode === null) await Promise.race([once(first.child.stdout, "data"), first.done]);
     assert.match(first.out(), /window\n/, first.err());
     orphan = Number(first.out().match(/server (\d+)/)?.[1]);
     assert.ok(orphan > 0);

@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { productWindowTitle } from "../../src/app/browser/views";
 import { scaledMs } from "../runtime";
+import { holds, until } from "../support/wait";
 
 function macCompileSkip(): string | false {
   const cc = spawnSync("cc", ["--version"], { encoding: "utf8" });
@@ -196,27 +197,23 @@ test("a second permission window open brings the first one forward instead of op
     child.stdout?.on("data", (chunk: Buffer) => { text += chunk.toString(); });
     return { child, output: () => text };
   };
-  const exited = (child: ChildProcess, ms: number): Promise<number | null | "running"> => new Promise((resolve) => {
-    if (child.exitCode !== null) return resolve(child.exitCode);
-    const timer = setTimeout(() => resolve("running"), ms);
-    child.once("exit", (code) => { clearTimeout(timer); resolve(code); });
-  });
+  const ended = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;
   const first = start();
-  const early = await exited(first.child, scaledMs(1_500));
-  if (early !== "running") {
+  await until("the first window to open or give up", () => existsSync(lock) || ended(first.child));
+  if (ended(first.child)) {
     assert.match(first.output(), /No screen here/);
     t.skip("no window server");
     return;
   }
-  assert.ok(existsSync(lock), "the first window holds its lock file");
   const second = start();
-  assert.equal(await exited(second.child, scaledMs(10_000)), 0);
+  await until("the second window to give way", () => ended(second.child), 10_000);
+  assert.equal(second.child.exitCode, 0);
   assert.equal(second.output(), "Bao's permission window is already open, so Bao brought it to the front.\n");
   assert.equal(first.child.exitCode, null, "the first window stays open");
   first.child.kill("SIGKILL");
-  await exited(first.child, scaledMs(5_000));
+  await until("the first window to go", () => ended(first.child), 5_000);
   const third = start();
-  assert.equal(await exited(third.child, scaledMs(1_500)), "running", "the lock went with the first window, so a new one opens");
+  await holds("the lock went with the first window, so a new one opens", () => !ended(third.child), 1_500);
   assert.equal(third.output(), "");
 });
 

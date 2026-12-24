@@ -6,6 +6,7 @@ import { chmodSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { scaledMs } from "../runtime";
+import { inTime } from "../support/wait";
 const localRequire = createRequire(__filename);
 const { acceptHelper, parseCodesign, helperCertHash, signingPlan, PINNED_CERT_HASH } = localRequire(path.join(process.cwd(), "desktop/packaging/helper-identity.js")) as {
   acceptHelper: (report: {
@@ -589,21 +590,15 @@ test("an installed bundle serves the app and trace scripts and imports synthetic
   let logs = "";
   server.stdout?.on("data", (chunk) => { logs += chunk.toString(); });
   server.stderr?.on("data", (chunk) => { logs += chunk.toString(); });
-  const port = await new Promise<number>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(logs || "server did not listen")), 30_000);
+  const port = await inTime("the installed server to listen", new Promise<number>((resolve, reject) => {
     const watch = () => {
       const match = logs.match(/bao (\d+) home /);
-      if (!match?.[1]) return;
-      clearTimeout(timer);
-      resolve(Number(match[1]));
+      if (match?.[1]) resolve(Number(match[1]));
     };
     server.stdout?.on("data", watch);
-    server.on("exit", () => {
-      clearTimeout(timer);
-      reject(new Error(logs || "server exited"));
-    });
+    server.on("exit", () => reject(new Error(logs || "server exited")));
     watch();
-  });
+  }), 30_000);
   try {
     const js = await fetch(`http://127.0.0.1:${port}/app.js`).then((res) => res.text());
     assert.match(js, /id="chrome-profile-settings"/);

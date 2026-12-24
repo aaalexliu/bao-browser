@@ -9,6 +9,7 @@ import { chromeProfilesRoot } from "../../src/profiles/chrome-profile-copy";
 import { ACCOUNT_CHROME_MAC, LINUX_CHROME, formatShutdown, ownedChromeLaunchArgs, ownedHeadless, resolveNormalChrome } from "../../src/launch";
 import { assertNotDailyChrome } from "../../src/profile";
 import { classifyStatus, compiledTestPlan, cookieKeys, laneChildEnv, liveSkip, MAC_MOCK_KEYCHAIN_PASSWORD, ownApiOutage, scaledMs } from "../runtime";
+import { until } from "../support/wait";
 
 function fakeChromium(): string {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "bao-lane-pin-")), "Google Chrome for Testing");
@@ -226,7 +227,7 @@ test("an artifact leaf cannot leave its run directory", () => {
   assert.equal(testArtifacts("files-dates-public", env), path.join(root, "files-dates-public"));
 });
 
-test("inherited BAO names and CI do not reach the launched Chrome", { timeout: scaledMs(20_000) }, () => {
+test("inherited BAO names and CI do not reach the launched Chrome", { timeout: scaledMs(20_000) }, async () => {
   const canaries: Record<string, string> = {
     BAO_INVITE_SECRET: "canary-invite-secret",
     BAO_PUBLIC: "canary-public",
@@ -282,19 +283,10 @@ test("inherited BAO names and CI do not reach the launched Chrome", { timeout: s
   const pid = child.pid;
   try {
     if (!pid) throw new Error("Chrome pid was missing");
-    let raw = "";
-    const started = Date.now();
-    let last = "missing";
-    while (Date.now() - started < scaledMs(2000)) {
-      try {
-        raw = readFileSync(`/proc/${pid}/environ`).toString("utf8");
-        if (raw) break;
-        last = "empty";
-      } catch (err) {
-        last = err instanceof Error ? err.message : String(err);
-      }
-    }
-    if (!raw) throw new Error(`Chrome environ was not readable: ${last}`);
+    const raw = await until("Chrome's environ", () => {
+      try { return readFileSync(`/proc/${pid}/environ`, "utf8"); }
+      catch { return ""; }
+    }, 2000);
     const got = raw.split("\0").filter(Boolean).map((row) => row.slice(0, row.indexOf("="))).filter((key) => /^bao/i.test(key)).sort();
     assert.deepEqual(got, [
       "BAO_AGENT_BROWSER_PROFILE_ROOT",
