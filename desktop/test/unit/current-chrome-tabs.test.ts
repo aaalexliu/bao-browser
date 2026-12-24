@@ -1037,6 +1037,100 @@ for (const taken of ["before", "during"] as const) {
   });
 }
 
+async function heldTask(t: TestContext) {
+  const { hold, admitted } = await fakeHold(t);
+  const f = await fixture(t, { admitted });
+  await replyOf(f.proxy.execute("open", [MAPS], { browser: "current" }));
+  let polls = 0;
+  f.daemon.chromeCall = (method) => { if (method === "Target.getTargets") polls += 1; };
+  const run = async (command: string, args: string[] = []) => (await replyOf(f.proxy.execute(command, args, { runId: f.proxy.activeRunId }))).results[0]!.stdout;
+  const outcome = (stdout: string) => (JSON.parse(stdout) as { outcome: string }).outcome;
+  const startWait = () => {
+    let ended = false;
+    const done = run("wait_for_owner", ["60000"]).finally(() => { ended = true; });
+    return {
+      outcome: async () => outcome(await inTime("the wait after Done", done, 5000)),
+      endsWithin: async (looks: number) => {
+        const from = polls;
+        await until("the wait to end or look at the tab again", () => ended || polls >= from + looks);
+        return ended;
+      },
+    };
+  };
+  return { f, hold, run, startWait };
+}
+
+const says = (stdout: string) => assert.ok(stdout.includes(OWNER_IN_CONTROL), `the agent hears that the owner has the tab: ${stdout}`);
+
+for (const [heard, hear] of [
+  ["a snapshot said", async (run) => says(await run("snapshot", ["-i"]))],
+  ["a snapshot said, and a read since then did not say,", async (run) => { says(await run("snapshot", ["-i"])); await run("get", ["title"]); }],
+  ["a wait that timed out said", async (run) => says(await run("wait_for_owner", ["300"]))],
+] as [string, (run: Awaited<ReturnType<typeof heldTask>>["run"]) => Promise<void>][]) {
+  test(`after ${heard} that the owner has the tab, a wait_for_owner called after Done ends at once`, async (t) => {
+    const { hold, run, startWait } = await heldTask(t);
+    await hold.take();
+    await hear(run);
+    await hold.done();
+    assert.equal(await startWait().outcome(), "recording");
+  });
+}
+
+for (const [known, before] of [
+  ["no result said the owner took the tab", async ({ hold }) => { await hold.take(); await hold.done(); }],
+  ["a snapshot showed the tab came back", async ({ hold, run }) => {
+    await hold.take();
+    says(await run("snapshot", ["-i"]));
+    await hold.done();
+    assert.equal((await run("snapshot", ["-i"])).includes(OWNER_IN_CONTROL), false);
+  }],
+  ["a click was handed back", async ({ hold, run }) => {
+    await hold.take();
+    says(await run("snapshot", ["-i"]));
+    const click = run("click", ["@e1"]);
+    await until("the click to wait for the owner", () => hold.ops.some((entry) => entry.op === "wait"));
+    await hold.done();
+    assert.equal(await click, `${HANDED_BACK}\n`);
+  }],
+  ["a click ran after Done", async ({ f, hold, run }) => {
+    await hold.take();
+    says(await run("snapshot", ["-i"]));
+    await hold.done();
+    await run("click", ["@e1"]);
+    assert.equal(f.daemon.commands.some((entry) => entry.command === "click"), true);
+  }],
+  ["an earlier wait ended on Done", async ({ hold, run, startWait }) => {
+    await hold.take();
+    says(await run("snapshot", ["-i"]));
+    await hold.done();
+    assert.equal(await startWait().outcome(), "recording");
+  }],
+] as [string, (task: Awaited<ReturnType<typeof heldTask>>) => Promise<void>][]) {
+  test(`a wait_for_owner still waits when ${known}`, async (t) => {
+    const task = await heldTask(t);
+    await before(task);
+    const waiting = task.startWait();
+    assert.equal(await waiting.endsWithin(6), false, "the wait goes on after an old Done");
+    await task.hold.take();
+    await task.hold.done();
+    assert.equal(await waiting.outcome(), "recording");
+  });
+}
+
+test("a wait_for_owner goes on while the owner opens other pages in the tab he holds, and ends on Done", async (t) => {
+  const { f, hold, startWait } = await heldTask(t);
+  await hold.take();
+  const waiting = startWait();
+  assert.equal(await waiting.endsWithin(3), false);
+  const tab = f.targets.find((target) => target.targetId === "task")!;
+  for (const [url, title] of [["https://example.com/orders", "Orders"], ["https://example.com/orders/4471", "Order 4471"]] as const) {
+    Object.assign(tab, { url, title });
+    assert.equal(await waiting.endsWithin(6), false, `the wait goes on while the owner reads ${title}`);
+  }
+  await hold.done();
+  assert.equal(await waiting.outcome(), "recording");
+});
+
 test("the notch names the element from the latest snapshot when snapshots with different args alternate", async (t) => {
   const { hold, admitted } = await fakeHold(t);
   const f = await fixture(t, { admitted });

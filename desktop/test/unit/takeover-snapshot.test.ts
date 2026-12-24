@@ -4,14 +4,16 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { OWNER_IN_CONTROL } from "../../../shared/takeover-overlay";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
 import { baoAgentProfileDir } from "../../src/profiles/bao-profile";
 import { closeRetainedChrome } from "../../src/chrome/launch";
+import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { Library } from "../../src/v1/store";
 import { McpClient } from "../support/mcp-client";
-import { inTime, until } from "../support/wait";
+import { holds, inTime, until } from "../support/wait";
 import { laneChildEnv, scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -32,7 +34,7 @@ async function press(cdp: CdpSocket, sessionId: string, point: { x: number; y: n
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 }, sessionId);
 }
 
-test("after the owner takes the tab and clicks Done, the agent's snapshot still leaves out Bao's overlay", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
+async function orderPage(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), "bao-takeover-snapshot-"));
   const source = path.join(root, "source");
   const home = path.join(root, "library");
@@ -49,6 +51,14 @@ test("after the owner takes the tab and clicks Done, the agent's snapshot still 
   const client = McpClient.start(env);
   let owner: CdpSocket | undefined;
   let run: string | undefined;
+  t.after(async () => {
+    owner?.close();
+    await client.close();
+    await closeRetainedChrome(baoAgentProfileDir(home));
+    server.close();
+    await rm(root, { recursive: true, force: true });
+    t.diagnostic(`bao mcp stderr: ${client.stderr.join("").slice(-2000)}`);
+  });
   const command = async (name: string, args: string[] = []) => {
     const result = await client.call("agent_browser", { command: name, args, ...(name === "open" ? { browser: "bao", task: "Confirm the order" } : {}), ...(run ? { run_id: run } : {}) });
     const named = result.structuredContent?.run_id;
@@ -56,38 +66,66 @@ test("after the owner takes the tab and clicks Done, the agent's snapshot still 
     assert.equal(result.isError, false, result.text);
     return result;
   };
-  const overlayLines = (text: string) => text.split("\n").filter((line) => /Disconnect|StaticText "Bao"|You're in control/.test(line));
-  try {
-    await client.handshake();
-    await command("open", [site]);
-    assert.deepEqual(overlayLines((await command("snapshot")).text), [], "the overlay is out of the first snapshot");
-
+  await client.handshake();
+  await command("open", [site]);
+  const ownerTab = async () => {
     const endpoint = await readDevToolsActivePort(path.join(baoAgentProfileDir(home), "DevToolsActivePort"));
-    owner = await connectCdp(endpoint.port, endpoint.browserPath);
-    const { targetInfos } = await owner.send<{ targetInfos: { targetId: string; type: string; url: string }[] }>("Target.getTargets");
+    const cdp = owner = await connectCdp(endpoint.port, endpoint.browserPath);
+    const { targetInfos } = await cdp.send<{ targetInfos: { targetId: string; type: string; url: string }[] }>("Target.getTargets");
     const tab = targetInfos.find((target) => target.type === "page" && target.url === site);
     assert.ok(tab, "the agent's tab shows the order page");
-    const { sessionId } = await owner.send<{ sessionId: string }>("Target.attachToTarget", { targetId: tab.targetId, flatten: true });
-    await owner.send("DOM.enable", {}, sessionId);
+    const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId: tab.targetId, flatten: true });
+    await cdp.send("DOM.enable", {}, sessionId);
+    return {
+      take: () => press(cdp, sessionId, { x: 400, y: 400 }),
+      goTo: (page: string) => cdp.send("Page.navigate", { url: `${site}${page}` }, sessionId),
+      done: async () => press(cdp, sessionId, await overlayButton(cdp, sessionId, "done")),
+    };
+  };
+  const saved = () => new Library(home).readRun(run!);
+  return { command, ownerTab, saved };
+}
 
-    await press(owner, sessionId, { x: 400, y: 400 });
-    const done = await overlayButton(owner, sessionId, "done");
-    const waited = command("wait_for_owner", ["20000"]);
-    await until("the run to wait for the owner", () => new Library(home).readRun(run!).status === "needs_human");
-    await press(owner, sessionId, done);
-    const handedBack = await inTime("the wait after Done", waited, 5000);
-    assert.equal(handedBack.structuredContent?.outcome, "recording", handedBack.text);
+test("after the owner takes the tab and clicks Done, the agent's snapshot still leaves out Bao's overlay", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
+  const { command, ownerTab, saved } = await orderPage(t);
+  const overlayLines = (text: string) => text.split("\n").filter((line) => /Disconnect|StaticText "Bao"|You're in control/.test(line));
+  assert.deepEqual(overlayLines((await command("snapshot")).text), [], "the overlay is out of the first snapshot");
 
-    const after = await command("snapshot");
-    assert.match(after.text, /Confirm order/);
-    assert.deepEqual(overlayLines(after.text), [], "the overlay stays out of the snapshot after Done");
-    await command("close");
-  } finally {
-    owner?.close();
-    await client.close();
-    await closeRetainedChrome(baoAgentProfileDir(home));
-    server.close();
-    await rm(root, { recursive: true, force: true });
-    t.diagnostic(`bao mcp stderr: ${client.stderr.join("").slice(-2000)}`);
-  }
+  const owner = await ownerTab();
+  await owner.take();
+  const waited = command("wait_for_owner", ["20000"]);
+  await until("the run to wait for the owner", () => saved().status === "needs_human");
+  await owner.done();
+  const handedBack = await inTime("the wait after Done", waited, 5000);
+  assert.equal(handedBack.structuredContent?.outcome, "recording", handedBack.text);
+
+  const after = await command("snapshot");
+  assert.match(after.text, /Confirm order/);
+  assert.deepEqual(overlayLines(after.text), [], "the overlay stays out of the snapshot after Done");
+  await command("close");
+});
+
+test("a wait_for_owner in real Chrome outlasts the page the owner opens, and ends at once for a Done before it", { skip: !binary, timeout: scaledMs(90_000) }, async (t) => {
+  const { command, ownerTab, saved } = await orderPage(t);
+  const owner = await ownerTab();
+  const handoffs = () => (saved().steps as RecordedAgentBrowserCommand[]).filter((step) => step.native.command === "handoff").length;
+
+  await owner.take();
+  let ended = false;
+  const waited = command("wait_for_owner", ["60000"]).finally(() => { ended = true; });
+  await until("the run to wait for the owner", () => saved().status === "needs_human");
+  await owner.goTo("orders");
+  await holds("the wait goes on while the owner has the tab", () => !ended, 2500);
+  await owner.done();
+  const handedBack = await inTime("the wait after Done", waited, 5000);
+  assert.equal(handedBack.structuredContent?.outcome, "recording", handedBack.text);
+  await until("the run to note the first hand-back", () => handoffs() === 1);
+
+  await owner.take();
+  await until("a snapshot to say the owner has the tab", async () => (await command("snapshot")).text.includes(OWNER_IN_CONTROL));
+  await owner.done();
+  await until("the run to note the second hand-back", () => handoffs() === 2);
+  const late = await inTime("the wait called after Done", command("wait_for_owner", ["60000"]), 5000);
+  assert.equal(late.structuredContent?.outcome, "recording", late.text);
+  await command("close");
 });
