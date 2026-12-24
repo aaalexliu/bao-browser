@@ -28,6 +28,7 @@ import {
   withoutBotManagerCookies,
 } from "../../src/login-import/site-login";
 import { deriveAesKey, MAC_ITERATIONS } from "../../src/cookies/crypto";
+import { until } from "../support/wait";
 
 const OTHER = "SHOULD-NOT-LEAK";
 const LOOKALIKE = "ALSO-SECRET";
@@ -262,15 +263,12 @@ test("after confirm, several Chrome profiles are listed and cookies stay unread"
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: opened.id, accept: true }),
     });
-    let phase = "";
-    let packed = "";
-    for (let i = 0; i < 20 && phase !== "pick" && phase !== "error" && phase !== "done"; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-      const pending = (await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { pendingImport: unknown }).pendingImport;
-      packed = JSON.stringify(pending);
-      phase = (pending as { phase?: string }).phase || "";
-    }
-    assert.equal(phase, "pick");
+    const pending = await until("the import to list profiles or end", async () => {
+      const { pendingImport } = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json() as { pendingImport: { phase?: string } };
+      return ["pick", "error", "done"].includes(pendingImport.phase ?? "") ? pendingImport : undefined;
+    });
+    const packed = JSON.stringify(pending);
+    assert.equal(pending.phase, "pick");
     assert.equal(packed.includes("secret@example.test"), false);
     assert.equal(packed.includes("Personal"), true);
     assert.equal(packed.includes("Work"), true);

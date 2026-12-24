@@ -15,6 +15,8 @@ import { AdmittedTakeover } from "../../src/cdp-live/takeover-hold";
 import { pageMap } from "../../src/app/host/step-record-view";
 import { readPage } from "../../src/engines/page/reads";
 import { launchOwnedChromeEndpoint } from "../../src/chrome/launch";
+import { OVERLAY_HOST_ATTRIBUTE } from "../../../shared/takeover-overlay";
+import { holds, inTime, until } from "../support/wait";
 
 const exec = promisify(execFile);
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -77,19 +79,16 @@ async function page(): Promise<{ dir: string; cdp: CdpSocket; targetId: string; 
   const chrome = await launchOwnedChromeEndpoint({ userDataDir: dir, headless: true, keychain: "mock" });
   const endpoint = await readDevToolsActivePort(chrome.portFile);
   const cdp = await connectCdp(endpoint.port, endpoint.browserPath, { timeoutMs: 5000 });
-  const { targetInfos } = await cdp.send<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets");
-  const targetId = targetInfos.find((target) => target.type === "page")?.targetId;
-  if (!targetId) throw new Error("headless Chrome opened no page");
+  const targetId = await until("headless Chrome to open its first tab", async () =>
+    (await cdp.send<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets")).targetInfos.find((target) => target.type === "page")?.targetId);
   const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
   await cdp.send("Page.enable", {}, sessionId);
   await cdp.send("Runtime.enable", {}, sessionId);
   await cdp.send("Page.navigate", { url: "data:text/html,<title>Fixture</title><body style='margin:0;background:%23fff'></body>" }, sessionId);
-  for (let tries = 0; ; tries++) {
+  await until("the fixture page to load", async () => {
     const read = await cdp.send<{ result: { value: boolean } }>("Runtime.evaluate", { expression: "document.title === 'Fixture' && document.readyState === 'complete'", returnByValue: true }, sessionId);
-    if (read.result.value) break;
-    if (tries >= 100) throw new Error("the fixture page did not load");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+    return read.result.value;
+  });
   await cdp.send("Runtime.evaluate", {
     expression: `document.body.innerHTML = '<button id="hit" style="position:fixed;left:40px;top:80px;width:80px;height:40px">Hit</button>';
       window.hits = 0;
@@ -114,24 +113,24 @@ async function hits(cdp: CdpSocket, sessionId: string): Promise<number> {
 async function click(cdp: CdpSocket, sessionId: string): Promise<void> {
   await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 80, y: 100, button: "left", clickCount: 1 }, sessionId);
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 80, y: 100, button: "left", clickCount: 1 }, sessionId);
-  await new Promise((resolve) => setTimeout(resolve, 100));
 }
 
 test("finish does not hold the pill when the overlay could not paint it", async () => {
-  const takeover = new Takeover({ quiet: true, finishHoldMs: 4000 });
-  const started = Date.now();
-  await takeover.finish("finished");
-  assert.ok(Date.now() - started < 1000, "a page with no overlay must not delay the close by the hold");
+  const takeover = new Takeover({ quiet: true, finishHoldMs: 60_000 });
+  await inTime("a close with no overlay to skip the hold", takeover.finish("finished"), 5_000);
 });
 
 test("the shield blocks a click, and the watchdog gives the page back", async () => {
   const open = await page();
-  const takeover = new Takeover({ watchdogMs: 400, quiet: true });
+  const takeover = new Takeover({ watchdogMs: 2_000, quiet: true });
   try {
     await takeover.attachPort(open.portFile, open.targetId);
     await click(open.cdp, open.sessionId);
     assert.equal(await hits(open.cdp, open.sessionId), 0);
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await until("the watchdog to hide the overlay", async () => {
+      const read = await open.cdp.send<{ result: { value: boolean } }>("Runtime.evaluate", { expression: `document.querySelector("[${OVERLAY_HOST_ATTRIBUTE}]").style.display === "none"`, returnByValue: true }, open.sessionId);
+      return read.result.value;
+    });
     await click(open.cdp, open.sessionId);
     assert.equal(await hits(open.cdp, open.sessionId), 1);
   } finally {
@@ -223,6 +222,7 @@ test("a keyboard-only owner takes the tab, tabs to Done, and hands it back, and 
     await open.cdp.send("Accessibility.enable", {}, open.sessionId);
     await takeover.attachPort(open.portFile, open.targetId);
     await key("Escape", 27);
+    await until("Escape to take the tab", () => takeover.held);
     let onDone = false;
     for (let tabs = 0; !onDone && tabs < 8; tabs++) {
       await key("Tab", 9);
@@ -230,13 +230,11 @@ test("a keyboard-only owner takes the tab, tabs to Done, and hands it back, and 
     }
     assert.equal(onDone, true, "Tab reaches Done on the in-control pill");
     await key("Enter", 13);
-    for (let tries = 0; !handedBack && tries < 50; tries++) await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(handedBack, true, "Enter on Done hands the tab back");
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    assert.deepEqual(await overlayNames(), [], "the notch is not in the tree after Done");
+    await until("Enter on Done to hand the tab back", () => handedBack);
+    await until("the notch to leave the tree after Done", async () => (await overlayNames()).length === 0);
     await click(open.cdp, open.sessionId);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    assert.deepEqual(await overlayNames(), [], "a later take shows the pill without putting it in the tree");
+    await until("a click to take the tab again", () => takeover.held);
+    await holds("a later take keeps the pill out of the tree", async () => (await overlayNames()).length === 0, 300);
   } finally {
     await takeover.dispose();
     await open.close();

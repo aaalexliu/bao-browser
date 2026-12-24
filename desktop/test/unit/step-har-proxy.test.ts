@@ -259,11 +259,12 @@ test("a wait starts before a failed tab list spends its timeout", async (t) => {
     await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
     const runId = f.proxy.activeRunId!;
     await writeFile(path.join(f.root, "tab-fail"), "");
-    const started = Date.now();
+    const before = (await f.calls()).length;
     await replyOf(f.proxy.execute("wait_for_owner", ["120"], { runId }));
-    const waited = Date.now() - started;
-    assert.ok(waited >= 100);
     const wait = await readStepRecord(path.join(f.root, "home"), runId, "command-2");
+    const tabList = (await f.calls()).slice(before).find((call) => commandOf(call.args) === "tab");
+    assert.ok(tabList, "the wait asked for the tab list");
+    assert.ok(Date.parse(wait.startedAt) <= tabList.at, "the step starts before the tab list it waits on");
     assert.equal(wait.command, "wait_for_owner");
     assert.equal(wait.waits[0]?.for, "owner");
     assert.ok((wait.waits[0]?.ms ?? 0) >= 100, "the step clock includes the timeout the wait consumed");

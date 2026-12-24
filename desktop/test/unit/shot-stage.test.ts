@@ -40,6 +40,8 @@ test("a run's step frame fits the captured viewport without letterboxing or crop
         { id: "missing", status: "passed", beforeShot: "before.png", afterShotError: "Chrome timed out taking this picture." },
         { id: "gone", status: "passed", afterShot: "gone.jpg" },
       ] });
+    const gaps: { complete: boolean; ready: boolean; frame: number }[] = [];
+    await page.exposeFunction("noteGap", (gap: typeof gaps[number]) => { gaps.push(gap); });
     await page.addInitScript(() => {
       const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "onload")!;
       Object.defineProperty(HTMLImageElement.prototype, "onload", {
@@ -47,18 +49,12 @@ test("a run's step frame fits the captured viewport without letterboxing or crop
         set(handler) {
           descriptor.set!.call(this, function (this: HTMLImageElement, event: Event) {
             if (this.closest("#shot-stage")) {
-              console.log("shot-ready-gap", JSON.stringify({ complete: this.complete, width: this.naturalWidth, height: this.naturalHeight, ready: this.parentElement!.classList.contains("has-shot"), frame: this.parentElement!.getBoundingClientRect().height }));
-              setTimeout(() => handler.call(this, event), 250);
+              const gap = { complete: this.complete, ready: this.parentElement!.classList.contains("has-shot"), frame: this.parentElement!.getBoundingClientRect().height };
+              void (window as unknown as { noteGap(seen: typeof gap): Promise<void> }).noteGap(gap).then(() => handler.call(this, event));
             } else handler.call(this, event);
           });
         },
       });
-    });
-    const gaps: { complete: boolean; ready: boolean; frame: number }[] = [];
-    page.on("console", (message) => {
-      if (!message.text().startsWith("shot-ready-gap ")) return;
-      console.log(message.text());
-      gaps.push(JSON.parse(message.text().slice("shot-ready-gap ".length)));
     });
     await page.setViewportSize({ width: 1280, height: 900 });
     let stateLoaded = false;

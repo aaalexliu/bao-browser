@@ -3,12 +3,12 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { startApp } from "../../src/app/server";
 import type { HelperStatus } from "../../src/mac/helper-capabilities";
 import { GRANTS_SHOWN_HEADER } from "../../src/app/browser/state-poll";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 import { testChromium } from "../../src/chrome/test-browser";
+import { holds, until } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 test("app status and UI never ask for retired Chrome helper permissions", { timeout: scaledMs(60_000) }, async (t) => {
@@ -215,10 +215,12 @@ test("state polls share one helper read while it runs, however long it takes", {
   try {
     const settingsPoll = () => fetch(`http://127.0.0.1:${app.port}/api/state`, { headers: { [GRANTS_SHOWN_HEADER]: "1" } })
       .then((res) => res.json() as Promise<{ helper: HelperStatus }>);
+    t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 6, 12) });
     const first = settingsPoll();
-    await sleep(5_500);
+    await until("the first poll to start the helper", () => launches === 1);
+    t.mock.timers.tick(60_000);
     const second = settingsPoll();
-    await sleep(500);
+    await holds("a second poll starts no second helper", () => launches === 1, 500);
     finish();
     const answers = await Promise.all([first, second]);
     assert.deepEqual(answers.map((state) => state.helper.accessibility), [true, true]);

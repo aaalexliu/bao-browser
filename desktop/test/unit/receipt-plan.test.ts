@@ -30,12 +30,14 @@ test("a run with a plan shows the agent's changes under a link to the past run, 
   const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const now = Date.UTC(2026, 10, 6, 12);
+  await page.clock.setFixedTime(now);
   try {
     await page.goto(`http://127.0.0.1:${app.port}/fixture`);
     const shots = path.join(home, "shots", "runs", "run-past");
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, "page.png") });
-    app.library.saveRun(recorded("run-past", "Add NYT restaurants to a Maps list", Date.now() - 360_000, [
+    app.library.saveRun(recorded("run-past", "Add NYT restaurants to a Maps list", now - 360_000, [
       { command: "snapshot", label: "Read the page", tokens: 9_000, picture: "page.png" },
       { command: "click", label: 'Click "Add a place"', tokens: 500, picture: "page.png" },
       { command: "snapshot", label: "Read the page", tokens: 10_000, picture: "page.png" },
