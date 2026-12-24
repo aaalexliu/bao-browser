@@ -38,6 +38,7 @@ const MAC_V10_PLAIN = "djEweiKsHjIPh9kHfs7zQIxCHg==";
 const EMPTY_V10_PREFIX = "djEwW4a6CW4+Z3TjxolhkYrgOBR9w6d6JU8UkedQmeb6ZyEW0ukQ6Czi2R7qqcSEOwqi";
 const SESSION = "session-secret-9f3c";
 const STORAGE = "storage-secret-9f3c";
+const NOW = Date.UTC(2026, 10, 6, 12);
 
 function okValue(result: { ok: boolean; value?: string | undefined; reason?: string }, expected: string): void {
   if (!result.ok || result.value !== expected) throw new Error(result.ok ? "decrypted value did not match" : `decrypt failed: ${result.reason}`);
@@ -90,8 +91,8 @@ test("hardcoded v10, v11, peanuts, libsecret, and keychain ciphertexts decrypt",
 });
 
 test("a cookie DB matrix covers prefix, host, expiry, CHIPS, SameSite, and prefixes", () => {
-  const future = chromeExpiry(Date.now() + 86_400_000);
-  const past = chromeExpiry(Date.now() - 86_400_000);
+  const future = chromeExpiry(NOW + 86_400_000);
+  const past = chromeExpiry(NOW - 86_400_000);
   const majors = [100, 116, 129, 130, 156];
   for (const major of majors) {
     const { meta, hostPrefix } = metaForChromeMajor(major);
@@ -103,7 +104,7 @@ test("a cookie DB matrix covers prefix, host, expiry, CHIPS, SameSite, and prefi
       { host: ".example.com", name: "gone", value: "old", expires: past, secure: true },
       { host: "other.example", name: "nope", value: "nope" },
     ]);
-    const loaded = withCookieDb(file, (db) => loadDb(db, "www.example.com", "skip", keyRingFromSources({ platform: "linux" }), Date.now()));
+    const loaded = withCookieDb(file, (db) => loadDb(db, "www.example.com", "skip", keyRingFromSources({ platform: "linux" }), NOW));
     assert.equal(loaded.cookies.length, 1);
     okValue({ ok: true, value: loaded.cookies[0]?.value }, "alpha");
     assert.equal(loaded.skippedExpired, 1);
@@ -119,7 +120,7 @@ test("a cookie DB matrix covers prefix, host, expiry, CHIPS, SameSite, and prefi
     expires: future,
   }]);
   assert.equal(findCookieDb(cherry)?.kind, "legacy");
-  const cherryLoaded = withCookieDb(cherryFile, (db) => loadDb(db, "example.com", "skip", keyRingFromSources({ platform: "linux" }), Date.now()));
+  const cherryLoaded = withCookieDb(cherryFile, (db) => loadDb(db, "example.com", "skip", keyRingFromSources({ platform: "linux" }), NOW));
   okValue({ ok: true, value: cherryLoaded.cookies[0]?.value }, "alpha");
 
   const shaped = tempDir("bao-shape-");
@@ -145,12 +146,12 @@ test("a cookie DB matrix covers prefix, host, expiry, CHIPS, SameSite, and prefi
     { host: "www.example.com", name: "both", value: "both-secret-9f3c", encrypted: Buffer.from("v10aaaa"), secure: true },
     { host: "www.example.com", name: "reese84", value: "bot-body", secure: true },
   ]);
-  const summary = withCookieDb(shapedFile, (db) => loadDb(db, "www.example.com", "skip", keyRingFromSources({ platform: "linux" }), Date.now()));
+  const summary = withCookieDb(shapedFile, (db) => loadDb(db, "www.example.com", "skip", keyRingFromSources({ platform: "linux" }), NOW));
   assert.equal(summary.skippedBot.some((item) => item.name === "reese84" && item.vendor === "Imperva"), true);
   assert.equal(summary.cookies.some((cookie) => cookie.name === "reese84"), false);
   assert.equal(summary.failed.some((item) => item.reason === "plaintext and encrypted value both set"), true);
   assert.equal(summary.cookies.some((cookie) => cookie.name === "suffix"), false);
-  const included = withCookieDb(shapedFile, (db) => loadDb(db, "www.example.com", "include", keyRingFromSources({ platform: "linux" }), Date.now()));
+  const included = withCookieDb(shapedFile, (db) => loadDb(db, "www.example.com", "include", keyRingFromSources({ platform: "linux" }), NOW));
   assert.equal(included.cookies.some((cookie) => cookie.name === "reese84"), true);
   assert.equal(included.skippedBot.length, 0);
 
@@ -250,11 +251,11 @@ test("profile preview shows name, email, avatar, and counts, and skips other pro
     { directory: "Default", name: "Ada Lovelace", email: "ada@example.com", avatar: TINY_PNG },
     { directory: "Profile 1", name: "Grace Hopper", email: "grace@example.com", avatar: TINY_PNG },
   ]);
-  const future = chromeExpiry(Date.now() + 86_400_000);
+  const future = chromeExpiry(NOW + 86_400_000);
   writeCookieDb(path.join(userData, "Default", "Network", "Cookies"), 24, [
     { host: ".example.com", name: "sid", encrypted: Buffer.from(PEANUTS_V10_PREFIX, "base64"), secure: true, expires: future },
     { host: ".example.com", name: "reese84", value: "bot-body", secure: true, expires: future },
-    { host: ".example.com", name: "old", value: "old", secure: true, expires: chromeExpiry(Date.now() - 1000) },
+    { host: ".example.com", name: "old", value: "old", secure: true, expires: chromeExpiry(NOW - 1000) },
   ]);
   writeCookieDb(path.join(userData, "Profile 1", "Network", "Cookies"), 24, [
     { host: "other.example", name: "sid", value: SESSION, secure: true },
@@ -271,6 +272,7 @@ test("profile preview shows name, email, avatar, and counts, and skips other pro
     click: { site: `${origin}/home`, clicked: true },
     chromeUserData: userData,
     config: { botCookies: "skip", origins: ["https://evil.example", "https://www.example.com/app"] },
+    now: NOW,
   });
   assert.equal(preview.chromeFound, true);
   assert.equal(preview.profiles.length, 2);
@@ -320,7 +322,7 @@ test("a click is required before any profile read", async () => {
 test("import sets one cookie at a time, restores storage counts, and omits values", async () => {
   const userData = tempDir("bao-import-");
   writeLocalState(userData, [{ directory: "Default", name: "Ada", email: "ada@example.com" }]);
-  const future = chromeExpiry(Date.now() + 86_400_000);
+  const future = chromeExpiry(NOW + 86_400_000);
   writeCookieDb(path.join(userData, "Default", "Network", "Cookies"), 24, [
     { host: "www.example.com", name: "sid", encrypted: Buffer.from(PEANUTS_V10_PREFIX, "base64").length ? encryptCookieValue(plaintextForCookie("www.example.com", SESSION, true), LINUX_PEANUTS, 1, "v10") : Buffer.alloc(0), secure: true, httpOnly: true, expires: future, sameSite: 1 },
     { host: "www.example.com", name: "reese84", value: "bot-body", secure: true, expires: future },
@@ -341,6 +343,7 @@ test("import sets one cookie at a time, restores storage counts, and omits value
       origins: [],
     },
     keys: { platform: "linux" },
+    now: NOW,
     restoreStorage: () => Promise.resolve(2),
     indexedDbOrigins: 1,
     setOne: (cookie) => {

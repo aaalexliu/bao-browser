@@ -21,9 +21,6 @@
     }
   },
   "desktop/test/unit/shot-stage.test.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-call": {
       "count": 2
     },

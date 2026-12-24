@@ -20,12 +20,13 @@ import * as launches from "../../src/chrome/launch";
 import { withCookieDb } from "../../src/cookies/read";
 import { boundSessions, chromeProfiles } from "../support/chrome-profiles";
 import { chromeExpiry, writeCookieDb, writeLocalState, writeSqliteLocalStorage } from "./login-import-fixture";
+import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
 
 launches.pinTestBrowser();
 
-const later = chromeExpiry(Date.now() + 86_400_000);
+const later = chromeExpiry(Date.UTC(2100, 0, 1));
 const JAR = [
   { host: ".google.com", name: "SID" }, { host: ".google.com", name: "__Secure-1PSIDTS" }, { host: ".google.com", name: "NID" },
   { host: "accounts.google.com", name: "__Host-GAPS" }, { host: ".youtube.com", name: "LOGIN_INFO" },
@@ -300,13 +301,10 @@ test("an import that names a clean profile refuses a site bound in another owner
     assert.equal(created.status, 200, "a site bound only outside the Settings profile is not refused until a profile is chosen");
     assert.equal(created.body.phase, "confirm");
     await post("/api/import-login/answer", { id: created.body.id, accept: true, profile: "Profile 2" });
-    const deadline = Date.now() + scaledMs(3000);
-    let settled: { phase?: string; error?: string; audit?: { count?: number } } = {};
-    while (Date.now() < deadline) {
-      settled = await (await fetch(`http://127.0.0.1:${app.port}/api/import-login?id=${created.body.id}`)).json() as typeof settled;
-      if (settled.phase === "error" || settled.phase === "done") break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    const settled = await until("the import to end", async () => {
+      const pending = await (await fetch(`http://127.0.0.1:${app.port}/api/import-login?id=${created.body.id}`)).json() as { phase?: string; error?: string; audit?: { count?: number } };
+      return pending.phase === "error" || pending.phase === "done" ? pending : undefined;
+    });
     assert.equal(settled.phase, "error");
     assert.equal(settled.error, other);
     assert.equal(settled.audit?.count, 0, "a refused import wrote no cookies");

@@ -39,7 +39,7 @@ test("the notch shows the step sentence, not a tab list taken for a picture or a
   await internal.run(session, "tab", ["list", "--json"]);
   const opened = begin("tab", "Opened a new tab");
   await internal.run(session, "tab", ["new"]);
-  opened.endedAt = Date.now();
+  opened.endedAt = 1;
   await internal.run(session, "tab", ["list", "--json"]);
   assert.deepEqual(lines, ["Read the page", "Click Add to cart", "Opened a new tab"]);
 });

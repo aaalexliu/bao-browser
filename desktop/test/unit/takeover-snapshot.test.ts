@@ -5,30 +5,26 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
 import { baoAgentProfileDir } from "../../src/profiles/bao-profile";
 import { closeRetainedChrome } from "../../src/chrome/launch";
+import { Library } from "../../src/v1/store";
 import { McpClient } from "../support/mcp-client";
-import { inTime } from "../support/wait";
+import { inTime, until } from "../support/wait";
 import { laneChildEnv, scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
-async function overlayButton(cdp: CdpSocket, sessionId: string, name: string): Promise<{ x: number; y: number }> {
-  const deadline = Date.now() + scaledMs(10_000);
-  while (Date.now() < deadline) {
+function overlayButton(cdp: CdpSocket, sessionId: string, name: string): Promise<{ x: number; y: number }> {
+  return until(`the overlay to show its ${name} button`, async () => {
     const { nodes } = await cdp.send<{ nodes: { nodeId: number; nodeName: string; attributes?: string[] }[] }>("DOM.getFlattenedDocument", { depth: -1, pierce: true }, sessionId);
     const button = nodes.find((node) => node.nodeName === "BUTTON" && (node.attributes ?? []).some((value) => value.split(" ").includes(name)));
     const box = button && await cdp.send<{ model: { content: number[] } }>("DOM.getBoxModel", { nodeId: button.nodeId }, sessionId).catch(() => undefined);
-    if (box) {
-      const [left, top, , , right, bottom] = box.model.content;
-      return { x: (left! + right!) / 2, y: (top! + bottom!) / 2 };
-    }
-    await delay(100);
-  }
-  throw new Error(`the overlay showed no ${name} button`);
+    if (!box) return undefined;
+    const [left, top, , , right, bottom] = box.model.content;
+    return { x: (left! + right!) / 2, y: (top! + bottom!) / 2 };
+  });
 }
 
 async function press(cdp: CdpSocket, sessionId: string, point: { x: number; y: number }): Promise<void> {
@@ -77,7 +73,7 @@ test("after the owner takes the tab and clicks Done, the agent's snapshot still 
     await press(owner, sessionId, { x: 400, y: 400 });
     const done = await overlayButton(owner, sessionId, "done");
     const waited = command("wait_for_owner", ["20000"]);
-    await delay(500);
+    await until("the run to wait for the owner", () => new Library(home).readRun(run!).status === "needs_human");
     await press(owner, sessionId, done);
     const handedBack = await inTime("the wait after Done", waited, 5000);
     assert.equal(handedBack.structuredContent?.outcome, "recording", handedBack.text);

@@ -107,15 +107,12 @@ test("fifty step records and one HAR stay small", async () => {
     const at = Date.parse(entry.startedDateTime!);
     return { id: `command-${index + 1}`, command: "click", args: [`@e${index}`], status: "passed" as const, startedAt: at, endedAt: at + 12 };
   });
-  const started = performance.now();
   try {
     const records = new StepRecords(home, "run-50", refuse);
     await records.adoptHar(file, steps);
     for (const step of steps) await records.save(step);
-    const elapsed = performance.now() - started;
     const harBytes = (await readFile(runHarPath(home, "run-50"))).length;
     const stepBytes = (await readFile(path.join(home, "runs", "run-50", "steps", "command-1.json.gz"))).length;
-    console.log(JSON.stringify({ steps: 50, writeMs: Math.round(elapsed), perStepMs: Math.round(elapsed / 50), harBytes, oneStepGzipBytes: stepBytes }));
     assert.equal(harBytes, raw.length);
     assert.ok(stepBytes < raw.length);
   } finally {

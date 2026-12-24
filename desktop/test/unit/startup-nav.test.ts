@@ -7,11 +7,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { launchOwnedChrome, testLaneBrowser } from "../../src/chrome/launch";
+import { holds } from "../support/wait";
 import { scaledMs } from "../runtime";
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function commandLine(userDataDir: string): string {
   if (process.platform === "linux") {
@@ -72,8 +69,7 @@ test("the first navigation after a fresh launch is not interrupted by a restored
         console.error(`startup argv check skipped: no process listing on ${process.platform}`);
       }
       await page.goto(`${origin}/intended`);
-      await delay(600);
-      assert.equal(new URL(page.url()).pathname, "/intended");
+      await holds("the tab stays on /intended", () => new URL(page.url()).pathname === "/intended", 600);
       assert.match(await page.locator("#cookie").innerText(), /session=kept/);
     } finally {
       await second.close();

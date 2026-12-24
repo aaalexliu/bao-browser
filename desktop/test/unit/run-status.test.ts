@@ -17,7 +17,8 @@ test("the run viewer and the Runs list share one status word", () => {
 });
 
 test("a sign-in wait reads Waiting for sign-in with the pause glyph in Needs you and in history", () => {
-  const html = runsList([{ ...run("waiting-for-sign-in"), at: Date.now() }]);
+  const now = Date.UTC(2026, 10, 6, 12);
+  const html = runsList([{ ...run("waiting-for-sign-in"), at: now }], "", now);
   const states = [...html.matchAll(/<span class="run-state ([^"]+)">([^<]+)<\/span>/g)].map((match) => [match[1], match[2]]);
   assert.deepEqual(states, [["paused", "Waiting for sign-in"], ["waiting-for-sign-in", "Waiting for sign-in"]]);
   const glyphs = [...html.matchAll(/<span class="run-glyph [^"]+" aria-hidden="true">(<svg.*?<\/svg>)<\/span>/g)].map((match) => match[1]);

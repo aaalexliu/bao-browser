@@ -11,6 +11,8 @@ import { ROUTE_LABELS, type BrowserPick } from "../../src/profiles/browser-pick"
 import { scaledMs } from "../runtime";
 import { openEvidence, openReceiptDetails } from "../run-evidence";
 
+const NOON = Date.UTC(2026, 10, 6, 12);
+
 test("Runs receipts name the saved browser and reason without guessing for older runs", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-runs-browser-"));
   const previousHome = process.env.HOME;
@@ -29,18 +31,18 @@ test("Runs receipts name the saved browser and reason without guessing for older
     for (const kind of ["replay", "capture"] as const) {
       for (const { pick } of picks) app.library.saveRun({
         id: `${kind}-${pick.route}`, kind, workflowId: "deleted-workflow", browser: pick,
-        status: "passed", at: Date.now(), steps: [],
+        status: "passed", at: NOON, steps: [],
       });
     }
-    app.library.saveRun({ id: "legacy", workflowId: "deleted-workflow", status: "passed", at: Date.now(), steps: [] });
+    app.library.saveRun({ id: "legacy", workflowId: "deleted-workflow", status: "passed", at: NOON, steps: [] });
     const bao = picks[0]!.pick;
     const current = picks[2]!.pick;
     app.library.saveRun({
-      id: "history", workflowId: "deleted-workflow", browser: current, status: "passed", at: Date.now(), steps: [],
+      id: "history", workflowId: "deleted-workflow", browser: current, status: "passed", at: NOON, steps: [],
       routes: [{ fromStep: 1, browser: bao }, { fromStep: 3, browser: current }],
     });
     app.library.saveRun({
-      id: "one-route", workflowId: "deleted-workflow", browser: bao, status: "passed", at: Date.now(), steps: [],
+      id: "one-route", workflowId: "deleted-workflow", browser: bao, status: "passed", at: NOON, steps: [],
       routes: [{ fromStep: 1, browser: bao }],
     });
     const stored = JSON.stringify(app.library.listRuns());
@@ -97,7 +99,7 @@ test("Runs shows stored step reasons for a run whose workflow Bao no longer read
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage();
   try {
-    app.library.saveRun({ id: "historical", workflowId: "edited", status: "paused", at: Date.now() - 1000,
+    app.library.saveRun({ id: "historical", workflowId: "edited", status: "paused", at: NOON,
       steps: [{ id: "review", status: "paused", reason: "The saved report needs review." }],
       envelope: { status: "needs_human", step: "review", ask: "Review the report total.", reason: "Waiting for your review." } });
     for (const theme of ["light", "dark"]) {
@@ -181,7 +183,7 @@ test("attention separates waiting runs from items and keeps imports", () => {
   assert.doesNotMatch(side, /3 runs/);
   assert.match(shellList("runs", state), /aria-label="3 items">3</);
   assert.doesNotMatch(shellList("runs", state), /3 need you/);
-  const list = runsList(runs, "", Date.now(), "confirm");
+  const list = runsList(runs, "", NOON, "confirm");
   assert.match(list, /aria-label="3 items">3</);
   assert.match(list, /Sign-in needs you/);
   assert.match(shellList("runs", {}), />No runs yet</);
@@ -306,7 +308,7 @@ test("Runs keeps current owner waits actionable and ended asks informational", {
   try {
     for (const item of cases) app.library.saveRun({
       id: item.id, workflowId: "agent-browser", kind: item.id === "ended-session" ? "capture" : "replay", status: item.status,
-      at: Date.now(), steps: [],
+      at: NOON, steps: [],
       envelope: { status: item.envelopeStatus, ask: item.ask, deadline: "Nov 6, 12:30 PM UTC" },
     });
     await page.goto(`http://127.0.0.1:${app.port}/`);
@@ -341,7 +343,8 @@ test("running Runs groups history, opens shared receipts, survives polling and r
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" });
   const workflow = { id: "wf-runs", name: "Saved workflow run" };
   const now = +new Date(2026, 10, 6, 12);
-  await page.clock.setFixedTime(new Date(now));
+  await page.clock.install({ time: now - 3_600_000 });
+  await page.clock.pauseAt(now);
   const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
   const older = new Date(now); older.setDate(older.getDate() - 4);
   const url = `http://127.0.0.1:${app.port}`;
@@ -358,6 +361,7 @@ test("running Runs groups history, opens shared receipts, survives polling and r
     failState = false;
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await page.locator("#runs-welcome").waitFor();
+    await page.clock.resume();
     assert.equal(await page.locator("#needs-you-heading .run-count").innerText(), "0");
     app.library.saveRun({ id: "raw-old", workflowId: workflow.id, status: "passed", at: +older, steps: [] });
     app.library.saveRun({ id: "raw-yesterday", workflowId: workflow.id, status: "passed", at: +yesterday, steps: [] });

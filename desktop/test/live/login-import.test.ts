@@ -50,7 +50,7 @@ test("import cookies, localStorage, and IndexedDB", { timeout: scaledMs(180_000)
     { directory: "Profile 1", name: "Grace Hopper", email: "grace@example.com" },
   ]);
   const session = encryptCookieValue(plaintextForCookie("127.0.0.1", SESSION, true), LINUX_PEANUTS, LINUX_ITERATIONS, "v10");
-  const expires = chromeExpiry(Date.now() + 86_400_000);
+  const expires = chromeExpiry(Date.UTC(2100, 0, 1));
   writeCookieDb(path.join(userData, "Default", "Network", "Cookies"), 24, [
     { host: "127.0.0.1", name: "session", encrypted: session, path: "/", sameSite: 1, expires },
   ]);
