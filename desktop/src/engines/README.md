@@ -39,14 +39,17 @@ The files here run one command after another. `page/` holds what Bao does to the
 ## The owner's turn, `agent-browser-proxy.ts`
 
 - The pill is best effort. A missing overlay must not skip the window raise.
-- Chrome runs a script for the next document only after `Page.enable`. The banner needs that, and Bao ignores the events it brings.
-- When a page rejects the banner or closes, the notice in the Library is still there.
 - The owner's Chrome shows the finished pill on the task tab before Bao closes that tab. Bao skips the pill for a window that closes, which cannot show it, and for a dead browser, which would hold the end until a CDP timeout.
 
 ## Raising a window, `page/front-window.ts`
 
 - Chrome refuses to zoom a window it still counts as minimized or full screen, so `windowOnTop` restores the window first.
 - If Bao cannot read the front app's pid, it still raises the window.
+
+## The owner's banner, `page/owner-banner.ts`
+
+- Chrome runs a script for the next document only after `Page.enable`. The banner needs that, and Bao ignores the events it brings.
+- When a page rejects the banner or closes, the notice in the Library is still there.
 
 ## A batch, `agent-browser-batch.ts`
 
