@@ -64,6 +64,12 @@ The import click saves the site.
 
 Saved sites appear in Settings → Logins and on the Logins screen, opened with Import a login… or the command list. The Logins screen shows the last probe time and whether that probe was live or needs sign-in. Re-check loads the probe in Bao's Chrome only. It does not read the person's profile. Remove… asks for confirmation before dropping the saved site. It does not delete cookies already in Bao's profile.
 
+## Sign-ins an older Chrome saved
+
+On a Mac, Chrome 159 and later cannot read the `v10` cookies an older Chrome saved in a folder other than its default one, and deletes them. Bao's profile is such a folder, so the first time Bao opens it on Chrome 159, every site imported before then loses its sign-in, not only the site Bao opened. Bao does not decrypt the old cookies or turn that protection off.
+
+Each time Bao opens this profile it compares the saved sites that had cookies on disk with the cookies Chrome loaded. A site with none left shows **Needs a new import**. Importing it again reads the person's Chrome and saves cookies the new Chrome can read, which clears the mark. So does a Re-check that finds the site's signed-in selector or text. Any other Re-check leaves the mark, because many sites show a guest the same page. So a person who signs in by hand in Bao's window sees the mark until they import the site or name a selector or text under Advanced.
+
 ## Sites that tie the session down
 
 Some sessions do not survive a change of browser, even when the cookies and storage copied cleanly. Bao skips anti-bot cookies by default. A site can be switched to include them. Bao does not spoof a fingerprint or solve a captcha, and it does not pass automation switches. There is no stealth plugin that rewrites navigator.

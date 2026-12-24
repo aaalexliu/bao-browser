@@ -89,7 +89,7 @@ test("Decline, Sign in once, Remove, and the import card's Import and Cancel eac
     });
     await page.route("**/api/login-sites", async (route) => {
       if (route.request().method() === "DELETE") sent.push(route.request().postDataJSON());
-      await route.fulfill({ json: { sites: [{ origin: "https://example.test", probeUrl: "https://example.test/account" }] } });
+      await route.fulfill({ json: { sites: [{ origin: "https://example.test", probeUrl: "https://example.test/account", needsImport: sent.length > 0 }] } });
     });
     const profile = { directory: "Default", name: "First profile", email: "", avatarDataUrl: null, avatarColor: null, matching: 1, expired: 0, botManager: 0, willImport: 1, localStorageItems: 0, indexedDbOrigins: 0 };
     await page.route("**/api/login-import/preview", (route) => route.fulfill({ json: { site: "https://example.test", host: "example.test", botCookies: "skip", preferred: "Default", chromeFound: true, keychainNote: null, profiles: [profile] } }));
@@ -113,6 +113,7 @@ test("Decline, Sign in once, Remove, and the import card's Import and Cancel eac
     await page.getByRole("button", { name: "Import from First profile" }).click();
     await page.getByRole("button", { name: "Sign in once in Bao's window" }).click();
     await until("the sign-in request", () => sent.length === 1);
+    await page.locator("#saved-logins").getByText("Needs a new import").waitFor();
     await page.getByRole("button", { name: "Remove…" }).click();
     await until("the remove request", () => sent.length === 2);
 

@@ -360,25 +360,25 @@ export async function injectCookies(
   page: { context(): { newCDPSession(page: unknown): Promise<CdpSession> } },
   cookies: readonly SiteCookie[],
   boundSites: readonly string[],
-): Promise<number> {
+): Promise<string[]> {
   const kept = cookies.filter((cookie) => !boundCookie(cookie.domain, cookie.name, boundSites));
   const batch = toCdpCookies(kept).filter((cookie) => cookie.name && cookie.value && !/[\s;]/.test(cookie.name));
-  if (batch.length === 0) return 0;
+  if (batch.length === 0) return [];
   const client = await page.context().newCDPSession(page);
-  let injected = 0;
+  const hosts: string[] = [];
   try {
     for (const cookie of batch) {
       try {
         await client.send("Network.setCookies", { cookies: [cookie] });
-        injected += 1;
+        hosts.push(cookie.domain ? `.${cookie.domain}` : new URL(cookie.url).hostname);
       } catch {
       }
     }
   } finally {
     await client.detach().catch(() => undefined);
   }
-  if (injected === 0) throw new Error("could not import cookies");
-  return injected;
+  if (hosts.length === 0) throw new Error("could not import cookies");
+  return hosts;
 }
 
 export function explainImportError(err: unknown, profileDir?: string): string {

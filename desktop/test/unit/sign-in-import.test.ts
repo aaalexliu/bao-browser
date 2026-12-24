@@ -8,6 +8,7 @@ import type { BrowserContext } from "playwright";
 import * as launch from "../../src/chrome/launch";
 import { SignInImport, type ImportRefusal, type PublicImport } from "../../src/login-import/sign-in-import";
 import * as siteLogin from "../../src/login-import/site-login";
+import { SiteStore } from "../../src/login-import/sites";
 import { holds, until } from "../support/wait";
 
 function opened(result: PublicImport | ImportRefusal): PublicImport {
@@ -49,12 +50,14 @@ function fixture(t: TestContext) {
   };
   t.mock.method(launch, "launchOwnedChrome", () => Promise.resolve(({ pages: () => [page], close: async () => {} }) as unknown as BrowserContext));
 
+  const sites = new SiteStore(path.join(home, "login-sites.json"));
   const imports = new SignInImport({
     home,
     chromeUserData: chrome,
     baoProfile: path.join(home, "bao-profile"),
     settingsDirectory: () => undefined,
     boundSites: () => [],
+    sites,
   });
   t.after(async () => {
     await imports.close();
@@ -62,7 +65,7 @@ function fixture(t: TestContext) {
     else process.env.BAO_CHROME_USER_DATA = previous;
     rmSync(home, { recursive: true, force: true });
   });
-  return { imports, reads, written, finishRead: () => finishRead(), audit: path.join(home, "audit", "import-login.jsonl") };
+  return { imports, sites, reads, written, finishRead: () => finishRead(), audit: path.join(home, "audit", "import-login.jsonl") };
 }
 
 async function cancelledMidRead(imports: SignInImport, reads: string[]): Promise<PublicImport> {
@@ -98,7 +101,8 @@ test("an import cancelled mid-read leaves the newer import that replaced it unch
 });
 
 test("an import the owner accepts while a cancelled one still reads runs once that read ends", async (t) => {
-  const { imports, reads, written, finishRead } = fixture(t);
+  const { imports, sites, reads, written, finishRead } = fixture(t);
+  for (const origin of ["https://b.example", "https://account.b.example"]) sites.markDropped(origin);
   await cancelledMidRead(imports, reads);
   const b = opened(imports.request("b.example", undefined));
   opened(imports.answer(b.id, true, undefined));
@@ -109,4 +113,8 @@ test("an import the owner accepts while a cancelled one still reads runs once th
   assert.equal(imports.view()?.audit?.domain, "b.example");
   assert.deepEqual(reads, ["a.example", "b.example"]);
   assert.deepEqual(written, ["b.example-token"]);
+  assert.deepEqual(sites.list().map(({ origin, needsImport }) => ({ origin, needsImport })), [
+    { origin: "https://b.example", needsImport: false },
+    { origin: "https://account.b.example", needsImport: true },
+  ], "a cookie for b.example alone leaves its subdomain needing a new import");
 });

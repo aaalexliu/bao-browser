@@ -105,12 +105,16 @@ function savedLogins(sites: SavedSite[]): string {
   const rows = sites.map((site) => {
     const badge = site.signedIn === true
       ? `<span class="status passed">Live</span>`
-      : site.signedIn === false
-        ? `<span class="status paused">Needs sign-in</span>`
-        : `<span class="status unchecked">Not checked</span>`;
-    const when = site.lastProbeLabel
-      ? `Last checked ${esc(site.lastProbeLabel)}`
-      : site.lastProbeAt ? `Last checked ${esc(formatWhen(site.lastProbeAt))}` : "Not checked yet";
+      : site.needsImport
+        ? `<span class="status paused">Needs a new import</span>`
+        : site.signedIn === false
+          ? `<span class="status paused">Needs sign-in</span>`
+          : `<span class="status unchecked">Not checked</span>`;
+    const when = site.needsImport
+      ? "Chrome dropped this sign-in. Import the site again below."
+      : site.lastProbeLabel
+        ? `Last checked ${esc(site.lastProbeLabel)}`
+        : site.lastProbeAt ? `Last checked ${esc(formatWhen(site.lastProbeAt))}` : "Not checked yet";
     const key = htmlEsc(controlKey(site.origin));
     return `<div class="row saved-row" data-saved-origin="${key}">
       <strong>${esc(site.origin)}</strong>

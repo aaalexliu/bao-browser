@@ -23,3 +23,4 @@
 ## Saved sites, `types.ts`
 
 - `lastProbeAt` and `signedIn` are null until a probe has run in Bao's Chrome. `signedIn: false` means the site needs a sign-in.
+- `needsImport` means Chrome dropped the cookies Bao had saved for the site. Every launch of this profile goes through `openLoginChrome`, which sets it. [Sign-ins an older Chrome saved](../../../docs/bao.md#sign-ins-an-older-chrome-saved) says when that happens.
