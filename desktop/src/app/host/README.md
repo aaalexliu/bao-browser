@@ -1,6 +1,6 @@
 # The app on this Mac
 
-This page holds what the code cannot show about updates, permissions, `bao doctor` and stored step records.
+This page holds what the code cannot show about updates, permissions and stored step records.
 
 ## Updates, `update.ts`
 
@@ -22,7 +22,6 @@ This page holds what the code cannot show about updates, permissions, `bao docto
 - When a window is already open, the new process prints one line and exits. `PERMISSION_ALREADY_OPEN` must match `kAlreadyOpen` in `desktop/packaging/macos/bao-permissions.m` word for word.
 - With a grant named, as the welcome tour does, only that grant's System Settings pane and its drag guide open.
 - The tour also names where its Allow button is in Bao's window (`--from`). The guide's process finds that window on screen itself, and flies Bao's icon from the button into the drag guide. The Files & Folders guide has no icon to land on, so nothing flies there, and nothing flies with Reduce Motion on.
-- `bao doctor` reads the grants without a macOS prompt.
 
 ## Page archives, `mhtml-page.ts`
 

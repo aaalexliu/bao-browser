@@ -1,6 +1,5 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import type { Socket } from "node:net";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
@@ -13,7 +12,7 @@ import { REMOTE_CHECKBOX } from "./consent";
 import { endpointOnPid, listenPid, listenPorts, probeDevToolsVersion, readDevToolsActivePort, type DevToolsEndpoint, type VersionProbe } from "./endpoint";
 import { checkboxKnown, CHROME_APP_EXE, dailyChromePids, pathKeys } from "./remote-debugging";
 import { claimForEnable, readClaim, writeClaim } from "./debug-switch";
-import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold, switchDir } from "./chrome-hold";
+import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold, switchDir, type CurrentChrome } from "./chrome-hold";
 import { shareConnection } from "./shared-connection";
 import { connectCdp, type CdpSocket } from "./socket";
 import { accessibilityMissing, presentMissingMacPermission } from "../app/host/mac-permissions";
@@ -29,18 +28,6 @@ interface CurrentChromeDeps {
   listenPorts: typeof listenPorts;
   probeVersion: (port: number) => Promise<VersionProbe | undefined>;
   connect: typeof connectCdp;
-}
-
-export interface CurrentChrome {
-  pid: number;
-  executable: string;
-  root: string;
-  endpoint: DevToolsEndpoint;
-  cdp: CdpSocket;
-  admitted?: Socket;
-  closed: Promise<void>;
-  isClosed(): boolean;
-  detach(): void;
 }
 
 async function withConsent<T>(helper: CurrentChromeDeps["helper"], pid: number, axLog: string,

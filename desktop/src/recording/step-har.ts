@@ -1,6 +1,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { runRecordDir } from "./run-files";
 import type { PageStateEntry } from "./step-page";
 
 export const STEP_RECORD_SCHEMA = "bao.step-record/v1";
@@ -74,10 +75,6 @@ export function stepWait(command: string, startedAt: number, endedAt: number): S
   const ms = Math.max(0, endedAt - startedAt);
   if (command === "wait_for_owner") return { for: "owner", ms };
   return { for: command, ms };
-}
-
-export function runRecordDir(home: string, runId: string): string {
-  return path.join(home, "runs", runId);
 }
 
 function stepRecordPath(home: string, runId: string, stepId: string): string {

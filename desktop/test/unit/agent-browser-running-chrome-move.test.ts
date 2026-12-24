@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { gunzipSync } from "node:zlib";
+import type { CurrentChrome } from "../../src/cdp-live/chrome-hold";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { pageWall } from "../../src/cdp-live/page-wall";
@@ -135,7 +136,7 @@ async function harness(t: TestContext, initial: "works" | "refused") {
   const probe = await connectCdp(endpoint.port, endpoint.browserPath);
   await probe.send("Storage.setCookies", { cookies: [{ name: "device", value: "known", url: site }] });
   await probe.send("Target.createTarget", { url: `${site}/article` });
-  t.mock.method(currentChrome, "openTaskTab", async (chrome: Pick<currentChrome.CurrentChrome, "cdp">) => {
+  t.mock.method(currentChrome, "openTaskTab", async (chrome: Pick<CurrentChrome, "cdp">) => {
     const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true }, undefined, 5000);
     const { sessionId } = await chrome.cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, 30_000);
     await chrome.cdp.send("Runtime.evaluate", { expression: "1" }, sessionId, 30_000);

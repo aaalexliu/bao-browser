@@ -6,8 +6,8 @@ import { createConnection, createServer, type AddressInfo, type Socket } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { bindHoldSessions, holdDir, holdEnd, holdLaunch, joinOrStartHold, serveHold, starterReusable, switchDir } from "../../src/cdp-live/chrome-hold";
-import { openCurrentChrome, type CurrentChrome } from "../../src/cdp-live/current-chrome";
+import { bindHoldSessions, holdDir, holdEnd, holdLaunch, joinOrStartHold, serveHold, starterReusable, switchDir, type CurrentChrome } from "../../src/cdp-live/chrome-hold";
+import { openCurrentChrome } from "../../src/cdp-live/current-chrome";
 import { claimOwned, writeClaim } from "../../src/cdp-live/debug-switch";
 import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp-live/endpoint";
 import { connectCdp, ServerFrameDecoder, serverFrame } from "../../src/cdp-live/socket";

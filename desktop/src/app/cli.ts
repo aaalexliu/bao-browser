@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === "doctor") {
-    const { doctorMain } = await import("./host/doctor");
+    const { doctorMain } = await import("./doctor");
     process.exitCode = await doctorMain(rest);
     return;
   }

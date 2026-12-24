@@ -22,7 +22,8 @@
 - The server asks the login shell for `PATH` at start, so the first look for agents does not wait on it.
 - `loginPlatform` changes only the preview's copy. `loginKeys.platform` picks how cookies are decrypted.
 
-## Commands, `cli.ts`
+## Commands, `cli.ts` and `doctor.ts`
 
+- `bao doctor` reads the Mac grants without a macOS prompt. Its file sits above `config` and `host` because it checks both.
 - `bao chrome-hold` is not for people. A session spawns it and joins its endpoint.
 - `bao mcp-worker` must keep its name, as [Agent quickstart](../../../docs/agent-quickstart.md#mcp) says: an older `bao mcp` starts it after an update.

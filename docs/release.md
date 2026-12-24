@@ -12,7 +12,7 @@ Users install Bao from `Bao.dmg`, as the [README](../README.md#install) says: th
 | Node lookup | `bao_pick_node` in `desktop/packaging/macos/bao-launch.c` | `BAO_NODE`, then the bundled Node, then the lookup in [Build Bao on a Mac](mac-build.md#launch). A process that answers to macOS as Bao skips `BAO_NODE`, and `bao --run-node` runs only the bundle's own `src/app/cli.js` with `NODE_OPTIONS` and `NODE_PATH` cleared. |
 | `bao-cli` | `bao-mcp.c` built with `-DBAO_CLI` | Runs `node src/app/cli.js [args]` from inside the app, through `Contents/MacOS/bao --run-node --own` so macOS asks about Bao for Chrome's folder ([`bao-run-node.h`](../desktop/packaging/macos/bao-run-node.h)). The installer links `~/.local/bin/bao` to it. |
 | `bao setup` | `desktop/src/app/config/setup.ts` | Finds agents and desktop apps, shows the picker, and writes each pick through `agentMain` and `DesktopMcpInstaller`. Ends in the permission window ([Files & Folders > Google Chrome](permissions.md#files--folders--google-chrome)). |
-| `bao doctor` | `desktop/src/app/host/doctor.ts` | Checks the app, its signatures, the quarantine mark, Node, Chrome, whether Bao can read Chrome's folder, each agent entry, and one MCP handshake. |
+| `bao doctor` | `desktop/src/app/doctor.ts` | Checks the app, its signatures, the quarantine mark, Node, Chrome, whether Bao can read Chrome's folder, each agent entry, and one MCP handshake. |
 | Release asset | `desktop/packaging/macos/make-release-asset.sh` | Zips `Bao.app` with `ditto` and writes `release.json` with the zip's URL, size, and SHA-256. |
 | Installer | `installer/`, packed by `desktop/packaging/macos/pack-installer.sh` | The `bao-browser` package: no dependencies and no install script. It reads the `release.json` packed inside it. |
 
