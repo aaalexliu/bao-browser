@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createConnection } from "node:net";
-import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
+import type { AgentBrowserCommandResult } from "./command-result";
 
 const LOAD_GRACE_MS = 5000;
 const CLI_READ_LIMIT_MS = 30_000;

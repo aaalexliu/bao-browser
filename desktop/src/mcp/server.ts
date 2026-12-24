@@ -12,7 +12,7 @@ import { finishCardFor, inspectRunView, listRunViews } from "./run-view";
 import { outputTokens } from "./output-tokens";
 import { batchItemBlocks, batchToolResult, browserToolResult, runCardId, finishToolResult, pageShotLine, profileQuestionResult, runLine, scrollMeasureLine, stepSentence, textToolResult, type BatchRan } from "./tool-card";
 import { parseBatch, readsPage, type BatchCommand } from "../engines/agent-browser-batch";
-import { handedBack, ownerOutcome } from "../engines/agent-browser-describe";
+import { handedBack, ownerOutcome } from "../engines/command-result";
 import { ChromeFolderDenied } from "../chrome/chrome-access";
 import { ChromeProfileQuestion } from "../profiles/browser-pick";
 import { createMcpVersionCheck, McpVersionError, MCP_UPDATE_POLL_MS, MCP_UPDATED_EXIT } from "./version";

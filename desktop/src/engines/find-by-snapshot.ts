@@ -1,4 +1,4 @@
-import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
+import type { AgentBrowserCommandResult } from "./command-result";
 
 const ROLE_MISS = /No element found: getByRole\(|but none match name /;
 

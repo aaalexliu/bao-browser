@@ -48,12 +48,15 @@
 - `eval` counts as a read. Agents read the page with it, and Bao cannot tell an `eval` that reads from one that clicks.
 - `wait` does not count as a read. It gives the step before it time to land, and the steps after a failure do not run.
 
+## A command's result, `command-result.ts`
+
+- The agent reads an owner reply as JSON in `stdout`. Bao branches on `control`, which saved results keep.
+- A handed-back result has exit code 0 but its command did not run. Check `handedBack` before you treat a result as done.
+
 ## Step sentences, `agent-browser-describe.ts`
 
 - In a `SummaryPart`, `cite` is text copied from the page and `value` is text the agent sent. A card cuts a long `value`. The text sentence keeps it whole.
 - A sentence's `text` is for the model and for text-only clients. A card leaves out words meant for the model. Saved steps keep those words in `parts`, so the card drops them each time it reads a step.
-- The agent reads an owner reply as JSON in `stdout`. Bao branches on `control`, which saved results keep.
-- A handed-back result has exit code 0 but its command did not run. Check `handedBack` before you treat a result as done.
 - Bao adds its own line after a scroll and leaves the CLI's output as printed. The sentence and that line give the distance Bao measured, never the amount asked.
 
 ## The run record, `agent-browser-record.ts`

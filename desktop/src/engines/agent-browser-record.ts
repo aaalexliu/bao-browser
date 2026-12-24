@@ -9,8 +9,8 @@ import { AGENT_CLOSED_ASK, AGENT_STEP_FAILED, AGENT_WAIT_ENDED } from "../v1/sto
 import { RUN_SCHEMA_ID, stepTitle, type StepCaption } from "../v1/schema";
 import { Library, type RunPlan, type StoredRun } from "../v1/store";
 import { shotFile, shotFormat, type ShotBox } from "../v1/shots";
-import { describeStep, handedBack, landmarkKeys, sessionEnd, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
-import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
+import { describeStep, landmarkKeys, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
+import { handedBack, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
 import type { FileFact, FileTransfer } from "./agent-browser-files";
 import type { ScrollMove } from "./scroll-measure";
 import type { BrowserPick } from "../profiles/browser-pick";

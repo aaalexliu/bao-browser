@@ -1,6 +1,6 @@
 import type { OwnerPage } from "../cdp-live/owner-wait";
-import { describeStep, handedBack, ownerOutcome, ownerReply, personParts, scrollLine, type OwnerHandoff, type OwnerWaitPage, type StepSummary, type SummaryPart } from "../engines/agent-browser-describe";
-import type { AgentBrowserCommandResult } from "../engines/agent-browser-proxy";
+import { describeStep, personParts, scrollLine, type OwnerHandoff, type OwnerWaitPage, type StepSummary, type SummaryPart } from "../engines/agent-browser-describe";
+import { handedBack, ownerOutcome, ownerReply, type AgentBrowserCommandResult } from "../engines/command-result";
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import type { ChromeProfileQuestion } from "../profiles/browser-pick";
 import { agentProfileRetry, agentProfileText } from "../profiles/profile-tabs";

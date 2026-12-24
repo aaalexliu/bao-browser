@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { CURRENT_CHROME_ENDED, describeStep, elementFor, handbackResult, replyResult, shortName, TASK_TAB_CLOSED } from "../../src/engines/agent-browser-describe";
+import { CURRENT_CHROME_ENDED, describeStep, elementFor, shortName, TASK_TAB_CLOSED } from "../../src/engines/agent-browser-describe";
+import { handbackResult, replyResult } from "../../src/engines/command-result";
 import { HANDED_BACK } from "../../../shared/takeover-overlay";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
 
