@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -10,6 +10,7 @@ import { launchAccountChrome, launchOwnedChrome, needsLinuxNoSandbox, pinTestBro
 import { launchTestBrowser, launchTestContext } from "../../src/test-browser.js";
 import { TEST_MEDIA_ARGS } from "../../src/test-media-args.js";
 import { scaledMs } from "../runtime";
+import { holds, until } from "../support/wait";
 
 const headless = process.env.BAO_MEDIA_HEADED !== "1";
 const root = mkdtempSync(path.join(tmpdir(), "bao-test-media-"));
@@ -45,6 +46,14 @@ async function assertMediaFlags(browser: Browser, legacyScreenshot = false): Pro
   } finally {
     await session.detach();
   }
+}
+
+async function processCommands(browser: Browser): Promise<string> {
+  const session = await browser.newBrowserCDPSession();
+  try {
+    const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+    return execFileSync("ps", ["-ww", "-p", processInfo.map((entry) => entry.id).join(), "-o", "command="], { encoding: "utf8" });
+  } finally { await session.detach(); }
 }
 
 async function assertDeniedRequests(page: Page): Promise<void> {
@@ -89,7 +98,7 @@ test("idle throwaway Chrome baseline does not use page media APIs", { timeout: s
   try {
     await assertMediaFlags(browser, true);
     console.log(`idle media baseline start ${new Date().toISOString()}`);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await holds("idle Chrome runs no audio or video capture service", async () => !/--utility-sub-type=(audio|video_capture)\./.test(await processCommands(browser)), 2000);
     console.log(`idle media baseline end ${new Date().toISOString()}`);
   } finally { await browser.close(); }
 });
@@ -128,15 +137,10 @@ test("manually spawned fixture Chrome rejects media", { timeout: scaledMs(60_000
   ], { stdio: "ignore" });
   try {
     const file = path.join(profile, "DevToolsActivePort");
-    const deadline = Date.now() + scaledMs(15_000);
-    let port = "";
-    while (Date.now() < deadline) {
-      try { port = readFileSync(file, "utf8").split("\n")[0]!; } catch {}
-      if (/^\d+$/.test(port)) break;
+    const port = await until("test Chrome to write its port file", () => {
       if (child.exitCode != null || child.signalCode != null) throw new Error("test Chrome exited before its port file");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    assert.match(port, /^\d+$/);
+      return existsSync(file) && /^(\d+)\n/.exec(readFileSync(file, "utf8"))?.[1];
+    }, 15_000);
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
     try { await assertContextMedia(browser.contexts()[0]!); }
     finally { await browser.close(); }

@@ -22,16 +22,11 @@ time-in-test bao-browser-m0/desktop/test/unit/agent-browser-running-chrome-move.
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-running-chrome-move.test/harness
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-session-end.test/client
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-session-end.test/until
-time-in-test bao-browser-m0/desktop/test/unit/agent-chrome-priority.test/watchRenderers
-time-in-test bao-browser-m0/desktop/test/unit/browser-pick.test/listeningFixture
-time-in-test bao-browser-m0/desktop/test/unit/browser-pick.test/pageProfile
 time-in-test bao-browser-m0/desktop/test/unit/cdp-progress-budget.test/fakeCdp
 time-in-test bao-browser-m0/desktop/test/unit/chrome-hold.test/holderAfterLastSession
 time-in-test bao-browser-m0/desktop/test/unit/chrome-hold.test/joinFromOtherProcess
 time-in-test bao-browser-m0/desktop/test/unit/chrome-hold.test/olderHoldSetup
 time-in-test bao-browser-m0/desktop/test/unit/chrome-hold.test/tmpCleanerAfter
-time-in-test bao-browser-m0/desktop/test/unit/current-chrome-background.test/openOwnerTab
-time-in-test bao-browser-m0/desktop/test/unit/current-chrome-tabs.test/fakeHold
 time-in-test bao-browser-m0/desktop/test/unit/current-chrome.test/tabProfile
 time-in-test bao-browser-m0/desktop/test/unit/current-chrome.test/untilSessionEnds
 time-in-test bao-browser-m0/desktop/test/unit/desktop-runner.test/runStub
@@ -41,8 +36,6 @@ time-in-test bao-browser-m0/desktop/test/unit/installer-latest.test/run
 time-in-test bao-browser-m0/desktop/test/unit/launch-endpoint.test/delay
 time-in-test bao-browser-m0/desktop/test/unit/mcp-update.test/until
 time-in-test bao-browser-m0/desktop/test/unit/mcp.test/startMcp
-time-in-test bao-browser-m0/desktop/test/unit/os-helper-spawn.test/gone
-time-in-test bao-browser-m0/desktop/test/unit/os-helper-spawn.test/pids
 time-in-test bao-browser-m0/desktop/test/unit/startup-nav.test/delay
 time-in-test bao-browser-m0/desktop/test/unit/takeover-overlay.test/click
 time-in-test bao-browser-m0/desktop/test/unit/takeover-overlay.test/page
@@ -55,17 +48,10 @@ time-in-test desktop/test/unit/agent-browser-running-chrome-move.test.ts
 time-in-test desktop/test/unit/agent-browser-session-end.test.ts
 time-in-test desktop/test/unit/agent-session-runs.test.ts
 time-in-test desktop/test/unit/app-permissions.test.ts
-time-in-test desktop/test/unit/background-cdp.test.ts
 time-in-test desktop/test/unit/bound-sign-in.test.ts
 time-in-test desktop/test/unit/cdp-progress-budget.test.ts
 time-in-test desktop/test/unit/chrome-hold.test.ts
-time-in-test desktop/test/unit/chrome-profile-copy.test.ts
-time-in-test desktop/test/unit/chrome-startup.test.ts
-time-in-test desktop/test/unit/current-chrome-background.test.ts
-time-in-test desktop/test/unit/current-chrome-connections.test.ts
-time-in-test desktop/test/unit/current-chrome-tabs.test.ts
 time-in-test desktop/test/unit/current-chrome.test.ts
-time-in-test desktop/test/unit/debug-switch.test.ts
 time-in-test desktop/test/unit/desktop-mcp-config.test.ts
 time-in-test desktop/test/unit/desktop-runner.test.ts
 time-in-test desktop/test/unit/experian-proxy.test.ts
@@ -76,8 +62,6 @@ time-in-test desktop/test/unit/mac-launch.test.ts
 time-in-test desktop/test/unit/mcp-update.test.ts
 time-in-test desktop/test/unit/mcp.test.ts
 time-in-test desktop/test/unit/notch-step-sentence.test.ts
-time-in-test desktop/test/unit/os-helper-spawn.test.ts
-time-in-test desktop/test/unit/playwright-close.test.ts
 time-in-test desktop/test/unit/receipt-plan.test.ts
 time-in-test desktop/test/unit/run-status.test.ts
 time-in-test desktop/test/unit/runs-place.test.ts
@@ -91,4 +75,3 @@ time-in-test desktop/test/unit/suite-hygiene.test.ts
 time-in-test desktop/test/unit/takeover-overlay.test.ts
 time-in-test desktop/test/unit/takeover-return.test.ts
 time-in-test desktop/test/unit/takeover-snapshot.test.ts
-time-in-test desktop/test/unit/test-media.test.ts

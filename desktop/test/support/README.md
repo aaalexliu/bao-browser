@@ -1,6 +1,6 @@
 # Test helpers
 
-- `wait.ts` is how a test waits. `BAO_TEST_TIME_SCALE` stretches every limit, and each failure names what the test waited for. It has no bare sleep on purpose: name the thing the test waits for.
+- `wait.ts` is how a test waits. `BAO_TEST_TIME_SCALE` stretches every limit, and each failure names what the test waited for. It has no bare sleep on purpose: name the thing the test waits for. The limits run on the real clock, also in a test that mocks its timers.
   - `until` looks again until a read gives a value, and returns it.
   - `holds` checks that something stays true for a short while, for a test that nothing happens.
   - `inTime` puts a limit on a promise that may never settle.

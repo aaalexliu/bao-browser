@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { MacOsHelper, helperExecutable } from "../../src/proxy/os-macos";
+import { inTime, until } from "../support/wait";
 
 async function fakeHelperApp(root: string, script: string): Promise<string> {
   const app = path.join(root, "FakeHelper.app");
@@ -24,23 +25,10 @@ function alive(pid: number): boolean {
   }
 }
 
-async function gone(pid: number): Promise<boolean> {
-  for (let i = 0; i < 50; i++) {
-    if (!alive(pid)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 40));
-  }
-  return false;
-}
-
-async function pids(file: string): Promise<number[]> {
-  for (let i = 0; i < 100; i++) {
-    const raw = await readFile(file, "utf8").catch(() => "");
-    const found = raw.split(/\s+/).filter(Boolean).map(Number);
-    if (found.length === 2) return found;
-    await new Promise((resolve) => setTimeout(resolve, 40));
-  }
-  throw new Error(`no pids in ${file}`);
-}
+const pids = (file: string) => until("the helper to record its processes", async () => {
+  const found = (await readFile(file, "utf8").catch(() => "")).split(/\s+/).filter(Boolean).map(Number);
+  return found.length === 2 ? found : undefined;
+});
 
 test("a helper bundle runs its executable directly with the exact arguments", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-helper-spawn-"));
@@ -53,22 +41,22 @@ test("a helper bundle runs its executable directly with the exact arguments", as
   }
 });
 
-test("a stopped helper that times out is killed with its whole process group", async () => {
+test("a stopped helper that times out is killed with its whole process group", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-helper-spawn-"));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   try {
     const record = path.join(root, "pids");
     const app = await fakeHelperApp(root, `sleep 30 &\necho "$$ $!" > "${record}"\nkill -STOP $$`);
-    const started = Date.now();
-    const pending = new MacOsHelper(app).exec(["debug-allow", "--pid", "1", "--press"], 6_000);
-    const [helper, grandchild] = await pids(record).catch(async (error: unknown) => {
-      await pending.catch(() => {});
-      throw error;
-    });
-    await assert.rejects(pending, /os helper timed out: debug-allow/);
-    assert.ok(Date.now() - started < 10_000);
-    assert.equal(await gone(helper!), true, "the stopped helper survived its timeout");
-    assert.equal(await gone(grandchild!), true, "the helper's child survived its timeout");
+    const timedOut = assert.rejects(new MacOsHelper(app).exec(["debug-allow", "--pid", "1", "--press"], 6_000), /os helper timed out: debug-allow/);
+    const [helper, grandchild] = await pids(record);
+    t.mock.timers.tick(5_999);
+    assert.equal(alive(helper!), true, "the helper has its whole timeout");
+    t.mock.timers.tick(1);
+    await inTime("the helper call to fail at its timeout", timedOut, 10_000);
+    await until("the stopped helper to die", () => !alive(helper!), 2_000);
+    await until("the helper's child to die", () => !alive(grandchild!), 2_000);
   } finally {
+    t.mock.timers.tick(6_000);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -125,11 +113,9 @@ test("a nested helper is started with no caller-chosen path", async () => {
 test("a helper that cannot start fails at once instead of waiting out the timeout", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-helper-spawn-"));
   try {
-    const started = Date.now();
-    await assert.rejects(new MacOsHelper(path.join(root, "Missing.app")).exec(["permissions-ax"], 30_000), /could not start Missing: .*ENOENT/);
+    await inTime("a missing helper to fail", assert.rejects(new MacOsHelper(path.join(root, "Missing.app")).exec(["permissions-ax"], 30_000), /could not start Missing: .*ENOENT/), 5_000);
     const app = await fakeHelperApp(root, `printf '{"ok":false,"error":"could not start the helper: errno 1"}'\nexit 1`);
-    await assert.rejects(new MacOsHelper(app).exec(["permissions-ax"], 30_000), /could not start the helper: errno 1/);
-    assert.ok(Date.now() - started < 5000);
+    await inTime("a helper that cannot start to fail", assert.rejects(new MacOsHelper(app).exec(["permissions-ax"], 30_000), /could not start the helper: errno 1/), 5_000);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

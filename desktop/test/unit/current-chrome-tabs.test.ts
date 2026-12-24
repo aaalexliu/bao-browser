@@ -20,6 +20,7 @@ import { stepSentence } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { replyOf } from "../support/command-reply";
+import { until } from "../support/wait";
 
 pinTestBrowser();
 
@@ -899,20 +900,26 @@ async function fakeHold(t: TestContext) {
   });
   let held = false;
   let handback: (() => void) | undefined;
-  const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+  const tell = async (event: Record<string, unknown>) => {
+    const line = `${JSON.stringify(event)}\n`;
+    const heard = new Promise<void>(resolve => {
+      const listen = (chunk: Buffer) => { if (chunk.includes(line)) { admitted.off("data", listen); resolve(); } };
+      admitted.on("data", listen);
+    });
+    peer.write(line);
+    await heard;
+  };
   const hold = {
     ops: [] as { op: string; targetId?: string; text?: string }[],
     beforeReply: undefined as ((request: { op: string; text?: string }) => Promise<void> | void) | undefined,
     async take() {
       held = true;
-      peer.write(`${JSON.stringify({ event: "held", held: true, heldSince: Date.now() })}\n`);
-      await settle();
+      await tell({ event: "held", held: true });
     },
     async done() {
       held = false;
-      peer.write(`${JSON.stringify({ event: "held", held: false })}\n`);
+      await tell({ event: "held", held: false });
       handback?.();
-      await settle();
     },
   };
   const answer = async (request: { id: number; op: string; targetId?: string; text?: string }) => {
@@ -997,7 +1004,7 @@ test("a tab close the owner holds is handed back, and Bao keeps its task tab", a
   await replyOf(f.proxy.execute("open", [MAPS], { browser: "current" }));
   await hold.take();
   const closing = replyOf(f.proxy.execute("tab", ["close", "t1"], { runId: f.proxy.activeRunId }));
-  for (let tries = 0; !hold.ops.some((entry) => entry.op === "wait") && tries < 100; tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+  await until("Bao to wait for the owner", () => hold.ops.some((entry) => entry.op === "wait"));
   await hold.done();
   const { results: [closed] } = await closing;
   assert.equal(closed!.stdout, `${HANDED_BACK}\n`);

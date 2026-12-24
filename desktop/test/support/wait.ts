@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { setTimeout as pause } from "node:timers/promises";
+import * as realTimers from "node:timers/promises";
 import { scaledMs } from "../runtime";
+
+const pause = realTimers.setTimeout;
 
 const LOOK_EVERY_MS = 25;
 

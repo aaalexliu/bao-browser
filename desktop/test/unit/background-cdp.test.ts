@@ -10,6 +10,7 @@ import { connectCdp, serverFrame, ServerFrameDecoder } from "../../src/cdp-live/
 import { keepBehind, openBackgroundCdp } from "../../src/engines/background-cdp";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { scaledMs } from "../runtime";
+import { inTime, until } from "../support/wait";
 
 pinTestBrowser();
 
@@ -198,20 +199,16 @@ test("a swallowed tab switch drives an unselected tab and does not forward the r
       "<body style=\"margin:0;background:#c81414\"><button data-testid=go style=\"position:absolute;left:20px;top:20px;width:120px;height:40px\">Go</button><input data-testid=field style=\"position:absolute;left:20px;top:80px;width:200px;height:30px\"><script>document.querySelector('[data-testid=go]').addEventListener('click',()=>{document.querySelector('[data-testid=go]').textContent='Done'})</script>",
     );
     const { targetId: hidden } = await direct.send<{ targetId: string }>("Target.createTarget", { url: page, background: true });
-    const ready = Date.now() + 5_000;
-    let button = false;
-    while (!button && Date.now() < ready) {
+    await until("the restored tab to paint its button", async () => {
       try {
         const { sessionId } = await direct.send<{ sessionId: string }>("Target.attachToTarget", { targetId: hidden, flatten: true });
         const read = await direct.send<{ result: { value: boolean } }>("Runtime.evaluate", {
           expression: "!!document.querySelector('[data-testid=go]')", returnByValue: true,
         }, sessionId);
-        button = read.result.value;
         await direct.send("Target.detachFromTarget", { sessionId }).catch(() => undefined);
-      } catch {}
-      if (!button) await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    assert.equal(button, true, "the restored tab painted its button");
+        return read.result.value;
+      } catch { return false; }
+    });
     const windowStays = async (where: string) => {
       assert.equal(await visibility(shown), "visible", `${where} leaves the window on the tab it already showed`);
     };
@@ -271,28 +268,24 @@ test("an agent call waiting on a tab that closes fails at once with Chrome's err
   const socket = new WebSocket(`ws://127.0.0.1:${background.endpoint.port}${background.endpoint.browserPath}`);
   type Reply = { id?: number; result?: { sessionId?: string }; error?: { code: number; message: string }; sessionId?: string };
   const replies = new Map<number, Reply>();
-  let replied = () => {};
+  const asked = new Map<number, (reply: Reply) => void>();
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(String(event.data)) as Reply;
-    if (message.id !== undefined) { replies.set(message.id, message); replied(); }
+    if (message.id !== undefined) { replies.set(message.id, message); asked.get(message.id)?.(message); }
   });
-  const ask = (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => {
+  const ask = (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => new Promise<Reply>((resolve) => {
+    asked.set(id, resolve);
     socket.send(JSON.stringify({ id, method, params, ...sessionId ? { sessionId } : {} }));
-    return new Promise<Reply | undefined>((resolve) => {
-      const timer = setTimeout(() => resolve(undefined), scaledMs(5000));
-      replied = () => { if (replies.has(id)) { clearTimeout(timer); resolve(replies.get(id)); } };
-      replied();
-    });
-  };
+  });
   try {
     await new Promise((resolve, reject) => { socket.addEventListener("open", resolve, { once: true }); socket.addEventListener("error", reject, { once: true }); });
     const { targetId } = await direct.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true });
-    const tab = (await ask(1, "Target.attachToTarget", { targetId, flatten: true }))!.result!.sessionId!;
+    const tab = (await ask(1, "Target.attachToTarget", { targetId, flatten: true })).result!.sessionId!;
     const call = ask(2, "Runtime.evaluate", { expression: "new Promise(() => {})", awaitPromise: true }, tab);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await ask(3, "Runtime.evaluate", { expression: "1" }, tab);
     assert.equal(replies.has(2), false, "the call is still waiting while its tab is open");
     await direct.send("Target.closeTarget", { targetId });
-    assert.deepEqual(await call, { id: 2, error: { code: -32001, message: "Session with given id not found." } });
+    assert.deepEqual(await inTime("the closed tab's call to fail", call, 5000), { id: 2, error: { code: -32001, message: "Session with given id not found." } });
   } finally {
     socket.close();
     direct.close();

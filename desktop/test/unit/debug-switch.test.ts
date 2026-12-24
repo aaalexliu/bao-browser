@@ -21,6 +21,8 @@ import {
 import { REMOTE_CHECKBOX } from "../../src/cdp-live/consent";
 import { INSPECT_URL } from "../../src/cdp-live/ax";
 
+const STARTED_AT = Date.parse("2026-01-02T03:04:05Z");
+
 async function scratchDir(prefix: string): Promise<string> {
   return realpath(await mkdtemp(path.join(tmpdir(), prefix)));
 }
@@ -225,7 +227,7 @@ test("the off falls back to the helper only when the hold's connection cannot do
 });
 
 test("an off that fails before the click, or cannot read the port, is not taken as done", async (t) => {
-  let now = Date.now();
+  let now = STARTED_AT;
   t.mock.method(Date, "now", () => now);
   const cases: { attachFails?: boolean; inspectFails?: boolean; claimsStopped?: boolean }[] = [
     { attachFails: true, claimsStopped: true },
@@ -256,7 +258,7 @@ test("an off that fails before the click, or cannot read the port, is not taken 
 });
 
 test("a Chrome that exits during the off is not counted as off: the claim stays and the audit says unavailable", async (t) => {
-  let now = Date.now();
+  let now = STARTED_AT;
   t.mock.method(Date, "now", () => now);
   const dir = await scratchDir("bao-switch-held-crash-");
   const axLog = path.join(dir, "ax.jsonl");
@@ -480,7 +482,7 @@ test("an empty checkbox value does not finish the off or clear the claim", async
   const axLog = path.join(dir, "ax.jsonl");
   writeClaim(dir, true);
   const calls: string[] = [];
-  let now = Date.now();
+  let now = STARTED_AT;
   t.mock.method(Date, "now", () => now);
   const helper = {
     exec(args: string[]) {
@@ -544,7 +546,7 @@ test("an empty checkbox value does not claim the switch or press it on", async (
   const dir = switchDir(root);
   const axLog = path.join(root, "ax.jsonl");
   writeClaim(dir, true);
-  let now = Date.now();
+  let now = STARTED_AT;
   t.mock.method(Date, "now", () => now);
   try {
     const calls: string[] = [];
