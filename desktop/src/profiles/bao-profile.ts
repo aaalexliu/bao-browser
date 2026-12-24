@@ -8,10 +8,10 @@ import { assertChromeReadable, chromeDenied } from "../chrome-access";
 import { connectCdp, type CdpSocket } from "../cdp-live/socket";
 import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir } from "../launch";
 import { assertNotDailyChrome } from "../profile";
-import { cookieMatchesHost, findCookieDb, summarizeDb, summarySql, withCookieDb, type DecryptedCookie } from "../login-import/read";
-import { setCookiesOneAtATime } from "../login-import/set-cookies";
-import { copyIndexedDb, matchingIndexedDbOrigins, readLocalStorage, setLocalStorageItems, type StorageItem } from "../login-import/storage";
-import { boundCookie, boundSessionSites, boundSite, deleteCookieRows, listedBoundSite } from "./bound-sign-in";
+import { cookieMatchesHost, findCookieDb, summarizeDb, summarySql, withCookieDb, type DecryptedCookie } from "../cookies/read";
+import { setCookiesOneAtATime } from "../cookies/set-cookies";
+import { copyIndexedDb, matchingIndexedDbOrigins, readLocalStorage, setLocalStorageItems, type StorageItem } from "../cookies/storage";
+import { boundCookie, boundSessionSites, boundSite, deleteCookieRows, listedBoundSite } from "../cookies/bound-sign-in";
 import type { ProfileLease } from "./chrome-profile-copy";
 
 interface LoginCookie extends DecryptedCookie { updated: bigint; signature: string }

@@ -2,7 +2,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { zstdDecompressSync } from "node:zlib";
-import { siteOrigin } from "./sites";
+import { siteOrigin } from "./site-origin";
 
 export interface StorageItem {
   origin: string;

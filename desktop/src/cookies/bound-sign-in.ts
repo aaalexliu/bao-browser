@@ -1,6 +1,6 @@
 import path from "node:path";
 import { existsSync, readdirSync } from "node:fs";
-import { cookieMatchesHost, findCookieDb, withCookieDb } from "../login-import/read";
+import { cookieMatchesHost, findCookieDb, withCookieDb } from "./read";
 
 export const BOUND_REASON = "this site ties its sign-in to your Chrome";
 

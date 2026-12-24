@@ -7,17 +7,17 @@ import { deflateSync, crc32 } from "node:zlib";
 import { startApp } from "../../src/app/server";
 import { presentAvatar } from "../../src/login-import/avatar";
 import { keepSessionCookies, OWNED_CHROME_ARGS } from "../../src/launch";
-import { classifyBotCookie } from "../../src/login-import/bot";
-import { deriveAesKey, decryptCookieValue, encryptCookieValue, LINUX_ITERATIONS, LINUX_PEANUTS, MAC_ITERATIONS, plaintextForCookie } from "../../src/login-import/crypto";
+import { classifyBotCookie } from "../../src/cookies/bot";
+import { deriveAesKey, decryptCookieValue, encryptCookieValue, LINUX_ITERATIONS, LINUX_PEANUTS, MAC_ITERATIONS, plaintextForCookie } from "../../src/cookies/crypto";
 import { importChromeLogin, observePage, preferredProfile, previewChromeProfiles, PROBE_SETTLE_MS } from "../../src/login-import/import-login";
-import { describeKeys, keychainMessage, keyRingFromSources, linuxSecretLookups, macKeychainArgs, readPlatformKeys } from "../../src/login-import/keys";
+import { describeKeys, keychainMessage, keyRingFromSources, linuxSecretLookups, macKeychainArgs, readPlatformKeys } from "../../src/cookies/keys";
 import { judgeSignedIn } from "../../src/login-import/probe";
 import { isLoginUrl } from "../../src/v1/page-class";
-import { cookieMatchesHost, type DecryptedCookie, findCookieDb, loadDb, metaForChromeMajor, summarySql, withCookieDb } from "../../src/login-import/read";
+import { cookieMatchesHost, type DecryptedCookie, findCookieDb, loadDb, metaForChromeMajor, summarySql, withCookieDb } from "../../src/cookies/read";
 import { buildReport } from "../../src/login-import/report";
-import { cdpCookieSetter, setCookiesOneAtATime, toSetCookie } from "../../src/login-import/set-cookies";
+import { cdpCookieSetter, setCookiesOneAtATime, toSetCookie } from "../../src/cookies/set-cookies";
 import { SiteStore } from "../../src/login-import/sites";
-import { copyIndexedDb, decodeStorageBytes, matchingIndexedDbOrigins, encodeStorageBytes, indexedDbIdentifier, localStorageKey, originsForSite, readLocalStorage, setLocalStorageItems } from "../../src/login-import/storage";
+import { copyIndexedDb, decodeStorageBytes, matchingIndexedDbOrigins, encodeStorageBytes, indexedDbIdentifier, localStorageKey, originsForSite, readLocalStorage, setLocalStorageItems } from "../../src/cookies/storage";
 import { ConsentRequired } from "../../src/login-import/types";
 import {
   assertNoValue,

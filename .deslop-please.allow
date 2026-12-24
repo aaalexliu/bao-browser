@@ -1,12 +1,11 @@
 # Existing architectural debt suppressed by `deslop-please --allow`.
 # Fixing an entry here never fails CI; new issues not listed here fail.
-module-cycle bao-browser-m0/desktop/src/app,bao-browser-m0/desktop/src/cdp-live,bao-browser-m0/desktop/src/engines,bao-browser-m0/desktop/src/extension,bao-browser-m0/desktop/src/launch,bao-browser-m0/desktop/src/login-import,bao-browser-m0/desktop/src/mcp,bao-browser-m0/desktop/src/profiles,bao-browser-m0/desktop/src/proxy,bao-browser-m0/desktop/src/v1
+module-cycle bao-browser-m0/desktop/src/app,bao-browser-m0/desktop/src/cdp-live,bao-browser-m0/desktop/src/engines,bao-browser-m0/desktop/src/extension,bao-browser-m0/desktop/src/launch,bao-browser-m0/desktop/src/login-import,bao-browser-m0/desktop/src/mcp,bao-browser-m0/desktop/src/profiles,bao-browser-m0/desktop/src/proxy
 module-cycle bao-browser-m0/desktop/src/engines/agent-browser-describe,bao-browser-m0/desktop/src/engines/agent-browser-open,bao-browser-m0/desktop/src/engines/agent-browser-proxy,bao-browser-m0/desktop/src/engines/agent-browser-record,bao-browser-m0/desktop/src/engines/agent-browser-transfer,bao-browser-m0/desktop/src/engines/find-by-snapshot,bao-browser-m0/desktop/src/engines/scroll-measure
 shallow-module bao-browser-m0/desktop/src/recording
 wide-directory desktop/src/
 wide-directory desktop/src/app/browser/
 wide-directory desktop/src/cdp-live/
-wide-directory desktop/src/login-import/
 wide-directory desktop/test/
 wide-directory desktop/test/unit/
 long-file desktop/src/engines/agent-browser-proxy.ts

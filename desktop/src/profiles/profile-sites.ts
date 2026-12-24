@@ -1,5 +1,5 @@
 import path from "node:path";
-import { findCookieDb, withCookieDb } from "../login-import/read";
+import { findCookieDb, withCookieDb } from "../cookies/read";
 
 interface SiteCookies {
   cookies: number;

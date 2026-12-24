@@ -7,7 +7,7 @@ import type { BrowserContext, Page } from "playwright";
 import { assertChromeReadable, chromeDenied, ChromeFolderDenied } from "../chrome-access";
 import { readDevToolsActivePort } from "../cdp-live/endpoint";
 import { connectCdp } from "../cdp-live/socket";
-import { boundSessionSites, deleteChromeTokens, deleteCookieRows, signedOutPreferences } from "./bound-sign-in";
+import { boundSessionSites, deleteChromeTokens, deleteCookieRows, signedOutPreferences } from "../cookies/bound-sign-in";
 import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir, startupUrl } from "../launch";
 
 export interface ChromeProfileChoice {

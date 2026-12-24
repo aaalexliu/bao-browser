@@ -1,9 +1,8 @@
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { classifyBotCookie } from "./bot";
+import { classifyBotCookie, type BotCookiePolicy } from "./bot";
 import { decryptCookieValue, type KeyRing } from "./crypto";
-import type { BotCookiePolicy } from "./types";
 
 const CHROME_EPOCH_US = 11644473600000000n;
 

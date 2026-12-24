@@ -1,9 +1,9 @@
+import type { BotCookiePolicy } from "../cookies/bot";
+
 export interface ImportClick {
   site: string;
   clicked: true;
 }
-
-export type BotCookiePolicy = "skip" | "include";
 
 export interface SiteLoginConfig {
   origin: string;

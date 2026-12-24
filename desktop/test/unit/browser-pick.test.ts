@@ -11,7 +11,7 @@ import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { clientFrame, connectCdp, serverFrame, ServerFrameDecoder, type CdpSocket } from "../../src/cdp-live/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { chooseChromeProfile, ChromeProfileQuestion, openOrFallBack, pickLine, RoutesFailed, signInLine, type BrowserPlan } from "../../src/profiles/browser-pick";
-import { BOUND_REASON } from "../../src/profiles/bound-sign-in";
+import { BOUND_REASON } from "../../src/cookies/bound-sign-in";
 import { launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
 import { chromeProfiles, profileOfTab, type ProfileNames } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";

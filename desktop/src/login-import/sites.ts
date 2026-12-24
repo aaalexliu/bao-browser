@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import type { BotCookiePolicy, SiteLoginConfig } from "./types";
+import type { BotCookiePolicy } from "../cookies/bot";
+import { siteOrigin } from "../cookies/site-origin";
+import type { SiteLoginConfig } from "./types";
 
 interface FileShape {
   sites: SiteLoginConfig[];
@@ -57,24 +59,6 @@ export class SiteStore {
       return { sites: [] };
     }
   }
-}
-
-export function siteOrigin(site: string): string {
-  let url: URL;
-  try {
-    url = new URL(site);
-  } catch {
-    throw new Error("The site must be an http or https URL.");
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("The site must be an http or https URL.");
-  }
-  if (!url.hostname) throw new Error("The site must name a host.");
-  return url.origin;
-}
-
-export function siteHost(site: string): string {
-  return new URL(siteOrigin(site)).hostname;
 }
 
 function normalize(record: SiteLoginConfig): SiteLoginConfig {
