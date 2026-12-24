@@ -102,7 +102,7 @@ test("an import cancelled mid-read leaves the newer import that replaced it unch
 
 test("an import the owner accepts while a cancelled one still reads runs once that read ends", async (t) => {
   const { imports, sites, reads, written, finishRead } = fixture(t);
-  for (const origin of ["https://www.b.example", "https://other.example"]) sites.markDropped(origin);
+  for (const origin of ["https://b.example", "https://account.b.example"]) sites.markDropped(origin);
   await cancelledMidRead(imports, reads);
   const b = opened(imports.request("b.example", undefined));
   opened(imports.answer(b.id, true, undefined));
@@ -114,7 +114,7 @@ test("an import the owner accepts while a cancelled one still reads runs once th
   assert.deepEqual(reads, ["a.example", "b.example"]);
   assert.deepEqual(written, ["b.example-token"]);
   assert.deepEqual(sites.list().map(({ origin, needsImport }) => ({ origin, needsImport })), [
-    { origin: "https://www.b.example", needsImport: false },
-    { origin: "https://other.example", needsImport: true },
-  ], "the import clears only its own site's need for a new import");
+    { origin: "https://b.example", needsImport: false },
+    { origin: "https://account.b.example", needsImport: true },
+  ], "a cookie for b.example alone leaves its subdomain needing a new import");
 });

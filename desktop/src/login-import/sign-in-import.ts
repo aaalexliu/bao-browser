@@ -5,10 +5,11 @@ import type { BrowserContext, Page } from "playwright";
 import { assertChromeReadable } from "../chrome/chrome-access";
 import { purgeBoundSites } from "../cookies/bound-sign-in";
 import { productHeadless } from "../chrome/launch";
+import { cookieMatchesHost } from "../cookies/read";
 import { siteHost } from "../cookies/site-origin";
 import { boundLoginSite } from "./import-login";
 import { openLoginChrome } from "./login-chrome";
-import { assertDomain, auditLine, chooseProfile, chromeUserDataDir, hostMatches, importConfirmText, injectCookies, loadChromeSiteCookies, readChromeSafeStoragePassword, readProfileNames, safeImportError, type ChromeProfile, type ImportAudit } from "./site-login";
+import { assertDomain, auditLine, chooseProfile, chromeUserDataDir, importConfirmText, injectCookies, loadChromeSiteCookies, readChromeSafeStoragePassword, readProfileNames, safeImportError, type ChromeProfile, type ImportAudit } from "./site-login";
 import type { SiteStore } from "./sites";
 
 interface PendingImport {
@@ -137,19 +138,19 @@ export class SignInImport {
         domain: pending.domain,
         password,
       });
-      let count: number;
+      let hosts: string[];
       try {
         if (cancelled()) return;
         const page = await this.sitePage();
         if (cancelled()) return;
-        count = await injectCookies(page, loaded.cookies, purgeBoundSites(userData, this.opts.settingsDirectory(), path.join(userData, choice.profile.directory)));
+        hosts = await injectCookies(page, loaded.cookies, purgeBoundSites(userData, this.opts.settingsDirectory(), path.join(userData, choice.profile.directory)));
       } finally {
         for (const cookie of loaded.cookies) cookie.value = "";
       }
       for (const { origin } of this.opts.sites.list()) {
-        if (hostMatches(siteHost(origin), pending.domain)) this.opts.sites.markImported(origin);
+        if (hosts.some((host) => cookieMatchesHost(host, siteHost(origin)))) this.opts.sites.clearDropped(origin);
       }
-      const audit = { ...loaded.audit, count };
+      const audit = { ...loaded.audit, count: hosts.length };
       writeImportAudit(this.opts.home, audit);
       pending.audit = audit;
       pending.phase = "done";

@@ -917,7 +917,9 @@ async function signInOnce(url?: string): Promise<void> {
   if (!res.ok) {
     login.error = body.error || "Could not open Bao's window";
     render();
+    return;
   }
+  await loadSaved(true);
 }
 
 function filteredCommands(): CommandItem[] {

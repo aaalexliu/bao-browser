@@ -299,12 +299,12 @@ test("a rejected cookie does not drop the rest of the import", async () => {
       };
     },
   };
-  const count = await injectCookies(page, [
+  const hosts = await injectCookies(page, [
     { name: "good", value: "ok", domain: "experian.com", hostOnly: true, path: "noslash", secure: true, httpOnly: true },
     { name: "bad name", value: "nope", domain: "experian.com", hostOnly: true, path: "/", secure: true, httpOnly: true },
     { name: "bad", value: "nope", domain: "experian.com", hostOnly: true, path: "/", secure: true, httpOnly: true },
   ], []);
-  assert.equal(count, 1);
+  assert.deepEqual(hosts, ["experian.com"]);
   assert.deepEqual(sent, ["good:/"]);
   assert.equal(sent.join(" ").includes("nope"), false);
 });
@@ -320,10 +320,10 @@ test("bao import-login never writes a Google sign-in, a Times cookie, or a devic
     async detach() {},
   }); } }; } };
   const cookie = (domain: string, name: string) => ({ name, value: "fixture", domain, hostOnly: false, path: "/", secure: true, httpOnly: true });
-  const count = await injectCookies(page, [cookie("google.com", "SID"), cookie("google.com", "__Secure-1PSIDTS"), cookie("google.com", "NID"),
+  const hosts = await injectCookies(page, [cookie("google.com", "SID"), cookie("google.com", "__Secure-1PSIDTS"), cookie("google.com", "NID"),
     cookie("nytimes.com", "NYT-S"), cookie("app.bound.example", "session"), cookie("news.example", "session")], ["bound.example"]);
   assert.deepEqual(sent, ["google.com NID", "news.example session"]);
-  assert.equal(count, 2);
+  assert.deepEqual(hosts, [".google.com", ".news.example"]);
 });
 
 test("bao import-login refuses Google, YouTube, and the Times before it asks to import", async () => {

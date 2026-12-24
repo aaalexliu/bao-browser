@@ -24,14 +24,14 @@ export class SiteStore {
     const key = siteOrigin(origin);
     if (!this.has(key)) throw new Error("That site is not saved.");
     const current = this.get(key);
-    return this.save({ ...current, lastProbeAt: at, signedIn, needsImport: current.needsImport === true && !signedIn });
+    return this.save({ ...current, lastProbeAt: at, signedIn: signedIn && current.needsImport !== true });
   }
 
   markDropped(origin: string): void {
     this.save({ ...this.get(origin), signedIn: false, needsImport: true });
   }
 
-  markImported(origin: string): void {
+  clearDropped(origin: string): void {
     const current = this.get(origin);
     if (current.needsImport) this.save({ ...current, signedIn: null, needsImport: false });
   }
