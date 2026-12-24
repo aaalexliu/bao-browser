@@ -9,12 +9,12 @@ import { killCommandToken, LAUNCH_SERVICES_RESTART, launchServicesStalled, proce
 import * as chromeAx from "./ax";
 import { chromeHelper, CHROME_BUNDLE, helperApp, inspectTabCloseArgs, INSPECT_URL, logAx, type ChromeAx } from "./ax";
 import { REMOTE_CHECKBOX } from "./consent";
-import { endpointOnPid, listenPid, listenPorts, probeDevToolsVersion, readDevToolsActivePort, type DevToolsEndpoint, type VersionProbe } from "./endpoint";
+import { endpointOnPid, listenPid, listenPorts, probeDevToolsVersion, readDevToolsActivePort, type DevToolsEndpoint, type VersionProbe } from "../cdp/endpoint";
 import { checkboxKnown, CHROME_APP_EXE, dailyChromePids, pathKeys } from "./remote-debugging";
 import { claimForEnable, readClaim, writeClaim } from "./debug-switch";
 import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold, switchDir, type CurrentChrome } from "./chrome-hold";
 import { shareConnection } from "./shared-connection";
-import { connectCdp, type CdpSocket } from "./socket";
+import { connectCdp, type CdpSocket } from "../cdp/socket";
 import { accessibilityMissing, presentMissingMacPermission } from "../app/host/mac-permissions";
 import { remoteDebuggingBlock } from "../helper-capabilities";
 

@@ -1,4 +1,4 @@
-import { isChromeTab } from "../cdp-live/chrome-tabs";
+import { isChromeTab } from "../cdp/chrome-tabs";
 import { withListeningConnection } from "../cdp-live/current-chrome";
 import { siteText, type ProfileSiteListing } from "./profile-sites";
 import { readSavedProfileTabs, type ProfileSessions, type SessionFailure } from "./snss-tabs";

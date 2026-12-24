@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { Duplex } from "node:stream";
-import { keepBehind } from "../engines/background-cdp";
-import type { DevToolsEndpoint } from "./endpoint";
-import { CDP_PROGRESS_CEILING_MS, serverFrame, ServerFrameDecoder, type CdpMessage, type CdpSocket } from "./socket";
+import { keepBehind } from "../cdp/background-cdp";
+import type { DevToolsEndpoint } from "../cdp/endpoint";
+import { CDP_PROGRESS_CEILING_MS, serverFrame, ServerFrameDecoder, type CdpMessage, type CdpSocket } from "../cdp/socket";
 
 const MAX_FRAME = 256 * 1024 * 1024;
 

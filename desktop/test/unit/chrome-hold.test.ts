@@ -9,8 +9,8 @@ import test, { type TestContext } from "node:test";
 import { bindHoldSessions, holdDir, holdEnd, holdLaunch, joinOrStartHold, serveHold, starterReusable, switchDir, type CurrentChrome } from "../../src/cdp-live/chrome-hold";
 import { openCurrentChrome } from "../../src/cdp-live/current-chrome";
 import { claimOwned, writeClaim } from "../../src/cdp-live/debug-switch";
-import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp-live/endpoint";
-import { connectCdp, ServerFrameDecoder, serverFrame } from "../../src/cdp-live/socket";
+import { readDevToolsActivePort, type DevToolsEndpoint } from "../../src/cdp/endpoint";
+import { connectCdp, ServerFrameDecoder, serverFrame } from "../../src/cdp/socket";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
@@ -1018,7 +1018,7 @@ async function olderHoldSetup(t: TestContext, press: "in this Chrome" | "before 
   await writeFile(olderLog, `${JSON.stringify({ what: "AXPress", role: "AXCheckBox", name: "Allow remote debugging for this browser instance", window: "Inspect with Chrome Developer Tools", at, via: "BaoOSHelper" })}\n`);
   const stubFile = path.join(scratch, "older-holder.js");
   await writeFile(stubFile, `
-    const { connectCdp } = require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/socket.js"))});
+    const { connectCdp } = require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp/socket.js"))});
     connectCdp(${port}, ${JSON.stringify(endpoint.browserPath)}).then(async (cdp) => {
       await cdp.send("Browser.getVersion");
       process.once("SIGTERM", () => { cdp.close(); process.exit(0); });

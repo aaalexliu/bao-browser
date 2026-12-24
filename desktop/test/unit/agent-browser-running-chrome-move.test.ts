@@ -8,10 +8,10 @@ import test, { type TestContext } from "node:test";
 import { gunzipSync } from "node:zlib";
 import type { CurrentChrome } from "../../src/cdp-live/chrome-hold";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { pageWall } from "../../src/cdp-live/page-wall";
-import { connectCdp, type CdpSocket } from "../../src/cdp-live/socket";
-import * as sockets from "../../src/cdp-live/socket";
+import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
+import * as sockets from "../../src/cdp/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { readStepRecord, type StepNetworkRecord } from "../../src/recording/step-har";
 import type { PageState } from "../../src/recording/step-page";
@@ -204,7 +204,7 @@ async function harness(t: TestContext, initial: "works" | "refused") {
   const executable = path.join(root, "native");
   await writeFile(executable, `#!${process.execPath}
 const fs=require('node:fs'), path=require('node:path');
-const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/socket.js"))});
+const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp/socket.js"))});
 const args=process.argv.slice(2), at=args.indexOf('--idle-timeout')+2, command=args[at], rest=args.slice(at+1);
 const endpoint=new URL(args[args.indexOf('--cdp')+1]);
 ${LIST_TARGETS}

@@ -2,8 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { createConnection, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
-import type { DevToolsEndpoint } from "../cdp-live/endpoint";
-import { clientFrame, handshakeRequest, serverFrame, ServerFrameDecoder, SESSION_GONE } from "../cdp-live/socket";
+import type { DevToolsEndpoint } from "./endpoint";
+import { clientFrame, handshakeRequest, serverFrame, ServerFrameDecoder, SESSION_GONE } from "./socket";
 
 const MAX_FRAME = 256 * 1024 * 1024;
 const FIRST_OWN_ID = 1_000_000_000;

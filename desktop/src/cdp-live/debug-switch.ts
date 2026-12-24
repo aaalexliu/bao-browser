@@ -3,7 +3,7 @@ import path from "node:path";
 import { INSPECT_URL, inspectTabCloseArgs, logAx, type ChromeAx } from "./ax";
 import { REMOTE_CHECKBOX } from "./consent";
 import { checkboxKnown } from "./remote-debugging";
-import type { CdpSocket } from "./socket";
+import type { CdpSocket } from "../cdp/socket";
 
 const CLAIM = "switch.json";
 

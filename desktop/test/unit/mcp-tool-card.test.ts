@@ -15,7 +15,7 @@ import { Library } from "../../src/v1/store";
 import { viewerHtml } from "../../src/mcp/viewer";
 import { testChromium } from "../../src/test-browser";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as profiles from "../../src/profiles/chrome-profile-copy";
 import { consolePane, runConsoleLines, type RunSummary } from "../../src/app/browser/views";

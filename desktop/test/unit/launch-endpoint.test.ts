@@ -6,9 +6,9 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { chromium } from "playwright";
-import * as sockets from "../../src/cdp-live/socket";
+import * as sockets from "../../src/cdp/socket";
 import { closeRetainedChrome, launchOwnedChromeEndpoint, pidsForDataDir, pinTestBrowser } from "../../src/launch";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { laneChildEnv, scaledMs } from "../runtime";
 
 pinTestBrowser();

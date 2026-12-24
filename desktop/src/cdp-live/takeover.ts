@@ -1,5 +1,5 @@
-import { readDevToolsActivePort } from "./endpoint";
-import { connectCdp, type CdpSocket } from "./socket";
+import { readDevToolsActivePort } from "../cdp/endpoint";
+import { connectCdp, type CdpSocket } from "../cdp/socket";
 import {
   controlState, overlayView, stepControl, takeoverOverlaySource, WATCHDOG_MS,
   type Control, type FinishOutcome, type OverlayView,

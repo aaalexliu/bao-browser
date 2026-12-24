@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { closeRetainedChrome, launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
-import * as cdpSocket from "../../src/cdp-live/socket";
+import * as cdpSocket from "../../src/cdp/socket";
 import { Library } from "../../src/v1/store";
 import { laneChildEnv, scaledMs } from "../runtime";
 import { BAO_MCP, baoDriver } from "../helpers/driver";

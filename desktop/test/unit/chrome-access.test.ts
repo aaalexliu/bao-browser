@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { agentsNote, askedApp, chromeDenied, ChromeFolderDenied, chromeFolderAccess, FILES_AND_FOLDERS_PANE } from "../../src/chrome-access";
-import { endpointFromVersion, listenPid, parseListenPorts } from "../../src/cdp-live/endpoint";
+import { endpointFromVersion, listenPid, parseListenPorts } from "../../src/cdp/endpoint";
 import { chooseChromeProfile } from "../../src/profiles/browser-pick";
 import { copyChromeProfile } from "../../src/profiles/chrome-profile-copy";
 import { chromeProfiles } from "../support/chrome-profiles";

@@ -6,7 +6,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as profiles from "../../src/profiles/chrome-profile-copy";
-import * as sockets from "../../src/cdp-live/socket";
+import * as sockets from "../../src/cdp/socket";
 import { AGENT_WAIT_ENDED } from "../../src/v1/stop-copy";
 import { Library } from "../../src/v1/store";
 import { readStepRecord, runHarPath } from "../../src/recording/step-har";

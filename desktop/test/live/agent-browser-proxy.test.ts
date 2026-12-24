@@ -9,7 +9,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { openCopiedChrome } from "../../src/profiles/chrome-profile-copy";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { ACCOUNT_CHROME_MAC, pinTestBrowser } from "../../src/launch";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";

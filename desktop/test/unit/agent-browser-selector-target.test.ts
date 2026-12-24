@@ -7,7 +7,7 @@ import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as profiles from "../../src/profiles/chrome-profile-copy";
 import { readStepRecord } from "../../src/recording/step-har";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { testChromium } from "../../src/test-browser";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { firstPage } from "../support/first-page";

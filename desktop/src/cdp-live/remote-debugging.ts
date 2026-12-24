@@ -4,7 +4,7 @@ import { chromeDenied } from "../chrome-access";
 import { processesNaming } from "../launch";
 import { closeInspectTab, logAx, openInspect, type ChromeAx, INSPECT_URL } from "./ax";
 import { REMOTE_CHECKBOX } from "./consent";
-import { listenPid, readDevToolsActivePort, type DevToolsEndpoint } from "./endpoint";
+import { listenPid, readDevToolsActivePort, type DevToolsEndpoint } from "../cdp/endpoint";
 
 export const CHROME_APP_EXE = "/Google Chrome.app/Contents/MacOS/Google Chrome";
 

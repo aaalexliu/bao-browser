@@ -10,9 +10,9 @@ import { appBundleOf } from "../app/host/bundle";
 import { chromeDataPath } from "../chrome-access";
 import { REMOTE_CHECKBOX } from "./consent";
 import { claimOwned, clearClaim, finishOwnedSwitch, readClaim, testProcess, turnSwitchOff, writeClaim, type HeldConnection } from "./debug-switch";
-import { endpointOnPid, listenPorts, type DevToolsEndpoint } from "./endpoint";
+import { endpointOnPid, listenPorts, type DevToolsEndpoint } from "../cdp/endpoint";
 import { shareConnection } from "./shared-connection";
-import { connectCdp, type CdpSocket } from "./socket";
+import { connectCdp, type CdpSocket } from "../cdp/socket";
 import { serveTakeoverHold, type TakeoverHold } from "./takeover-hold";
 
 const HOLD_WAIT_MS = 120_000;

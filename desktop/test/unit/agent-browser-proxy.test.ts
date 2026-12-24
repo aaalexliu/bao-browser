@@ -14,7 +14,7 @@ import * as runningChrome from "../../src/extension/running-chrome";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { trapPort } from "../support/trap-port";
 import * as profiles from "../../src/profiles/chrome-profile-copy";
-import * as sockets from "../../src/cdp-live/socket";
+import * as sockets from "../../src/cdp/socket";
 import { describeStep } from "../../src/engines/agent-browser-describe";
 import { pageShotLine, textToolResult } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";

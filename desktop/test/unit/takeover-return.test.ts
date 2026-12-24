@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CdpSocket } from "../../src/cdp-live/socket";
+import type { CdpSocket } from "../../src/cdp/socket";
 import { Takeover } from "../../src/cdp-live/takeover";
 
 interface OverlayView { phase?: string; activity?: string; lastTab?: boolean }

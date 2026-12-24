@@ -6,9 +6,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
-import { connectCdp } from "../../src/cdp-live/socket";
-import * as sockets from "../../src/cdp-live/socket";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
+import { connectCdp } from "../../src/cdp/socket";
+import * as sockets from "../../src/cdp/socket";
 import type { BrowserChoice } from "../../src/browser-choice";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { baoAgentProfileDir, openBaoChromeForProxy } from "../../src/profiles/bao-profile";
@@ -149,7 +149,7 @@ test("Bao open skips error frames for storage and survives seed failures", { tim
   await writeFile(executable, `#!${process.execPath}
 ${LIST_TARGETS}
 const fs=require('node:fs');
-const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/socket.js"))});
+const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp/socket.js"))});
 const args=process.argv.slice(2),command=args[args.indexOf('--idle-timeout')+2];
 const endpoint=new URL(args[args.indexOf('--cdp')+1]);
 (async()=>{
@@ -488,7 +488,7 @@ for (const scenario of ["stale SSO", "signed-out home", "signed-out wall", "newe
   await writeFile(executable, `#!${process.execPath}
 ${LIST_TARGETS}
 const fs=require('node:fs');
-const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/socket.js"))});
+const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp/socket.js"))});
 const args=process.argv.slice(2),command=args[args.indexOf('--idle-timeout')+2];
 const endpoint=new URL(args[args.indexOf('--cdp')+1]);
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');

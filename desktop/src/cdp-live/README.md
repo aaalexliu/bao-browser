@@ -41,7 +41,7 @@
 - It needs Chrome open already. It uses no command-line flag and writes no Chrome preference file. `DevToolsActivePort` is the only profile file it reads.
 - `lock.ts` lets one of these commands run at a time, so two never press the checkbox at once.
 
-## Finding Chrome and its port, `remote-debugging.ts` and `endpoint.ts`
+## Finding Chrome and its port, `remote-debugging.ts` and [`cdp/endpoint.ts`](../cdp/README.md)
 
 - The owner's Chrome is a browser process on the wanted user-data-dir. A process with `--type=` is a renderer or a helper. A headless Chrome, or one on another `--user-data-dir`, belongs to a test or an agent.
 - `path.resolve` does not follow macOS's `/tmp` and `/var` links into `/private`, and Bao cannot take the real path of a folder macOS refuses. `pathKeys` gives both spellings to compare.
@@ -56,17 +56,12 @@
 - A hermetic test reads only the throwaway listener it named. A scan for a real one would raise the owner's Allow sheet.
 - The owner can switch Chrome profiles between Bao's read of the default profile and the new tab. `openTaskTab` then closes the stray tab and lets Chrome open one in the right profile.
 
-## The shared connection, `shared-connection.ts` and `socket.ts`
+## The shared connection, `shared-connection.ts`
 
 - In approval mode Chrome opens the Allow sheet at each WebSocket upgrade to `/devtools/browser`: `DevToolsHttpHandler::OnWebSocketRequest` in Chromium's `content/browser/devtools/devtools_http_handler.cc`.
 - Each client gets its own browser session, so the targets it finds, the sessions it attaches and their events stay its own. Its commands travel under ids of Bao's connection, and each reply gets the client's id back.
 - A client that leaves sends a FIN. Node reports that as `end`, and `close` comes only when this side finishes too. A join that waited for `close` alone would hold the attach open.
 - Plain HTTP gets a 404, as Chrome's own endpoint answers in approval mode.
-- The frame limit is 256 MB, Chrome's own DevTools send buffer. Another client's reply, such as a full-page screenshot, can come over Bao's connection.
-- `ServerFrameDecoder` copies each byte once, however many chunks a frame arrives in.
-- Chrome never answers a call still waiting on a session when that session detaches, as it does when a tab closes. `endSession` gives each such call the error Chrome gives a call sent after the detach. That error names no session.
-- `sendUntilProgress` waits while the peer sends any frame, a pong included, and ends after 120 seconds of silence. `CDP_PROGRESS_CEILING_MS` stops a capture, an active-page read or a join at 30 seconds even when the peer still answers pings.
-- Chrome can print its debugging line before the port accepts. `connectCdp` retries a refused connection for 2 seconds, and never past the caller's own timeout.
 
 ## The overlay, `takeover.ts` and `takeover-hold.ts`
 

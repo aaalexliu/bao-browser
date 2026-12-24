@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { DevToolsEndpoint } from "../cdp-live/endpoint";
-import { connectCdp, type CdpSocket } from "../cdp-live/socket";
+import type { DevToolsEndpoint } from "../cdp/endpoint";
+import { connectCdp, type CdpSocket } from "../cdp/socket";
 
 export const RUNNING_CHROME_NEEDS_APP = "Running Chrome needs the Bao app. Open Bao, then try again.";
 export const RUNNING_CHROME_EXTENSION_OFF = "Running Chrome through the Bao extension is off. browser=current uses Chrome remote debugging unless runningChromeExtension is true in the Library's settings.json.";

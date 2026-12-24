@@ -165,7 +165,7 @@ async function remoteDebugging(args: string[]): Promise<unknown> {
   if (want !== "on" && want !== "off") throw new Error(REMOTE_DEBUGGING_USAGE);
   const path = await import("node:path");
   const { chromeHelper } = await import("../cdp-live/ax");
-  const { devToolsActivePortFile } = await import("../cdp-live/endpoint");
+  const { devToolsActivePortFile } = await import("../cdp/endpoint");
   const { acquireCdpLock, releaseCdpLock } = await import("../cdp-live/lock");
   const { explainRemoteDebuggingError, remoteDebuggingDeps, setRemoteDebugging } = await import("../cdp-live/remote-debugging");
   const { remoteDebuggingBlock } = await import("../helper-capabilities");

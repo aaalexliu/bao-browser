@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { ServerFrameDecoder, serverFrame } from "../cdp-live/socket";
+import { ServerFrameDecoder, serverFrame } from "../cdp/socket";
 import type { RelayEvent } from "../../../shared/agent-tabs";
 import type { ExtensionLink } from "./link";
 
