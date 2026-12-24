@@ -6,11 +6,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { frameRpc } from "../../src/mcp/frame";
 import { startApp } from "../../src/app/server";
 import { resolveHome, resolveLibraryIdentity } from "../../src/home";
 import { Library } from "../../src/v1/store";
 import { testChromium } from "../../src/test-browser.js";
+import { BAO_MCP, baoDriver } from "../helpers/driver";
 
 const cli = path.join(process.cwd(), "desktop/dist/desktop/src/app/cli.js");
 const darwinPreload = path.join(process.cwd(), "desktop/test/unit/force-darwin.cjs");
@@ -74,58 +74,22 @@ function plantWorkflow(dir: string, id: string): void {
   writeFileSync(path.join(dir, "workflows", `${id}.json`), workflowJson(id));
 }
 
-interface ToolReply {
-  id?: number;
-  result?: { content?: { text?: string }[]; isError?: boolean };
-}
-
-function mcpCall(
+async function mcpCall(
   cwd: string,
   args: string[],
   env: NodeJS.ProcessEnv,
-  tool: string,
+  tool: "list_runs" | "get_run",
   toolArgs: Record<string, unknown>,
   forceDarwin: PlatformForce = false,
 ): Promise<{ payload: Record<string, unknown>; stderr: string }> {
-  const nodeArgs = nodeArgsFor(forceDarwin);
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...nodeArgs, cli, "mcp", ...args], { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
-    let out = "";
-    let stderr = "";
-    const messages: ToolReply[] = [];
-    child.stdout.on("data", (chunk: Buffer) => {
-      out += chunk.toString("utf8");
-      let nl = out.indexOf("\n");
-      while (nl >= 0) {
-        const line = out.slice(0, nl).trim();
-        out = out.slice(nl + 1);
-        if (line.startsWith("{")) messages.push(JSON.parse(line) as ToolReply);
-        nl = out.indexOf("\n");
-      }
-    });
-    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-    child.on("error", reject);
-    const send = (msg: unknown) => child.stdin.write(frameRpc(msg, "json"));
-    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "home", version: "0" } } });
-    send({ jsonrpc: "2.0", method: "notifications/initialized" });
-    send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: tool, arguments: toolArgs } });
-    const timer = setTimeout(() => { child.kill(); }, 5000);
-    child.on("close", () => {
-      clearTimeout(timer);
-      const hit = messages.find((msg) => msg.id === 2);
-      if (!hit) {
-        reject(new Error(`no tool reply\n${stderr}`));
-        return;
-      }
-      const text = hit.result?.content?.[0]?.text || "";
-      if (hit.result?.isError) {
-        reject(new Error(text));
-        return;
-      }
-      resolve({ payload: JSON.parse(text) as Record<string, unknown>, stderr });
-    });
-    child.stdin.end();
-  });
+  const driver = baoDriver<{ content?: { text?: string }[]; isError?: boolean }>(env, undefined, { cwd, args: [...nodeArgsFor(forceDarwin), ...BAO_MCP, ...args] });
+  try {
+    await driver.initialize({ protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "home", version: "0" } });
+    const result = await driver.tool(tool, toolArgs);
+    const text = result.content?.[0]?.text || "";
+    if (result.isError) throw new Error(text);
+    return { payload: JSON.parse(text) as Record<string, unknown>, stderr: driver.stderr() };
+  } finally { await driver.close(); }
 }
 
 function layout(): { root: string; user: string; flagged: string; fromEnv: string; cwdA: string; cwdB: string } {

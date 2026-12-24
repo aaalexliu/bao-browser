@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -8,12 +8,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { frameRpc } from "../../src/mcp/frame";
 import { openCopiedChrome } from "../../src/profiles/chrome-profile-copy";
 import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
 import { ACCOUNT_CHROME_MAC, pinTestBrowser } from "../../src/launch";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
+import { baoDriver } from "../helpers/driver";
 import { scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -22,41 +22,18 @@ const run = promisify(execFile);
 interface Result { content: { type: string; text: string }[]; isError: boolean }
 
 function mcp(env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, [path.resolve(__dirname, "../../src/app/cli.js"), "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
-  let buffer = "";
-  let sequence = 0;
-  const pending = new Map<number, (result: Result) => void>();
-  let stderr = "";
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
-  child.stdout.on("data", (chunk: Buffer) => {
-    buffer += chunk.toString();
-    let newline: number;
-    while ((newline = buffer.indexOf("\n")) >= 0) {
-      const message = JSON.parse(buffer.slice(0, newline)) as { id: number; result: Result };
-      buffer = buffer.slice(newline + 1);
-      pending.get(message.id)?.(message.result);
-      pending.delete(message.id);
-    }
-  });
-  const request = (method: string, params = {}): Promise<Result> => new Promise((resolve, reject) => {
-    const id = ++sequence;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`MCP timed out on ${JSON.stringify(params)}: ${stderr}`)); }, scaledMs(60_000));
-    pending.set(id, (result) => { clearTimeout(timer); resolve(result); });
-    child.stdin.write(frameRpc({ jsonrpc: "2.0", id, method, params }, "json"));
-  });
-  const exited = new Promise<void>((resolve, reject) => child.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`MCP exited ${code}: ${stderr}`))));
+  const driver = baoDriver<Result>(env);
   let run: string | undefined;
   return {
-    request,
+    ...driver,
     async call(command: string, args: string[] = []) {
       const browser = command === "open" ? { browser: "copy" } : {};
-      const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...browser, ...(run ? { run_id: run } : {}) } });
+      const result = await driver.tool("agent_browser", { command, args, ...browser, ...(run ? { run_id: run } : {}) });
       const named = result.content.map((block) => /^Run (\S+)(?: · \w+)?$/.exec(block.text)?.[1]).find(Boolean);
       run = command === "close" && !result.isError ? undefined : named ?? run;
       return result;
     },
-    async close() { child.stdin.end(); await exited; },
-    async stop() { child.kill("SIGTERM"); await exited; },
+    async stop() { driver.child.kill("SIGTERM"); await driver.exited; },
   };
 }
 

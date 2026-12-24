@@ -6,14 +6,14 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { closeRetainedChrome, launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
 import * as cdpSocket from "../../src/cdp-live/socket";
 import { Library } from "../../src/v1/store";
 import { laneChildEnv, scaledMs } from "../runtime";
+import { BAO_MCP, baoDriver } from "../helpers/driver";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
+import { holds, inTime, until } from "../support/wait";
 
-const cli = path.resolve(__dirname, "../../src/app/cli.js");
 const COPY_DEFAULT = 'Browser: Chrome copy, Chrome profile "Default".';
 const DRIVE_PAGE = `const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const call = (socket) => {
@@ -80,11 +80,8 @@ module.exports = { drive };
 `;
 interface Result { isError?: boolean; content?: { text: string }[]; structuredContent?: Record<string, unknown> }
 
-async function until(read: () => boolean | Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + scaledMs(20_000);
-  while (Date.now() < deadline) { if (await read()) return; await delay(50); }
-  throw new Error("session cleanup timed out");
-}
+const noProcessLeft = (profile: string) => until(`no process on ${profile}`, () => pidsForDataDir(profile).length === 0);
+const alreadyExited = (exited: Promise<void>) => inTime("the group leader to exit", exited, 1000).then(() => true, () => false);
 
 async function fixture(blockCommand?: "snapshot" | "close", drivePage = false) {
   const root = await mkdtemp(path.join(tmpdir(), "bao-session-end-"));
@@ -138,7 +135,7 @@ if (!fs.existsSync(${JSON.stringify(teardown)}) && args.includes(${JSON.stringif
   const clients: ReturnType<typeof client>[] = [];
   return {
     home, library, env, copies,
-    pending: () => until(() => access(path.join(root, "native-pending")).then(() => true, () => false)),
+    pending: () => until("the native command to start", () => access(path.join(root, "native-pending")).then(() => true, () => false)),
     start(agent = false, group = false) { const c = client(env, agent, group); clients.push(c); return c; },
     async copy() {
       const entries = await readdir(copies);
@@ -160,7 +157,7 @@ if (!fs.existsSync(${JSON.stringify(teardown)}) && args.includes(${JSON.stringif
       for (const name of await readdir(copies).catch(() => [])) {
         const copy = path.join(copies, name);
         await closeRetainedChrome(copy);
-        await until(() => pidsForDataDir(copy).length === 0);
+        await noProcessLeft(copy);
       }
       await rm(copies, { recursive: true, force: true });
       await rm(root, { recursive: true, force: true });
@@ -170,36 +167,14 @@ if (!fs.existsSync(${JSON.stringify(teardown)}) && args.includes(${JSON.stringif
 
 function client(env: NodeJS.ProcessEnv, agent: boolean, group: boolean) {
   const parent = `const {spawn}=require('node:child_process');
-    const c=spawn(process.execPath, [${JSON.stringify(cli)}, 'mcp'], {stdio:['pipe','inherit','inherit']});
+    const c=spawn(process.execPath, ${JSON.stringify(BAO_MCP)}, {stdio:['pipe','inherit','inherit']});
     process.stdin.on('data', chunk=>c.stdin.write(chunk));
     process.stdin.on('end', ()=>process.exit(0));`;
-  const child = spawn(process.execPath, agent ? ["-e", parent] : [cli, "mcp"], { env, detached: group, stdio: ["pipe", "pipe", "pipe"] });
-  let buffer = "";
-  let stderr = "";
-  let sequence = 0;
-  const pending = new Map<number, (result: Result) => void>();
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk; });
-  child.stdout.on("data", (chunk: Buffer) => {
-    buffer += chunk;
-    let newline: number;
-    while ((newline = buffer.indexOf("\n")) >= 0) {
-      const reply = JSON.parse(buffer.slice(0, newline)) as { id: number; result: Result };
-      buffer = buffer.slice(newline + 1);
-      pending.get(reply.id)?.(reply.result);
-      pending.delete(reply.id);
-    }
-  });
-  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  const send = (method: string, params = {}, id = ++sequence) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-  const request = (method: string, params = {}): Promise<Result> => new Promise((resolve, reject) => {
-    const id = ++sequence;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`MCP timed out: ${stderr}`)); }, 20_000);
-    pending.set(id, (result) => { clearTimeout(timer); resolve(result); });
-    send(method, params, id);
-  });
+  const driver = baoDriver<Result>(env, undefined, { args: agent ? ["-e", parent] : BAO_MCP, detached: group });
+  const { child, exited, request } = driver;
   let run: string | undefined;
   return {
-    request, send, pid: child.pid, diagnostics: () => stderr, get run() { return run; },
+    request, send: driver.send, pid: child.pid, diagnostics: driver.stderr, get run() { return run; },
     async call(command: string, args: string[] = [], extra: Record<string, unknown> = {}) {
       const result = await request("tools/call", { name: "agent_browser", arguments: { command, args, ...(command === "open" ? { browser: "copy" } : {}),
         ...(run ? { run_id: run } : {}), ...extra } });
@@ -215,14 +190,11 @@ function client(env: NodeJS.ProcessEnv, agent: boolean, group: boolean) {
       assert.ok(group && child.pid);
       process.kill(-child.pid, signal);
       if (repeat) {
-        await delay(10);
+        await request("tools/list").catch(() => undefined);
         try { process.kill(-child.pid, signal); }
         catch (error) {
           const code = (error as NodeJS.ErrnoException).code;
-          const alreadyExited = code === "EPERM" && await Promise.race([
-            exited.then(() => true), delay(1000).then(() => false),
-          ]);
-          if (code !== "ESRCH" && !alreadyExited) throw error;
+          if (code !== "ESRCH" && !(code === "EPERM" && await alreadyExited(exited))) throw error;
         }
       }
       await exited;
@@ -319,9 +291,7 @@ test("owned shutdown waits for exact-profile orphan processes to exit", { timeou
   const orphan = spawn(process.execPath, ["-e", "console.log('ready'); setInterval(() => {}, 1000)", "--", `--user-data-dir=${profile}`, "--type=renderer"], { stdio: ["ignore", "pipe", "inherit"] });
   const exited = new Promise<void>(resolve => orphan.once("exit", () => resolve()));
   const kill = process.kill.bind(process);
-  let signalTimer: ReturnType<typeof setTimeout> | undefined;
   t.after(async () => {
-    clearTimeout(signalTimer);
     t.mock.restoreAll();
     if (orphan.exitCode === null && orphan.signalCode === null) orphan.kill("SIGKILL");
     await exited;
@@ -333,17 +303,19 @@ test("owned shutdown waits for exact-profile orphan processes to exit", { timeou
     orphan.once("error", reject);
     void exited.then(() => reject(new Error("orphan exited before readiness")));
   });
-  let signaled = false;
-  t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | number) => {
-    if (pid === orphan.pid && signal === "SIGKILL") {
-      signaled = true;
-      signalTimer = setTimeout(() => kill(pid, signal), 2_000);
+  let closed = false;
+  const signaled = new Promise<void>((resolve) => {
+    t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | number) => {
+      if (pid !== orphan.pid || signal !== "SIGKILL") return kill(pid, signal);
+      resolve();
       return true;
-    }
-    return kill(pid, signal);
+    });
   });
-  await chrome.close();
-  assert.equal(signaled, true, "shutdown must reclaim the orphan");
+  const closing = chrome.close().then(() => { closed = true; });
+  await inTime("shutdown to reclaim the orphan", signaled, 20_000);
+  await holds("close waits for the signaled orphan to exit", () => !closed, 500);
+  kill(orphan.pid!, "SIGKILL");
+  await closing;
   assert.equal(pidsForDataDir(profile).length, 0, "close must await process exit, not just signal delivery");
 });
 
@@ -356,7 +328,7 @@ test("owned shutdown terminates a stalled exact-profile browser before returning
     for (const pid of pidsForDataDir(profile)) {
       try { process.kill(pid, "SIGKILL"); } catch {}
     }
-    await until(() => pidsForDataDir(profile).length === 0);
+    await noProcessLeft(profile);
     await chrome.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -393,7 +365,7 @@ test("retained reclaim terminates a stalled exact-profile browser before returni
     for (const pid of pidsForDataDir(profile)) {
       try { process.kill(pid, "SIGKILL"); } catch {}
     }
-    await until(() => pidsForDataDir(profile).length === 0);
+    await noProcessLeft(profile);
     await chrome.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -784,8 +756,8 @@ for (const ending of ["agent-exit", "disconnect", "signal"] as const) {
     assert.ok(pidsForDataDir(copy).length);
     assert.equal(f.library.listRuns()[0]!.status, "recording");
     if (ending === "signal") await c.stop(); else await c.close();
-    await until(() => pidsForDataDir(copy).length === 0);
-    await until(() => access(copy).then(() => false, () => true));
+    await noProcessLeft(copy);
+    await until("the copy to go", () => access(copy).then(() => false, () => true));
     assert.equal(f.library.listRuns()[0]!.status, "passed");
     const next = f.start();
     await next.request("initialize");
@@ -809,12 +781,11 @@ for (const [signal, repeat] of [["SIGINT", false], ["SIGTERM", false], ["SIGHUP"
       assert.equal(groups.includes(c.pid!), !keepOpen, "only keep-open at launch may detach Chrome from the MCP group");
       await c.interruptGroup(signal, repeat);
       if (keepOpen) {
-        await delay(250);
-        assert.ok(pidsForDataDir(copy).length > 0, "terminal signals must not reach a kept Chrome");
+        await holds("terminal signals do not reach a kept Chrome", () => pidsForDataDir(copy).length > 0, 250);
         const lease = JSON.parse(await readFile(path.join(copy, "lease.json"), "utf8")) as { state?: string };
         assert.equal(lease.state, "retained");
       } else {
-        await until(() => pidsForDataDir(copy).length === 0);
+        await noProcessLeft(copy);
         await assert.rejects(access(copy), /ENOENT/);
       }
       assert.equal(f.library.listRuns()[0]!.status, "passed");
