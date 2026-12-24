@@ -1,9 +1,8 @@
 import type { RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
-import type { FileFact } from "../engines/agent-browser-files";
 import { receiptLink } from "../v1/deeplink";
 import { scrubSaved, type Scrubbed } from "../../../shared/outbound-secrets";
 import type { WorkflowReceipt } from "../v1/schema";
-import type { Library, RunPlan } from "../v1/store";
+import type { Library, RunPlan, FileFact } from "../v1/store";
 import { runTotals, type RunTotals } from "../v1/run-totals";
 
 type OutcomeName = "ok" | "needs_human" | "needs_signin" | "needs_approval" | "failed";

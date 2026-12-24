@@ -20,6 +20,40 @@ export interface RunPlan {
   }[];
 }
 
+export type FileFact = { path: string } & ({ bytes: number; sha256: string } | { unread: string });
+
+export interface SignInImport {
+  origin: string;
+  found: number;
+  cookies: number;
+  storage: number;
+  error?: string;
+  retry?: true;
+  bound?: true;
+}
+
+export interface ChromeProfileChoice {
+  directory: string;
+  name: string;
+  email: string;
+}
+
+export interface ChosenProfile extends ChromeProfileChoice {
+  root: string;
+  why: ProfileWhy;
+}
+
+export type BrowserPick = { why: RouteWhy } & (
+  | { route: "bao"; chrome: string; userDataDir: string; profile?: ChosenProfile; unread?: string }
+  | { route: "copy" | "current"; chrome: string; userDataDir: string; profile: ChosenProfile; background?: boolean }
+  | { route: "extension" }
+);
+
+export interface RunRoute {
+  fromStep: number;
+  browser: BrowserPick;
+}
+
 export interface StoredRun {
   schema: string;
   id: string;
@@ -30,14 +64,14 @@ export interface StoredRun {
   prompts?: string[];
   done?: string[];
   plan?: RunPlan;
-  files?: import("../engines/agent-browser-files").FileFact[];
+  files?: FileFact[];
   status: string;
   at: number;
   steps: unknown[];
-  signInImports?: import("../profiles/bao-profile").SignInImport[];
+  signInImports?: SignInImport[];
   cleanupError?: string;
-  browser?: import("../profiles/browser-pick").BrowserPick;
-  routes?: import("../profiles/browser-pick").RunRoute[];
+  browser?: BrowserPick;
+  routes?: RunRoute[];
   profileChoice?: { directory: string; reason?: string };
   trail?: unknown[];
   envelope?: {
@@ -150,7 +184,7 @@ const ROUTE_WHYS = {
 };
 const PROFILE_WHYS = { "named by the agent": true, "the only profile": true, "picked in Bao Settings": true };
 export type RouteWhy = keyof typeof ROUTE_WHYS;
-export type ProfileWhy = keyof typeof PROFILE_WHYS;
+type ProfileWhy = keyof typeof PROFILE_WHYS;
 const routeWhy = oneOf(...Object.keys(ROUTE_WHYS));
 const chosenProfile = shape({ directory: isString, name: isString, email: isString, root: isString, why: oneOf(...Object.keys(PROFILE_WHYS)) });
 const chromeRoute = { why: routeWhy, chrome: isString, userDataDir: isString };

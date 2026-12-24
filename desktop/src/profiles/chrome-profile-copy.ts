@@ -9,12 +9,7 @@ import { readDevToolsActivePort } from "../cdp/endpoint";
 import { connectCdp } from "../cdp/socket";
 import { boundSessionSites, deleteChromeTokens, deleteCookieRows, signedOutPreferences } from "../cookies/bound-sign-in";
 import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir, startupUrl } from "../chrome/launch";
-
-export interface ChromeProfileChoice {
-  directory: string;
-  name: string;
-  email: string;
-}
+import type { ChromeProfileChoice } from "../v1/store";
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};

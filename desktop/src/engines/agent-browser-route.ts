@@ -1,4 +1,4 @@
-import type { RouteWhy } from "../v1/store";
+import type { RouteWhy, BrowserPick } from "../v1/store";
 import path from "node:path";
 import { readDevToolsActivePort } from "../cdp/endpoint";
 import { openCurrentChrome, openTaskTab } from "../cdp-live/current-chrome";
@@ -8,7 +8,7 @@ import { chromeProfilesRoot } from "../chrome/chrome-path";
 import { openCopiedChromeForProxy } from "../profiles/chrome-profile-copy";
 import { ChromeFolderDenied } from "../chrome/chrome-access";
 import { baoAgentProfileDir, openBaoChromeForProxy } from "../profiles/bao-profile";
-import { baoPick, boundOpenPlan, boundRoute, chromeApp, ChromeProfileQuestion, chooseChromeProfile, failedPickLine, fallbackPlan, fallsBack, signInSource, type BrowserPick, type BrowserPlan } from "../profiles/browser-pick";
+import { baoPick, boundOpenPlan, boundRoute, chromeApp, ChromeProfileQuestion, chooseChromeProfile, failedPickLine, fallbackPlan, fallsBack, signInSource, type BrowserPlan } from "../profiles/browser-pick";
 import { listProfileSites } from "../profiles/profile-sites";
 import { listProfileTabs } from "../profiles/profile-tabs";
 import { purgeBoundSites } from "../cookies/bound-sign-in";

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import type { RunPlan } from "../v1/store";
+import type { RunPlan, BrowserPick, SignInImport } from "../v1/store";
 import path from "node:path";
 import { readDevToolsActivePort } from "../cdp/endpoint";
 import { CDP_PROGRESS_CEILING_MS, connectCdp, type CdpSocket } from "../cdp/socket";
@@ -11,8 +11,7 @@ import { findOnSnapshot } from "./find-by-snapshot";
 import * as copyFront from "./page/copy-front";
 import { paintOwnerBanner, ReloadBanner } from "./page/owner-banner";
 import { chromeIsFront, uncoverCopyWindow, windowOnTop } from "./page/front-window";
-import type { SignInImport } from "../profiles/bao-profile";
-import { chromeApp, failedPickLine, openOrFallBack, pickLine, RoutesFailed, shortPickLine, signInLine, type BrowserPick, type BrowserPlan } from "../profiles/browser-pick";
+import { chromeApp, failedPickLine, openOrFallBack, pickLine, RoutesFailed, shortPickLine, signInLine, type BrowserPlan } from "../profiles/browser-pick";
 import { BOUND_REASON, boundSite } from "../cookies/bound-sign-in";
 import { OWNER_WAIT_LIMIT_MS, ownerWall, ownerWallOnAddress, ownerCanResume, ownerTask, ownerWaitTimeout, ownerWaitInstruction, type OwnerPage } from "../cdp-live/owner-wait";
 import { pageWall } from "../cdp-live/page-wall";
