@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { runHarPath, writeStepRecord, type HarEntry, type StepNetworkRecord } from "../../src/recording/step-har";
 import { PAGE_STATE_SCHEMA, writePageState, type PageState } from "../../src/recording/step-page";
-import { stepRecordBody } from "../../src/app/browser/step-record-html";
+import { stepRecordBody } from "../../src/app/browser/trace/step-record-html";
 import { networkView, pageMap, runRecordIndex, stepRecordDownload, stepRecordView } from "../../src/app/host/step-record-view";
 import { runReceipt, type RunSummary } from "../../src/app/browser/views";
 import type { inspectRunView } from "../../src/mcp/run-view";

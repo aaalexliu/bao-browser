@@ -1,6 +1,6 @@
 # The window's pages
 
-[Bao desktop app](../../../../docs/v1.md#install-and-run) covers what Runs, the receipt and Settings show, and [Trace view](../../../../docs/trace-view.md) covers `/trace`. This page holds what the code cannot show.
+[Bao desktop app](../../../../docs/v1.md#install-and-run) covers what Runs, the receipt and Settings show, and [the trace view](trace/README.md) has its own page. This page holds what the code cannot show.
 
 ## Redraws, `client.ts`
 
@@ -62,8 +62,3 @@
 - A press in the list stops it following the player, since the reader is looking for a step. If the press was on a row, the click then picks that step and following starts again.
 - The proof picture above pushes the player down when it loads, so the player waits for it before it checks whether the reader can see the stage.
 - `started` keeps a redraw from starting the player by itself a second time.
-
-## The trace view, `trace-view.ts` and `trace-client.ts`
-
-- An archive is laid out at the width the page had when Bao read it, then scaled down to fit the pane.
-- A step opens on Before when it has a picture with the target's box, else on whichever side has something to show.

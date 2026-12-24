@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
 import { runRecordIndex, stepRecordView } from "../../src/app/host/step-record-view";
-import { axOutline, openPhase, requestDetail, shotAt, stepAt, traceShell, traceSnapshot, traceTabs, type TraceRun } from "../../src/app/browser/trace-view";
+import { axOutline, openPhase, requestDetail, shotAt, stepAt, traceShell, traceSnapshot, traceTabs, type TraceRun } from "../../src/app/browser/trace/trace-view";
 import { writeStepRecord, type HarEntry, type StepNetworkRecord } from "../../src/recording/step-har";
 import { PAGE_STATE_SCHEMA, writePageState, type PageState } from "../../src/recording/step-page";
 import { testChromium } from "../../src/chrome/test-browser";

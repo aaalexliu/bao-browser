@@ -1,7 +1,7 @@
-import type { HarEntry } from "../../recording/step-har";
-import type { Phase, RunRecordIndex, StepRecordView } from "../host/step-record-view";
+import type { HarEntry } from "../../../recording/step-har";
+import type { Phase, RunRecordIndex, StepRecordView } from "../../host/step-record-view";
 import { axOutline, openPhase, requestDetail, shotAt, stepAt, stepTitle, TRACE_TABS, traceShell, traceSnapshot, traceSpan, traceTabs, type Source, type TraceRecord, type TraceRun, type TraceTab } from "./trace-view";
-import { receiptClock } from "./views";
+import { receiptClock } from "../views";
 
 const runId = new URLSearchParams(location.search).get("run") || "";
 const api = `/api/runs/${encodeURIComponent(runId)}`;

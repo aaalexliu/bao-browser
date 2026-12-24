@@ -1,7 +1,6 @@
 # Existing architectural debt suppressed by `deslop-please --allow`.
 # Fixing an entry here never fails CI; new issues not listed here fail.
 shallow-module bao-browser-m0/desktop/src/recording
-wide-directory desktop/src/app/browser/
 wide-directory desktop/test/
 wide-directory desktop/test/unit/
 long-file desktop/src/engines/agent-browser-proxy.ts

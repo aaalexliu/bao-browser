@@ -31,7 +31,7 @@ cp -a "$OUT/extension-dist/." "$DEST/extension/dist/"
   --bundle --format=iife --platform=browser --target=es2022 \
   --outfile="$DEST/bao/src/app/app.js"
 test -s "$DEST/bao/src/app/app.js"
-"$ROOT/node_modules/.bin/esbuild" desktop/src/app/browser/trace-client.ts \
+"$ROOT/node_modules/.bin/esbuild" desktop/src/app/browser/trace/trace-client.ts \
   --bundle --format=iife --platform=browser --target=es2022 \
   --outfile="$DEST/bao/src/app/trace.js"
 test -s "$DEST/bao/src/app/trace.js"

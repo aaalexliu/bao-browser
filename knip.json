@@ -4,7 +4,7 @@
     "assets/gen-{icons,mac-icon,promo}.mjs",
     "desktop/src/app/cli.ts",
     "desktop/src/app/browser/client.ts",
-    "desktop/src/app/browser/trace-client.ts",
+    "desktop/src/app/browser/trace/trace-client.ts",
     "desktop/src/extension/native-host.ts",
     "desktop/src/home/library-home.cjs",
     "desktop/src/home/print-home.cjs",
