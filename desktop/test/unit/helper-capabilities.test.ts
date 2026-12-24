@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rail } from "../../src/app/browser/views";
 import { chromeHelper } from "../../src/cdp-live/ax";
-import { capabilityReport, remoteDebuggingBlock, usesScreenRecording } from "../../src/helper-capabilities";
+import { capabilityReport, remoteDebuggingBlock } from "../../src/helper-capabilities";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 
 test("remote-debugging CLI ignores Screen Recording", () => {
@@ -16,27 +16,18 @@ test("remote-debugging CLI still requires Accessibility and refuses a permission
   assert.equal(remoteDebuggingBlock({ accessibility: true, prompted: true, screenCapture: false }), "helper asked for a permission prompt");
 });
 
-test("Chrome helper rejects window capture without calling it", async () => {
-  assert.equal(usesScreenRecording([["permissions"], ["nodes", "--bundle", "com.google.Chrome"], ["press"]]), false);
-  assert.equal(usesScreenRecording([["shot", "--bundle", "com.google.Chrome", "--out", "/tmp/bao-live.png"]]), true);
+test("Chrome helper rejects window capture without calling it, and a plain helper still captures", async (t) => {
+  const sent: string[][] = [];
+  t.mock.method(MacOsHelper.prototype, "exec", (args: string[]) => {
+    sent.push(args);
+    return Promise.resolve({ ok: true });
+  });
   const live = chromeHelper();
-  await assert.rejects(
-    () => MacOsHelper.prototype.shot.call(live, "com.google.Chrome", "/tmp/bao-live.png"),
-    /live Chrome does not use screen recording/,
-  );
-  await assert.rejects(
-    () => live.exec(["shot", "--bundle", "com.google.Chrome", "--out", "/tmp/bao-live.png"]),
-    /live Chrome does not use screen recording/,
-  );
-  const wiped = live as Omit<MacOsHelper, "shot"> & { shot?: MacOsHelper["shot"] };
-  delete wiped.shot;
-  await assert.rejects(
-    () => live.shot("com.google.Chrome", "/tmp/bao-live.png"),
-    /live Chrome does not use screen recording/,
-  );
-  assert.equal(live.calls.some((call) => call[0] === "shot"), false);
-  const other = new MacOsHelper(live.bin);
-  assert.equal(other.refuseWindowShot, false);
+  await assert.rejects(live.shot("com.google.Chrome", "/tmp/bao-live.png"), /live Chrome does not use screen recording/);
+  await assert.rejects(live.exec(["shot", "--bundle", "com.google.Chrome", "--out", "/tmp/bao-live.png"]), /live Chrome does not use screen recording/);
+  assert.deepEqual(sent, []);
+  await new MacOsHelper(live.bin).shot("com.google.Chrome", "/tmp/bao-live.png");
+  assert.deepEqual(sent, [["shot", "--bundle", "com.google.Chrome", "--out", "/tmp/bao-live.png"]]);
 });
 
 test("Chrome helper refuses nodes outside stable Chrome before launching the helper", async () => {

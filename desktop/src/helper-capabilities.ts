@@ -1,5 +1,3 @@
-import { HELPER_SHOT_COMMAND, LIVE_CHROME_SHOT_ERROR, MacOsHelper } from "./proxy/os-macos";
-
 type HelperGrant = "accessibility" | "screen-recording";
 
 interface Capability {
@@ -72,14 +70,4 @@ export function remoteDebuggingBlock(perms: {
   if (perms.prompted) return "helper asked for a permission prompt";
   if (perms.accessibility !== true) return "Device Control and Data Access is not on for Bao";
   return undefined;
-}
-
-export function usesScreenRecording(calls: readonly (readonly string[])[]): boolean {
-  return calls.some((call) => call[0] === HELPER_SHOT_COMMAND);
-}
-
-export function forbidScreenRecording(helper: MacOsHelper): MacOsHelper {
-  helper.refuseWindowShot = true;
-  helper.shot = () => Promise.reject(new Error(LIVE_CHROME_SHOT_ERROR));
-  return helper;
 }
