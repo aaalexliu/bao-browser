@@ -13,6 +13,7 @@ import { setCookiesOneAtATime } from "../cookies/set-cookies";
 import { copyIndexedDb, matchingIndexedDbOrigins, readLocalStorage, setLocalStorageItems, type StorageItem } from "../cookies/storage";
 import { boundCookie, boundSessionSites, boundSite, deleteCookieRows, listedBoundSite } from "../cookies/bound-sign-in";
 import type { ProfileLease } from "./chrome-profile-copy";
+import type { SignInImport } from "../v1/store";
 
 interface LoginCookie extends DecryptedCookie { updated: bigint; signature: string }
 
@@ -27,16 +28,6 @@ interface SourceLoginState {
   cookies?: LoginCookie[];
   storage: StorageItem[];
   error?: string;
-  bound?: true;
-}
-
-export interface SignInImport {
-  origin: string;
-  found: number;
-  cookies: number;
-  storage: number;
-  error?: string;
-  retry?: true;
   bound?: true;
 }
 

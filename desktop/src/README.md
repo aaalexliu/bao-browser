@@ -1,6 +1,6 @@
 # Bao's code
 
-Each folder has its own README. A folder uses only folders below it, and `npm run deslop` fails on a circle.
+Each folder has its own README. A folder imports only from folders below it, types included. `npm run deslop` fails on a circle, but does not see a type written as `import("...")`, so import types at the top of the file. `cdp-live` also starts `app/cli.js` as a process of its own, by path.
 
 ```
 app           window, server, bao command, doctor

@@ -1,8 +1,8 @@
 import { importErrorView } from "./import-error";
+import type { ChromeAccess } from "../../chrome/chrome-access";
 import type { inspectRunView } from "../../mcp/run-view";
 
 type ReceiptView = Omit<ReturnType<typeof inspectRunView>, "live" | "latest" | "ask" | "finish">;
-import type { BrowserPick, RunRoute } from "../../profiles/browser-pick";
 import type { FileTransfer } from "../../engines/agent-browser-files";
 import type { RunRecordIndex } from "../host/step-record-view";
 import type { ReadyUpdate, UpdateStatus } from "../host/update";
@@ -12,7 +12,7 @@ import type { ImportLoginError } from "../../login-import/site-login-error";
 import { ownerWaitTimeout } from "../../cdp-live/owner-wait";
 import { formatClock, formatTime, formatWhen } from "../../v1/time";
 import { runTotals } from "../../v1/run-totals";
-import type { RunPlan } from "../../v1/store";
+import type { RunPlan, BrowserPick, RunRoute } from "../../v1/store";
 import { stepTitle } from "../../v1/schema";
 import { filmstripSpans, idleSkippedMs, skipLabel } from "../../v1/filmstrip";
 import { notchCss, notchHtml } from "../../../../shared/takeover-overlay";
@@ -71,7 +71,7 @@ export interface ShellState {
     screenCapture?: boolean;
     capabilities?: { id: string; status: string; optional?: boolean }[];
   };
-  chromeAccess?: import("../../chrome/chrome-access").ChromeAccess & { app?: string; certSigned?: boolean };
+  chromeAccess?: ChromeAccess & { app?: string; certSigned?: boolean };
   runs?: RunSummary[];
   pendingImport?: ImportPending | null;
   update?: UpdateStatus;

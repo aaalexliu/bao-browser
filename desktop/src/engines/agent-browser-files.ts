@@ -4,12 +4,11 @@ import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { operandIndexes } from "../v1/file-operands";
+import type { FileFact } from "../v1/store";
 
 export type FileCommand = "upload" | "download";
 
 export const isFileCommand = (command: unknown): command is FileCommand => command === "upload" || command === "download";
-
-export type FileFact = { path: string } & ({ bytes: number; sha256: string } | { unread: string });
 
 export type FileTransfer =
   | { command: "download"; source: "download"; url?: string; files: FileFact[] }

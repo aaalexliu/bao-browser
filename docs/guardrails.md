@@ -159,7 +159,7 @@ functions), a directory with more than 15 entries, a file with more than 2,000
 lines, and a test that sleeps or reads the real clock.
 
 `.deslop-please.allow` lists the findings Bao keeps: two wide test folders, and
-one test that must read the real clock. Those pass, and a new one fails.
+one helper in a test file, `shiftClock`, that must read the real clock. Those pass, and a new one fails.
 [`desktop/src/README.md`](../desktop/src/README.md) shows which folder sits on
 which layer. Fix a new finding by asking what the code is
 for, not by moving files until the check passes:

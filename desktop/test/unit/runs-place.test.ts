@@ -7,9 +7,10 @@ import { startApp } from "../../src/app/server";
 import { rail, runAttention, runsList, shellAttentionCount, shellList } from "../../src/app/browser/views";
 import { testChromium } from "../../src/chrome/test-browser";
 import type { inspectRunView } from "../../src/mcp/run-view";
-import { ROUTE_LABELS, type BrowserPick } from "../../src/profiles/browser-pick";
+import { ROUTE_LABELS } from "../../src/profiles/browser-pick";
 import { scaledMs } from "../runtime";
 import { openEvidence, openReceiptDetails } from "../run-evidence";
+import type { BrowserPick } from "../../src/v1/store";
 
 const NOON = Date.UTC(2026, 10, 6, 12);
 

@@ -1,33 +1,16 @@
 import { ChromeFolderDenied } from "../chrome/chrome-access";
 import { listeningProfileDirectory } from "../cdp-live/current-chrome";
 import { resolveNormalChrome } from "../chrome/launch";
-import type { SignInImport } from "./bao-profile";
 import { BOUND_REASON, boundSite } from "../cookies/bound-sign-in";
-import { listChromeProfiles, type ChromeProfileChoice } from "./chrome-profile-copy";
+import { listChromeProfiles } from "./chrome-profile-copy";
 import type { ProfileSiteListing } from "./profile-sites";
 import type { ProfileTabListing } from "./profile-tabs";
 import { ROUTE_LABELS } from "./route-labels";
-import type { ProfileWhy, RouteWhy } from "../v1/store";
+import type { RouteWhy, BrowserPick, ChosenProfile, ChromeProfileChoice, SignInImport } from "../v1/store";
 
 export { ROUTE_LABELS };
 
 const RUNNING_CHROME_FALLBACK = "fallback when running Chrome could not be used";
-
-export interface ChosenProfile extends ChromeProfileChoice {
-  root: string;
-  why: ProfileWhy;
-}
-
-export type BrowserPick = { why: RouteWhy } & (
-  | { route: "bao"; chrome: string; userDataDir: string; profile?: ChosenProfile; unread?: string }
-  | { route: "copy" | "current"; chrome: string; userDataDir: string; profile: ChosenProfile; background?: boolean }
-  | { route: "extension" }
-);
-
-export interface RunRoute {
-  fromStep: number;
-  browser: BrowserPick;
-}
 
 export type BrowserPlan = { why: RouteWhy } & (
   | { route: "bao"; profile: ChosenProfile; unread?: string; missed?: string } | { route: "bao"; profile?: undefined; unread: string }
