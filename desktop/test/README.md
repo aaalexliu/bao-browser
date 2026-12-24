@@ -60,7 +60,7 @@ npx tsc -p tsconfig.desktop.json && node desktop/test/run-live.mjs
 
 Name compiled files after the runner to select them; an unknown name fails. The live runner applies the same sanitized test environment, adds `BAO_LIVE_TESTS=1`, and pins Playwright Chromium. Direct live files call `pinTestBrowser()` too.
 
-The login-import live test decrypts only cookies written by the test browser. `cookieKeys` in `runtime.ts` uses the mock keychain's fixed key on macOS and the Linux `peanuts` key elsewhere. IndexedDB copy tests disable `IdbSqliteBackingStore,IdbSqliteOnDiskRollout` because import supports the LevelDB layout, not Chromium's SQLite field trial.
+The login-import live test decrypts only cookies written by the test browser. `cookieKeys` in `runtime.ts` uses the mock keychain's fixed key on macOS and the Linux `peanuts` key elsewhere. On macOS, Chrome 159 keeps that key for its default folder and encrypts cookies in any other folder with another one. The test's source profile stands in for the owner's default folder but sits in a temporary one, so its Chrome starts with `KeychainKeyProviderUserDataDirProtection` off. IndexedDB copy tests disable `IdbSqliteBackingStore,IdbSqliteOnDiskRollout` because import supports the LevelDB layout, not Chromium's SQLite field trial.
 
 `agent-browser-proxy.test.ts` runs Bao and the raw native agent-browser side by side. Chromium 159 hides the window behind the other and drops its input, so the raw one starts Chrome with a switch that stops that. Its socket sits in a short folder, because macOS limits a Unix socket path to 103 bytes and a deep worktree passes that.
 
