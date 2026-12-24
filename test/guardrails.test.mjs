@@ -157,6 +157,8 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges, 
   const pinned = readFileSync(path.join(root, "scripts/deslop.sh"), "utf8");
   f.write("scripts/deslop.sh", pinned.replace(/^version=.*$/m, "version=99.0.0"));
   expect(check(), 0, /HEAD pins deslop-please \d+\.\d+\.\d+ and this checkout pins 99\.0\.0, so the list starts over; review every line of it/);
+  f.write("scripts/deslop.sh", pinned.replace(/^(version=.*)$/m, "$1 "));
+  expect(check(), 1, /scripts\/deslop\.sh in this checkout has no line version=<number>/);
   f.write("scripts/deslop.sh", pinned);
   expect(check(), 1, /baseline growth module-cycle: 2 -> 3/);
   listed(structure[0], "time-in-test bao/desktop/test/support/until,then.test/until");

@@ -7,7 +7,11 @@ const base = process.env.BASELINE_REF || "origin/main";
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const pathFromRoot = (file) => new URL(`../${file}`, import.meta.url);
 const deslopPinnedIn = "scripts/deslop.sh";
-const pinnedDeslop = (script) => /^version=(\S+)$/m.exec(script)?.[1];
+function pinnedDeslop(script, where) {
+  const version = /^version=(\d+\.\d+\.\d+)$/m.exec(script)?.[1];
+  if (!version) throw new Error(`${deslopPinnedIn} ${where} has no line version=<number>, such as version=0.3.0`);
+  return version;
+}
 
 function counts(file, text) {
   const result = new Map();
@@ -65,8 +69,8 @@ for (const file of ["eslint-suppressions.json", ".dependency-cruiser-known-viola
     continue;
   }
   if (file === ".deslop-please.allow") {
-    const was = pinnedDeslop(git("show", `${base}:${deslopPinnedIn}`));
-    const is = pinnedDeslop(readFileSync(pathFromRoot(deslopPinnedIn), "utf8"));
+    const was = pinnedDeslop(git("show", `${base}:${deslopPinnedIn}`), `at ${base}`);
+    const is = pinnedDeslop(readFileSync(pathFromRoot(deslopPinnedIn), "utf8"), "in this checkout");
     if (was !== is) {
       console.log(`${file}: ${base} pins deslop-please ${was} and this checkout pins ${is}, so the list starts over; review every line of it`);
       continue;
