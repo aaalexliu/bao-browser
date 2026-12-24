@@ -17,7 +17,6 @@ import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowse
 import { PAGE_LOG_BATCH, parsePageLog } from "../recording/step-har";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
 import { handbackResult, handedBack, replyResult, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
-import type { ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
 import { findOnSnapshot } from "./find-by-snapshot";
 import { openWhenUsable } from "./agent-browser-open";
@@ -47,9 +46,10 @@ import { activeNativeTab, canOpenTab, opensTab, parseNativeTabs, parseTabArgs, r
 import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./page/transfer";
-import { errorText, readPage, type PageCapture } from "../recording/step-page";
-import { readElement, readFrame, type Frame } from "../recording/step-evidence";
-import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./page/scroll-measure";
+import type { PageCapture } from "../recording/step-page";
+import type { Frame } from "../recording/step-evidence";
+import { captureFrame, capturePage, elementBox, measuredScroll, selectorElement, type AgentPage } from "./page/reads";
+import { activeTabPicture, OWNER_PRIVATE, taskTabPicture, type Picture } from "./page/tab-picture";
 
 export interface ExecuteOptions {
   browser?: unknown | undefined;
@@ -113,21 +113,8 @@ const AGENT_BROWSERS = BROWSER_CHOICES;
 
 export type AgentBrowser = typeof AGENT_BROWSERS[number];
 
-export function uncapturablePage(url: string | undefined, type: string | undefined): boolean {
-  if (type && type !== "page") return true;
-  if (!url) return false;
-  let parsed: URL;
-  try { parsed = new URL(url); } catch { return true; }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
-  return parsed.pathname === "/glic" || parsed.pathname.startsWith("/glic/");
-}
-
-const TASK_TAB_PICTURE = "The active tab could not be pictured, so Bao kept a picture of its task tab.";
-const OWNER_PRIVATE = "owner input is private";
-const PAGE_STATE_TIMEOUT_MS = 10_000;
 const BAO_CHROME_PICTURE_MS = 3000;
 const RUNNING_CHROME_PICTURE_MS = 7000;
-const SCROLL_READ_MS = 2000;
 
 class ActiveTargetMiss extends Error {
   constructor(cause: unknown) {
@@ -141,10 +128,6 @@ class TaskTabClosed extends Error {
     super(TASK_TAB_CLOSED);
     this.name = "TaskTabClosed";
   }
-}
-
-function privatePicture(error: unknown): boolean {
-  return error instanceof Error && error.message === OWNER_PRIVATE;
 }
 
 function webSite(value: string | undefined): string | undefined {
@@ -581,7 +564,7 @@ export class AgentBrowserProxy {
       const target = command === "click" || command === "fill" || command === "type" || files ? fileOperands(args).selector : undefined;
       if (target) {
         await this.captureTarget(session, step, target);
-        if ((command === "click" || command === "fill" || command === "type") && !/^@?e\d+$/.test(target.trim())) context.element = await this.selectorElement(session, target);
+        if ((command === "click" || command === "fill" || command === "type") && !/^@?e\d+$/.test(target.trim())) context.element = await selectorElement(this.agentPage(session), target);
         if (this.waitOf(session) !== "off") {
           const opened = await this.settleWall(session, { retry: true });
           if (opened && this.call.moved?.site) {
@@ -785,7 +768,7 @@ export class AgentBrowserProxy {
       return { stdout, stderr: "", exitCode: 0 };
     }
     if (command === "scroll") {
-      const done = await this.measuredScroll(session, nativeArgs, () => this.runNative(session, "scroll", nativeArgs));
+      const done = await measuredScroll(this.agentPage(session), nativeArgs, () => this.runNative(session, "scroll", nativeArgs));
       if (done.scrolled) context.scrolled = done.scrolled;
       return done.result;
     }
@@ -1194,7 +1177,7 @@ export class AgentBrowserProxy {
   }
 
   private async completeStep(session: Session, step: RecordedAgentBrowserCommand, results: AgentBrowserCommandResult[], failure: unknown, options: {
-    readLog: boolean; privatePage: boolean; screenshot: () => Promise<Buffer | { bytes: Buffer; viewport?: { width: number; height: number }; note?: string }>;
+    readLog: boolean; privatePage: boolean; screenshot: () => Promise<Buffer | Picture>;
     context: StepContext; before?: PageCapture | undefined;
   }): Promise<void> {
     if (options.readLog) await this.readPageLog(session, step);
@@ -1740,57 +1723,9 @@ export class AgentBrowserProxy {
     }
   }
 
-  private async measuredScroll(session: Session, args: string[], run: () => Promise<AgentBrowserCommandResult>): Promise<{ result: AgentBrowserCommandResult; scrolled?: ScrollMove }> {
-    let cdp: CdpSocket | undefined;
-    let attached: string | undefined;
-    let named: NamedElement | undefined;
-    try {
-      const targetId = session.agentTarget;
-      const { selector } = scrollArgs(args);
-      const box = selector ? await this.box(session, selector) : undefined;
-      if (selector && box) named = { box, attribute: (name) => this.attribute(session, selector, name) };
-      if (targetId && (!selector || named)) {
-        cdp = await this.connectSession(session, { signal: session.abort.signal, timeoutMs: SCROLL_READ_MS });
-        attached = (await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, SCROLL_READ_MS)).sessionId;
-      }
-    } catch (error) {
-      if (session.abort.signal.aborted) {
-        if (session.kind === "copy") cdp?.close();
-        throw error;
-      }
-    }
-    try {
-      const socket = cdp;
-      const sessionId = attached;
-      if (!socket || !sessionId) return { result: await run() };
-      return await measureScroll(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, SCROLL_READ_MS), run, named);
-    } finally {
-      if (session.kind === "copy") cdp?.close();
-      else if (attached) await cdp?.send("Target.detachFromTarget", { sessionId: attached }, undefined, 2000).catch(() => undefined);
-    }
-  }
-
-  private async attribute(session: Session, target: string, name: string): Promise<string | undefined> {
-    const result = await this.run(session, "get", ["attr", target, name, "--json"], 3000);
-    if (result.exitCode !== 0) return undefined;
-    const { data } = JSON.parse(result.stdout) as { data?: { value?: unknown } };
-    return typeof data?.value === "string" ? data.value : undefined;
-  }
-
-  private async box(session: Session, target: string): Promise<ShotBox | undefined> {
-    const result = await this.run(session, "get", ["box", target, "--json"], 3000);
-    if (result.exitCode !== 0) return undefined;
-    const { data } = JSON.parse(result.stdout) as { data?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown } };
-    if (!data) return undefined;
-    const { x, y, width, height } = data;
-    if (typeof x !== "number" || typeof y !== "number" || typeof width !== "number" || typeof height !== "number"
-        || ![x, y, width, height].every(Number.isFinite)) return undefined;
-    return { x, y, width, height };
-  }
-
   private async captureTarget(session: Session, step: RecordedAgentBrowserCommand, target: string): Promise<void> {
     try {
-      const rect = await this.box(session, target);
+      const rect = await elementBox(this.agentPage(session), target);
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
       const frame = await this.screenshot(session, step.native.command, true);
       if (frame.note || !frame.viewport) return;
@@ -1802,127 +1737,46 @@ export class AgentBrowserProxy {
     }
   }
 
-  private async selectorElement(session: Session, selector: string): Promise<{ role: string; name?: string } | undefined> {
-    const targetId = session.agentTarget;
-    if (!targetId) return undefined;
-    const deadline = Date.now() + 2000;
-    const remaining = () => Math.max(1, deadline - Date.now());
-    let cdp: CdpSocket | undefined;
-    let attached: string | undefined;
-    try {
-      const socket = cdp = await this.connectSession(session, { timeoutMs: remaining(), signal: session.abort.signal });
-      const { sessionId } = await socket.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining());
-      attached = sessionId;
-      return await readElement(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, remaining()), selector);
-    } catch (error) {
-      if (session.abort.signal.aborted) throw error;
-      return undefined;
-    } finally {
-      if (session.kind === "copy") cdp?.close();
-      else if (attached) await cdp?.send("Target.detachFromTarget", { sessionId: attached }, undefined, 2000).catch(() => undefined);
-    }
-  }
-
-  private async screenshot(session: Session, command: string, visual = false): Promise<{ bytes: Buffer; viewport?: { width: number; height: number }; note?: string }> {
+  private async screenshot(session: Session, command: string, visual = false): Promise<Picture> {
     if (command === "close" || this.gone() || session.abort.signal.aborted) throw new Error("page closed");
     const taskId = session.kind === "current" ? session.targetId : undefined;
+    const frame = (targetId: string) => this.captureFrame(session, targetId, visual);
     try {
       await this.noteWall(session);
     } catch (error) {
       if (session.kind !== "current" || session.abort.signal.aborted || !(error instanceof ActiveTargetMiss)) throw error;
-      return this.taskTabPicture(session, session.targetId, visual);
+      return taskTabPicture(session.chrome.cdp, session.abort.signal, session.targetId, frame);
     }
     if (this.waitOf(session) !== "off") throw new Error(OWNER_PRIVATE);
     const tabs = await this.run(session, "tab", ["list", "--json"], 3000);
     if (tabs.exitCode !== 0) throw new Error(`Native tab list failed (exit ${tabs.exitCode}): ${tabs.stderr || tabs.stdout}`);
     const activeId = activeNativeTab(parseNativeTabs(tabs.stdout))?.targetId;
     if (!activeId) throw new Error("no active page");
-    const preferred = await this.pictureTarget(session, activeId, taskId);
-    try {
-      if (preferred !== activeId && session.kind === "current") await this.refusePrivateTarget(session, preferred);
-      const frame = await this.captureFrame(session, preferred, visual);
-      return preferred === activeId ? frame : { ...frame, note: TASK_TAB_PICTURE };
-    } catch (error) {
-      if (privatePicture(error) || session.kind !== "current" || preferred === taskId || session.abort.signal.aborted) throw error;
-      return this.taskTabPicture(session, session.targetId, visual);
-    }
+    if (session.kind !== "current") return frame(activeId);
+    return activeTabPicture(session.chrome.cdp, session.abort.signal, { activeId, taskId: taskId ?? "", fallbackId: session.targetId }, frame);
   }
 
-  private async pictureTarget(session: Session, activeId: string, taskId: string | undefined): Promise<string> {
-    if (!taskId || taskId === activeId || session.kind !== "current") return activeId;
-    try {
-      const { targetInfo } = await session.chrome.cdp.send<{ targetInfo: { url?: string; type?: string } }>("Target.getTargetInfo", { targetId: activeId }, undefined, 500);
-      return uncapturablePage(targetInfo.url, targetInfo.type) ? taskId : activeId;
-    } catch (error) {
-      if (session.abort.signal.aborted) throw error;
-      return taskId;
-    }
-  }
-
-  private async taskTabPicture(session: Extract<Session, { kind: "current" }>, taskId: string, visual: boolean): Promise<{ bytes: Buffer; viewport?: { width: number; height: number }; note: string }> {
-    await this.refusePrivateTarget(session, taskId);
-    return { ...await this.captureFrame(session, taskId, visual), note: TASK_TAB_PICTURE };
-  }
-
-  private async refusePrivateTarget(session: Extract<Session, { kind: "current" }>, targetId: string): Promise<void> {
-    const { targetInfo } = await session.chrome.cdp.send<{ targetInfo: { url?: string; title?: string } }>("Target.getTargetInfo", { targetId }, undefined, 2000);
-    if (session.abort.signal.aborted) throw new Error("page closed");
-    if (ownerWall({ url: targetInfo.url ?? "", title: targetInfo.title ?? "" })) throw new Error(OWNER_PRIVATE);
-  }
-
-  private async capturePage(session: Session, phase: "before" | "after"): Promise<PageCapture> {
-    const started = Date.now();
-    const deadline = started + PAGE_STATE_TIMEOUT_MS;
-    const remaining = () => Math.max(1, deadline - Date.now());
-    const signal = AbortSignal.any([session.abort.signal, AbortSignal.timeout(PAGE_STATE_TIMEOUT_MS)]);
-    let cdp: CdpSocket | undefined;
-    let attached: string | undefined;
-    const close = () => { if (session.kind === "copy") cdp?.close(); };
-    signal.addEventListener("abort", close, { once: true });
-    try {
-      if (this.gone() || session.abort.signal.aborted) throw new Error("page closed");
-      const targetId = session.agentTarget;
-      if (!targetId) throw new Error("no active page");
-      const socket = cdp = await this.connectSession(session, { signal, timeoutMs: remaining() });
-      const { sessionId } = await socket.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining());
-      attached = sessionId;
-      const read = await readPage(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, remaining()),
-        (url) => session.recording.needsArchive(url), phase === "after");
-      return { ...read, ms: Date.now() - started };
-    } catch (error) {
-      return { error: errorText(error), ms: Date.now() - started };
-    } finally {
-      signal.removeEventListener("abort", close);
-      if (session.kind === "copy") cdp?.close();
-      else if (attached) await cdp?.send("Target.detachFromTarget", { sessionId: attached }, undefined, 2000).catch(() => undefined);
-    }
+  private capturePage(session: Session, phase: "before" | "after"): Promise<PageCapture> {
+    return capturePage(this.agentPage(session), (url) => session.recording.needsArchive(url), phase);
   }
 
   private async captureFrame(session: Session, targetId: string, visual: boolean): Promise<Frame> {
-    if (this.shotDepth === 0 && this.overlayOn(session) && this.takeover) {
-      this.shotDepth += 1;
-      try { return await this.takeover.hideForShot(() => this.captureFrame(session, targetId, visual)); }
-      finally { this.shotDepth -= 1; }
-    }
-    const budget = session.kind === "current" ? RUNNING_CHROME_PICTURE_MS : BAO_CHROME_PICTURE_MS;
-    const deadline = Date.now() + budget;
-    const remaining = () => Math.max(1, deadline - Date.now());
-    const signal = AbortSignal.any([session.abort.signal, AbortSignal.timeout(budget)]);
-    let cdp: CdpSocket | undefined;
-    let attached: string | undefined;
-    const close = () => { if (session.kind === "copy") cdp?.close(); };
-    signal.addEventListener("abort", close, { once: true });
-    try {
-      const socket = cdp = await this.connectSession(session, { signal, timeoutMs: remaining() });
-      if (signal.aborted) throw new Error("screenshot timed out");
-      const { sessionId } = await socket.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, remaining());
-      attached = sessionId;
-      return await readFrame(<T>(method: string, params?: Record<string, unknown>) => socket.send<T>(method, params ?? {}, sessionId, remaining()), visual);
-    } finally {
-      signal.removeEventListener("abort", close);
-      if (session.kind === "copy") cdp?.close();
-      else if (attached) await cdp?.send("Target.detachFromTarget", { sessionId: attached }, undefined, remaining()).catch(() => undefined);
-    }
+    const capture = () => captureFrame(this.agentPage(session), targetId, visual, session.kind === "current" ? RUNNING_CHROME_PICTURE_MS : BAO_CHROME_PICTURE_MS);
+    if (this.shotDepth > 0 || !this.overlayOn(session) || !this.takeover) return capture();
+    this.shotDepth += 1;
+    try { return await this.takeover.hideForShot(capture); }
+    finally { this.shotDepth -= 1; }
+  }
+
+  private agentPage(session: Session): AgentPage {
+    return {
+      targetId: session.agentTarget,
+      signal: session.abort.signal,
+      ownSocket: session.kind === "copy",
+      closed: () => this.gone() || session.abort.signal.aborted,
+      connect: (options) => this.connectSession(session, options),
+      get: (args) => this.run(session, "get", args, 3000),
+    };
   }
 
   private async run(session: Session, command: string, args: string[], readTimeoutMs?: number, bound?: AbortSignal): Promise<AgentBrowserCommandResult> {
@@ -2319,7 +2173,7 @@ export class AgentBrowserProxy {
 
   private async pointCursor(session: Session, command: string, args: string[]): Promise<void> {
     if (!this.takeover || (command !== "click" && command !== "fill") || !args[0]) return;
-    const boxed = await this.box(session, args[0]).catch(() => undefined);
+    const boxed = await elementBox(this.agentPage(session), args[0]).catch(() => undefined);
     if (!boxed) return;
     await this.takeover.cursor(boxed.x + boxed.width / 2, boxed.y + boxed.height / 2);
   }

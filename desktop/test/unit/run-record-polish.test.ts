@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { runViewer } from "../../src/app/browser/views";
-import { uncapturablePage } from "../../src/engines/agent-browser-proxy";
+import { uncapturablePage } from "../../src/engines/page/tab-picture";
 import { replyResult } from "../../src/engines/command-result";
 import { AgentBrowserRun, type RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { getRun } from "../../src/mcp/catalog";

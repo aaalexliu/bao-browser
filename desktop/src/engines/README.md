@@ -12,7 +12,6 @@ The files here run one command after another. `page/` holds what Bao does to the
 - Bao starts HAR once per daemon. `harArmed` is the state folder of the daemon that records, or `failed:` and that folder, so a failed start is not tried again.
 - The HAR export has its own timeout, so ending the session does not cancel it.
 - A hung command fails with `AbortError`. The picture that follows then fails with `page closed`, which must not replace the first error.
-- An aborted read of an element's box is the command's own result. Any other failed read of the element leaves the command alone.
 
 ## The session seat, `agent-browser-proxy.ts`
 
@@ -95,6 +94,10 @@ The files here run one command after another. `page/` holds what Bao does to the
 
 - `bao-front` sits beside `bao-mcp` in the app. A checkout can name one with `BAO_FRONT_TOOL`.
 - A copy's browser pid is never a helper process, nor a Chrome with another `--user-data-dir`.
+
+## Reading the page for a step, `page/reads.ts`
+
+- An aborted read of an element's box is the command's own result. Any other failed read of the element leaves the command alone.
 
 ## Scroll distance, `page/scroll-measure.ts`
 
