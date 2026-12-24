@@ -141,16 +141,16 @@ function omit(value: Record<string, unknown>, keys: readonly string[]): Record<s
   return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
 }
 
-type Sqlite = { prepare(sql: string): { all(): Record<string, unknown>[]; run(...args: unknown[]): unknown }; exec(sql: string): void; close(): void };
+type Sqlite = { prepare(sql: string): { all(): Record<string, unknown>[]; get(): Record<string, unknown> | undefined; run(...args: unknown[]): unknown }; exec(sql: string): void; close(): void };
 
-function openSqlite(file: string): Sqlite {
+export function openSqlite(file: string): Sqlite {
   const { DatabaseSync } = require("node:sqlite") as { DatabaseSync: new (file: string) => Sqlite };
   return new DatabaseSync(file);
 }
 
 const SQLITE_NOT_A_DATABASE = 26;
 
-function hasTable(sqlite: Sqlite, name: string): boolean {
+export function hasTable(sqlite: Sqlite, name: string): boolean {
   try { return sqlite.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '${name}'`).all().length > 0; }
   catch (error) { if ((error as { errcode?: number }).errcode === SQLITE_NOT_A_DATABASE) return false; throw error; }
 }

@@ -9,6 +9,7 @@ import { connectCdp, type CdpSocket } from "../cdp/socket";
 import { AGENT_CHROME_ARGS, closeRetainedChrome, launchOwnedChromeEndpoint, listedPids, pidsForDataDir } from "../chrome/launch";
 import { assertNotDailyChrome } from "../chrome/profile";
 import { cookieMatchesHost, findCookieDb, summarizeDb, summarySql, withCookieDb, type DecryptedCookie } from "../cookies/read";
+import { storeOldMockCookiesPlain } from "../cookies/mock-keychain";
 import { setCookiesOneAtATime } from "../cookies/set-cookies";
 import { copyIndexedDb, matchingIndexedDbOrigins, readLocalStorage, setLocalStorageItems, type StorageItem } from "../cookies/storage";
 import { boundCookie, boundSessionSites, boundSite, deleteCookieRows, listedBoundSite } from "../cookies/bound-sign-in";
@@ -283,6 +284,7 @@ export async function openBaoChromeForProxy(options: ({ sourceRoot: string; dire
     };
     const login = options.site ? await snapshot(options.site, profile) : undefined;
     if (!ownsProfile()) throw busy();
+    storeOldMockCookiesPlain(path.join(profile, "Default"));
     const updates = cookieUpdates(path.join(profile, "Default"));
     launchAttempted = true;
     chrome = await launchOwnedChromeEndpoint({ userDataDir: profile, keychain: "mock", headless: false,

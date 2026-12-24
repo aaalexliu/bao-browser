@@ -155,7 +155,7 @@ test("the Bao profile keeps the sign-ins it saved before Chrome 159 beside the o
     const before = await launchWithDefaultFolderCookieKey(profile);
     try {
       await before.addCookies([
-        { name: "old-lasting", value: "läsäng", url, expires: Math.floor(Date.now() / 1000) + 86_400 },
+        { name: "old-lasting", value: "läsäng", url, expires: Date.UTC(2100, 0, 1) / 1000 },
         { name: "old-session", value: "session", url, httpOnly: true },
       ]);
     } finally { await before.close(); }

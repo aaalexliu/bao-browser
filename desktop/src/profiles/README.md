@@ -12,6 +12,7 @@
 - Chrome decrypts every cookie row it loads. So the temporary copy keeps only the wanted site's rows before Chrome starts on it.
 - Bao checks that it can read the profile before anything else. The localStorage reader and the IndexedDB copy would wrap a refusal, and the owner would not get the Files & Folders ask.
 - Bao reads the saved cookie times while its Chrome is stopped. It sees later changes through CDP.
+- On a Mac, Chrome 159 and later cannot read the `v10` cookies an older Chrome saved in a folder other than its default one, and deletes them. This profile uses Chrome's mock keychain, whose password is a constant in Chrome's source, so before each launch Bao decrypts those cookies and stores them as plain values. Every Chrome version loads a plain value, so Bao does not check the version. New cookies get Chrome's current key.
 - A failed write can echo a cookie or a storage value. The report names the step, not the message.
 - When Bao cannot read the process list at close, it keeps the marker, and the next session reclaims what is left.
 
