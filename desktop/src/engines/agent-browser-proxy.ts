@@ -1,25 +1,18 @@
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import type { RouteWhy, RunPlan } from "../v1/store";
-import { randomUUID } from "node:crypto";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { createSocketSession } from "../home/unix-socket";
 import path from "node:path";
 import { readDevToolsActivePort } from "../cdp/endpoint";
 import { CDP_PROGRESS_CEILING_MS, connectCdp, type CdpSocket } from "../cdp/socket";
 import type { CurrentChrome } from "../cdp-live/chrome-hold";
 import { openCurrentChrome, openTaskTab } from "../cdp-live/current-chrome";
-import { DAEMON_BEHIND_QUERY } from "../cdp-live/shared-connection";
 import { isChromeTab, type ChromeTarget } from "../cdp/chrome-tabs";
 import { openRunningChrome, type RunningChrome } from "../extension/running-chrome";
 import { resolveNormalChrome } from "../chrome/launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
-import { PAGE_LOG_BATCH, parsePageLog } from "../recording/step-har";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
 import { handbackResult, handedBack, replyResult, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
-import { agentBrowserExecutable } from "./agent-browser";
+import { agentBrowserExecutable, prepareDaemon, type AgentBrowserDaemon, type DaemonOptions } from "./agent-browser-daemon";
 import { findOnSnapshot } from "./find-by-snapshot";
-import { openWhenUsable } from "./agent-browser-open";
 import * as copyFront from "./page/copy-front";
 import { paintOwnerBanner, ReloadBanner } from "./page/owner-banner";
 import { chromeIsFront, uncoverCopyWindow, windowOnTop } from "./page/front-window";
@@ -161,10 +154,8 @@ type Moved = {
 
 interface SessionData {
   browser: AgentBrowser;
-  stateDir: string;
   executable: string;
-  flags: string[];
-  env: NodeJS.ProcessEnv;
+  daemon: AgentBrowserDaemon;
   abort: AbortController;
   recording: AgentBrowserRun;
   page?: OwnerPage;
@@ -180,8 +171,6 @@ interface SessionData {
   outcome?: AgentBrowserTaskOutcome;
   idleTimer?: ReturnType<typeof setTimeout>;
   snapshots: Map<string, string>;
-  daemonStarted?: boolean;
-  harArmed?: string | undefined;
 }
 
 const ELEMENT_WAIT_MS = 10_000;
@@ -982,10 +971,10 @@ export class AgentBrowserProxy {
         missed = "missed" in next ? next.missed : undefined;
         return this.open(next, abort.signal, site);
       }, () => abort.signal.aborted);
-      const wired = await this.wire(browser);
+      const daemon = await this.prepareDaemon(browser, { executable, signal: abort.signal });
       recording.pickBrowser(browser.pick);
       const session: Session = {
-        ...browser, ...wired, browser: openedChoice(browser.pick), missed, executable, abort, recording, snapshots: new Map(),
+        ...browser, daemon, browser: openedChoice(browser.pick), missed, executable, abort, recording, snapshots: new Map(),
       };
       settle(session);
       return session;
@@ -996,28 +985,12 @@ export class AgentBrowserProxy {
     }
   }
 
-  private async wire(browser: Opened): Promise<Pick<SessionData, "stateDir" | "flags" | "env">> {
-    const stateDir = createSocketSession(this.options.home);
-    try {
-      const config = path.join(stateDir, "config.json");
-      await writeFile(config, "{}", { mode: 0o600 });
-      if (browser.targetId) await writeFile(path.join(stateDir, "bao.target"), JSON.stringify({ targetId: browser.targetId, url: "about:blank" }), { mode: 0o600 });
-      const endpoint = browser.kind === "current" ? browser.chrome.endpoint : browser.background.endpoint;
-      const pin = browser.kind === "current" && !browser.relay ? ["--pin-tab"] : [];
-      const behind = browser.kind === "current" && !browser.relay ? `?${DAEMON_BEHIND_QUERY}` : "";
-      return {
-        stateDir,
-        flags: ["--session", "bao", "--config", config, ...pin, "--cdp", `ws://127.0.0.1:${endpoint.port}${endpoint.browserPath}${behind}`, "--idle-timeout", "0"],
-        env: {
-          HOME: stateDir, TMPDIR: stateDir, PATH: "/usr/bin:/bin", LANG: "en_US.UTF-8",
-          AGENT_BROWSER_SOCKET_DIR: stateDir, AGENT_BROWSER_AUTOSAVE_INTERVAL_MS: "0", AGENT_BROWSER_NO_VERSION_CHECK: "1",
-          ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY } : {}),
-        },
-      };
-    } catch (error) {
-      await rm(stateDir, { recursive: true, force: true });
-      throw error;
-    }
+  private prepareDaemon(browser: Opened, options: Pick<DaemonOptions, "executable" | "signal" | "started">): Promise<AgentBrowserDaemon> {
+    return prepareDaemon({
+      ...options, home: this.options.home, targetId: browser.targetId,
+      endpoint: browser.kind === "current" ? browser.chrome.endpoint : browser.background.endpoint,
+      sharesOwnerChrome: browser.kind === "current" && !browser.relay,
+    });
   }
 
   private async discard(browser: Opened): Promise<void> {
@@ -1114,7 +1087,7 @@ export class AgentBrowserProxy {
     let next: Opened;
     try { next = await this.open({ route: "current", why: bound ? BOUND_REASON : "fallback after a sign-in wall", profile }, session.abort.signal); }
     catch (error) { return fail(error); }
-    let wired: Awaited<ReturnType<AgentBrowserProxy["wire"]>> | undefined;
+    let daemon: AgentBrowserDaemon | undefined;
     let opened: AgentBrowserCommandResult | undefined;
     let moving: Session | undefined;
     let routeOpen: RecordedAgentBrowserCommand | undefined;
@@ -1123,8 +1096,8 @@ export class AgentBrowserProxy {
     let nativeOpen = false;
     try {
       try {
-        wired = await this.wire(next);
-        moving = { ...session, ...next, ...wired, agentTarget: next.targetId };
+        daemon = await this.prepareDaemon(next, { executable: session.executable, signal: session.abort.signal, started: session.daemon.started });
+        moving = { ...session, ...next, daemon, agentTarget: next.targetId };
         if (!session.recording.agentOpenPending()) {
           before = await this.capturePage(moving, "before");
           routeOpen = session.recording.begin("open", [site]);
@@ -1142,14 +1115,14 @@ export class AgentBrowserProxy {
         if (routeOpen && moving) await this.completeRouteOpen(moving, routeOpen, opened, failure, before);
         try { if (moving) await this.flushHar(moving); }
         catch (flushError) { process.stderr.write(`Bao step record: network har stop failed: ${flushError instanceof Error ? flushError.message : String(flushError)}\n`); }
-        try { if (wired) await this.stopDaemon(wired.stateDir); }
+        try { await daemon?.stop(); }
         finally {
-          if (wired) await rm(wired.stateDir, { recursive: true, force: true });
+          await daemon?.removeFiles();
           await this.discard(next);
         }
         return fail(error);
       }
-      const old = { chrome: session.chrome, background: session.background, stateDir: session.stateDir };
+      const old = { chrome: session.chrome, background: session.background, daemon: session.daemon };
       const waiting = this.waitOf(session) !== "off";
       Object.assign(session, moving, { browser: openedChoice(next.pick), missed: undefined, page: undefined, agentTarget: undefined });
       session.recording.pickBrowser(next.pick);
@@ -1159,12 +1132,12 @@ export class AgentBrowserProxy {
       await this.rebindTakeover(session);
       session.moveError = undefined;
       this.call.moved = { line: `${stopped}; continued in your running Chrome (Chrome profile "${profile.directory}", ${profile.name})${MOVED_FOR_MODEL}`, pick: next.pick, site };
-      try { await this.stopDaemon(old.stateDir); }
+      try { await old.daemon.stop(); }
       catch (error) { process.stderr.write(`Bao could not stop the agent-browser daemon of its own window: ${error instanceof Error ? error.message : String(error)}\n`); }
       finally {
         old.background.close();
         await old.chrome.close().catch((error: unknown) => process.stderr.write(`Bao could not close its own window: ${error instanceof Error ? error.message : String(error)}\n`));
-        await rm(old.stateDir, { recursive: true, force: true });
+        await old.daemon.removeFiles();
       }
       await this.noteWall(session);
       return opened;
@@ -1180,9 +1153,12 @@ export class AgentBrowserProxy {
     readLog: boolean; privatePage: boolean; screenshot: () => Promise<Buffer | Picture>;
     context: StepContext; before?: PageCapture | undefined;
   }): Promise<void> {
-    if (options.readLog) await this.readPageLog(session, step);
+    if (options.readLog && !session.abort.signal.aborted && !this.gone()) {
+      const log = await session.daemon.readPageLog();
+      if (log) session.recording.notePageLog(step, log);
+    }
     try {
-      await session.recording.complete(step, results, session.stateDir, options.screenshot, failure, options.privatePage, options.context);
+      await session.recording.complete(step, results, session.daemon.stateDir, options.screenshot, failure, options.privatePage, options.context);
     } catch (completeError) {
       if (failure === undefined) throw completeError;
     }
@@ -1477,7 +1453,7 @@ export class AgentBrowserProxy {
   }
 
   private async activePage(session: Session): Promise<{ targetId: string; targetIds: string[]; page: OwnerPage } | undefined> {
-    const starting = !session.daemonStarted;
+    const starting = !session.daemon.started;
     const own = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
@@ -1813,22 +1789,17 @@ export class AgentBrowserProxy {
       await this.announceStep(session, command);
     }
     if (this.gone()) throw new Error(AGENT_DISCONNECTED);
-    await this.ensureHar(session);
+    await session.daemon.startHar();
     if (command === "close") await this.flushHar(session);
     if (!this.passing && this.overlayOn(session) && this.takeover) {
       const blocked = await this.holdMutation(session, command, args);
       if (blocked) return blocked;
     }
-    if (!session.daemonStarted) {
-      readTimeoutMs = undefined;
-      bound = undefined;
-    }
-    session.daemonStarted = true;
-    const result = await this.execFile(session, command, args, readTimeoutMs, bound);
+    const result = await session.daemon.run(command, args, readTimeoutMs, bound);
     if (session.kind === "current" && !session.relay && canOpenTab(command, args)) session.targetsAtReturn = await this.targetIds(session);
     if (session.kind === "current" && !session.relay && opensTab(command, args) && result.exitCode === 0) {
       try {
-        const tabs = await this.execFile(session, "tab", ["list", "--json"], 5000);
+        const tabs = await session.daemon.run("tab", ["list", "--json"], 5000);
         if (tabs.exitCode !== 0) throw new Error(`Native task tab list failed: ${tabs.stderr || tabs.stdout}`);
         const targetId = activeNativeTab(parseNativeTabs(tabs.stdout))?.targetId;
         if (!targetId) throw new Error("Native task tab has no target id");
@@ -1843,67 +1814,8 @@ export class AgentBrowserProxy {
     return result;
   }
 
-  private async ensureHar(session: Session): Promise<void> {
-    if (session.harArmed === session.stateDir || session.harArmed === `failed:${session.stateDir}`) return;
-    const starting = !session.daemonStarted;
-    try {
-      const started = await this.execFile(session, "network", ["har", "start", "--content", "text"], starting ? undefined : 15_000);
-      session.harArmed = started.exitCode === 0 ? session.stateDir : `failed:${session.stateDir}`;
-      if (started.exitCode === 0) session.daemonStarted = true;
-      else process.stderr.write(`Bao step record: network har start failed: ${started.stderr || started.stdout}\n`);
-    } catch (error) {
-      session.harArmed = `failed:${session.stateDir}`;
-      process.stderr.write(`Bao step record: network har start failed: ${error instanceof Error ? error.message : String(error)}\n`);
-    }
-  }
-
-  private async flushHar(session: Session): Promise<void> {
-    if (session.harArmed !== session.stateDir) return;
-    session.harArmed = undefined;
-    const dest = path.join(tmpdir(), `bao-har-${randomUUID()}.har`);
-    try {
-      const stopped = await this.execFile(session, "network", ["har", "stop", dest], 15_000, undefined, true);
-      if (stopped.exitCode !== 0) {
-        process.stderr.write(`Bao step record: network har stop failed: ${stopped.stderr || stopped.stdout}\n`);
-        return;
-      }
-      await session.recording.adoptHar(dest);
-    } catch (error) {
-      process.stderr.write(`Bao step record: network har stop failed: ${error instanceof Error ? error.message : String(error)}\n`);
-    } finally {
-      await rm(dest, { force: true }).catch(() => undefined);
-    }
-  }
-
-  private async readPageLog(session: Session, step: RecordedAgentBrowserCommand): Promise<void> {
-    if (!session.daemonStarted || session.abort.signal.aborted || this.gone()) return;
-    try {
-      const read = await this.execFile(session, "batch", PAGE_LOG_BATCH, 5000);
-      if (read.exitCode !== 0) throw new Error(read.stderr || read.stdout || `exit ${read.exitCode}`);
-      session.recording.notePageLog(step, parsePageLog(read.stdout));
-    } catch (error) {
-      process.stderr.write(`Bao step record: console and errors read failed: ${error instanceof Error ? error.message : String(error)}\n`);
-    }
-  }
-
-  private async execFile(session: Session, command: string, args: string[], timeoutMs?: number, ceiling?: AbortSignal, detached = false): Promise<AgentBrowserCommandResult> {
-    const childSignal = detached
-      ? AbortSignal.timeout(timeoutMs ?? 15_000)
-      : ceiling
-        ? AbortSignal.any([session.abort.signal, ceiling])
-        : timeoutMs === undefined ? session.abort.signal : AbortSignal.any([session.abort.signal, AbortSignal.timeout(timeoutMs)]);
-    if (command === "open" && args.length === 1 && !args[0]!.startsWith("-")) {
-      const opened = await openWhenUsable(path.join(session.stateDir, "bao.sock"), args[0]!, childSignal);
-      if (opened) return opened;
-    }
-    return new Promise((resolve, reject) => {
-      execFile(session.executable, [...session.flags, command, ...args], {
-        cwd: session.stateDir, env: session.env, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, signal: childSignal,
-      }, (error, stdout, stderr) => {
-        if (error && typeof error.code !== "number") { reject(error); return; }
-        resolve({ stdout, stderr, exitCode: typeof error?.code === "number" ? error.code : 0 });
-      });
-    });
+  private flushHar(session: Session): Promise<void> {
+    return session.daemon.exportHar((file) => session.recording.adoptHar(file));
   }
 
   private waitEndedLine(session: Session, why: string): string {
@@ -1958,29 +1870,6 @@ export class AgentBrowserProxy {
         .catch((error: unknown) => process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`));
     }, SESSION_IDLE_MS);
     session.idleTimer.unref();
-  }
-
-  private async stopDaemon(stateDir: string): Promise<void> {
-    try {
-      const pid = Number((await readFile(path.join(stateDir, "bao.pid"), "utf8")).trim());
-      if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) return;
-      const running = () => {
-        try { process.kill(pid, 0); return true; }
-        catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
-          throw error;
-        }
-      };
-      for (const signal of ["SIGTERM", "SIGTERM", "SIGKILL"] as const) {
-        process.kill(pid, signal);
-        const deadline = performance.now() + 1000;
-        while (running() && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
-        if (!running()) break;
-      }
-      if (running()) throw new Error(`agent-browser daemon ${pid} did not exit during bounded shutdown`);
-    } catch (error) {
-      if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
-    }
   }
 
   private keepOpenAtEnd(): boolean {
@@ -2193,7 +2082,7 @@ export class AgentBrowserProxy {
     await this.flushHar(session);
     await session.recording.finish(session.outcome);
     try {
-      try { await this.stopDaemon(session.stateDir); }
+      try { await session.daemon.stop(); }
       finally {
         if (session.kind === "copy") session.background.close();
         if (session.kind === "current" && session.relay) {
@@ -2220,7 +2109,7 @@ export class AgentBrowserProxy {
           await overlay?.dispose().catch(() => undefined);
         } else await session.chrome.close();
       }
-      await rm(session.stateDir, { recursive: true, force: true });
+      await session.daemon.removeFiles();
     } finally {
     }
   }

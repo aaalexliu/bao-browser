@@ -3,21 +3,15 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { AgentBrowserDaemon } from "../../src/engines/agent-browser-daemon";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 
 test("the notch shows the step sentence, not a tab list taken for a picture or after the step", async () => {
   const proxy = new AgentBrowserProxy({ home: mkdtempSync(path.join(tmpdir(), "bao-notch-")) });
   const lines: string[] = [];
-  const session = {
-    kind: "copy",
-    abort: new AbortController(),
-    recording: { id: "run-notch" },
-    daemonStarted: true,
-    executable: process.execPath,
-    flags: ["-e", "process.exit(0)", "--"],
-    stateDir: tmpdir(),
-    env: process.env,
-  };
+  const abort = new AbortController();
+  const cli = { executable: process.execPath, flags: ["-e", "process.exit(0)", "--"], env: process.env, stateDir: tmpdir(), signal: abort.signal };
+  const session = { kind: "copy", abort, recording: { id: "run-notch" }, daemon: new AgentBrowserDaemon(cli, true) };
   interface Step { native: { command: string }; caption: { text: string }; endedAt?: number }
   const internal = proxy as unknown as {
     call: { shown: { session: object; command: string }; evidence: { runId: string; step: Step }; imports: unknown[] };
