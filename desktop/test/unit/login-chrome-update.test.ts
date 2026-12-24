@@ -35,9 +35,9 @@ test("Logins says which saved sites need a new import after Chrome 159 drops the
   try {
     await before.addCookies(["first", "second"].map((name) => ({ name: "sid", value: "old", url: origin(name), expires: Date.UTC(2100, 0, 1) / 1000 })));
   } finally { await before.close(); }
-  const prefixes = withCookieDb(findCookieDb(path.join(profile, "Default"))!.file, (db) =>
+  const savedPrefixes = () => withCookieDb(findCookieDb(path.join(profile, "Default"))!.file, (db) =>
     db.prepare("SELECT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS prefix FROM cookies").all().map((row) => row.prefix));
-  assert.deepEqual(prefixes, ["v10", "v10"], "the fixture saves its cookies with the key Chrome used before 159");
+  assert.deepEqual(savedPrefixes(), ["v10", "v10"], "the fixture saves its cookies with the key Chrome used before 159");
   writeFileSync(path.join(home, "login-sites.json"), JSON.stringify({
     sites: ["first", "second", "no-cookies"].map((name) => ({ origin: origin(name), signedIn: true, lastProbeAt: Date.UTC(2026, 10, 1) })),
   }));
@@ -47,7 +47,7 @@ test("Logins says which saved sites need a new import after Chrome 159 drops the
     { host: "second.localhost", name: "sid", encrypted: encryptCookieValue(plaintextForCookie("second.localhost", "new", true), OWNER_KEY, MAC_ITERATIONS, "v10") },
   ]);
   const app = await startApp({ home, chromeUserData: owner, extensionHost: false, loginKeys: { platform: "darwin", secret: OWNER_KEY } });
-  const call = async (method: string, route: string, body?: object) => {
+  const call = async (method: string, route: string, body?: object): Promise<unknown> => {
     const res = await fetch(`http://127.0.0.1:${app.port}${route}`, { method, ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
     assert.equal(res.status, 200, await res.clone().text());
     return res.json();
@@ -55,12 +55,13 @@ test("Logins says which saved sites need a new import after Chrome 159 drops the
   const shown = async () => {
     const { sites } = await call("GET", "/api/login-sites") as { sites: SavedSite[] };
     const rows = loginsScreen({ ...emptyLogin(), saved: sites }).split('data-saved-origin="').slice(1);
-    return Object.fromEntries(rows.map((row) => [/^http:\/\/([\w-]+)\./.exec(row)?.[1], /<span class="status \w+">([^<]+)</.exec(row)?.[1]]));
+    return Object.fromEntries(rows.map((row): [string, string] => [/^http:\/\/([\w-]+)\./.exec(row)![1]!, /<span class="status \w+">([^<]+)</.exec(row)![1]!]));
   };
   try {
     assert.deepEqual(await shown(), { first: "Live", second: "Live", "no-cookies": "Live" });
 
     await call("POST", "/api/login-sites/recheck", { origin: origin("first") });
+    assert.deepEqual(savedPrefixes(), [], "Chrome 159 deletes both sites' cookies, though Bao opened only the first");
     assert.deepEqual(await shown(), { first: "Needs a new import", second: "Needs a new import", "no-cookies": "Live" });
 
     await call("POST", "/api/login-import", { site: origin("second"), consent: true, profile: "Default" });

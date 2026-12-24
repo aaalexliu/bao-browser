@@ -1,12 +1,14 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
-import { launchOwnedChrome, productHeadless } from "../chrome/launch";
+import { productHeadless } from "../chrome/launch";
 import { assertNotDailyChrome } from "../chrome/profile";
 import { imageMime, presentAvatar } from "./avatar";
 import { KEYCHAIN_PREVIEW, keyRingFromSources, keychainMessage, type KeySources } from "../cookies/keys";
+import { openLoginChrome } from "./login-chrome";
 import { judgeSignedIn, type ProbeObservation } from "./probe";
 import { buildReport } from "./report";
+import type { SiteStore } from "./sites";
 import {
   chromeUserDataExists,
   findCookieDb,
@@ -218,6 +220,7 @@ export async function importInOwnedChrome(opts: {
   now?: number;
   headless?: boolean;
   boundSites: readonly string[];
+  sites: SiteStore;
 }): Promise<PublicImportResult> {
   assertClick(opts.click);
   assertNotDailyChrome(opts.baoProfile);
@@ -233,7 +236,7 @@ export async function importInOwnedChrome(opts: {
   const items = await readLocalStorage(profileDir, origins);
   const indexedDbOrigins = copyIndexedDb(profileDir, opts.baoProfile, origins);
   const headless = opts.headless ?? productHeadless();
-  const ctx = await launchOwnedChrome({ userDataDir: opts.baoProfile, headless, boundSites: bound });
+  const ctx = await openLoginChrome({ ...opts, headless, boundSites: bound });
   try {
     const page = ctx.pages()[0] || await ctx.newPage();
     const cdp = await ctx.newCDPSession(page);
@@ -261,10 +264,11 @@ export async function probeOwnedProfile(opts: {
   config: Pick<SiteLoginConfig, "origin" | "probeUrl" | "signedInSelector" | "signedInText">;
   headless?: boolean;
   boundSites: readonly string[];
+  sites: SiteStore;
 }): Promise<{ signedIn: boolean; how: "selector" | "text" | "login-url" | "login-wall" }> {
   assertNotDailyChrome(opts.baoProfile);
   const headless = opts.headless ?? productHeadless();
-  const ctx = await launchOwnedChrome({ userDataDir: opts.baoProfile, headless, boundSites: opts.boundSites });
+  const ctx = await openLoginChrome({ ...opts, headless });
   try {
     const page = ctx.pages()[0] || await ctx.newPage();
     const obs = await observePage(page, opts.config.probeUrl || opts.config.origin, opts.config.signedInSelector, opts.config.signedInText);
@@ -277,10 +281,10 @@ export async function probeOwnedProfile(opts: {
   }
 }
 
-export async function openOwnedSignIn(opts: { baoProfile: string; url: string; headless: boolean; boundSites: readonly string[] }): Promise<{ close(): Promise<void>; url: string }> {
+export async function openOwnedSignIn(opts: { baoProfile: string; url: string; headless: boolean; boundSites: readonly string[]; sites: SiteStore }): Promise<{ close(): Promise<void>; url: string }> {
   assertNotDailyChrome(opts.baoProfile);
   const headless = opts.headless || (process.platform !== "darwin" && !process.env.DISPLAY);
-  const ctx: BrowserContext = await launchOwnedChrome({ userDataDir: opts.baoProfile, headless, boundSites: opts.boundSites });
+  const ctx: BrowserContext = await openLoginChrome({ ...opts, headless });
   const page = ctx.pages()[0] || await ctx.newPage();
   await page.goto(opts.url, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => undefined);
   const shot = process.env.BAO_SIGNIN_SHOT;

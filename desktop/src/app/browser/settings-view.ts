@@ -128,7 +128,7 @@ export function settingsScreen(view: SettingsView, advanced: string): string {
   const helper = view.helper?.label === "helper available";
   const accessibility = mac && helper ? view.helper?.accessibility ? "Allowed" : "Not allowed" : mac ? "Helper unavailable" : "Mac only";
   const sites = view.sites.map((site) => row(
-    `<b>${esc(site.origin.replace(/^https?:\/\//, ""))}</b><p>${site.signedIn === false ? "Needs sign-in." : site.lastProbeLabel ? `Last checked ${esc(site.lastProbeLabel)}.` : "Saved login."} Bao reads this site's login only.</p>`,
+    `<b>${esc(site.origin.replace(/^https?:\/\//, ""))}</b><p>${site.needsImport ? "Needs a new import." : site.signedIn === false ? "Needs sign-in." : site.lastProbeLabel ? `Last checked ${esc(site.lastProbeLabel)}.` : "Saved login."} Bao reads this site's login only.</p>`,
     `<button id="remove-login-${htmlEsc(controlKey(site.origin))}" type="button" data-remove="${htmlEsc(controlKey(site.origin))}" aria-label="Remove the ${esc(site.origin)} login">Remove…</button>`, icon("globe"))).join("");
   return `<section id="settings" aria-label="Settings">
     ${group("perm", "Mac permissions", chromeFolderRow(view) + row(

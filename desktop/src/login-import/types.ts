@@ -14,6 +14,7 @@ export interface SiteLoginConfig {
   origins: string[];
   lastProbeAt?: number | null;
   signedIn?: boolean | null;
+  needsImport?: boolean;
 }
 
 export interface PublicProfile {

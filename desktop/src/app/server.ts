@@ -95,7 +95,7 @@ export async function startApp(opts: {
     })
     : undefined;
   const relay = extensionLink ? createCdpRelay(extensionLink) : undefined;
-  const signInImport = new SignInImport({ home: opts.home, chromeUserData, baoProfile, settingsDirectory, boundSites: lastingBoundSites });
+  const signInImport = new SignInImport({ home: opts.home, chromeUserData, baoProfile, settingsDirectory, boundSites: lastingBoundSites, sites });
   let loginImportsInFlight = 0;
   const busy = (): string | undefined =>
     relay?.driving() ? "Finish or stop the run first. Updating restarts Bao."
@@ -341,7 +341,7 @@ export async function startApp(opts: {
         const config = sites.get(origin);
         let signedIn = false;
         try {
-          signedIn = (await probeOwnedProfile({ baoProfile, config, boundSites: lastingBoundSites() })).signedIn;
+          signedIn = (await probeOwnedProfile({ baoProfile, config, boundSites: lastingBoundSites(), sites })).signedIn;
         } catch {
           signedIn = false;
         }
@@ -378,10 +378,12 @@ export async function startApp(opts: {
             config,
             keys,
             boundSites: lastingBoundSites(),
+            sites,
           });
         } finally {
           loginImportsInFlight -= 1;
         }
+        if (result.imported > 0) sites.markImported(config.origin);
         if (result.probed) sites.recordProbe(config.origin, result.signedIn);
         return json(res, result);
       }
@@ -396,6 +398,7 @@ export async function startApp(opts: {
           url: signInUrl,
           headless: process.env.BAO_SIGNIN_HEADLESS === "1",
           boundSites: lastingBoundSites(),
+          sites,
         });
         return json(res, { opened: true, url: signInUrl });
       }
@@ -564,6 +567,7 @@ function siteConfig(body: Partial<SiteLoginConfig> & LoginBody, prior?: SiteLogi
     origins: listedOrigins(body.origins, []),
     lastProbeAt: prior?.lastProbeAt ?? null,
     signedIn: prior?.signedIn ?? null,
+    needsImport: prior?.needsImport === true,
   };
 }
 
@@ -585,6 +589,7 @@ function rememberSite(store: SiteStore, body: LoginBody, chromeUserData?: string
     origins: listedOrigins(body.origins, prior.origins),
     lastProbeAt: prior.lastProbeAt ?? null,
     signedIn: prior.signedIn ?? null,
+    needsImport: prior.needsImport === true,
   });
 }
 

@@ -24,7 +24,16 @@ export class SiteStore {
     const key = siteOrigin(origin);
     if (!this.has(key)) throw new Error("That site is not saved.");
     const current = this.get(key);
-    return this.save({ ...current, lastProbeAt: at, signedIn });
+    return this.save({ ...current, lastProbeAt: at, signedIn, needsImport: current.needsImport === true && !signedIn });
+  }
+
+  markDropped(origin: string): void {
+    this.save({ ...this.get(origin), signedIn: false, needsImport: true });
+  }
+
+  markImported(origin: string): void {
+    const current = this.get(origin);
+    if (current.needsImport) this.save({ ...current, signedIn: null, needsImport: false });
   }
 
   remove(origin: string): void {
@@ -80,6 +89,7 @@ function normalize(record: SiteLoginConfig): SiteLoginConfig {
     origins: sameHostOrigins(origin, record.origins),
     lastProbeAt: typeof record.lastProbeAt === "number" ? record.lastProbeAt : null,
     signedIn: typeof record.signedIn === "boolean" ? record.signedIn : null,
+    needsImport: record.needsImport === true,
   };
 }
 
