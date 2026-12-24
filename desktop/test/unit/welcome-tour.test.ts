@@ -68,6 +68,36 @@ test("first open shows the welcome tour in place of Runs; Skip saves that and th
   assert.equal(await page.locator("#welcome-tour").count(), 0);
 });
 
+test("a redraw leaves the waiting card alone: the selected prompt, the Copied note and the focus stay", { timeout: scaledMs(60_000) }, async (t) => {
+  const { app, page, url } = await openApp(t, "bao-tour-redraw-");
+  await page.goto(url);
+  await page.locator("#welcome-tour").waitFor();
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/state", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const drawnAfter = async (change: () => void) => {
+    change();
+    for (let poll = 0; poll < 3; poll++) await page.waitForRequest("**/api/state");
+  };
+  await page.locator('#welcome-tour [data-tour="skip"]').click();
+  const waiting = page.locator("#runs-welcome");
+  await waiting.waitFor();
+  await until("Skip to be saved", () => app.library.settings().welcomeTour === "skipped", 10_000);
+  await waiting.locator("code").evaluate((code) => getSelection()!.selectAllChildren(code));
+  await drawnAfter(release);
+  assert.equal(await page.evaluate(() => getSelection()!.getRangeAt(0).getClientRects().length), 1, "the selected prompt is still on the page");
+  assert.equal(await page.evaluate(() => getSelection()!.toString()), "Use Bao to open example.com and tell me the page title.");
+
+  await waiting.getByRole("button", { name: "Copy", exact: true }).click();
+  await waiting.getByText("Copied. Paste it in your agent.").waitFor();
+  await drawnAfter(() => app.library.updateSettings({ keepAgentBrowserOpen: true }));
+  assert.equal(await waiting.getByRole("status").innerText(), "Copied. Paste it in your agent.");
+  assert.equal(await waiting.getByRole("button", { name: "Copy again" }).evaluate((button) => button === document.activeElement), true);
+});
+
 test("the Permissions rows follow the grants with no click, Allow opens that grant's guide, and Continue unlocks once the required grant is on", { timeout: scaledMs(60_000) }, async (t) => {
   const { root, page, url } = await openApp(t, "bao-tour-grants-");
   const bao = path.join(root, "Bao.app", "Contents", "MacOS", "bao");
