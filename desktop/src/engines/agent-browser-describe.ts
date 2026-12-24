@@ -1,5 +1,5 @@
 import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from "../cdp-live/owner-wait";
-import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
+import { handedBack, ownerReply, type AgentBrowserCommandResult } from "./command-result";
 import { scrollArgs, type ScrollMove } from "./scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
 import { FIND_ACTIONS, findAction, HANDED_BACK } from "../../../shared/takeover-overlay";
@@ -165,38 +165,6 @@ export const CURRENT_CHROME_ENDED = "The owner's Chrome session ended. Reconnect
 export const CURRENT_CHROME_LEFT_OPEN = "Disconnected from your Chrome. Bao's task tab may still be open.";
 export const TASK_TAB_CLOSED = "Bao's task tab was closed. Reconnect with command=open and browser=current, or choose browser=bao explicitly to use Bao's lasting profile.";
 export const RUN_ENDED = "This run's browser session ended and cannot continue. Report that to the owner.";
-
-export type SessionEnd = "chrome" | "task-tab" | "run" | "window";
-
-export type OwnerReply =
-  | { outcome: "halted" | "waiting" | "ready" | "recording"; instruction: string }
-  | { outcome: "closed"; ended: SessionEnd; instruction: string };
-
-export function replyResult(reply: OwnerReply): AgentBrowserCommandResult {
-  return { stdout: JSON.stringify({ outcome: reply.outcome, instruction: reply.instruction }), stderr: "", exitCode: 0, control: { kind: "owner", reply } };
-}
-
-export function handbackResult(): AgentBrowserCommandResult {
-  return { stdout: `${HANDED_BACK}\n`, stderr: "", exitCode: 0, control: { kind: "handed_back" } };
-}
-
-export function handedBack(result: AgentBrowserCommandResult): boolean {
-  return result.control?.kind === "handed_back";
-}
-
-export function ownerReply(results: readonly AgentBrowserCommandResult[]): OwnerReply | undefined {
-  const control = results[0]?.control;
-  return control?.kind === "owner" ? control.reply : undefined;
-}
-
-export function ownerOutcome(results: readonly AgentBrowserCommandResult[]): OwnerReply["outcome"] | undefined {
-  return ownerReply(results)?.outcome;
-}
-
-export function sessionEnd(results: readonly AgentBrowserCommandResult[]): SessionEnd | undefined {
-  const reply = ownerReply(results);
-  return reply?.outcome === "closed" ? reply.ended : undefined;
-}
 
 function ownerHandoff(page: OwnerWaitPage | undefined, at = Date.now()): OwnerHandoff | undefined {
   if (!page) return undefined;

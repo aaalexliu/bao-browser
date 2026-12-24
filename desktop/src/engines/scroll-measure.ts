@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { AgentBrowserCommandResult } from "./agent-browser-proxy";
+import type { AgentBrowserCommandResult } from "./command-result";
 import type { ShotBox } from "../v1/shots";
 
 type CdpSend = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;

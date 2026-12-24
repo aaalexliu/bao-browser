@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import type { Page } from "playwright";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
-import { handbackResult, replyResult } from "../../src/engines/agent-browser-describe";
+import { handbackResult, replyResult } from "../../src/engines/command-result";
 import { browserToolResult, finishToolResult, profileQuestionResult, textToolResult, type BrowserToolCard } from "../../src/mcp/tool-card";
 import { ChromeProfileQuestion } from "../../src/profiles/browser-pick";
 import { callViewerTool } from "../../src/mcp/viewer-tools";

@@ -3,7 +3,7 @@ import test from "node:test";
 import vm from "node:vm";
 import type { CdpSocket } from "../../src/cdp/socket";
 import { downloadByClick, uploadThroughChooser } from "../../src/engines/agent-browser-transfer";
-import { handbackResult } from "../../src/engines/agent-browser-describe";
+import { handbackResult } from "../../src/engines/command-result";
 
 function fakeCdp(): { cdp: CdpSocket; methods: string[]; expressions: string[] } {
   const methods: string[] = [];

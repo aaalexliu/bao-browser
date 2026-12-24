@@ -15,7 +15,8 @@ import { openRunningChrome, type RunningChrome } from "../extension/running-chro
 import { resolveNormalChrome } from "../chrome/launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
 import { PAGE_LOG_BATCH, parsePageLog } from "../recording/step-har";
-import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, handbackResult, handedBack, MOVED_FOR_MODEL, replyResult, RUN_ENDED, sessionEnd, TASK_TAB_CLOSED, type OwnerReply, type OwnerWaitPage } from "./agent-browser-describe";
+import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
+import { handbackResult, handedBack, replyResult, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
 import type { ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
 import { findOnSnapshot } from "./find-by-snapshot";
@@ -50,8 +51,6 @@ import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from ".
 
 export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "type", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
 type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
-type ResultControl = { kind: "handed_back" } | { kind: "owner"; reply: OwnerReply };
-export interface AgentBrowserCommandResult { stdout: string; stderr: string; exitCode: number; control?: ResultControl }
 export interface ExecuteOptions {
   browser?: unknown | undefined;
   visual?: boolean;

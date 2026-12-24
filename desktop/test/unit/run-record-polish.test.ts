@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { runViewer } from "../../src/app/browser/views";
 import { uncapturablePage } from "../../src/engines/agent-browser-proxy";
-import { replyResult } from "../../src/engines/agent-browser-describe";
+import { replyResult } from "../../src/engines/command-result";
 import { AgentBrowserRun, type RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { getRun } from "../../src/mcp/catalog";
 import { browserToolResult, pageShotLine } from "../../src/mcp/tool-card";
