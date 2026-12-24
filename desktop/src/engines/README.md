@@ -34,6 +34,7 @@ The files here run one command after another. `page/` holds what Bao does to the
 
 - The CLI reads the tab it is bound to from `<session>.target` in its socket folder, when its daemon attaches. Bao's session is `bao`, so `prepareDaemon` writes `bao.target`.
 - Bao starts HAR once per daemon. A failed start is not tried again.
+- `console` and `errors` are what one `batch --json` returned at the step's end. agent-browser 0.41.0 ignores `errors --clear`.
 - The HAR export has its own timeout, so ending the session does not cancel it.
 - The first command of a session has no time limit of its own, because it starts the daemon. A session that moves to Running Chrome counts its new daemon as started, so starting HAR there stops after 15 s.
 
@@ -104,6 +105,10 @@ The files here run one command after another. `page/` holds what Bao does to the
 
 ## Reading the page for a step, `page/reads.ts`
 
+- A plain picture is a PNG of the page as Chrome draws it. A visual one is a JPEG of the viewport, with its size in CSS pixels, for a card.
+- A card shows the viewport about 480 CSS pixels wide, so 2 device pixels per CSS pixel is enough for sharp text on a 2x screen. A picture over the card reader's limit drops to CSS-pixel size, then to a lower quality.
+- A window behind other apps can match no `:focus`. `readElement` then uses the page's focused element.
+- An element with a generic role and no name comes back as undefined, because there is nothing to name.
 - An aborted read of an element's box is the command's own result. Any other failed read of the element leaves the command alone.
 
 ## Scroll distance, `page/scroll-measure.ts`

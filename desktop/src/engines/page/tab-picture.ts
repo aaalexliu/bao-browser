@@ -1,6 +1,6 @@
 import { ownerWall } from "../../cdp-live/owner-wait";
 import type { CdpSocket } from "../../cdp/socket";
-import type { Frame } from "../../recording/step-evidence";
+import type { Frame } from "./reads";
 
 export const OWNER_PRIVATE = "owner input is private";
 const TASK_TAB_PICTURE = "The active tab could not be pictured, so Bao kept a picture of its task tab.";

@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { inspectRunView } from "../mcp/run-view";
 import { RETIRED_LIVE_TOOL } from "../mcp/version";
-import { runHarPath } from "../recording/step-har";
+import { RunFiles } from "../recording/run-files";
 import { listChromeProfiles } from "../profiles/chrome-profile-copy";
 import { ownerBoundSites } from "../cookies/bound-sign-in";
 import { askedApp, chromeFolderAccess } from "../chrome/chrome-access";
@@ -215,7 +215,7 @@ export async function startApp(opts: {
         if (runRecord[2] === "record") return json(res, index);
         if (index.harBytes === undefined) return json(res, { error: "no run.har" }, 404);
         res.writeHead(200, { "content-type": "application/json", "content-length": index.harBytes, "content-disposition": `attachment; filename="${runId}.har"`, "cache-control": "no-store" });
-        createReadStream(runHarPath(library.root, runId)).pipe(res);
+        createReadStream(new RunFiles(library.root, runId).harPath).pipe(res);
         return;
       }
       const stepRecord = req.method === "GET" ? /^\/api\/runs\/([^/]+)\/steps\/([^/]+)\/([^/]+)$/.exec(url.pathname) : null;

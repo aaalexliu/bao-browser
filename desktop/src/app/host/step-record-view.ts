@@ -1,14 +1,8 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import path from "node:path";
-import { promisify } from "node:util";
-import { gunzip } from "node:zlib";
-import { runRecordDir } from "../../recording/run-files";
-import { STEP_RECORD_SCHEMA, readStepRecord, runHarPath, type HarEntry, type StepNetworkRecord, type StepTarget, type StepWait } from "../../recording/step-har";
+import { RunFiles } from "../../recording/run-files";
+import { STEP_RECORD_SCHEMA, type HarEntry, type StepNetworkRecord, type StepTarget, type StepWait } from "../../recording/step-har";
 import type { PageState, PageStateEntry } from "../../recording/step-page";
 import { OVERLAY_HOST_ATTRIBUTE } from "../../../../shared/takeover-overlay";
 import { mhtmlPage } from "./mhtml-page";
-
-const gunzipAsync = promisify(gunzip);
 
 export type Phase = "before" | "after";
 
@@ -269,45 +263,26 @@ function pageFacts(entry: PageStateEntry, state: PageState | undefined): PageFac
   };
 }
 
-function recordFile(home: string, runId: string, relative: string): string | undefined {
-  const dir = runRecordDir(home, runId);
-  const file = path.resolve(dir, relative);
-  return file.startsWith(dir + path.sep) ? file : undefined;
-}
-
-async function readPageState(home: string, runId: string, entry: PageStateEntry | undefined): Promise<PageState | undefined> {
-  if (!entry || "error" in entry) return undefined;
-  const file = recordFile(home, runId, entry.file);
-  if (!file) return undefined;
-  try { return JSON.parse((await gunzipAsync(await readFile(file))).toString("utf8")) as PageState; }
-  catch { return undefined; }
-}
-
-async function readRecord(home: string, runId: string, stepId: string): Promise<StepNetworkRecord | undefined> {
+async function readRecord(files: RunFiles, runId: string, stepId: string): Promise<StepNetworkRecord | undefined> {
   if (!SAFE_ID.test(runId) || !SAFE_ID.test(stepId)) return undefined;
-  try { return await readStepRecord(home, runId, stepId); }
+  try { return await files.readStep(stepId); }
   catch { return undefined; }
 }
 
 export async function runRecordIndex(home: string, runId: string): Promise<RunRecordIndex> {
-  if (!SAFE_ID.test(runId)) return { steps: [] };
-  const har = await stat(runHarPath(home, runId)).catch(() => undefined);
-  const names = await readdir(path.join(runRecordDir(home, runId), "steps")).catch(() => [] as string[]);
-  return {
-    ...(har?.isFile() ? { harBytes: har.size } : {}),
-    steps: names.flatMap((name) => /^([\w-]+)\.json\.gz$/.exec(name)?.[1] ?? []),
-  };
+  return SAFE_ID.test(runId) ? new RunFiles(home, runId).contents() : { steps: [] };
 }
 
 export async function stepRecordView(home: string, runId: string, stepId: string): Promise<StepRecordView | undefined> {
-  const record = await readRecord(home, runId, stepId);
+  const files = new RunFiles(home, runId);
+  const record = await readRecord(files, runId, stepId);
   if (!record) return undefined;
   const pages: StepRecordView["pages"] = {};
   let map: PageMap | undefined;
   for (const phase of ["after", "before"] as const) {
     const entry = record.page?.[phase];
     if (!entry) continue;
-    const state = await readPageState(home, runId, entry);
+    const state = await files.readPage(entry);
     pages[phase] = pageFacts(entry, state);
     if (!map && state) map = pageMap(state.dom, phase);
   }
@@ -328,7 +303,8 @@ export async function stepRecordView(home: string, runId: string, stepId: string
 export interface RecordDownload { body: Buffer | string; type: string; filename: string; page?: true }
 
 export async function stepRecordDownload(home: string, runId: string, stepId: string, name: string): Promise<RecordDownload | undefined> {
-  const record = await readRecord(home, runId, stepId);
+  const files = new RunFiles(home, runId);
+  const record = await readRecord(files, runId, stepId);
   if (!record) return undefined;
   const filename = `${runId}-${stepId}-${name}`;
   if (name === "network.har") {
@@ -345,16 +321,15 @@ export async function stepRecordDownload(home: string, runId: string, stepId: st
   const entry = record.page?.[match[1] as Phase];
   if (!entry || "error" in entry) return undefined;
   if (match[2] === "mhtml" || match[2] === "html") {
-    const file = entry.mhtml ? recordFile(home, runId, entry.mhtml) : undefined;
-    if (!file) return undefined;
+    const mhtml = await files.readArchive(entry);
+    if (!mhtml) return undefined;
+    if (match[2] === "mhtml") return { body: mhtml, type: "multipart/related", filename };
     try {
-      const mhtml = await gunzipAsync(await readFile(file));
-      if (match[2] === "mhtml") return { body: mhtml, type: "multipart/related", filename };
       const page = mhtmlPage(mhtml);
       return page === undefined ? undefined : { body: page + ARCHIVE_PAGE_STYLE, type: "text/html; charset=utf-8", filename, page: true };
     } catch { return undefined; }
   }
-  const state = await readPageState(home, runId, entry);
+  const state = await files.readPage(entry);
   if (!state) return undefined;
   if (match[2] === "ax.json") return state.ax === undefined ? undefined : { body: JSON.stringify(state.ax), type: "application/json", filename };
   return { body: JSON.stringify({ ...state, ax: undefined }), type: "application/json", filename };
