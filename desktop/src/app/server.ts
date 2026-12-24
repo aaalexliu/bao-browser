@@ -486,7 +486,7 @@ function helperStatus(report: unknown): HelperStatus {
   });
 }
 
-const BROWSER_SCRIPTS = { app: "desktop/src/app/browser/client.ts", trace: "desktop/src/app/browser/trace-client.ts" } as const;
+const BROWSER_SCRIPTS = { app: "desktop/src/app/browser/client.ts", trace: "desktop/src/app/browser/trace/trace-client.ts" } as const;
 const bundledScripts = new Map<string, string>();
 async function browserScript(name: keyof typeof BROWSER_SCRIPTS, sourceRoot: string): Promise<string> {
   const bundled = bundledScripts.get(name);

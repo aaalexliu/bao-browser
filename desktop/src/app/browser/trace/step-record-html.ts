@@ -1,5 +1,5 @@
-import type { FieldRow, PageFacts, PageMap, Phase, RequestRow, StepRecordView } from "../host/step-record-view";
-import { esc } from "./views";
+import type { FieldRow, PageFacts, PageMap, Phase, RequestRow, StepRecordView } from "../../host/step-record-view";
+import { esc } from "../views";
 
 const SHOWN_REQUESTS = 10;
 

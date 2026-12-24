@@ -9,7 +9,7 @@ import type { MacGrant } from "../../mac/mac-permissions";
 import type { AgentRow } from "../config/agents";
 import { expandControlKey } from "../../v1/visible-copy";
 import type { inspectRunView } from "../../mcp/run-view";
-import { stepRecordBody } from "./step-record-html";
+import { stepRecordBody } from "./trace/step-record-html";
 import { bindReceiptPlayer } from "./receipt-player";
 import type { RunRecordIndex, StepRecordView } from "../host/step-record-view";
 import type { Settings } from "../../v1/store";
