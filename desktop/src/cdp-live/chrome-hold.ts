@@ -6,7 +6,7 @@ import net from "node:net";
 import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { appBundleOf } from "../app/host/bundle";
+import { appBundleOf } from "../home/bundle";
 import { chromeDataPath } from "../chrome/chrome-access";
 import { chromeProfilesRoot } from "../chrome/chrome-path";
 import { REMOTE_CHECKBOX } from "./consent";

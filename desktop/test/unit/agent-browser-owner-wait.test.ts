@@ -14,7 +14,7 @@ import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { CdpSocket } from "../../src/cdp/socket";
 import { OWNER_WAIT_LIMIT_MS, ownerWall, ownerCanResume, ownerWaitInstruction, ownerWaitTimeout } from "../../src/cdp-live/owner-wait";
 import { Library } from "../../src/v1/store";
-import { socketRoot } from "../../src/unix-socket";
+import { socketRoot } from "../../src/home/unix-socket";
 import { startExperianFixture } from "../experian/fixture";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { LIST_TARGETS } from "../support/fake-agent-browser";

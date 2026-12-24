@@ -43,8 +43,8 @@ const load = createRequire(__filename);
 
 function loadLibraryHome(): LibraryHomeModule {
   const candidates = [
-    path.join(__dirname, "library-home.cjs"),
-    path.resolve(__dirname, "../../../src/library-home.cjs"),
+    path.resolve(__dirname, "../library-home.cjs"),
+    path.resolve(__dirname, "../../../../src/home/library-home.cjs"),
   ];
   for (const file of candidates) {
     if (existsSync(file)) return load(file) as LibraryHomeModule;

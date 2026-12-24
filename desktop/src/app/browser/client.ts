@@ -1,11 +1,11 @@
 import { activePolling, createStatePoller, GRANTS_SHOWN_HEADER } from "./state-poll";
 import { shellScreen, shellScreens, type Screen } from "./shell-navigation";
-import type { OpenedView } from "../host/deeplink";
+import type { OpenedView } from "../../v1/deeplink";
 import { bindDesktopMcp, desktopMcpSettings } from "./desktop-mcp-view";
 import { settingsIndex, settingsScreen } from "./settings-view";
 import { agentPrompt, shownTourPages, tourGrants, welcomeTourView } from "./welcome-tour";
 import { firstPrompt } from "../first-prompt";
-import type { MacGrant } from "../host/mac-permissions";
+import type { MacGrant } from "../../mac/mac-permissions";
 import type { AgentRow } from "../config/agents";
 import { expandControlKey } from "../../v1/visible-copy";
 import type { inspectRunView } from "../../mcp/run-view";

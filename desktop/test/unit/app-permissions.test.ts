@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { startApp } from "../../src/app/server";
-import type { HelperStatus } from "../../src/helper-capabilities";
+import type { HelperStatus } from "../../src/mac/helper-capabilities";
 import { GRANTS_SHOWN_HEADER } from "../../src/app/browser/state-poll";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 import { testChromium } from "../../src/chrome/test-browser";

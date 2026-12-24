@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { TestContext } from "node:test";
-import { appVersion } from "../../src/app/host/bundle";
+import { appVersion } from "../../src/home/bundle";
 import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/chrome/test-browser";
 import { macTrust, startUpdater, SWAP_SCRIPT, type Trust, type Updater, type UpdaterOptions, type UpdateStatus } from "../../src/app/host/update";

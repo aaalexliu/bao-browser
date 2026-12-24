@@ -60,8 +60,8 @@ function stageApp(scratch: string, plist?: string): string {
   const contents = path.join(scratch, "Bao.app", "Contents");
   const resources = path.join(contents, "Resources");
   cpSync(path.join(dist, "desktop", "src"), path.join(resources, "bao", "src"), { recursive: true });
-  for (const name of readdirSync(path.join(root, "desktop", "src")).filter((file) => file.endsWith(".cjs"))) {
-    cpSync(path.join(root, "desktop", "src", name), path.join(resources, "bao", "src", name));
+  for (const name of readdirSync(path.join(root, "desktop", "src", "home")).filter((file) => file.endsWith(".cjs"))) {
+    cpSync(path.join(root, "desktop", "src", "home", name), path.join(resources, "bao", "src", name));
   }
   cpSync(path.join(dist, "shared"), path.join(resources, "shared"), { recursive: true });
   if (plist !== undefined) writeFileSync(path.join(contents, "Info.plist"), plist);

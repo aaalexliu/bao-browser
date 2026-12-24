@@ -21,7 +21,7 @@ rm -rf "$DEST/bao" "$DEST/extension" "$DEST/src" "$DEST/shared"
 mkdir -p "$DEST/bao" "$DEST/shared"
 cp -a "$OUT/desktop/src" "$DEST/bao/src"
 # tsc does not copy .cjs. home.js loads library-home.cjs, and the launcher runs print-home.cjs.
-cp -a desktop/src/library-home.cjs desktop/src/print-home.cjs "$DEST/bao/src/"
+cp -a desktop/src/home/library-home.cjs desktop/src/home/print-home.cjs "$DEST/bao/src/"
 cp -a desktop/src/app/browser/public "$DEST/bao/public"
 cp -a "$OUT/shared/." "$DEST/shared/"
 mkdir -p "$DEST/extension/dist"

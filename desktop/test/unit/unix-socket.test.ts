@@ -8,7 +8,7 @@ import { createConnection } from "node:net";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { startExtensionLink, hostScriptPath } from "../../src/extension/link";
-import { assertSocketPath, createSocketSession, prepareSocketPath, socketRoot } from "../../src/unix-socket";
+import { assertSocketPath, createSocketSession, prepareSocketPath, socketRoot } from "../../src/home/unix-socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as launches from "../../src/chrome/launch";
 import { scaledMs } from "../runtime";

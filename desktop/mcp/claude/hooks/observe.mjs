@@ -1,6 +1,6 @@
 // Observer. Claude Code calls this hook with the built-in computer tool on stdin.
 // Bao appends the call to a trail. It does not perform the action.
-// The directory comes from desktop/src/library-home.cjs, the same resolver as the app.
+// The directory comes from desktop/src/home/library-home.cjs, the same resolver as the app.
 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -12,7 +12,7 @@ let payload = {};
 try { payload = JSON.parse(raw); } catch { payload = { raw }; }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const shared = path.join(here, "../../../src/library-home.cjs");
+const shared = path.join(here, "../../../src/home/library-home.cjs");
 let resolveLibraryHome;
 try {
   ({ resolveLibraryHome } = createRequire(import.meta.url)(shared));

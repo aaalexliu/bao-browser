@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { appVersion } from "./bundle";
+import { appVersion } from "../../home/bundle";
 
 const run = promisify(execFile);
 

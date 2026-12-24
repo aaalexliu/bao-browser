@@ -12,11 +12,11 @@ export PATH="$(dirname "$(nvm which node)"):$PATH"
 
 `bao serve` listens on port 4787 unless `BAO_PORT` is set. It prints `bao <port> home <path>`. `bao status` prints the same home as JSON and starts nothing. See [Library recovery](v1.md#install-and-run) for damaged files and [MCP](bao.md#mcp) for search results.
 
-The CLI, `bao mcp`, and the installed Mac app pick the library with one resolver, `desktop/src/library-home.cjs`. `--home`, then `BAO_HOME`, is used as given, even when that directory is empty. Without either, the home is `~/Library/Application Support/bao` on macOS and `~/.local/share/bao` elsewhere. When that directory has no workflows or library data, Bao keeps an older library that has them: `~/.local/share/bao` on macOS, or `.bao-mcp` in the working directory. It names both directories on stderr when it does.
+The CLI, `bao mcp`, and the installed Mac app pick the library with one resolver, `desktop/src/home/library-home.cjs`. `--home`, then `BAO_HOME`, is used as given, even when that directory is empty. Without either, the home is `~/Library/Application Support/bao` on macOS and `~/.local/share/bao` elsewhere. When that directory has no workflows or library data, Bao keeps an older library that has them: `~/.local/share/bao` on macOS, or `.bao-mcp` in the working directory. It names both directories on stderr when it does.
 
 So `bao mcp` run from a checkout without `BAO_HOME` reads the library `bao serve` would pick from the same working directory, and a `.bao-mcp` library there can win. The `bao-mcp` launcher in the next section runs from inside the app, so it reads the app's library.
 
-The Mac launcher runs `desktop/src/print-home.cjs` before the server starts. [Build Bao on a Mac](mac-build.md) has the installed app's paths.
+The Mac launcher runs `desktop/src/home/print-home.cjs` before the server starts. [Build Bao on a Mac](mac-build.md) has the installed app's paths.
 
 `bao serve` writes `com.bao.desktop.json` under the real user home from `homedir()` in `defaultConfigHome`. On Linux that directory is `~/.config/google-chrome/NativeMessagingHosts`. `--home` does not move it.
 

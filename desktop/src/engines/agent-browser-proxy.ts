@@ -3,7 +3,7 @@ import type { RouteWhy, RunPlan } from "../v1/store";
 import { randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { createSocketSession } from "../unix-socket";
+import { createSocketSession } from "../home/unix-socket";
 import path from "node:path";
 import { readDevToolsActivePort } from "../cdp/endpoint";
 import { CDP_PROGRESS_CEILING_MS, connectCdp, type CdpSocket } from "../cdp/socket";

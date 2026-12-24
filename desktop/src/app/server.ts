@@ -10,7 +10,7 @@ import { listChromeProfiles } from "../profiles/chrome-profile-copy";
 import { ownerBoundSites } from "../cookies/bound-sign-in";
 import { askedApp, chromeFolderAccess } from "../chrome/chrome-access";
 import { publicLiveSession, shotNameOk } from "../cdp-live/live-record";
-import { capabilityReport, type HelperStatus } from "../helper-capabilities";
+import { capabilityReport, type HelperStatus } from "../mac/helper-capabilities";
 import { bundledHelperApp, MacOsHelper } from "../proxy/os-macos";
 import { shotFormat } from "../v1/shots";
 import { Library, type Settings } from "../v1/store";
@@ -27,13 +27,13 @@ import { hostScriptPath, startExtensionLink, type ExtensionLink } from "../exten
 import { createCdpRelay } from "../extension/cdp-relay";
 import { RUNNING_CHROME_EXTENSION_OFF } from "../extension/running-chrome";
 import { defaultConfigHome } from "../extension/install-host";
-import { baoUserHome, showOnce } from "../home";
-import { appBundleOf, DEFAULT_APP, mcpLauncher } from "./host/bundle";
+import { baoUserHome, showOnce } from "../home/home";
+import { appBundleOf, DEFAULT_APP, mcpLauncher } from "../home/bundle";
 import { startUpdater, type UpdaterOptions } from "./host/update";
 import { DesktopMcpInstaller } from "./config/desktop-mcp-config";
 import { AgentConnector, windowProbe } from "./config/agents";
 import type { Probe } from "./config/setup";
-import { parseBaoLink, receiptLink, type OpenedView } from "./host/deeplink";
+import { parseBaoLink, receiptLink, type OpenedView } from "../v1/deeplink";
 import { recordedFiles, type OutlineRun } from "./browser/receipt-outline";
 import { GRANTS_SHOWN_HEADER } from "./browser/state-poll";
 import { runRecordIndex, stepRecordDownload, stepRecordView } from "./host/step-record-view";
@@ -253,7 +253,7 @@ export async function startApp(opts: {
       }
       if (req.method === "POST" && url.pathname === "/api/mac-permissions") {
         if (foreignOrigin(req)) return json(res, { error: "local clients only" }, 403);
-        const { buttonBox, openPermissionWindow } = await import("./host/mac-permissions");
+        const { buttonBox, openPermissionWindow } = await import("../mac/mac-permissions");
         const fromEnv = /^(.*\.app)\/Contents\/MacOS\/bao$/.exec(process.env.BAO_RESPONSIBLE_EXE || "")?.[1];
         const running = fromEnv || appBundleOf(__filename);
         if (!running) return json(res, { error: "Run bao setup on this Mac." }, 409);

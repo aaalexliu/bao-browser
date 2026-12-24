@@ -15,8 +15,8 @@ import { claimForEnable, readClaim, writeClaim } from "./debug-switch";
 import { holdDir, holdFixtureEndpoint, joinLiveHold, joinOrStartHold, switchDir, type CurrentChrome } from "./chrome-hold";
 import { shareConnection } from "./shared-connection";
 import { connectCdp, type CdpSocket } from "../cdp/socket";
-import { accessibilityMissing, presentMissingMacPermission } from "../app/host/mac-permissions";
-import { remoteDebuggingBlock } from "../helper-capabilities";
+import { accessibilityMissing, presentMissingMacPermission } from "../mac/mac-permissions";
+import { remoteDebuggingBlock } from "../mac/helper-capabilities";
 
 interface CurrentChromeDeps {
   helper: Pick<ChromeAx, "exec" | "permissions" | "screenLocked">;

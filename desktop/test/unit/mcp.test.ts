@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { McpClient } from "../support/mcp-client";
-import type { LibraryIdentity } from "../../src/home";
+import type { LibraryIdentity } from "../../src/home/home";
 import { frameRpc } from "../../src/mcp/frame";
 import { pinTestBrowser } from "../../src/chrome/launch";
 import { type McpMessage, baoDriver } from "../helpers/driver";

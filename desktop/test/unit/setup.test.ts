@@ -5,7 +5,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import test, { type TestContext } from "node:test";
 import { doctorChecks, signer } from "../../src/app/doctor";
-import { openPermissionWindow, PERMISSION_ALREADY_OPEN, PERMISSION_OPENED } from "../../src/app/host/mac-permissions";
+import { openPermissionWindow, PERMISSION_ALREADY_OPEN, PERMISSION_OPENED } from "../../src/mac/mac-permissions";
 import { applyTarget, chosenByFlags, detectOthers, detectTargets, parseSetup, pickInTerminal, setupMain, type Probe, type SetupIo, type Target } from "../../src/app/config/setup";
 import { until } from "../support/wait";
 

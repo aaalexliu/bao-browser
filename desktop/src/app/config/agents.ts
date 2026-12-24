@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import path from "node:path";
-import { mcpLauncher } from "../host/bundle";
+import { mcpLauncher } from "../../home/bundle";
 import { applyTarget, defaultProbe, detectTargets, RESTART, type Probe, type TargetId } from "./setup";
 
 type AgentState = "connected" | "other" | "found" | "missing";
