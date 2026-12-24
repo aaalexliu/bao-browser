@@ -158,8 +158,10 @@ a field used outside its module, a shallow module (one that exports most of its
 functions), a directory with more than 15 entries, a file with more than 2,000
 lines, and a test that sleeps or reads the real clock.
 
-`.deslop-please.allow` lists the 121 findings that were there on 2026-12-23.
-Those pass, and a new one fails. Fix a new finding by asking what the code is
+`.deslop-please.allow` lists the findings Bao keeps: two wide test folders, and
+one test that must read the real clock. Those pass, and a new one fails.
+[`desktop/src/README.md`](../desktop/src/README.md) shows which folder sits on
+which layer. Fix a new finding by asking what the code is
 for, not by moving files until the check passes:
 
 - **Module cycle or tangle**: decide which module sits on which layer, and make
