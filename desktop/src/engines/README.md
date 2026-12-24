@@ -9,8 +9,6 @@ The files here run one command after another. `page/` holds what Bao does to the
 - Fields an MCP client sends stay `unknown` until `execute` checks them.
 - `visual` means the client shows Bao's tool card, so the step's picture also records the viewport.
 - `finishTask` keeps the latest command's `moved`, because its browser lines still name that move.
-- Bao starts HAR once per daemon. `harArmed` is the state folder of the daemon that records, or `failed:` and that folder, so a failed start is not tried again.
-- The HAR export has its own timeout, so ending the session does not cancel it.
 - A hung command fails with `AbortError`. The picture that follows then fails with `page closed`, which must not replace the first error.
 
 ## The session seat, `agent-browser-proxy.ts`
@@ -23,12 +21,18 @@ The files here run one command after another. `page/` holds what Bao does to the
 
 ## Tabs and connections, `agent-browser-proxy.ts`
 
-- The CLI reads the tab it is bound to from `<session>.target` in its socket folder, when its daemon attaches. Bao's session is `bao`, so `wire` writes `bao.target`.
 - `agentTarget` is the tab the agent last had current. Chrome's selected tab can differ, because Bao answers `Target.activateTarget` itself.
 - `openedInCommand` holds the targets that were in Chrome's list when a command returned and not when it started. Only those can join the task.
 - A failed read of Chrome's target list does not prove that the task tab closed.
 - Focus emulation lasts only while the session that set it stays attached.
 - On a Bao profile or copy, Bao opens its own socket for each job and closes it after. On the owner's Chrome all jobs share one socket, so a job only detaches.
+
+## The CLI's daemon, `agent-browser-daemon.ts`
+
+- The CLI reads the tab it is bound to from `<session>.target` in its socket folder, when its daemon attaches. Bao's session is `bao`, so `prepareDaemon` writes `bao.target`.
+- Bao starts HAR once per daemon. A failed start is not tried again.
+- The HAR export has its own timeout, so ending the session does not cancel it.
+- The first command of a session has no time limit of its own, because it starts the daemon. A session that moves to Running Chrome counts its new daemon as started, so starting HAR there stops after 15 s.
 
 ## Reading a tab command, `agent-browser-tabs.ts`
 
