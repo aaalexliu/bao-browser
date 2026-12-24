@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,7 +114,7 @@ test("shared code stays in typed lint and both graphs without product runtime de
   expect(f.tool("depcruise", runtime), 0);
 });
 
-test("baseline gate rejects added/increased lint suppressions, new graph edges, new ignored secrets and more listed structure findings, but accepts pruning", (t) => {
+test("baseline gate rejects added/increased lint suppressions, new graph edges, new ignored secrets and more listed structure findings, but accepts pruning and a list from a newer deslop-please", (t) => {
   const f = fixture(t);
   const lint = { "src/old.ts": { "@typescript-eslint/no-unsafe-assignment": { count: 2 } } };
   const edge = { type: "dependency", from: "desktop/src/old.ts", to: "extension/src/old.ts", rule: { name: "no-desktop-cross-product-imports", severity: "error" } };
@@ -126,7 +126,7 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges, 
   const listed = (...lines) => f.write(".deslop-please.allow", ["# reason", ...lines].join("\n") + "\n");
   listed(...structure);
   expect(f.run("git", ["init", "--quiet"]), 0);
-  expect(f.run("git", ["add", "eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore", ".deslop-please.allow"]), 0);
+  expect(f.run("git", ["add", "eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore", ".deslop-please.allow", "scripts/deslop.sh"]), 0);
   expect(f.run("git", ["-c", "user.name=Guardrail test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Seed baseline"]), 0);
   const check = () => f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "HEAD" });
   expect(check(), 0);
@@ -153,6 +153,15 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges, 
   listed(...structure, "time-in-test bao/desktop/test/unit/new.test/until");
   expect(check(), 1, /baseline growth time-in-test: 1 -> 2/);
   listed(structure[0] + ",bao/desktop/src/launch", structure[1]);
+  expect(check(), 1, /baseline growth module-cycle: 2 -> 3/);
+  const pinned = readFileSync(path.join(root, "scripts/deslop.sh"), "utf8");
+  f.write("scripts/deslop.sh", pinned.replace(/^version=.*$/m, "version=99.0.0"));
+  expect(check(), 0, /HEAD pins deslop-please \d+\.\d+\.\d+ and this checkout pins 99\.0\.0, so the list starts over; review every line of it/);
+  for (const unreadable of ["$1 ", "version=0.2.0\n$1", "$1\n  $1"]) {
+    f.write("scripts/deslop.sh", pinned.replace(/^(version=.*)$/m, unreadable));
+    expect(check(), 1, /scripts\/deslop\.sh in this checkout must set version once, on a line such as version=0\.3\.0/);
+  }
+  f.write("scripts/deslop.sh", pinned);
   expect(check(), 1, /baseline growth module-cycle: 2 -> 3/);
   listed(structure[0], "time-in-test bao/desktop/test/support/until,then.test/until");
   expect(check(), 0);

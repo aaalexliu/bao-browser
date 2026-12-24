@@ -6,6 +6,13 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const base = process.env.BASELINE_REF || "origin/main";
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const pathFromRoot = (file) => new URL(`../${file}`, import.meta.url);
+const deslopPinnedIn = "scripts/deslop.sh";
+function pinnedDeslop(script, where) {
+  const sets = script.split("\n").filter((line) => /^\s*version=/.test(line));
+  const version = sets.length === 1 ? /^version=(\d+\.\d+\.\d+)$/.exec(sets[0])?.[1] : undefined;
+  if (!version) throw new Error(`${deslopPinnedIn} ${where} must set version once, on a line such as version=0.3.0`);
+  return version;
+}
 
 function counts(file, text) {
   const result = new Map();
@@ -61,6 +68,14 @@ for (const file of ["eslint-suppressions.json", ".dependency-cruiser-known-viola
   if (!git("ls-tree", "--name-only", base, "--", file)) {
     console.log(`${file}: initial baseline; review this first addition in full`);
     continue;
+  }
+  if (file === ".deslop-please.allow") {
+    const was = pinnedDeslop(git("show", `${base}:${deslopPinnedIn}`), `at ${base}`);
+    const is = pinnedDeslop(readFileSync(pathFromRoot(deslopPinnedIn), "utf8"), "in this checkout");
+    if (was !== is) {
+      console.log(`${file}: ${base} pins deslop-please ${was} and this checkout pins ${is}, so the list starts over; review every line of it`);
+      continue;
+    }
   }
   const previous = counts(file, git("show", `${base}:${file}`));
   for (const [key, count] of current) {
