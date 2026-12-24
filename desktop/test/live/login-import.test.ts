@@ -12,6 +12,7 @@ import { encryptCookieValue, LINUX_ITERATIONS, LINUX_PEANUTS, plaintextForCookie
 import { indexedDbIdentifier } from "../../src/cookies/storage.js";
 import { testArtifacts } from "../artifacts";
 import { cookieKeys, scaledMs } from "../runtime";
+import { launchWithDefaultFolderCookieKey } from "../support/default-folder-key";
 import { assertNoValue, chromeExpiry, tempDir, TINY_PNG, writeCookieDb, writeLocalState } from "../unit/login-import-fixture";
 
 const SESSION = "session-secret-9f3c";
@@ -22,10 +23,6 @@ const TEST_BROWSER = pinTestBrowser();
 
 function launchLevelDbProfile(userDataDir: string): ReturnType<typeof launchOwnedChrome> {
   return launchOwnedChrome({ userDataDir, headless: true, args: ["--disable-features=IdbSqliteBackingStore,IdbSqliteOnDiskRollout"] });
-}
-
-function launchWithDefaultFolderCookieKey(userDataDir: string): ReturnType<typeof launchOwnedChrome> {
-  return launchOwnedChrome({ userDataDir, headless: true, args: ["--disable-features=KeychainKeyProviderUserDataDirProtection"] });
 }
 
 async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {

@@ -18,7 +18,9 @@ import { readLocalStorage } from "../../src/cookies/storage";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { browserToolResult } from "../../src/mcp/tool-card";
+import { findCookieDb, withCookieDb } from "../../src/cookies/read";
 import { chromeProfiles } from "../support/chrome-profiles";
+import { launchWithDefaultFolderCookieKey } from "../support/default-folder-key";
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { until } from "../support/wait";
 import { scaledMs } from "../runtime";
@@ -130,6 +132,47 @@ test("Bao imports one site's cookies and localStorage and keeps its renewed logi
   } finally {
     await chrome?.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the Bao profile keeps the sign-ins it saved before Chrome 159 beside the ones saved since", { timeout: scaledMs(60_000), skip: process.platform !== "darwin" }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-old-sign-ins-"));
+  const home = path.join(root, "home");
+  const profile = baoAgentProfileDir(home);
+  const url = "https://account.test";
+  let chrome: Awaited<ReturnType<typeof openBaoChromeForProxy>> | undefined;
+  const inBao = async <T>(run: (cdp: Awaited<ReturnType<typeof connectCdp>>) => Promise<T>) => {
+    const endpoint = await readDevToolsActivePort(chrome!.target.portFile);
+    const cdp = await connectCdp(endpoint.port, endpoint.browserPath);
+    try { return await run(cdp); } finally { cdp.close(); }
+  };
+  const saved = () => inBao(async (cdp) => {
+    const { cookies } = await cdp.send<{ cookies: { name: string; value: string; session: boolean }[] }>("Storage.getCookies");
+    return cookies.map(({ name, value, session }) => ({ name, value, session })).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  try {
+    const before = await launchWithDefaultFolderCookieKey(profile);
+    try {
+      await before.addCookies([
+        { name: "old-lasting", value: "läsäng", url, expires: Date.UTC(2100, 0, 1) / 1000 },
+        { name: "old-session", value: "session", url, httpOnly: true },
+      ]);
+    } finally { await before.close(); }
+    const prefixes = withCookieDb(findCookieDb(path.join(profile, "Default"))!.file, (db) =>
+      db.prepare("SELECT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS prefix FROM cookies").all().map((row) => row.prefix));
+    assert.deepEqual(prefixes, ["v10", "v10"], "the fixture saves its cookies with the key Chrome used before 159");
+
+    const old = [{ name: "old-lasting", value: "läsäng", session: false }, { name: "old-session", value: "session", session: true }];
+    chrome = await openBaoChromeForProxy({ unread: "no source", home });
+    assert.deepEqual(await saved(), old);
+    await inBao((cdp) => cdp.send("Storage.setCookies", { cookies: [{ name: "new", value: "since", url }] }));
+    await chrome.close();
+
+    chrome = await openBaoChromeForProxy({ unread: "no source", home });
+    assert.deepEqual(await saved(), [{ name: "new", value: "since", session: true }, ...old]);
+  } finally {
+    await chrome?.close();
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -165,7 +165,7 @@ export function summarySql(columns: Set<string>): string {
   ].join(" ");
 }
 
-function readMetaVersion(db: SqlDatabase): number {
+export function readMetaVersion(db: SqlDatabase): number {
   try {
     const row = db.prepare("SELECT value FROM meta WHERE key = 'version'").get();
     const n = Number(row?.value ?? 0);
