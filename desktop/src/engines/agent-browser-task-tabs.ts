@@ -84,12 +84,24 @@ export async function keepTab(owner: TaskTabs, cli: TabCli, tabs: NativeTab[], c
   return tab.active ? tabs : cli.list(ceiling);
 }
 
-export async function targetIds(owner: TaskTabs, signal: AbortSignal): Promise<Set<string>> {
+async function targetIds(owner: TaskTabs, signal: AbortSignal): Promise<Set<string>> {
   const { targetInfos } = await owner.chrome.cdp.sendUntilProgress<{ targetInfos: ChromeTarget[] }>("Target.getTargets", {}, undefined, { signal });
   return new Set(targetInfos.map((info) => info.targetId));
 }
 
-export function queueFresh(owner: TaskTabs, baseline: ReadonlySet<string>): void {
+export async function noteTabsAtReturn(owner: TaskTabs, signal: AbortSignal): Promise<void> {
+  owner.targetsAtReturn = await targetIds(owner, signal);
+}
+
+export async function queueOpenedTabs<T>(owner: TaskTabs, signal: AbortSignal, command: () => Promise<T>): Promise<T> {
+  owner.targetsAtReturn = undefined;
+  const baseline = await targetIds(owner, signal);
+  const result = await command();
+  queueFresh(owner, baseline);
+  return result;
+}
+
+function queueFresh(owner: TaskTabs, baseline: ReadonlySet<string>): void {
   const atReturn = owner.targetsAtReturn;
   owner.targetsAtReturn = undefined;
   if (!atReturn) return;
@@ -98,7 +110,14 @@ export function queueFresh(owner: TaskTabs, baseline: ReadonlySet<string>): void
   }
 }
 
-export async function focusTab(owner: TaskTabs, targetId: string, ceiling: AbortSignal): Promise<void> {
+export async function adoptTab(owner: TaskTabs, cli: TabCli, targetId: string, ceiling: AbortSignal): Promise<void> {
+  owner.taskTabs.add(targetId);
+  owner.targetId = targetId;
+  await cli.ownedChanged();
+  await focusTab(owner, targetId, ceiling);
+}
+
+async function focusTab(owner: TaskTabs, targetId: string, ceiling: AbortSignal): Promise<void> {
   const { sessionId } = await owner.chrome.cdp.sendUntilProgress<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true }, undefined, { signal: ceiling });
   await owner.chrome.cdp.sendUntilProgress("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId, { signal: ceiling });
 }
