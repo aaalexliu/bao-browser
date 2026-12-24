@@ -2,7 +2,8 @@ import { baoUserHome, resolveLibraryIdentity, tildePath, type LibraryIdentity } 
 import { getRun } from "./catalog";
 import { frameRpc, takeRpcChunk } from "./frame";
 import { Library, type RunPlan, type StoredRun } from "../v1/store";
-import { AGENT_BROWSER_COMMANDS, AgentBrowserProxy, otherTaskClosed, type CallNotices, type CommandReply } from "../engines/agent-browser-proxy";
+import { AgentBrowserProxy, otherTaskClosed, type CallNotices, type CommandReply } from "../engines/agent-browser-proxy";
+import { AGENT_BROWSER_COMMANDS } from "../engines/agent-browser-commands";
 import { noteStepOutput, type RecordedAgentBrowserCommand } from "../engines/agent-browser-record";
 import { fileFacts, fullPath } from "../engines/agent-browser-files";
 import { BROWSER_CHOICES, BROWSER_CHOICE_DESCRIPTION, PROFILE_DESCRIPTION, browserChoice } from "../profiles/browser-choice";

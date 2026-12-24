@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 import type { CdpSocket } from "../../src/cdp/socket";
-import { downloadByClick, uploadThroughChooser } from "../../src/engines/agent-browser-transfer";
+import { downloadByClick, uploadThroughChooser } from "../../src/engines/page/transfer";
 import { handbackResult } from "../../src/engines/command-result";
 
 function fakeCdp(): { cdp: CdpSocket; methods: string[]; expressions: string[] } {

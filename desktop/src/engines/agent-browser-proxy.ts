@@ -21,7 +21,8 @@ import type { ShotBox } from "../v1/shots";
 import { agentBrowserExecutable } from "./agent-browser";
 import { findOnSnapshot } from "./find-by-snapshot";
 import { openWhenUsable } from "./agent-browser-open";
-import * as copyFront from "./copy-front";
+import * as copyFront from "./page/copy-front";
+import { chromeIsFront, uncoverCopyWindow, windowOnTop } from "./page/front-window";
 import { chromeProfilesRoot } from "../chrome/chrome-path";
 import { openCopiedChromeForProxy } from "../profiles/chrome-profile-copy";
 import { ChromeFolderDenied } from "../chrome/chrome-access";
@@ -37,20 +38,18 @@ import { targetBox } from "../v1/caption";
 import { HELD_SKIP, Takeover } from "../cdp-live/takeover";
 import { AdmittedTakeover } from "../cdp-live/takeover-hold";
 import { askLine, holdCommand, isActing, staleHold } from "../../../shared/takeover-overlay";
-import { GLOBAL_BOOL_FLAGS, GLOBAL_VALUE_FLAGS, stripGlobalFlags, tabCommandAction } from "../v1/tab-command";
 import { snapshotResult, snapshotView } from "./snapshot-view";
 import { AGENT_DISCONNECTED, AGENT_IDLE_REASON, NEWER_TASK_REASON } from "../v1/stop-copy";
 import { openBackgroundCdp, type BackgroundCdp } from "../cdp/background-cdp";
-import { activeNativeTab, parseNativeTabs, type NativeTab } from "./agent-browser-tabs";
+import { validateAgentBrowserCommand } from "./agent-browser-commands";
+import { activeNativeTab, canOpenTab, opensTab, parseNativeTabs, parseTabArgs, resolveTabRef, type NativeTab } from "./agent-browser-tabs";
 import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
-import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./agent-browser-transfer";
+import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./page/transfer";
 import { errorText, readPage, type PageCapture } from "../recording/step-page";
 import { readElement, readFrame, type Frame } from "../recording/step-evidence";
-import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./scroll-measure";
+import { measureScroll, scrollArgs, type NamedElement, type ScrollMove } from "./page/scroll-measure";
 
-export const AGENT_BROWSER_COMMANDS = ["open", "snapshot", "click", "fill", "type", "press", "scroll", "tab", "screenshot", "upload", "download", "wait", "find", "get", "eval", "batch", "wait_for_owner", "close"] as const;
-type AgentBrowserCommand = typeof AGENT_BROWSER_COMMANDS[number];
 export interface ExecuteOptions {
   browser?: unknown | undefined;
   visual?: boolean;
@@ -102,33 +101,11 @@ interface CallState {
 
 const SESSION_IDLE_MS = 10 * 60 * 1000;
 
-const FIXED_OPTIONS = new Set([
-  "--session", "--namespace", "--profile", "--executable-path", "--headed", "--cdp", "--auto-connect",
-  "--provider", "-p", "--engine", "--config", "--args", "--idle-timeout", "--all", "--pin-tab", "--no-pin-tab", "--download-path",
-]);
-
 const runIdNeeded = (command: string) => `run_id is required on ${command} while a browser session is open. Send back the run id from this chat's latest agent_browser result; a chat whose results named no run has no session here.`;
 const OTHER_TASK = "The browser now belongs to another task, so stop here.";
 
 export function otherTaskClosed(runId: string): string {
   return `${RUN_ENDED} Run ${runId} is not Bao's open browser session. ${OTHER_TASK}`;
-}
-
-export function validateAgentBrowserCommand(command: unknown, args: unknown): asserts args is string[] {
-  if (!AGENT_BROWSER_COMMANDS.includes(command as AgentBrowserCommand)) throw new Error("unknown agent-browser command");
-  if (!Array.isArray(args) || !args.every((arg): arg is string => typeof arg === "string" && !arg.includes("\0"))) {
-    throw new Error("agent-browser args must be an array of strings");
-  }
-  if (args.some((arg) => FIXED_OPTIONS.has(arg.split("=", 1)[0]!))) {
-    throw new Error("Bao fixes the agent-browser session, browser, headed mode, profile, lifetime, and download folder");
-  }
-  if (command === "get" && args.includes("cdp-url")) throw new Error("get cdp-url is not available: Bao owns the browser connection");
-  if (command === "eval" && args.includes("--stdin")) throw new Error("eval --stdin is not available: pass the expression as the argument, or base64 with -b");
-  if (command === "wait" && args.includes("--download")) throw new Error("wait --download is not available: use command=download, which saves the file in this run's downloads folder");
-  if (command === "type") {
-    if (args.length !== 2 || !args[1]) throw new Error("type takes a field and the text to type, such as args=[\"#amount\", \"312.46\"]");
-    if (!/^[\x20-\x7e]+$/.test(args[1])) throw new Error("type presses keys for printable ASCII text only; use fill for other text");
-  }
 }
 
 const AGENT_BROWSERS = BROWSER_CHOICES;
@@ -223,114 +200,11 @@ interface SessionData {
   harArmed?: string | undefined;
 }
 
-interface ParsedTab { action: "list" | "new" | "close" | "switch"; ref?: string; json: boolean; flags: string[]; forwarded: string[] }
-
-function acceptedCliFlags(args: readonly string[]): string[] {
-  const flags: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg.startsWith("--restore=")) { flags.push(arg); continue; }
-    if (GLOBAL_VALUE_FLAGS.has(arg)) {
-      flags.push(arg);
-      const next = args[i + 1];
-      if (next !== undefined) flags.push(next);
-      i += 1;
-      continue;
-    }
-    if (arg === "--restore") { flags.push(arg); continue; }
-    if (GLOBAL_BOOL_FLAGS.has(arg)) {
-      flags.push(arg);
-      const next = args[i + 1];
-      if (next === "true" || next === "false") { flags.push(next); i += 1; }
-      continue;
-    }
-  }
-  return flags;
-}
-
-function tabNewWords(cleaned: readonly string[]): string[] {
-  const words = ["new"];
-  for (let i = 1; i < cleaned.length; i++) {
-    const arg = cleaned[i]!;
-    if (arg === "--label") {
-      words.push(arg);
-      if (cleaned[i + 1] !== undefined) words.push(cleaned[++i]!);
-      continue;
-    }
-    if (arg.startsWith("-")) continue;
-    words.push(arg);
-  }
-  return words;
-}
-
-function parseTabArgs(args: readonly string[]): ParsedTab {
-  const { args: cleaned, json } = stripGlobalFlags(args);
-  const head = cleaned[0];
-  const action = tabCommandAction(args);
-  const flags = acceptedCliFlags(args);
-  const closeRef = action === "close" && cleaned.length > 1 ? cleaned[1] : undefined;
-  const ref = action === "switch" ? head : closeRef;
-  const words = action === "list" ? head === "list" || json || flags.length > 0 ? ["list"] : []
-    : action === "new" ? tabNewWords(cleaned)
-    : action === "close" ? closeRef !== undefined ? ["close", closeRef] : ["close"]
-    : [head!];
-  return { action, ...(ref !== undefined ? { ref } : {}), json, flags, forwarded: [...words, ...flags] };
-}
-
-const opensTab = (command: string, args: readonly string[]) => (command === "tab" && parseTabArgs(args).action === "new") || (command === "click" && args.includes("--new-tab"));
-
-const canOpenTab = (command: string, args: readonly string[]) => command === "open" || command === "click" || command === "press" || command === "eval" || (command === "find" && isActing(command, args)) || (command === "tab" && parseTabArgs(args).action === "new");
-
 const ELEMENT_WAIT_MS = 10_000;
 const ELEMENT_MISSING = /Element not found|No element found|No element at index|, but none match name|No element matches selector/;
 
 const waitsForElement = (command: string, args: readonly string[]) => command === "find"
   || ["click", "fill", "type", "upload", "download"].includes(command) && !/^@?e\d+$/.test(fileOperands(args).selector?.trim() ?? "e0");
-
-type TabRef = { kind: "id"; id: number } | { kind: "label"; name: string } | { kind: "target"; id: string } | { kind: "invalid"; message: string };
-
-function looksLikeTargetId(value: string): boolean {
-  return value.length >= 16 && /^[0-9a-f]+$/iu.test(value);
-}
-
-function isValidLabel(value: string): boolean {
-  return /^[A-Za-z][A-Za-z0-9_-]*$/u.test(value);
-}
-
-function parseTabRef(input: string): TabRef {
-  const trimmed = input.trim();
-  if (!trimmed) return { kind: "invalid", message: "Empty tab reference; expected `t<N>` (e.g. `t2`) or a label" };
-  const digits = trimmed.startsWith("t") || trimmed.startsWith("T") ? trimmed.slice(1) : "";
-  if (digits && /^[0-9]+$/u.test(digits)) {
-    const id = Number(digits);
-    if (!Number.isSafeInteger(id) || id > 0xffff_ffff) return { kind: "invalid", message: `Tab id \`${trimmed}\` out of range; ids are incrementing positive integers` };
-    if (id === 0) return { kind: "invalid", message: `Tab id \`${trimmed}\` is invalid; tab ids start at t1` };
-    return { kind: "id", id };
-  }
-  if (looksLikeTargetId(trimmed) && !isValidLabel(trimmed)) return { kind: "target", id: trimmed };
-  if (/^[0-9]+$/u.test(trimmed)) return { kind: "invalid", message: `Expected a tab id like \`t${trimmed}\` or a label; positional integers are not accepted` };
-  if (!isValidLabel(trimmed)) return { kind: "invalid", message: `Invalid tab label \`${trimmed}\`; labels must start with a letter and contain only letters, digits, -, and _` };
-  return { kind: "label", name: trimmed };
-}
-
-function sameTarget(left: string | undefined, right: string): boolean {
-  return left?.toLowerCase() === right.toLowerCase();
-}
-
-function resolveTabRef(ref: string, tabs: readonly NativeTab[]): NativeTab | { message: string } {
-  const parsed = parseTabRef(ref);
-  if (parsed.kind === "invalid") return { message: parsed.message };
-  const canonical = parsed.kind === "id" ? `t${parsed.id}` : undefined;
-  const tab = parsed.kind === "id"
-    ? tabs.find((item) => item.tabId === canonical)
-    : parsed.kind === "label"
-      ? tabs.find((item) => item.label === parsed.name) ?? (looksLikeTargetId(parsed.name) ? tabs.find((item) => sameTarget(item.targetId, parsed.name)) : undefined)
-      : tabs.find((item) => sameTarget(item.targetId, parsed.id));
-  if (tab?.tabId) return tab;
-  if (parsed.kind === "id") return { message: `Tab ${canonical} not found; run \`agent-browser tab\` to list open tabs` };
-  if (parsed.kind === "label") return { message: `No tab with label \`${parsed.name}\`; run \`agent-browser tab\` to list open tabs` };
-  return { message: `No tab with target id \`${parsed.id}\`; run \`agent-browser tab list --json\` to list open tabs with their target ids` };
-}
 
 type DebuggingChrome = { kind: "current"; relay?: undefined; chrome: CurrentChrome; taskTabs: Set<string>; targetId: string; openedInCommand: Set<string>; targetsAtReturn?: ReadonlySet<string> | undefined; justClosed?: string };
 
@@ -354,69 +228,6 @@ type ProxySeat =
   | { phase: "closing"; session: Session; ownerWait: OwnerWait; keep: boolean }
   | { phase: "ended"; reason: "closed" | "current-ended" }
   | { phase: "ended"; reason: "disconnected"; session?: Session; ownerWait?: OwnerWait | undefined; starting?: Promise<Session> | undefined; closeRequested?: boolean; priorEnded?: "current-ended" };
-
-export function parseFrontPid(text: string): number | undefined {
-  const match = text.match(/(?:^|\s)pid\s*=\s*(\d+)\b/);
-  if (!match) return undefined;
-  const pid = Number(match[1]);
-  return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-}
-
-function execText(file: string, args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(file, args, { timeout: 2000, encoding: "utf8" }, (error, stdout) => error ? reject(error) : resolve(String(stdout)));
-  });
-}
-
-export const frontApplication = {
-  async pid(): Promise<number | undefined> {
-    if (process.platform !== "darwin") return undefined;
-    const asn = (await execText("/usr/bin/lsappinfo", ["front"])).trim();
-    if (!asn) return undefined;
-    return parseFrontPid(await execText("/usr/bin/lsappinfo", ["info", "-only", "pid", asn]));
-  },
-};
-
-async function chromeIsFront(pid: number | undefined): Promise<boolean> {
-  if (process.platform !== "darwin" || pid === undefined) return false;
-  try { return await frontApplication.pid() === pid; }
-  catch { return false; }
-}
-
-async function windowOnTop(cdp: CdpSocket, targetId: string, options?: { leaveFullscreen?: boolean }): Promise<boolean> {
-  const { windowId } = await cdp.send<{ windowId: number }>("Browser.getWindowForTarget", { targetId }, undefined, 2000);
-  const { bounds: { windowState } } = await cdp.send<{ bounds: { windowState: string } }>("Browser.getWindowBounds", { windowId }, undefined, 2000);
-  if (windowState === "fullscreen" && !options?.leaveFullscreen) return false;
-  const set = (state: string) => cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: state } }, undefined, 2000);
-  if (windowState === "fullscreen") await set("normal");
-  if (windowState !== "minimized") await set("minimized");
-  await set("normal");
-  if (windowState === "maximized") {
-    try { await set("maximized"); }
-    catch (error) { if (!options?.leaveFullscreen) throw error; }
-  }
-  return true;
-}
-
-async function uncoverCopyWindow(cdp: CdpSocket, targetId: string): Promise<void> {
-  const once = async () => {
-    const { windowId } = await cdp.send<{ windowId: number }>("Browser.getWindowForTarget", { targetId }, undefined, 2000);
-    const { bounds } = await cdp.send<{ bounds?: { windowState?: string } }>("Browser.getWindowBounds", { windowId }, undefined, 2000);
-    if (bounds?.windowState !== "fullscreen" && bounds?.windowState !== "minimized") return;
-    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } }, undefined, 2000);
-  };
-  try {
-    await once();
-  } catch (first) {
-    try {
-      await once();
-    } catch (retry) {
-      const detail = retry instanceof Error ? retry.message : String(retry);
-      const prior = first instanceof Error ? first.message : String(first);
-      console.error(`bao copy handoff did not uncover the window: ${detail}${detail === prior ? "" : `; first try: ${prior}`}`);
-    }
-  }
-}
 
 async function behind(chrome: OwnedChrome, agentTab?: string): Promise<{ chrome: OwnedChrome; background: BackgroundCdp }> {
   try {

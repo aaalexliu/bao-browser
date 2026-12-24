@@ -1,5 +1,5 @@
 import { isActing } from "../../../shared/takeover-overlay";
-import { validateAgentBrowserCommand } from "./agent-browser-proxy";
+import { validateAgentBrowserCommand } from "./agent-browser-commands";
 
 export interface BatchCommand { command: string; args: string[] }
 export interface Batch { bail: boolean; commands: BatchCommand[] }

@@ -12,7 +12,7 @@ import { shotFile, shotFormat, type ShotBox } from "../v1/shots";
 import { describeStep, landmarkKeys, type OwnerWaitPage, type StepSummary } from "./agent-browser-describe";
 import { handedBack, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
 import type { FileFact, FileTransfer } from "./agent-browser-files";
-import type { ScrollMove } from "./scroll-measure";
+import type { ScrollMove } from "./page/scroll-measure";
 import type { BrowserPick } from "../profiles/browser-pick";
 import type { SignInImport } from "../profiles/bao-profile";
 import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord, type StepPageLog, type StepTarget } from "../recording/step-har";

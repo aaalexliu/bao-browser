@@ -1,6 +1,6 @@
 import { ownerAsk, ownerSite, ownerTask, type OwnerAsk, type OwnerPage } from "../cdp-live/owner-wait";
 import { handedBack, ownerReply, type AgentBrowserCommandResult } from "./command-result";
-import { scrollArgs, type ScrollMove } from "./scroll-measure";
+import { scrollArgs, type ScrollMove } from "./page/scroll-measure";
 import { fileName, fileOperands } from "../v1/file-operands";
 import { FIND_ACTIONS, findAction, HANDED_BACK } from "../../../shared/takeover-overlay";
 

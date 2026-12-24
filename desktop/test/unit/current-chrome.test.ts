@@ -13,7 +13,7 @@ import { inspectTabCloseArgs, INSPECT_URL } from "../../src/cdp-live/ax";
 import * as chromePath from "../../src/chrome/chrome-path";
 import * as profileCopy from "../../src/profiles/chrome-profile-copy";
 import * as baoProfile from "../../src/profiles/bao-profile";
-import * as copyFront from "../../src/engines/copy-front";
+import * as copyFront from "../../src/engines/page/copy-front";
 import { CURRENT_CHROME_ENDED, describeStep, TASK_TAB_CLOSED, RUN_ENDED } from "../../src/engines/agent-browser-describe";
 import { AgentBrowserProxy, type CommandReply } from "../../src/engines/agent-browser-proxy";
 import { getRun } from "../../src/mcp/catalog";
