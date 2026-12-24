@@ -40,6 +40,10 @@ function runnerEnv(root: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessE
   return env;
 }
 
+function linesIn(file: string): string[] {
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : [];
+}
+
 test("the Playwright version comparison accepts the lock and reports either direction of drift", () => {
   assert.equal(playwrightVersionError("1.61.1", "1.61.1"), undefined);
   for (const installed of ["1.60.0", "1.65.0"]) {
@@ -79,7 +83,6 @@ function runLoaded(args: string[], slot: string | undefined) {
   mkdirSync(path.dirname(runner), { recursive: true });
   copyFileSync(path.resolve("desktop/test/run-loaded.mjs"), runner);
   writeFileSync(path.join(root, "desktop/test/run-v1.mjs"), `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(runLog)}, "run\\n");\nawait new Promise((resolve) => setTimeout(resolve, 1000));\n`);
-  const lines = (file: string) => existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
   try {
     const result = spawnSync(process.execPath, [runner, ...args], {
       cwd: root,
@@ -87,9 +90,9 @@ function runLoaded(args: string[], slot: string | undefined) {
       encoding: "utf8",
       timeout: scaledMs(20_000),
     });
-    return { result, burners: lines(burnerLog).length, runs: lines(runLog).length };
+    return { result, burners: linesIn(burnerLog).length, runs: linesIn(runLog).length };
   } finally {
-    for (const pid of lines(burnerLog)) {
+    for (const pid of linesIn(burnerLog)) {
       try { process.kill(Number(pid), "SIGKILL"); } catch {}
     }
     rmSync(root, { recursive: true, force: true });
@@ -153,7 +156,7 @@ require("node:test")("probe", async () => {
     child.once("exit", resolve);
   });
   try {
-    const running = () => existsSync(started) ? readFileSync(started, "utf8").trim().split("\n").length : 0;
+    const running = () => linesIn(started).length;
     await until(`${workers} runner workers`, () => {
       assert.equal(child.exitCode, null, output);
       return running() >= workers;
@@ -496,7 +499,7 @@ for (const ending of ["a test timeout", "SIGKILL of the runner", "SIGKILL of the
     const runTmp = path.join(root, "tmp");
     const log = path.join(root, "launched.jsonl");
     mkdirSync(runTmp);
-    const launched = (): { userDataDir: string; pid: number }[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { userDataDir: string; pid: number }) : [];
+    const launched = (): { userDataDir: string; pid: number }[] => linesIn(log).map((line) => JSON.parse(line) as { userDataDir: string; pid: number });
     let bystander: ReturnType<typeof spawn> | undefined;
     try {
       const runner = stubRuntime(root, ["leaky.test.js"]);

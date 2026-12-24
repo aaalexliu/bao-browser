@@ -544,7 +544,7 @@ function alive(pid: number): boolean {
   }
 }
 
-const exists = (file: string) => access(file).then(() => true, () => false);
+const nativeStarted = (root: string) => until("the native command to start", () => readFile(path.join(root, "command.pid"), "utf8").catch(() => ""));
 
 test("closing the Bao window during an owner poll finishes the wait record", async (t) => {
   const f = await fixture(t);
@@ -585,7 +585,7 @@ test("a hanging click that disconnects stays failed and the run is not passed", 
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     const runId = f.proxy.activeRunId!;
     const outcome = replyOf(f.proxy.execute("click", ["hang"], { runId })).then(() => undefined, (error: unknown) => error);
-    await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
+    await nativeStarted(f.root);
     f.proxy.disconnect();
     assert.equal((await outcome as Error).name, "AbortError");
     await f.proxy.close();
@@ -602,7 +602,7 @@ for (const command of ["open", "click", "close"]) {
     try {
       if (command !== "open") await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
       const outcome = replyOf(f.proxy.execute(command, ["hang"], { browser: command === "open" ? "copy" : undefined, runId: command === "open" ? undefined : f.proxy.activeRunId })).then(() => undefined, (error: unknown) => error);
-      await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
+      await nativeStarted(f.root);
       const copy = f.copy();
       const stateDir = (await f.calls())[0]!.env.AGENT_BROWSER_SOCKET_DIR!;
       const daemon = Number(await readFile(path.join(f.root, "daemon.pid"), "utf8"));
@@ -626,7 +626,7 @@ test("Chrome closing during native close preserves its result and cleans up once
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     const copy = f.copy();
     const outcome = replyOf(f.proxy.execute("close", ["wait"], { runId: f.proxy.activeRunId }));
-    await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
+    await nativeStarted(f.root);
     f.closeWindow();
     await writeFile(path.join(f.root, "continue"), "");
     assert.deepEqual((await outcome).results, [{ stdout: "close unchanged\n", stderr: "", exitCode: 0 }]);
@@ -645,9 +645,9 @@ for (const duringCommand of [false, true]) {
       const copy = f.copy();
       const stateDir = (await f.calls())[0]!.env.AGENT_BROWSER_SOCKET_DIR!;
       const outcome = duringCommand ? replyOf(f.proxy.execute("click", ["hang"], { runId: f.proxy.activeRunId })).catch((error: unknown) => error) : undefined;
-      if (duringCommand) await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
+      if (duringCommand) await nativeStarted(f.root);
       f.closeWindow();
-      await until("the session folder to go", async () => !await exists(stateDir));
+      await until("the session folder to go", () => access(stateDir).then(() => false, () => true));
       if (outcome) assert.equal((await outcome as Error).name, "AbortError");
       await assert.rejects(access(copy), /ENOENT/);
       assert.equal(f.closeCount(), 1);
