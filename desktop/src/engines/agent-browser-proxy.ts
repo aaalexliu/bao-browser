@@ -30,8 +30,7 @@ import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./page/transfer";
 import type { PageCapture } from "../recording/step-page";
-import type { Frame } from "../recording/step-evidence";
-import { captureFrame, capturePage, elementBox, measuredScroll, selectorElement, type AgentPage } from "./page/reads";
+import { captureFrame, capturePage, elementBox, measuredScroll, selectorElement, type AgentPage, type Frame } from "./page/reads";
 import { activeTabPicture, OWNER_PRIVATE, taskTabPicture, type Picture } from "./page/tab-picture";
 import { discardBrowser, openedChoice, openRoute, planRoute, type AgentBrowser, type Opened, type RouteOptions } from "./agent-browser-route";
 

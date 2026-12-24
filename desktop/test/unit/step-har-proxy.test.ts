@@ -9,7 +9,7 @@ import * as profiles from "../../src/profiles/chrome-profile-copy";
 import * as sockets from "../../src/cdp/socket";
 import { AGENT_WAIT_ENDED } from "../../src/v1/stop-copy";
 import { Library } from "../../src/v1/store";
-import { readStepRecord, runHarPath } from "../../src/recording/step-har";
+import { readStepRecord, runHarPath } from "../support/run-files";
 import type { PageState, PageStateEntry } from "../../src/recording/step-page";
 import { gunzipSync } from "node:zlib";
 import { replyOf } from "../support/command-reply";

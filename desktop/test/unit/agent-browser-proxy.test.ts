@@ -18,7 +18,7 @@ import { describeStep } from "../../src/engines/agent-browser-describe";
 import { pageShotLine, textToolResult } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
-import { readStepRecord } from "../../src/recording/step-har";
+import { readStepRecord } from "../support/run-files";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
 import { until } from "../support/wait";

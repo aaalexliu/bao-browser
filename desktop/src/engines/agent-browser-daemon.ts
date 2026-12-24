@@ -5,10 +5,18 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DAEMON_BEHIND_QUERY } from "../cdp-live/shared-connection";
-import { PAGE_LOG_BATCH, parsePageLog, type StepPageLog } from "../recording/step-har";
+import type { StepPageLog } from "../recording/step-har";
 import { createSocketSession } from "../home/unix-socket";
 import { openWhenUsable } from "./agent-browser-open";
 import type { AgentBrowserCommandResult } from "./command-result";
+
+const PAGE_LOG_BATCH = ["--json", "console", "console --clear", "errors", "errors --clear"];
+
+function parsePageLog(stdout: string): StepPageLog {
+  const results = JSON.parse(stdout) as unknown;
+  if (!Array.isArray(results) || results.length !== 4) throw new Error("batch did not return four results");
+  return { console: results[0], errors: results[2] };
+}
 
 export function agentBrowserExecutable(override?: string): string {
   const executable = override || process.env.BAO_AGENT_BROWSER

@@ -15,8 +15,11 @@ import type { FileFact, FileTransfer } from "./agent-browser-files";
 import type { ScrollMove } from "./page/scroll-measure";
 import type { BrowserPick } from "../profiles/browser-pick";
 import type { SignInImport } from "../profiles/bao-profile";
-import { assignEntries, parseHar, stepWait, stepWhy, writeRunHar, writeStepRecord, type HarEntry, type HarLog, type StepNetworkRecord, type StepPageLog, type StepTarget } from "../recording/step-har";
-import { errorText, writePageState, type PageCapture, type PageStateEntry } from "../recording/step-page";
+import type { StepPageLog } from "../recording/step-har";
+import type { PageCapture } from "../recording/step-page";
+import { StepRecords } from "../recording/step-records";
+
+const WHY_LIMIT = 500;
 
 const stepRuns = new WeakMap<RecordedAgentBrowserCommand, AgentBrowserRun>();
 
@@ -88,15 +91,11 @@ export class AgentBrowserRun {
   private lastSnapshot = "";
   private readonly landmarks = new Map<string, Set<string>>();
   private ownerWaitAt: number | undefined;
-  private harParts: HarLog[] = [];
-  private network = new Map<string, HarEntry[]>();
-  private pages = new Map<string, { before?: PageStateEntry; after?: PageStateEntry }>();
-  private targets = new Map<string, Omit<StepTarget, "box">>();
-  private archived = new Set<string>();
-  private pageLogs = new Map<string, StepPageLog>();
+  private readonly records: StepRecords;
 
   constructor(private readonly home: string) {
     this.shots = path.join(home, "shots", "runs", this.run.id);
+    this.records = new StepRecords(home, this.run.id, (operation, error) => this.warn(operation, error));
     this.persist();
   }
 
@@ -143,25 +142,17 @@ export class AgentBrowserRun {
     this.run.steps.push(step);
     stepRuns.set(step, this);
     const ref = command === "click" || command === "fill" || command === "type" || command === "upload" || command === "download" ? fileOperands(args).selector : undefined;
-    if (ref) this.targets.set(step.id, { ref, ...refIdentity(ref, this.lastSnapshot || latestSnapshot(this.run.steps)) });
+    if (ref) this.records.note(step.id, { target: { ref, ...refIdentity(ref, this.lastSnapshot || latestSnapshot(this.run.steps)) } });
     this.persist();
     return step;
   }
 
   needsArchive(url: string): boolean {
-    return !this.archived.has(url);
+    return this.records.needsArchive(url);
   }
 
   async savePage(step: RecordedAgentBrowserCommand, phase: "before" | "after", capture: PageCapture): Promise<void> {
-    let entry: PageStateEntry;
-    try {
-      entry = await writePageState(this.home, this.id, step.id, phase, capture);
-    } catch (error) {
-      entry = { error: `page state write failed: ${errorText(error)}`, ms: capture.ms };
-      this.warn("page state", error);
-    }
-    if ("state" in capture && "mhtml" in entry && entry.mhtml) this.archived.add(capture.state.url);
-    this.pages.set(step.id, { ...this.pages.get(step.id), [phase]: entry });
+    await this.records.savePage(step.id, phase, capture);
     await this.saveStep(step);
   }
 
@@ -172,8 +163,7 @@ export class AgentBrowserRun {
     step.native.results = results;
     if (context.transfer) step.transfer = context.transfer;
     if (context.scrolled) step.scrolled = context.scrolled;
-    const target = this.targets.get(step.id);
-    if (target && context.element) this.targets.set(step.id, { ...target, ...context.element });
+    if (context.element) this.records.note(step.id, { element: context.element });
     const snap = step.native.command === "snapshot"
       ? results.map((result) => snapshotText(result.stdout)).find((text) => text.includes("[ref=")) || results.find((result) => result.stderr.includes("[ref="))?.stderr
       : undefined;
@@ -383,30 +373,21 @@ export class AgentBrowserRun {
   }
 
   async adoptHar(file: string): Promise<void> {
-    let stage = "read";
-    try {
-      const raw = await readFile(file);
-      stage = "parse";
-      this.harParts.push(parseHar(raw));
-      this.network = assignEntries(this.harParts.flatMap((part) => part.log.entries), this.run.steps.map((step) => ({ id: step.id, startedAt: step.startedAt })));
-      stage = "write";
-      await writeRunHar(this.home, this.id, this.harParts);
-      for (const step of this.run.steps) if (step.endedAt) await this.saveStep(step);
-    } catch (error) {
-      this.warn(`step record HAR ${stage}`, error);
-    }
+    if (!await this.records.adoptHar(file, this.run.steps)) return;
+    for (const step of this.run.steps) if (step.endedAt) await this.saveStep(step);
   }
 
   notePageLog(step: RecordedAgentBrowserCommand, log: StepPageLog): void {
-    this.pageLogs.set(step.id, log);
+    this.records.note(step.id, { log });
   }
 
-  private async saveStep(step: RecordedAgentBrowserCommand): Promise<void> {
-    try {
-      await writeStepRecord(this.home, this.id, stepNetworkRecord(step, this.network.get(step.id) ?? [], this.pageLogs.get(step.id), this.targets.get(step.id), this.pages.get(step.id)));
-    } catch (error) {
-      this.warn("step record", error);
-    }
+  private saveStep(step: RecordedAgentBrowserCommand): Promise<void> {
+    const box = step.target?.rect;
+    return this.records.save({
+      id: step.id, command: step.native.command, args: step.native.args, why: step.why, status: step.status,
+      error: step.native.error ?? failedOutput(step), startedAt: step.startedAt, endedAt: step.endedAt,
+      box: box && { x: box.x, y: box.y, width: box.width, height: box.height },
+    });
   }
 
   private warn(operation: string, error: unknown): void {
@@ -416,26 +397,11 @@ export class AgentBrowserRun {
   }
 }
 
-function stepNetworkRecord(step: RecordedAgentBrowserCommand, entries: HarEntry[], log: StepPageLog | undefined, target: Omit<StepTarget, "box"> | undefined,
-  page: StepNetworkRecord["page"]): StepNetworkRecord {
-  const box = step.target?.rect;
-  const error = step.native.error ?? failedOutput(step);
-  return {
-    schema: "bao.step-record/v1",
-    id: step.id,
-    command: step.native.command,
-    args: step.native.args,
-    ...(step.why ? { why: step.why } : {}),
-    status: step.status,
-    ...(error ? { error } : {}),
-    startedAt: new Date(step.startedAt).toISOString(),
-    ...(step.endedAt ? { endedAt: new Date(step.endedAt).toISOString() } : {}),
-    waits: step.endedAt ? [stepWait(step.native.command, step.startedAt, step.endedAt)] : [],
-    network: { entries },
-    ...log,
-    ...(target ? { target: { ...target, ...(box ? { box: { x: box.x, y: box.y, width: box.width, height: box.height } } : {}) } } : {}),
-    ...(page ? { page } : {}),
-  };
+export function stepWhy(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.replace(/\s+/g, " ").trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, WHY_LIMIT);
 }
 
 function failedOutput(step: RecordedAgentBrowserCommand): string | undefined {
