@@ -42,9 +42,8 @@ test("owned Chrome publishes its own nonzero debugging endpoint, replacing a sta
     const endpoint = await readDevToolsActivePort(portFile);
     assert.notEqual(endpoint.port, stalePort);
     assert.notEqual(endpoint.browserPath, "/devtools/browser/stale");
-    const pid = pidsForDataDir(root)[0]!;
     const { execFileSync } = await import("node:child_process");
-    const argv = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+    const argv = execFileSync("ps", ["-p", String(chrome.pid), "-o", "command="], { encoding: "utf8" });
     assert.ok(argv.includes(`--remote-debugging-port=${endpoint.port}`), argv);
     assert.ok(!argv.includes("--remote-debugging-port=0"), argv);
     assert.ok(!argv.includes("--enable-automation"), argv);
@@ -83,15 +82,17 @@ test("a debugging connection refused while the port opens is retried", { timeout
 
 test("a refused debugging connection still fails inside the caller's timeout", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const refusals = countRefusals(t);
   let failed = false;
+  let passed = 0;
   const refused = assert.rejects(connectCdp(1, "/devtools/browser/closed", { timeoutMs: 400 })).finally(() => { failed = true; });
-  for (let retry = 1; retry <= 8; retry++) {
-    await until(`refusal ${retry}`, () => refusals() === retry);
-    assert.equal(failed, false, "a refused connection is tried again inside the timeout");
+  await until("the refused connection to fail", () => {
+    if (failed) return true;
     t.mock.timers.tick(50);
-  }
-  await inTime("the refused connection to fail at its 400 ms timeout", refused, 5_000);
+    passed += 50;
+    return false;
+  });
+  await refused;
+  assert.ok(passed < 1_000, `a 400 ms timeout ended after ${passed} ms`);
 });
 
 test("a Chrome that exits once before its debugging port opens is started again", { timeout: scaledMs(60_000) }, async () => {

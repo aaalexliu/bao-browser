@@ -16,7 +16,7 @@ import { Library } from "../../src/v1/store";
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/launch";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { snapshotRefs } from "../helpers/driver";
-import { scaledMs } from "../runtime";
+import { scaledMs, testTimeScale } from "../runtime";
 import { holds, until } from "../support/wait";
 import { replyOf } from "../support/command-reply";
 
@@ -95,7 +95,8 @@ test("Running Chrome open returns once the page is usable while an image never f
     let returned = false;
     const opening = replyOf(proxy.execute("open", [`${base}/slow`], { runId: proxy.activeRunId })).finally(() => { returned = true; });
     const image = await until("the page to ask for its slow image", () => slowImage);
-    await holds("the open waits for an image that still loads", () => !returned, 1500);
+    const wellInsideBaosUnscaledLoadLimit = 1500 / testTimeScale();
+    await holds("the open waits for an image that still loads", () => !returned, wellInsideBaosUnscaledLoadLimit);
     image.end();
     const { results: [slow] } = await opening;
     assert.equal(slow!.exitCode, 0, slow!.stderr);
