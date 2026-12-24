@@ -11,6 +11,7 @@ import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
 import { baoAgentProfileDir } from "../../src/profiles/bao-profile";
 import { closeRetainedChrome } from "../../src/chrome/launch";
 import { McpClient } from "../support/mcp-client";
+import { inTime } from "../support/wait";
 import { laneChildEnv, scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -78,7 +79,7 @@ test("after the owner takes the tab and clicks Done, the agent's snapshot still 
     const waited = command("wait_for_owner", ["20000"]);
     await delay(500);
     await press(owner, sessionId, done);
-    const handedBack = await waited;
+    const handedBack = await inTime("the wait after Done", waited, 5000);
     assert.equal(handedBack.structuredContent?.outcome, "recording", handedBack.text);
 
     const after = await command("snapshot");

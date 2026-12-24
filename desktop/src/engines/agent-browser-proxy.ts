@@ -452,8 +452,8 @@ export class AgentBrowserProxy {
         }
       }
       const releasedAsk = await this.takeAskRelease();
-      if (releasedAsk && command === "wait_for_owner") {
-        results.push(...await this.finishAsk(session));
+      if (command === "wait_for_owner" && (releasedAsk || this.handedBackDuringCommand())) {
+        results.push(...await this.finishWait(session));
         return results;
       }
       if (!releasedAsk && continuing && command !== "close" && command !== "wait_for_owner" && this.takeover?.held !== true) {
@@ -1368,8 +1368,8 @@ export class AgentBrowserProxy {
   }
 
   private async waitForOwner(session: Session, deadline: number): Promise<AgentBrowserCommandResult[]> {
-    if (await this.takeAskRelease()) return this.finishAsk(session);
     if (session.abort.signal.aborted) return this.ownerClosed(session);
+    if (await this.ownerDone()) return this.finishWait(session);
     if (this.waitOf(session) === "off") {
       session.handoffStartedAt = session.ownerWaitLimitFrom = Date.now();
       this.setWait(session, "pending");
@@ -1382,7 +1382,7 @@ export class AgentBrowserProxy {
     try {
       while (Date.now() < deadline) {
         if (session.abort.signal.aborted || cdp && !cdp.isOpen) return this.ownerClosed(session);
-        if (await this.takeAskRelease()) return this.finishAsk(session);
+        if (await this.ownerDone()) return this.finishWait(session);
         try {
           const waiting = this.wallOf(session);
           if (!waiting) return this.ownerClosed(session);
@@ -1704,7 +1704,15 @@ export class AgentBrowserProxy {
     return released;
   }
 
-  private async finishAsk(session: Session): Promise<AgentBrowserCommandResult[]> {
+  private handedBackDuringCommand(): boolean {
+    return this.takenDuringCommand && this.takeover?.held !== true;
+  }
+
+  private async ownerDone(): Promise<boolean> {
+    return await this.takeAskRelease() || this.handedBackDuringCommand();
+  }
+
+  private async finishWait(session: Session): Promise<AgentBrowserCommandResult[]> {
     const result = this.ownerResult("recording", session);
     this.setWait(session, "off");
     session.recording.ownerWaiting(false);

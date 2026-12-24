@@ -20,7 +20,7 @@ import { stepSentence } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { replyOf } from "../support/command-reply";
-import { until } from "../support/wait";
+import { inTime, until } from "../support/wait";
 
 pinTestBrowser();
 
@@ -1012,6 +1012,30 @@ test("a tab close the owner holds is handed back, and Bao keeps its task tab", a
   const listed = JSON.parse((await replyOf(f.proxy.execute("tab", ["list", "--json"], { runId: f.proxy.activeRunId }))).results[0]!.stdout) as { data: { tabs: { tabId: string }[] } };
   assert.deepEqual(listed.data.tabs.map((tab) => tab.tabId), ["t1"], "Bao still lists its task tab");
 });
+
+for (const taken of ["before", "during"] as const) {
+  test(`Done on a tab the owner took unasked ${taken} a wait_for_owner ends that wait, and not before`, async (t) => {
+    const { hold, admitted } = await fakeHold(t);
+    const f = await fixture(t, { admitted });
+    await replyOf(f.proxy.execute("open", [MAPS], { browser: "current" }));
+    let polls = 0;
+    f.daemon.chromeCall = (method) => { if (method === "Target.getTargets") polls += 1; };
+    const polled = async () => {
+      const from = polls;
+      await until("the wait to look at the tab again", () => polls >= from + 3);
+    };
+    if (taken === "before") await hold.take();
+    let ended = false;
+    const waiting = replyOf(f.proxy.execute("wait_for_owner", ["60000"], { runId: f.proxy.activeRunId })).finally(() => { ended = true; });
+    await polled();
+    if (taken === "during") await hold.take();
+    await polled();
+    assert.equal(ended, false, "the wait goes on while the owner holds the tab");
+    await hold.done();
+    const { results: [waited] } = await inTime("the wait after Done", waiting, 5000);
+    assert.equal((JSON.parse(waited!.stdout) as { outcome: string }).outcome, "recording");
+  });
+}
 
 test("the notch names the element from the latest snapshot when snapshots with different args alternate", async (t) => {
   const { hold, admitted } = await fakeHold(t);
