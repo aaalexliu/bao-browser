@@ -227,7 +227,8 @@ function render(focusDetail = true): void {
   const importAsk = screen === "logins" ? loginAct(login) : "";
   actEl().innerHTML = (importAsk || actBar(state)) + importCard(state.pendingImport);
   const keepRun = screen === "run" && document.getElementById("run-host")?.dataset.run === openRun;
-  if (!keepRun) {
+  const keepWaitingCard = screen === "runs" && !touring && !state.runs?.length && document.getElementById("first-prompt") !== null;
+  if (!keepRun && !keepWaitingCard) {
     const body = initialConnectionError ? connectionError(stateError)
       : touring ? welcomeTourView(tourPage, { ...tourGrants(state), agents }, tourAsked)
       : screen === "runs" ? runsWelcome(Boolean(state.runs?.length), copiedPrompt ? { text: copiedPrompt, copied: true } : { text: firstPrompt, copied: false })
