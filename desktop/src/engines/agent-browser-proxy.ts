@@ -1,11 +1,8 @@
 import { spawn } from "node:child_process";
-import type { RouteWhy, RunPlan } from "../v1/store";
+import type { RunPlan } from "../v1/store";
 import path from "node:path";
 import { readDevToolsActivePort } from "../cdp/endpoint";
 import { CDP_PROGRESS_CEILING_MS, connectCdp, type CdpSocket } from "../cdp/socket";
-import { openCurrentChrome, openTaskTab } from "../cdp-live/current-chrome";
-import { openRunningChrome, type RunningChrome } from "../extension/running-chrome";
-import { resolveNormalChrome } from "../chrome/launch";
 import { AgentBrowserRun, type AgentBrowserTaskOutcome, type RecordedAgentBrowserCommand, type StepContext } from "./agent-browser-record";
 import { CURRENT_CHROME_ENDED, CURRENT_CHROME_LEFT_OPEN, MOVED_FOR_MODEL, RUN_ENDED, TASK_TAB_CLOSED, type OwnerWaitPage } from "./agent-browser-describe";
 import { handbackResult, handedBack, replyResult, sessionEnd, type AgentBrowserCommandResult } from "./command-result";
@@ -14,27 +11,21 @@ import { findOnSnapshot } from "./find-by-snapshot";
 import * as copyFront from "./page/copy-front";
 import { paintOwnerBanner, ReloadBanner } from "./page/owner-banner";
 import { chromeIsFront, uncoverCopyWindow, windowOnTop } from "./page/front-window";
-import { chromeProfilesRoot } from "../chrome/chrome-path";
-import { openCopiedChromeForProxy } from "../profiles/chrome-profile-copy";
-import { ChromeFolderDenied } from "../chrome/chrome-access";
-import { baoAgentProfileDir, openBaoChromeForProxy, type SignInImport } from "../profiles/bao-profile";
-import { baoPick, boundOpenPlan, boundRoute, chromeApp, ChromeProfileQuestion, chooseChromeProfile, failedPickLine, fallbackPlan, fallsBack, openOrFallBack, pickLine, RoutesFailed, shortPickLine, signInLine, signInSource, type BrowserPick, type BrowserPlan } from "../profiles/browser-pick";
-import { listProfileSites } from "../profiles/profile-sites";
-import { listProfileTabs } from "../profiles/profile-tabs";
-import { BOUND_REASON, boundSite, purgeBoundSites } from "../cookies/bound-sign-in";
+import type { SignInImport } from "../profiles/bao-profile";
+import { chromeApp, failedPickLine, openOrFallBack, pickLine, RoutesFailed, shortPickLine, signInLine, type BrowserPick, type BrowserPlan } from "../profiles/browser-pick";
+import { BOUND_REASON, boundSite } from "../cookies/bound-sign-in";
 import { OWNER_WAIT_LIMIT_MS, ownerWall, ownerWallOnAddress, ownerCanResume, ownerTask, ownerWaitTimeout, ownerWaitInstruction, type OwnerPage } from "../cdp-live/owner-wait";
 import { pageWall } from "../cdp-live/page-wall";
-import { BROWSER_CHOICES, DEFAULT_BROWSER } from "../profiles/browser-choice";
+import { BROWSER_CHOICES } from "../profiles/browser-choice";
 import { targetBox } from "../v1/caption";
 import { HELD_SKIP, Takeover } from "../cdp-live/takeover";
 import { AdmittedTakeover } from "../cdp-live/takeover-hold";
 import { askLine, holdCommand, isActing, staleHold } from "../../../shared/takeover-overlay";
 import { snapshotResult, snapshotView } from "./snapshot-view";
 import { AGENT_DISCONNECTED, AGENT_IDLE_REASON, NEWER_TASK_REASON } from "../v1/stop-copy";
-import { openBackgroundCdp, type BackgroundCdp } from "../cdp/background-cdp";
 import { validateAgentBrowserCommand } from "./agent-browser-commands";
 import { activeNativeTab, canOpenTab, opensTab, parseNativeTabs, parseTabArgs, type NativeTab } from "./agent-browser-tabs";
-import { focusTab, forwardTab, hasTaskTab, keepTab, queueFresh, targetIds, type TabCli, type TaskTabs } from "./agent-browser-task-tabs";
+import { adoptTab, forwardTab, hasTaskTab, keepTab, noteTabsAtReturn, queueOpenedTabs, type TabCli } from "./agent-browser-task-tabs";
 import { fileOperands } from "../v1/file-operands";
 import { fileArgs, fileFacts, isFileCommand, type FileArgs, type FileCommand, type FileTransfer } from "./agent-browser-files";
 import { downloadByClick, NOT_FILE_INPUT, uploadThroughChooser } from "./page/transfer";
@@ -42,6 +33,7 @@ import type { PageCapture } from "../recording/step-page";
 import type { Frame } from "../recording/step-evidence";
 import { captureFrame, capturePage, elementBox, measuredScroll, selectorElement, type AgentPage } from "./page/reads";
 import { activeTabPicture, OWNER_PRIVATE, taskTabPicture, type Picture } from "./page/tab-picture";
+import { discardBrowser, openedChoice, openRoute, planRoute, type AgentBrowser, type Opened, type RouteOptions } from "./agent-browser-route";
 
 export interface ExecuteOptions {
   browser?: unknown | undefined;
@@ -101,10 +93,6 @@ export function otherTaskClosed(runId: string): string {
   return `${RUN_ENDED} Run ${runId} is not Bao's open browser session. ${OTHER_TASK}`;
 }
 
-const AGENT_BROWSERS = BROWSER_CHOICES;
-
-export type AgentBrowser = typeof AGENT_BROWSERS[number];
-
 const BAO_CHROME_PICTURE_MS = 3000;
 const RUNNING_CHROME_PICTURE_MS = 7000;
 
@@ -138,10 +126,6 @@ function hostName(url: string | undefined): string | undefined {
   const http = httpPage(url);
   if (!http) return undefined;
   try { return new URL(http).hostname; } catch { return undefined; }
-}
-
-function openedChoice(pick: BrowserPick): AgentBrowser {
-  return pick.route === "bao" || pick.route === "copy" ? pick.route : "current";
 }
 
 type Moved = {
@@ -178,16 +162,8 @@ const ELEMENT_MISSING = /Element not found|No element found|No element at index|
 const waitsForElement = (command: string, args: readonly string[]) => command === "find"
   || ["click", "fill", "type", "upload", "download"].includes(command) && !/^@?e\d+$/.test(fileOperands(args).selector?.trim() ?? "e0");
 
-type Opened = { pick: BrowserPick } & (
-  | { kind: "copy"; chrome: OwnedChrome; background: BackgroundCdp; targetId?: string | undefined }
-  | { kind: "current"; relay?: undefined } & TaskTabs
-  | { kind: "current"; relay: true; chrome: RunningChrome; targetId: string }
-);
-
 type Session = SessionData & Opened;
 type Admitted = { session: Session; step?: RecordedAgentBrowserCommand | undefined; continuing: boolean };
-type OwnedChrome = Awaited<ReturnType<typeof openCopiedChromeForProxy>> | Awaited<ReturnType<typeof openBaoChromeForProxy>>;
-
 type WaitOn = { targetId: string; page: OwnerPage; reopen?: string | undefined; wall?: true };
 
 type OwnerWait = "off" | "pending" | WaitOn;
@@ -198,15 +174,6 @@ type ProxySeat =
   | { phase: "closing"; session: Session; ownerWait: OwnerWait; keep: boolean }
   | { phase: "ended"; reason: "closed" | "current-ended" }
   | { phase: "ended"; reason: "disconnected"; session?: Session; ownerWait?: OwnerWait | undefined; starting?: Promise<Session> | undefined; closeRequested?: boolean; priorEnded?: "current-ended" };
-
-async function behind(chrome: OwnedChrome, agentTab?: string): Promise<{ chrome: OwnedChrome; background: BackgroundCdp }> {
-  try {
-    return { chrome, background: await openBackgroundCdp(await readDevToolsActivePort(chrome.target.portFile), agentTab) };
-  } catch (error) {
-    await chrome.close();
-    throw error;
-  }
-}
 
 function ownerWaitPage(wait: OwnerWait, ownerPage: OwnerPage | undefined): OwnerPage | undefined {
   return wait !== "off" && wait !== "pending" ? wait.page : ownerPage;
@@ -274,11 +241,7 @@ export class AgentBrowserProxy {
   private endedByNewer = new Set<string>();
   private readonly reloadBanner = new ReloadBanner();
 
-  constructor(private readonly options: {
-    home: string; sourceRoot?: string | undefined; executable?: string | undefined; keepOpen?: () => boolean;
-    settingsProfile?: () => string | undefined;
-    extensionRoute?: () => boolean;
-  }) {}
+  constructor(private readonly options: RouteOptions & { executable?: string | undefined }) {}
 
   private get session(): Session | undefined {
     const seat = this.seat;
@@ -426,7 +389,7 @@ export class AgentBrowserProxy {
     if (foreign) this.call.refused = claimed === undefined ? {} : { runId: claimed };
     validateAgentBrowserCommand(command, args);
     const view = snapshotView(command, snapshot.find, snapshot.diff);
-    if (browser !== undefined && (command !== "open" || !AGENT_BROWSERS.includes(browser as AgentBrowser))) {
+    if (browser !== undefined && (command !== "open" || !BROWSER_CHOICES.includes(browser as AgentBrowser))) {
       throw new Error("browser is only accepted on open and must be copy, bao, or current");
     }
     if (profile !== undefined && (command !== "open" || typeof profile !== "string" || !profile.trim())) {
@@ -868,86 +831,8 @@ export class AgentBrowserProxy {
     if (closed.reply.results[0]!.exitCode !== 0) throw new Error("agent-browser close failed");
   }
 
-  private async withOpenTabs(error: ChromeProfileQuestion, site: string | undefined): Promise<ChromeProfileQuestion> {
-    const directories = error.profiles.map((profile) => profile.directory);
-    let sites;
-    try { sites = listProfileSites(error.root, directories, site); }
-    catch { sites = undefined; }
-    try {
-      return error.withListing(await listProfileTabs(error.root, directories), sites);
-    } catch {
-      return error.withListing({ byDirectory: {}, unread: "remote debugging is off" }, sites);
-    }
-  }
-
-  private async plan(browser: AgentBrowser | undefined, named: string | undefined, site: string | undefined): Promise<BrowserPlan> {
-    resolveNormalChrome();
-    const route = browser ?? DEFAULT_BROWSER;
-    const why: RouteWhy = browser === undefined ? "the default" : route === "current" && this.afterWall ? "fallback after a sign-in wall" : "named by the agent";
-    if (route === "current" && this.options.extensionRoute?.() === true) return { route: "extension", why };
-    if (process.env.BAO_TEST_BROWSER && !this.options.sourceRoot) throw new Error("tests must supply a throwaway Chrome profile source");
-    const root = this.options.sourceRoot ?? chromeProfilesRoot();
-    try {
-      const profile = await chooseChromeProfile(root, named === undefined ? undefined : { directory: named, by: "agent" }, this.options.settingsProfile?.(), route === "current", path.join(this.options.home, "audit", "current-chrome.jsonl"));
-      if (boundRoute(route, site, path.join(profile.root, profile.directory))) {
-        return boundOpenPlan(route, profile, this.options.extensionRoute?.() === true);
-      }
-      return { route, why, profile };
-    } catch (error) {
-      if (error instanceof ChromeProfileQuestion) throw await this.withOpenTabs(error, site);
-      const fallback = fallsBack(route, why);
-      if ((route === "bao" || fallback) && (error instanceof ChromeFolderDenied || named === undefined && !(error instanceof ChromeProfileQuestion))) {
-        const unread = error instanceof Error ? error.message : String(error);
-        return fallback ? fallbackPlan(unread) : { route: "bao", why, unread };
-      }
-      if (!(error instanceof ChromeProfileQuestion)) this.call.notOpened = failedPickLine(route, why, chromeApp(), named === undefined ? undefined : { directory: named, root });
-      throw error;
-    }
-  }
-
-  private async open(plan: BrowserPlan, signal: AbortSignal, site?: string): Promise<Opened> {
-    const why = plan.why;
-    switch (plan.route) {
-      case "extension": {
-        const chrome = await openRunningChrome({ home: this.options.home, signal });
-        try {
-          const { targetId } = await chrome.cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" }, undefined, 15_000);
-          return { kind: "current", relay: true, chrome, targetId, pick: { route: "extension", why } };
-        } catch (error) {
-          await chrome.cdp.send("Bao.closeTabs", {}, undefined, 5000).catch(() => undefined);
-          chrome.detach();
-          throw error;
-        }
-      }
-      case "current": {
-        const chrome = await openCurrentChrome({ root: plan.profile.root, axLog: path.join(this.options.home, "audit", "current-chrome.jsonl"), signal });
-        const taskTabs = new Set<string>();
-        try {
-          const tab = await openTaskTab(chrome, plan.profile.directory, signal);
-          taskTabs.add(tab.targetId);
-          const { sessionId } = await chrome.cdp.sendUntilProgress<{ sessionId: string }>("Target.attachToTarget", { targetId: tab.targetId, flatten: true }, undefined, { signal });
-          await chrome.cdp.sendUntilProgress("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId, { signal });
-          return { kind: "current", chrome, taskTabs, targetId: tab.targetId, openedInCommand: new Set(),
-            pick: { route: "current", why, chrome: chrome.executable, userDataDir: chrome.root, profile: plan.profile, background: tab.background } };
-        } catch (error) {
-          for (const targetId of taskTabs) await chrome.cdp.send("Target.closeTarget", { targetId }, undefined, 5000).catch(() => undefined);
-          chrome.detach();
-          throw error;
-        }
-      }
-      case "bao": {
-        const detached = this.options.keepOpen?.() === true;
-        const importDir = plan.profile ? path.join(plan.profile.root, plan.profile.directory) : undefined;
-        const boundSites = purgeBoundSites(this.options.sourceRoot ?? chromeProfilesRoot(), this.options.settingsProfile?.(), importDir);
-        const opened = await behind(await openBaoChromeForProxy({ ...signInSource(plan), home: this.options.home, detached, site, boundSites }));
-        return { kind: "copy", ...opened, pick: baoPick(plan, baoAgentProfileDir(this.options.home)) };
-      }
-      case "copy": {
-        const chrome = await openCopiedChromeForProxy({ sourceRoot: plan.profile.root, directory: plan.profile.directory, home: this.options.home,
-          detached: this.options.keepOpen?.() === true });
-        return { kind: "copy", ...await behind(chrome, chrome.targetId), targetId: chrome.targetId, pick: { route: "copy", why, chrome: resolveNormalChrome(), profile: plan.profile, userDataDir: path.dirname(chrome.target.portFile) } };
-      }
-    }
+  private plan(browser: AgentBrowser | undefined, named: string | undefined, site: string | undefined): Promise<BrowserPlan> {
+    return planRoute(this.options, { browser, named, site, afterWall: this.afterWall, onFailure: (line) => { this.call.notOpened = line; } });
   }
 
   private async start(recording: AgentBrowserRun, plan: BrowserPlan, site?: string): Promise<Session> {
@@ -966,7 +851,7 @@ export class AgentBrowserProxy {
     try {
       browser = await openOrFallBack(plan, (next) => {
         missed = "missed" in next ? next.missed : undefined;
-        return this.open(next, abort.signal, site);
+        return openRoute(this.options, next, abort.signal, site);
       }, () => abort.signal.aborted);
       const daemon = await this.prepareDaemon(browser, { executable, signal: abort.signal });
       recording.pickBrowser(browser.pick);
@@ -976,7 +861,7 @@ export class AgentBrowserProxy {
       settle(session);
       return session;
     } catch (error) {
-      if (browser) await this.discard(browser);
+      if (browser) await discardBrowser(browser);
       fail(error);
       throw error;
     }
@@ -988,17 +873,6 @@ export class AgentBrowserProxy {
       endpoint: browser.kind === "current" ? browser.chrome.endpoint : browser.background.endpoint,
       sharesOwnerChrome: browser.kind === "current" && !browser.relay,
     });
-  }
-
-  private async discard(browser: Opened): Promise<void> {
-    if (browser.kind === "current") {
-      if (browser.relay) await browser.chrome.cdp.send("Bao.closeTabs", {}, undefined, 5000).catch(() => undefined);
-      else for (const targetId of browser.taskTabs) await browser.chrome.cdp.send("Target.closeTarget", { targetId }, undefined, 5000).catch(() => undefined);
-      browser.chrome.detach();
-    } else {
-      browser.background.close();
-      await browser.chrome.close();
-    }
   }
 
   private watch(session: Session): void {
@@ -1082,7 +956,7 @@ export class AgentBrowserProxy {
     if (!profile) return fail("Bao could not read Chrome's profiles, so it does not know which Chrome profile to use");
     if (!site) return fail("Bao does not know which page to open");
     let next: Opened;
-    try { next = await this.open({ route: "current", why: bound ? BOUND_REASON : "fallback after a sign-in wall", profile }, session.abort.signal); }
+    try { next = await openRoute(this.options, { route: "current", why: bound ? BOUND_REASON : "fallback after a sign-in wall", profile }, session.abort.signal); }
     catch (error) { return fail(error); }
     let daemon: AgentBrowserDaemon | undefined;
     let opened: AgentBrowserCommandResult | undefined;
@@ -1115,7 +989,7 @@ export class AgentBrowserProxy {
         try { await daemon?.stop(); }
         finally {
           await daemon?.removeFiles();
-          await this.discard(next);
+          await discardBrowser(next);
         }
         return fail(error);
       }
@@ -1258,11 +1132,7 @@ export class AgentBrowserProxy {
     if (session.kind !== "current" || session.relay || this.waitOf(session) !== "off" || !canOpenTab(command, args)) {
       return this.forward(session, command, args);
     }
-    session.targetsAtReturn = undefined;
-    const baseline = await targetIds(session, session.abort.signal);
-    const result = await this.forward(session, command, args);
-    queueFresh(session, baseline);
-    return result;
+    return queueOpenedTabs(session, session.abort.signal, () => this.forward(session, command, args));
   }
 
   private forward(session: Session, command: string, args: string[]): Promise<AgentBrowserCommandResult> {
@@ -1655,17 +1525,14 @@ export class AgentBrowserProxy {
       if (blocked) return blocked;
     }
     const result = await session.daemon.run(command, args, readTimeoutMs, bound);
-    if (session.kind === "current" && !session.relay && canOpenTab(command, args)) session.targetsAtReturn = await targetIds(session, session.abort.signal);
+    if (session.kind === "current" && !session.relay && canOpenTab(command, args)) await noteTabsAtReturn(session, session.abort.signal);
     if (session.kind === "current" && !session.relay && opensTab(command, args) && result.exitCode === 0) {
       try {
         const tabs = await session.daemon.run("tab", ["list", "--json"], 5000);
         if (tabs.exitCode !== 0) throw new Error(`Native task tab list failed: ${tabs.stderr || tabs.stdout}`);
         const targetId = activeNativeTab(parseNativeTabs(tabs.stdout))?.targetId;
         if (!targetId) throw new Error("Native task tab has no target id");
-        session.taskTabs.add(targetId);
-        session.targetId = targetId;
-        await this.syncOwned(session);
-        await focusTab(session, targetId, bound ?? session.abort.signal);
+        await adoptTab(session, this.tabCli(session), targetId, bound ?? session.abort.signal);
       } catch (error) {
         process.stderr.write(`Bao task tab tracking unavailable: ${error instanceof Error ? error.message : String(error)}\n`);
       }
