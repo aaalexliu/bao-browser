@@ -184,6 +184,12 @@ list names a finding that is gone.
 A listed wide directory or shallow module can still get worse, because
 deslop-please names the entry by its path alone.
 
+A newer deslop-please can find more in the same code. So when a pull request
+changes `version=` in `scripts/deslop.sh`, `baselines:check` skips the count and
+prints that the list starts over. Review every line of the list in that pull
+request, and change nothing else in it: a finding added beside the upgrade is
+not counted either.
+
 deslop-please skips what a `.ignore` file names, so `npm run deslop` fails while
 the checkout holds one. To keep ripgrep out of a folder, use `.rgignore`.
 
