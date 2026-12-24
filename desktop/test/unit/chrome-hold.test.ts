@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync, watch } from "node:fs";
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { createConnection, createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,8 +14,24 @@ import { connectCdp, ServerFrameDecoder, serverFrame } from "../../src/cdp/socke
 import { launchOwnedChromeEndpoint, pinTestBrowser } from "../../src/chrome/launch";
 import { chromeProfiles } from "../support/chrome-profiles";
 import { scaledMs } from "../runtime";
+import { holds, inTime, until } from "../support/wait";
 
 pinTestBrowser();
+
+const STARTED_AT = Date.parse("2026-01-02T03:04:05Z");
+
+const exitCode = (child: ChildProcess) => new Promise<number>((resolve, reject) => {
+  if (child.exitCode !== null || child.signalCode !== null) { resolve(child.exitCode ?? 1); return; }
+  child.once("error", reject);
+  child.once("exit", (status) => resolve(status ?? 1));
+});
+
+const holderStarts = (dir: string) => until("the holder to start", () => existsSync(path.join(dir, "starting.json")), 8_000);
+
+async function startingRecord(dir: string): Promise<{ holderPid: number; sessionPort?: number } | undefined> {
+  try { return JSON.parse(await readFile(path.join(dir, "starting.json"), "utf8")) as { holderPid: number; sessionPort?: number }; }
+  catch { return undefined; }
+}
 
 function pidAlive(pid: number): boolean {
   try {
@@ -77,17 +93,11 @@ async function joinFromOtherProcess(root: string, axLog: string, home: string): 
       process.exit(1);
     });
   `;
-  const child = spawn(process.execPath, ["-e", script], { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["-e", script], { env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
-  let err = "";
   child.stdout?.on("data", (chunk: Buffer) => { out += chunk.toString("utf8"); });
-  child.stderr?.on("data", (chunk: Buffer) => { err += chunk.toString("utf8"); });
-  const code = await new Promise<number>((resolve, reject) => {
-    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`join timed out: ${err}`)); }, 30_000);
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("exit", (status) => { clearTimeout(timer); resolve(status ?? 1); });
-  });
-  if (code !== 0) throw new Error(`other session exited ${code}: ${err}`);
+  try { assert.equal(await inTime("the other session to exit", exitCode(child), 30_000), 0, "the other session joined"); }
+  finally { child.kill("SIGKILL"); }
   return JSON.parse(out) as { port: number; targetId: string };
 }
 
@@ -192,11 +202,7 @@ test("one user-data-dir is one Chrome connection, shared by a later process, and
   const killed = await holderPid(userDataDir);
   if (!killed) throw new Error("no holder to reuse");
   process.kill(killed, "SIGKILL");
-  const deadAt = Date.now() + scaledMs(5_000);
-  while (pidAlive(killed)) {
-    if (Date.now() >= deadAt) throw new Error("the holder did not die");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await until("the killed holder to die", () => !pidAlive(killed), 5_000);
   const recordPath = path.join(holdDir(userDataDir), "hold.json");
   const previous = JSON.parse(await readFile(recordPath, "utf8")) as { root: string; executable: string; chromePid: number };
   const refusedPort = await closedPort();
@@ -212,11 +218,8 @@ test("one user-data-dir is one Chrome connection, shared by a later process, and
   recovered.detach();
 
   counted.closeConnections();
-  const gone = Date.now() + scaledMs(12_000);
-  while (await holderPid(userDataDir) !== undefined || await holderPid(otherRoot) !== undefined) {
-    if (Date.now() >= gone) throw new Error("the hold stayed up after its Chrome connection closed");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await until("both holds to end with their Chrome connection", async () =>
+    await holderPid(userDataDir) === undefined && await holderPid(otherRoot) === undefined, 12_000);
   const restarted = await openCurrentChrome({ root: userDataDir, axLog });
   holders.push(await holderPid(userDataDir) ?? 0);
   assert.equal(counted.upgrades(), 4, "Chrome's connection closing opens one new connection, not one per session");
@@ -226,6 +229,7 @@ test("one user-data-dir is one Chrome connection, shared by a later process, and
 
 async function versionEndpoint(t: TestContext, browserPath: string) {
   let upgrades = 0;
+  const methods: string[] = [];
   const server = createServer((socket) => {
     const decoder = new ServerFrameDecoder();
     let header = Buffer.alloc(0);
@@ -248,7 +252,8 @@ async function versionEndpoint(t: TestContext, browserPath: string) {
       if (!bytes.length) return;
       for (const frame of decoder.push(bytes)) {
         if (frame.opcode !== 1 || !frame.text) continue;
-        const message = JSON.parse(frame.text) as { id?: number };
+        const message = JSON.parse(frame.text) as { id?: number; method?: string };
+        if (message.method) methods.push(message.method);
         if (message.id === undefined) continue;
         socket.write(serverFrame(1, Buffer.from(JSON.stringify({
           id: message.id,
@@ -259,7 +264,7 @@ async function versionEndpoint(t: TestContext, browserPath: string) {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
-  return { port: (server.address() as AddressInfo).port, browserPath, upgrades: () => upgrades };
+  return { port: (server.address() as AddressInfo).port, browserPath, upgrades: () => upgrades, methods };
 }
 
 async function privateHoldDir(root: string): Promise<string> {
@@ -307,31 +312,16 @@ test("a settle cannot take the switch while the holder is still opening", { time
       process.exit(1);
     });
   `;
-  let errText = "";
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "ignore", "inherit", "pipe"] });
   t.after(() => { if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL"); });
   t.after(async () => {
     await rm(dir, { recursive: true, force: true });
     await rm(switchDir(root), { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
-  const started = Date.now() + scaledMs(8_000);
-  let sessionPort = 0;
-  while (!sessionPort) {
-    if (Date.now() >= started) throw new Error(`the holder did not publish a session port: ${errText}`);
-    try {
-      sessionPort = (JSON.parse(await readFile(path.join(dir, "starting.json"), "utf8")) as { sessionPort?: number }).sessionPort ?? 0;
-    } catch { sessionPort = 0; }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  const session = await admitted(sessionPort);
+  const session = await admitted(await until("the holder to publish a session port", async () => (await startingRecord(dir))?.sessionPort, 8_000));
   t.after(() => session.destroy());
-  const opening = Date.now() + scaledMs(8_000);
-  while (!existsSync(marker)) {
-    if (Date.now() >= opening) throw new Error(`the holder did not open after the session was counted: ${errText}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await until("the holder to open once the session is counted", () => existsSync(marker), 8_000);
   assert.equal(existsSync(path.join(dir, "hold.json")), false);
   writeClaim(switchDir(root), true);
   const settle = `
@@ -341,14 +331,9 @@ test("a settle cannot take the switch while the holder is still opening", { time
       process.exit(1);
     });
   `;
-  const settler = spawn(process.execPath, ["-e", settle], { stdio: ["ignore", "ignore", "pipe"] });
-  let settleErr = "";
-  settler.stderr?.on("data", (chunk: Buffer) => { settleErr += chunk.toString("utf8"); });
-  const code = await new Promise<number>((resolve, reject) => {
-    const timer = setTimeout(() => { settler.kill("SIGKILL"); reject(new Error(`settle did not leave the live holder: ${settleErr}`)); }, 5_000);
-    settler.once("exit", (status) => { clearTimeout(timer); resolve(status ?? 1); });
-  });
-  assert.equal(code, 0, settleErr);
+  const settler = spawn(process.execPath, ["-e", settle], { stdio: ["ignore", "ignore", "inherit"] });
+  t.after(() => { settler.kill("SIGKILL"); });
+  assert.equal(await inTime("the settle to leave the live holder", exitCode(settler), 5_000), 0);
   const starting = JSON.parse(await readFile(path.join(dir, "starting.json"), "utf8")) as { holderPid: number };
   assert.equal(starting.holderPid, child.pid);
   assert.equal(claimOwned(switchDir(root)), true);
@@ -369,9 +354,16 @@ test("a session that starts before the hold is published still joins it", { time
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
-  await writeFile(path.join(dir, "starting.json"), JSON.stringify({ holderPid: process.pid, startedAt: Date.now() }));
+  await writeFile(path.join(dir, "starting.json"), JSON.stringify({ holderPid: process.pid, startedAt: STARTED_AT }));
   const script = `
     const { joinOrStartHold } = require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/chrome-hold.js"))});
+    const fs = require("node:fs");
+    const openSync = fs.openSync;
+    fs.openSync = (file, ...rest) => {
+      const fd = openSync(file, ...rest);
+      if (file.endsWith("starting.json")) { fs.openSync = openSync; process.stdout.write("read the unpublished hold\\n"); }
+      return fd;
+    };
     joinOrStartHold({ root: ${JSON.stringify(root)}, axLog: ${JSON.stringify(axLog)} }).then((chrome) => {
       process.stdout.write(JSON.stringify({ port: chrome.endpoint.port }) + "\\n");
       chrome.detach();
@@ -380,32 +372,21 @@ test("a session that starts before the hold is published still joins it", { time
       process.exit(1);
     });
   `;
-  let errText = "";
   let out = "";
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "inherit"] });
   child.stdout?.on("data", (chunk: Buffer) => { out += chunk.toString("utf8"); });
-  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
   t.after(() => { if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL"); });
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  await until("the session to read the unpublished hold", () => out.includes("read the unpublished hold"));
   await writeFile(path.join(dir, "starting.json"), JSON.stringify({
-    holderPid: process.pid, startedAt: Date.now(), sessionPort: sessions.port,
+    holderPid: process.pid, startedAt: STARTED_AT, sessionPort: sessions.port,
   }));
   await writeFile(path.join(dir, "hold.json"), JSON.stringify({
     ...published(root, endpoint.port, browserPath, process.pid), sessionPort: sessions.port,
   }));
-  const deadline = Date.now() + scaledMs(8_000);
-  while (!out.includes("port")) {
-    if (Date.now() >= deadline) throw new Error(`the session did not join the hold it missed: ${errText}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  const joined = JSON.parse(out) as { port: number };
-  assert.equal(joined.port, endpoint.port);
+  const port = await until("the session to join the hold it missed", () => /"port":(\d+)/.exec(out)?.[1], 8_000);
+  assert.equal(Number(port), endpoint.port);
   assert.equal(endpoint.upgrades(), 1, "the session joined the hold it missed");
-  const ended = Date.now() + scaledMs(2_000);
-  while (sessions.count() !== 0) {
-    if (Date.now() >= ended) throw new Error(`the detached session left ${sessions.count()} sessions`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await until("the detached session to leave the hold", () => sessions.count() === 0, 2_000);
 });
 
 test("teardown leaves a successor hold, and a waiting session joins the published one", { timeout: scaledMs(20_000) }, async (t) => {
@@ -425,7 +406,7 @@ test("teardown leaves a successor hold, and a waiting session joins the publishe
   const sessions = await bindHoldSessions();
   t.after(() => sessions.close());
   await writeFile(path.join(dir, "starting.json"), JSON.stringify({
-    holderPid: process.pid, startedAt: Date.now(), sessionPort: sessions.port,
+    holderPid: process.pid, startedAt: STARTED_AT, sessionPort: sessions.port,
   }));
   let release: () => void = () => undefined;
   const closed = new Promise<void>((resolve) => { release = resolve; });
@@ -446,7 +427,7 @@ test("teardown leaves a successor hold, and a waiting session joins the publishe
     ...published(root, endpoint.port, browserPath, successorPid), sessionPort: sessions.port,
   }));
   await writeFile(path.join(dir, "starting.json"), JSON.stringify({
-    holderPid: successorPid, startedAt: Date.now(), sessionPort: sessions.port,
+    holderPid: successorPid, startedAt: STARTED_AT, sessionPort: sessions.port,
   }));
   release();
   await serving;
@@ -474,9 +455,10 @@ test("a session that starts while the last holder is still exiting gets a hold o
     if (previousFixture === undefined) delete process.env.BAO_CHROME_HOLD_FIXTURE;
     else process.env.BAO_CHROME_HOLD_FIXTURE = previousFixture;
     const pid = await holderPid(root);
-    if (pid && pidAlive(pid)) process.kill(pid, "SIGTERM");
-    const gone = Date.now() + scaledMs(5_000);
-    while (pid && pidAlive(pid) && Date.now() < gone) await new Promise((resolve) => setTimeout(resolve, 20));
+    if (pid && pidAlive(pid)) {
+      process.kill(pid, "SIGTERM");
+      await until("the holder to stop", () => !pidAlive(pid), 5_000);
+    }
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
@@ -494,19 +476,13 @@ test("a session that starts while the last holder is still exiting gets a hold o
     exiting.stdout?.once("data", () => resolve());
     exiting.once("exit", (code) => reject(new Error(`the exiting holder stopped early: ${code}`)));
   });
-  const joining = joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") });
-  const holderUp = Date.now() + scaledMs(10_000);
-  while (spawnSync("pgrep", ["-f", `chrome-hold --root ${root} `]).status !== 0) {
-    if (Date.now() >= holderUp) throw new Error("the session did not start a holder");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  await new Promise((resolve) => setTimeout(resolve, scaledMs(1_500)));
+  let ended = false;
+  const joining = joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") }).finally(() => { ended = true; });
+  await until("the session's new holder to try the lock, which dates it past the /tmp cleaner", async () =>
+    (await stat(path.join(dir, "owner.lock"))).mtime.getUTCFullYear() === 2100, 10_000);
+  await holds("the session waits while the last holder still exits", () => !ended, 500);
   exiting.stdin?.end();
-  let timer: NodeJS.Timeout | undefined;
-  const joined = await Promise.race([
-    joining,
-    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("the session still waits on a holder that lost the lock")), scaledMs(15_000)); }),
-  ]).finally(() => clearTimeout(timer));
+  const joined = await inTime("the session to get a hold once that holder exits", joining, 15_000);
   t.after(() => joined.detach());
   await joined.cdp.send("Browser.getVersion");
   assert.equal(endpoint.upgrades(), 1, "the new holder opened one Chrome connection");
@@ -540,34 +516,19 @@ test("a failed hold records its error and leaves a successor starting record", {
       process.exit(1);
     });
   `;
-  let errText = "";
   const child = spawn(process.execPath, ["-e", script], {
     env: { ...process.env, BAO_CHROME_HOLD_FIXTURE: fixture },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "inherit"],
   });
-  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
   t.after(() => { if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL"); });
-  const started = Date.now() + scaledMs(10_000);
-  let holder = 0;
-  let sessionPort = 0;
-  while (holder !== child.pid || !sessionPort) {
-    if (Date.now() >= started) throw new Error(`the hold did not write its starting record: ${errText}`);
-    try {
-      const starting = JSON.parse(await readFile(path.join(dir, "starting.json"), "utf8")) as { holderPid: number; sessionPort?: number };
-      holder = starting.holderPid;
-      sessionPort = starting.sessionPort ?? 0;
-    } catch { holder = 0; }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  const session = await admitted(sessionPort);
+  const session = await admitted(await until("the hold to write its starting record", async () => {
+    const starting = await startingRecord(dir);
+    return starting?.holderPid === child.pid ? starting?.sessionPort : undefined;
+  }, 10_000));
   t.after(() => session.destroy());
-  await writeFile(path.join(dir, "starting.json"), JSON.stringify({ holderPid: process.pid, startedAt: Date.now() }));
+  await writeFile(path.join(dir, "starting.json"), JSON.stringify({ holderPid: process.pid, startedAt: STARTED_AT }));
   fail();
-  const code = await new Promise<number>((resolve, reject) => {
-    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`holdMain did not exit: ${errText}`)); }, 15_000);
-    child.once("exit", (status) => { clearTimeout(timer); resolve(status ?? 1); });
-  });
-  assert.notEqual(code, 0, errText);
+  assert.notEqual(await inTime("the failed hold to exit", exitCode(child), 15_000), 0);
   const err = (await readFile(path.join(dir, "hold.err"), "utf8")).trim();
   assert.ok(err.length > 0);
   const starting = JSON.parse(await readFile(path.join(dir, "starting.json"), "utf8")) as { holderPid: number };
@@ -577,10 +538,10 @@ test("a failed hold records its error and leaves a successor starting record", {
 test("a holder that is turning the switch off is not replaced while it still runs", () => {
   const alive = () => true;
   const dead = () => false;
-  assert.equal(starterReusable({ holderPid: 99, startedAt: Date.now(), stopping: true }, alive), "wait");
-  assert.equal(starterReusable({ holderPid: 99, startedAt: Date.now(), stopping: true }, dead), "replace");
-  assert.equal(starterReusable({ holderPid: 99, startedAt: Date.now() }, alive), "wait");
-  assert.equal(starterReusable({ holderPid: 99, startedAt: Date.now() - 120_000 }, alive), "wait");
+  assert.equal(starterReusable({ holderPid: 99, startedAt: STARTED_AT, stopping: true }, alive), "wait");
+  assert.equal(starterReusable({ holderPid: 99, startedAt: STARTED_AT, stopping: true }, dead), "replace");
+  assert.equal(starterReusable({ holderPid: 99, startedAt: STARTED_AT }, alive), "wait");
+  assert.equal(starterReusable({ holderPid: 99, startedAt: STARTED_AT - 120_000 }, alive), "wait");
   assert.equal(starterReusable(undefined, alive), "replace");
 });
 
@@ -605,17 +566,9 @@ test("a new session is rejected once the hold is draining, and one close does no
     first.once("error", reject);
     second.once("error", reject);
   });
-  const counted = Date.now() + 1_000;
-  while (sessions.count() !== 2) {
-    if (Date.now() >= counted) throw new Error(`the hold counted ${sessions.count()} of 2 sessions`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await until("the hold to count both sessions", () => sessions.count() === 2, 1_000);
   first.end();
-  const one = Date.now() + 1_000;
-  while (sessions.count() !== 1) {
-    if (Date.now() >= one) throw new Error(`one close left ${sessions.count()} sessions`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await until("one close to leave one session", () => sessions.count() === 1, 1_000);
   sessions.drain();
   const rejected = createConnection({ host: "127.0.0.1", port: sessions.port });
   await new Promise<void>((resolve) => {
@@ -624,11 +577,7 @@ test("a new session is rejected once the hold is draining, and one close does no
   });
   assert.equal(sessions.count(), 1);
   second.end();
-  const none = Date.now() + 1_000;
-  while (sessions.count() !== 0) {
-    if (Date.now() >= none) throw new Error(`the last close left ${sessions.count()} sessions`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await until("the last close to leave no session", () => sessions.count() === 0, 1_000);
   sessions.close();
 });
 
@@ -644,7 +593,7 @@ test("a joined session is a connection to the hold, and detach closes it", async
   });
   const sessions = await bindHoldSessions();
   t.after(() => sessions.close());
-  await writeFile(path.join(dir, "starting.json"), JSON.stringify({ holderPid: process.pid, startedAt: Date.now(), sessionPort: sessions.port }));
+  await writeFile(path.join(dir, "starting.json"), JSON.stringify({ holderPid: process.pid, startedAt: STARTED_AT, sessionPort: sessions.port }));
   const serving = serveHold({
     pid: process.pid,
     executable: "/bin/test-chrome",
@@ -658,11 +607,7 @@ test("a joined session is a connection to the hold, and detach closes it", async
   const joined = await joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") });
   assert.equal(sessions.count(), 1);
   joined.detach();
-  const gone = Date.now() + 2_000;
-  while (sessions.count() !== 0) {
-    if (Date.now() >= gone) throw new Error("detach did not close the session connection");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await until("detach to close the session connection", () => sessions.count() === 0, 2_000);
 });
 
 test("a listen-only hold is spawned with that flag and does not turn the switch on", () => {
@@ -681,7 +626,6 @@ test("a profile read uses the shared connection only after the hold counts it", 
   const scratch = await mkdtemp(path.join(tmpdir(), "bao-chrome-hold-profile-"));
   const root = await realpath(scratch);
   const dir = await privateHoldDir(root);
-  const marker = path.join(scratch, "read-done");
   t.after(async () => {
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
@@ -695,16 +639,12 @@ test("a profile read uses the shared connection only after the hold counts it", 
   const script = `
     delete process.env.BAO_LANE;
     delete process.env.BAO_TEST_BROWSER;
-    const { existsSync } = require("fs");
     const { withListeningConnection } = require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/current-chrome.js"))});
+    process.stdout.write("asking\\n");
     withListeningConnection(${JSON.stringify(root)}, async (cdp) => {
       await cdp.send("Browser.getVersion", {}, undefined, 5000);
       process.stdout.write("reading\\n");
-      const deadline = Date.now() + 8000;
-      while (!existsSync(${JSON.stringify(marker)})) {
-        if (Date.now() >= deadline) throw new Error("the profile read was not released");
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
+      await new Promise((resolve) => process.stdin.once("end", resolve).resume());
       return "ok";
     }).then((value) => {
       if (value !== "ok") process.exit(2);
@@ -713,29 +653,18 @@ test("a profile read uses the shared connection only after the hold counts it", 
       process.exit(1);
     });
   `;
-  let errText = "";
   let out = "";
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "inherit"] });
   child.stdout?.on("data", (chunk: Buffer) => { out += chunk.toString("utf8"); });
-  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
   t.after(() => { if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL"); });
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  assert.equal(out.includes("reading"), false, errText);
-  assert.equal(endpoint.upgrades(), 0);
+  await until("the profile read to ask for the connection", () => out.includes("asking"));
+  await holds("the profile read waits until the hold counts it", () => !out.includes("reading") && endpoint.upgrades() === 0, 400);
   sessions.resume();
-  const deadline = Date.now() + scaledMs(8_000);
-  while (!out.includes("reading")) {
-    if (Date.now() >= deadline) throw new Error(`the profile read did not join after admission: ${errText}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await until("the profile read to join once the hold counts it", () => out.includes("reading"), 8_000);
   assert.equal(sessions.count(), 1);
   assert.equal(endpoint.upgrades(), 1);
-  await writeFile(marker, "done");
-  const code = await new Promise<number>((resolve, reject) => {
-    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(errText)); }, 8_000);
-    child.once("exit", (status) => { clearTimeout(timer); resolve(status ?? 1); });
-  });
-  assert.equal(code, 0, errText);
+  child.stdin.end();
+  assert.equal(await inTime("the profile read to exit", exitCode(child), 8_000), 0);
   assert.equal(sessions.count(), 0);
 });
 
@@ -760,9 +689,7 @@ test("a client does not join a hold that is turning the switch off", { timeout: 
     joined = true;
     return chrome;
   });
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  assert.equal(joined, false);
-  assert.equal(endpoint.upgrades(), 0);
+  await holds("no client joins a hold that is turning the switch off", () => !joined && endpoint.upgrades() === 0, 400);
   const saved = JSON.parse(await readFile(path.join(dir, "hold.json"), "utf8")) as { holderPid: number };
   assert.equal(saved.holderPid, process.pid);
   sessions.resume();
@@ -790,27 +717,17 @@ test("a starter that exits before it connects does not enable debugging", { time
       process.exit(1);
     });
   `;
-  let errText = "";
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "ignore", "inherit", "pipe"] });
   t.after(() => { if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL"); });
   t.after(async () => {
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
-  const started = Date.now() + scaledMs(8_000);
-  while (!existsSync(path.join(dir, "starting.json"))) {
-    if (Date.now() >= started) throw new Error(`the holder did not start: ${errText}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await holderStarts(dir);
   const pipe = child.stdio[3];
   if (!pipe || typeof pipe === "number") throw new Error("the starter pipe was not passed");
   pipe.destroy();
-  const code = await new Promise<number>((resolve, reject) => {
-    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`the holder stayed up without a session: ${errText}`)); }, 8_000);
-    child.once("exit", (status) => { clearTimeout(timer); resolve(status ?? 1); });
-  });
-  assert.equal(code, 0, errText);
+  assert.equal(await inTime("the holder to exit without a session", exitCode(child), 8_000), 0);
   assert.equal(existsSync(marker), false);
   assert.equal(existsSync(path.join(dir, "hold.json")), false);
   assert.equal(existsSync(path.join(dir, "starting.json")), false);
@@ -832,10 +749,7 @@ test("a hold that reads its starter's exit after the last session ended stays wh
       process.exit(1);
     });
   `;
-  let errText = "";
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
-  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "ignore", "inherit", "pipe"] });
   t.after(async () => {
     if (previous === undefined) delete process.env.BAO_CHROME_HOLD_FIXTURE;
     else process.env.BAO_CHROME_HOLD_FIXTURE = previous;
@@ -843,25 +757,18 @@ test("a hold that reads its starter's exit after the last session ended stays wh
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
-  const started = Date.now() + scaledMs(8_000);
-  while (!existsSync(path.join(dir, "starting.json"))) {
-    if (Date.now() >= started) throw new Error(`the holder did not start: ${errText}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await holderStarts(dir);
   const chrome = await joinOrStartHold({ root, axLog });
   chrome.detach();
-  await new Promise((resolve) => setTimeout(resolve, scaledMs(500)));
+  await until("the hold to see its last session end", () => endpoint.methods.includes("Target.detachFromTarget"));
   const pipe = child.stdio[3];
   if (!pipe || typeof pipe === "number") throw new Error("the starter pipe was not passed");
   pipe.destroy();
-  const stopped = await Promise.race([exited.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), scaledMs(2_000)))]);
-  assert.equal(stopped, false, `the hold stays while Chrome runs when the switch is the owner's: ${errText}`);
+  await holds("the hold stays while Chrome runs when the switch is the owner's", () => child.exitCode === null && child.signalCode === null, 2_000);
 });
 
-function tmpCleanerAfter(dir: string, days: number): void {
-  const cutoff = new Date(Date.now() + (days - 3) * 86_400_000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const at = `${cutoff.getFullYear()}-${pad(cutoff.getMonth() + 1)}-${pad(cutoff.getDate())} ${pad(cutoff.getHours())}:${pad(cutoff.getMinutes())}:${pad(cutoff.getSeconds())}`;
+function tmpCleanerYearsLater(dir: string): void {
+  const at = "2037-01-01 00:00:00";
   for (const rule of [
     ["-type", "f", "!", "-newerat", at, "!", "-newermt", at, "!", "-newerct", at, "-delete"],
     ["-type", "d", "-empty", "!", "-newermt", at, "-delete"],
@@ -892,7 +799,7 @@ test("a session days after the hold started joins it, though macOS cleans /tmp f
   const first = await joinOrStartHold({ root, axLog });
   const holder = await holderPid(root);
   if (holder) holders.add(holder);
-  tmpCleanerAfter(dir, 5);
+  tmpCleanerYearsLater(dir);
   const later = await joinOrStartHold({ root, axLog });
   const laterHolder = await holderPid(root);
   if (laterHolder) holders.add(laterHolder);
@@ -916,22 +823,14 @@ test("a listen-only profile read returns the opener error when the switch is off
       process.exit(1);
     });
   `;
-  let errText = "";
-  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  child.stderr?.on("data", (chunk: Buffer) => { errText += chunk.toString("utf8"); });
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "ignore", "inherit", "pipe"] });
   t.after(() => { if (child.pid && pidAlive(child.pid)) child.kill("SIGKILL"); });
   t.after(async () => {
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
-  const started = Date.now() + scaledMs(8_000);
-  while (!existsSync(path.join(dir, "starting.json"))) {
-    if (Date.now() >= started) throw new Error(`the holder did not start: ${errText}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  const began = Date.now();
-  await assert.rejects(joinOrStartHold({ root, axLog, listenOnly: true }), /Chrome is not listening/);
-  assert.ok(Date.now() - began < 5_000, "the profile read waited out the hold deadline");
+  await holderStarts(dir);
+  await inTime("the opener's error, not the 120 s hold deadline", assert.rejects(joinOrStartHold({ root, axLog, listenOnly: true }), /Chrome is not listening/), 5_000);
   const pipe = child.stdio[3];
   if (pipe && typeof pipe !== "number") pipe.destroy();
 });
@@ -964,16 +863,14 @@ test("a stale hold error from a dead holder does not cancel a fresh start", { ti
     await rm(dir, { recursive: true, force: true });
     await rm(scratch, { recursive: true, force: true });
   });
-  let stop = false;
-  const keepStale = setInterval(() => {
-    if (stop || existsSync(path.join(dir, "hold.json"))) return;
-    writeFile(path.join(dir, "hold.err"), stale).catch(() => undefined);
-  }, 5);
-  t.after(() => { stop = true; clearInterval(keepStale); });
   await writeFile(path.join(dir, "hold.err"), stale);
+  const keepStale = watch(dir, () => {
+    if (existsSync(path.join(dir, "hold.json")) || existsSync(path.join(dir, "hold.err"))) return;
+    writeFile(path.join(dir, "hold.err"), stale).catch(() => undefined);
+  });
+  t.after(() => keepStale.close());
   const chrome = await joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") });
-  stop = true;
-  clearInterval(keepStale);
+  keepStale.close();
   await chrome.cdp.send("Browser.getVersion", {}, undefined, 5_000);
   assert.equal(endpoint.upgrades(), 1);
   chrome.detach();
@@ -1014,7 +911,7 @@ async function olderHoldSetup(t: TestContext, press: "in this Chrome" | "before 
   const olderLog = path.join(scratch, "older-home", "audit", "current-chrome.jsonl");
   const axLog = path.join(scratch, "new-home", "audit", "current-chrome.jsonl");
   await mkdir(path.dirname(olderLog), { recursive: true });
-  const at = press === "in this Chrome" ? new Date().toISOString() : "2026-01-01T00:00:00.000Z";
+  const at = press === "in this Chrome" ? "2100-01-01T00:00:00.000Z" : "2026-01-01T00:00:00.000Z";
   await writeFile(olderLog, `${JSON.stringify({ what: "AXPress", role: "AXCheckBox", name: "Allow remote debugging for this browser instance", window: "Inspect with Chrome Developer Tools", at, via: "BaoOSHelper" })}\n`);
   const stubFile = path.join(scratch, "older-holder.js");
   await writeFile(stubFile, `
@@ -1029,7 +926,7 @@ async function olderHoldSetup(t: TestContext, press: "in this Chrome" | "before 
   if (!older.pid) throw new Error("the older holder did not start");
   const olderPid = older.pid;
   const exited = new Promise<void>((resolve) => older.once("exit", () => resolve()));
-  const olderExit = () => Promise.race([exited, new Promise((resolve) => setTimeout(resolve, scaledMs(3_000)))]);
+  const olderExit = () => inTime("the older holder to exit", exited, 3_000);
   await new Promise<void>((resolve) => older.stdout?.once("data", () => resolve()));
   if (record) {
     await writeFile(path.join(dir, "hold.json"), JSON.stringify({
@@ -1055,14 +952,15 @@ async function olderHoldSetup(t: TestContext, press: "in this Chrome" | "before 
   return { root, dir, axLog, olderLog, olderPid, olderExit, mostLive: () => mostLive };
 }
 
-async function holderAfterLastSession(root: string, chrome: CurrentChrome): Promise<{ holder: number; exited: boolean }> {
+async function endLastSession(root: string, chrome: CurrentChrome): Promise<number> {
   const holder = await holderPid(root);
   if (!holder) throw new Error("the new hold did not publish");
   chrome.detach();
-  const until = Date.now() + scaledMs(3_000);
-  while (pidAlive(holder) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 50));
-  return { holder, exited: !pidAlive(holder) };
+  return holder;
 }
+
+const holdEnds = (holder: number) => until("the hold to end on the turn-off path", () => !pidAlive(holder), 3_000);
+const holdStays = (holder: number) => holds("the hold stays while Chrome runs when the switch is the owner's", () => pidAlive(holder), 3_000);
 
 test("an older Bao's live hold is retired before the new hold connects, and the switch it turned on is turned off at the last session end", { timeout: scaledMs(60_000) }, async (t) => {
   const older = await olderHoldSetup(t, "in this Chrome", true);
@@ -1076,9 +974,9 @@ test("an older Bao's live hold is retired before the new hold connects, and the 
   assert.equal(sessionAudit.includes("AXCheckBox"), false, "the upgraded session's audit has no press");
   assert.equal(claimOwned(switchDir(older.root)), true, "a press since this Chrome started is Bao's switch");
   await chrome.cdp.send("Browser.getVersion");
-  const { holder, exited } = await holderAfterLastSession(older.root, chrome);
+  const holder = await endLastSession(older.root, chrome);
   assert.notEqual(holder, older.olderPid);
-  assert.equal(exited, true, "the last session ending took the turn-off path, which ends the hold");
+  await holdEnds(holder);
 });
 
 test("an older Bao's hold whose record is already gone is retired, and a switch Bao did not turn on in this Chrome stays the owner's", { timeout: scaledMs(60_000) }, async (t) => {
@@ -1088,8 +986,7 @@ test("an older Bao's hold whose record is already gone is retired, and a switch 
   assert.equal(older.mostLive(), 1);
   assert.equal(pidAlive(older.olderPid), false);
   assert.equal(claimOwned(switchDir(older.root)), false);
-  const { exited } = await holderAfterLastSession(older.root, chrome);
-  assert.equal(exited, false, "the hold stays while Chrome runs when the switch is the owner's");
+  await holdStays(await endLastSession(older.root, chrome));
 });
 
 test("a claim an earlier Bao left in the /tmp hold folder stays Bao's after the update, and with no claim the switch stays the owner's", { timeout: scaledMs(30_000) }, async (t) => {
@@ -1115,9 +1012,10 @@ test("a claim an earlier Bao left in the /tmp hold folder stays Bao's after the 
     if (earlierClaim) writeClaim(dir, true);
     const chrome = await joinOrStartHold({ root, axLog: path.join(scratch, "ax.jsonl") });
     const owned = claimOwned(switchDir(root));
-    const { exited } = await holderAfterLastSession(root, chrome);
-    return { owned, exited, leftInTmp: existsSync(path.join(dir, "switch.json")) };
+    const holder = await endLastSession(root, chrome);
+    await (earlierClaim ? holdEnds : holdStays)(holder);
+    return { owned, leftInTmp: existsSync(path.join(dir, "switch.json")) };
   };
-  assert.deepEqual(await lastSessionEnds(true), { owned: true, exited: true, leftInTmp: false }, "the last session takes the turn-off path");
-  assert.deepEqual(await lastSessionEnds(false), { owned: false, exited: false, leftInTmp: false }, "the hold stays while Chrome runs");
+  assert.deepEqual(await lastSessionEnds(true), { owned: true, leftInTmp: false });
+  assert.deepEqual(await lastSessionEnds(false), { owned: false, leftInTmp: false });
 });
