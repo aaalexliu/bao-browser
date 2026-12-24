@@ -246,7 +246,7 @@ function render(focusDetail = true): void {
     else if (input && typeof value === "string") input.value = value;
     if (input && edited) input.dataset.settingsEdited = "true";
   }
-  bind();
+  showDrafts();
   if (tourFocus && !focused?.isConnected) document.querySelector<HTMLElement>(`#welcome-tour ${tourFocus}`)?.focus({ preventScroll: true });
   if (settingsFocus && !focused?.isConnected) {
     document.getElementById(settingsFocus)?.focus({ preventScroll: true, ...(settingsFocusVisible ? { focusVisible: true } : {}) });
@@ -310,33 +310,29 @@ function navigate(next: Screen): void {
   document.getElementById("content")!.scrollTop = 0;
 }
 
-function bindSettings(): void {
-  document.querySelectorAll<HTMLButtonElement>(".mac-permissions-setup").forEach((button) => {
-    button.onclick = async () => {
-      button.disabled = true;
-      try {
-        await fetch("/api/mac-permissions", { method: "POST" });
-      } finally {
-        button.disabled = false;
-      }
-    };
-  });
+async function setUpMacPermissions(button: HTMLButtonElement): Promise<void> {
+  button.disabled = true;
+  try {
+    await fetch("/api/mac-permissions", { method: "POST" });
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function markSettingsSection(): void {
   const jumps = [...document.querySelectorAll<HTMLAnchorElement>("[data-settings-jump]")];
   if (jumps[0] && !jumps.some((link) => link.dataset.settingsJump === settingsSection)) settingsSection = jumps[0].dataset.settingsJump || "perm";
   jumps.forEach((link) => {
     if (link.dataset.settingsJump === settingsSection) link.setAttribute("aria-current", "true");
     else link.removeAttribute("aria-current");
-    link.onclick = (event) => {
-      event.preventDefault();
-      settingsSection = link.dataset.settingsJump || "perm";
-      document.querySelectorAll("[data-settings-jump]").forEach((item) => item.removeAttribute("aria-current"));
-      link.setAttribute("aria-current", "true");
-      document.getElementById(`set-${settingsSection}`)?.focus({ preventScroll: true });
-      document.getElementById(`set-${settingsSection}`)?.scrollIntoView({ block: "start" });
-    };
   });
-  const feedback = document.getElementById("settings-feedback");
-  if (feedback) feedback.textContent = settingsFeedback;
+}
+
+function jumpToSettings(link: HTMLElement): void {
+  settingsSection = link.dataset.settingsJump || "perm";
+  markSettingsSection();
+  document.getElementById(`set-${settingsSection}`)?.focus({ preventScroll: true });
+  document.getElementById(`set-${settingsSection}`)?.scrollIntoView({ block: "start" });
 }
 
 function showTourPage(id: string): void {
@@ -354,19 +350,15 @@ async function loadAgents(): Promise<void> {
   render();
 }
 
-function bindAgents(): void {
-  document.querySelectorAll<HTMLButtonElement>("[data-agent-connect]").forEach((button) => {
-    button.onclick = async () => {
-      const id = button.dataset.agentConnect || "";
-      button.disabled = true;
-      button.textContent = "Connecting…";
-      const body = await fetch("/api/agents/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) })
-        .then((response) => response.json() as Promise<{ agents?: AgentRow[] }>).catch(() => undefined);
-      if (body?.agents) agents = body.agents;
-      render();
-      document.getElementById(`agent-${id}-status`)?.focus({ preventScroll: true });
-    };
-  });
+async function connectAgent(button: HTMLButtonElement): Promise<void> {
+  const id = button.dataset.agentConnect || "";
+  button.disabled = true;
+  button.textContent = "Connecting…";
+  const body = await fetch("/api/agents/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) })
+    .then((response) => response.json() as Promise<{ agents?: AgentRow[] }>).catch(() => undefined);
+  if (body?.agents) agents = body.agents;
+  render();
+  document.getElementById(`agent-${id}-status`)?.focus({ preventScroll: true });
 }
 
 async function endTour(how: "finished" | "skipped"): Promise<void> {
@@ -389,161 +381,133 @@ async function copyPrompt(prompt: string): Promise<string> {
   return "Copied. Paste it in your agent.";
 }
 
-function bindFirstPrompt(): void {
-  const copy = document.getElementById("copy-first-prompt");
-  if (!copy) return;
-  copy.onclick = async () => {
-    const prompt = document.getElementById("first-prompt")!.textContent;
-    const note = await copyPrompt(prompt);
-    if (copiedPrompt === prompt) copy.textContent = "Copy again";
-    document.getElementById("first-prompt-copied")!.textContent = note;
-  };
+async function copyFirstPrompt(button: HTMLButtonElement): Promise<void> {
+  const prompt = document.getElementById("first-prompt")!.textContent;
+  const note = await copyPrompt(prompt);
+  if (copiedPrompt === prompt) button.textContent = "Copy again";
+  document.getElementById("first-prompt-copied")!.textContent = note;
 }
 
-function bindTour(): void {
-  const tour = document.getElementById("welcome-tour");
-  const show = document.getElementById("show-welcome-tour");
-  if (show) show.onclick = () => {
-    tourPage = shownTourPages(tourGrants(state))[0]!.id;
-    navigate("runs");
-    document.getElementById("tour-title")?.focus({ preventScroll: true });
-  };
-  if (!tour) return;
+function openTour(): void {
+  tourPage = shownTourPages(tourGrants(state))[0]!.id;
+  navigate("runs");
+  document.getElementById("tour-title")?.focus({ preventScroll: true });
+}
+
+function moveTour(button: HTMLButtonElement): void {
   const pages = shownTourPages(tourGrants(state));
   const at = Math.max(0, pages.findIndex((page) => page.id === tourPage));
-  tour.querySelectorAll<HTMLButtonElement>("[data-tour]").forEach((button) => {
-    button.onclick = () => {
-      const action = button.dataset.tour;
-      if (action === "skip") void endTour("skipped");
-      else if (action === "back") showTourPage(pages[at - 1]?.id ?? pages[0]!.id);
-      else if (at === pages.length - 1) void endTour("finished");
-      else showTourPage(pages[at + 1]!.id);
-    };
-  });
-  tour.querySelectorAll<HTMLButtonElement>("[data-tour-allow]").forEach((button) => {
-    button.onclick = async () => {
-      const grant = button.dataset.tourAllow as MacGrant;
-      tourAsked.add(grant);
-      const { x, y, width, height } = button.getBoundingClientRect();
-      await fetch("/api/mac-permissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grant, from: [x, y, width, height] }) }).catch(() => undefined);
-      render();
-    };
-  });
+  const action = button.dataset.tour;
+  if (action === "skip") void endTour("skipped");
+  else if (action === "back") showTourPage(pages[at - 1]?.id ?? pages[0]!.id);
+  else if (at === pages.length - 1) void endTour("finished");
+  else showTourPage(pages[at + 1]!.id);
+}
+
+async function askForGrant(button: HTMLButtonElement): Promise<void> {
+  const grant = button.dataset.tourAllow as MacGrant;
+  tourAsked.add(grant);
+  const { x, y, width, height } = button.getBoundingClientRect();
+  await fetch("/api/mac-permissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ grant, from: [x, y, width, height] }) }).catch(() => undefined);
+  render();
+}
+
+function showTourNote(): void {
+  for (const box of ["sample", "task"] as const) {
+    const note = document.getElementById(`tour-${box}-copied`);
+    if (note) note.textContent = tourNote?.box === box ? tourNote.text : "";
+  }
+}
+
+function showTourDraft(): void {
   const task = document.getElementById("tour-task") as HTMLTextAreaElement | null;
   if (task) {
     task.value = tourTask;
     task.oninput = () => { tourTask = task.value; };
   }
-  const showNote = () => {
-    for (const box of ["sample", "task"] as const) {
-      const note = document.getElementById(`tour-${box}-copied`);
-      if (note) note.textContent = tourNote?.box === box ? tourNote.text : "";
-    }
-  };
-  showNote();
-  tour.querySelectorAll<HTMLButtonElement>("[data-tour-copy]").forEach((button) => {
-    button.onclick = async () => {
-      const box = button.dataset.tourCopy === "sample" ? "sample" : "task";
-      const prompt = box === "sample" ? firstPrompt : agentPrompt(tourTask);
-      if (!prompt) {
-        tourNote = { box, text: "Write a task first." };
-        showNote();
-        task?.focus();
-        return;
-      }
-      tourNote = { box, text: await copyPrompt(prompt) };
-      showNote();
-    };
-  });
+  showTourNote();
 }
 
-function bind(): void {
+async function copyTourPrompt(button: HTMLButtonElement): Promise<void> {
+  const box = button.dataset.tourCopy === "sample" ? "sample" : "task";
+  const prompt = box === "sample" ? firstPrompt : agentPrompt(tourTask);
+  if (!prompt) {
+    tourNote = { box, text: "Write a task first." };
+    showTourNote();
+    document.getElementById("tour-task")?.focus();
+    return;
+  }
+  tourNote = { box, text: await copyPrompt(prompt) };
+  showTourNote();
+}
+
+function showDrafts(): void {
   bindDesktopMcp();
-  bindAgents();
-  bindSettings();
-  bindTour();
-  bindFirstPrompt();
-  const retry = document.getElementById("retry-state");
-  if (retry) retry.onclick = () => { void refresh().catch(() => document.getElementById("retry-state")?.focus()); };
-  const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
-  bindSidebarToggle();
-  const close = document.getElementById("sidebar-close");
-  if (close) close.onclick = () => sidebar.close();
-  document.querySelectorAll("#rail [data-screen], #screen-list [data-screen]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => {
-      navigate((btn as HTMLButtonElement).dataset.screen as Screen);
-    };
-  });
-  const update = document.getElementById("update-app") as HTMLButtonElement | null;
-  const note = document.getElementById("update-note");
-  if (note) note.textContent = updateNote;
-  if (update) update.onclick = async () => {
-    if (update.getAttribute("aria-disabled") === "true") return;
-    updateNote = "";
-    if (note) note.textContent = "";
-    updateNote = await startUpdate();
-    if (note) note.textContent = updateNote;
-    renderKey = "";
-    await refresh().catch(() => undefined);
-  };
-  const settingsUpdate = document.getElementById("settings-update");
-  if (settingsUpdate) settingsUpdate.onclick = async () => {
-    settingsFeedback = await startUpdate();
-    renderKey = "";
-    await refresh().catch(() => undefined);
-  };
-  const checkUpdates = document.getElementById("check-updates");
-  if (checkUpdates) checkUpdates.onclick = async () => {
-    if (checkUpdates.getAttribute("aria-disabled") === "true") return;
-    const asked = await fetch("/api/update/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ manual: true }) }).catch(() => null);
-    settingsFeedback = asked?.ok ? "" : "Bao could not check for updates. Try again.";
-    renderKey = "";
-    await refresh().catch(() => undefined);
-  };
-  const importLogin = document.querySelector<HTMLButtonElement>('#settings [data-screen="logins"]');
-  if (importLogin) importLogin.onclick = () => navigate("logins");
-  document.querySelectorAll("[data-open-run]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => {
-      const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
-      if (sidebar.open) sidebar.close("navigate");
-      selectRun((btn as HTMLButtonElement).dataset.openRun || "");
-      render();
-    };
-  });
-  const saveLifetime = document.getElementById("save-agent-browser-lifetime");
-  if (saveLifetime) saveLifetime.onclick = async () => {
-    const response = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({
-      keepAgentBrowserOpen: (document.getElementById("keep-agent-browser-open") as HTMLInputElement).checked,
-    }) });
-    const body = await response.json() as { error?: string };
-    if (response.ok) { renderKey = ""; await refresh(); }
-    const feedback = document.getElementById("agent-browser-lifetime-feedback");
-    if (feedback) feedback.textContent = response.ok ? "Window choice saved." : body.error || "Could not save window choice.";
-  };
-  const saveProfile = document.getElementById("save-chrome-profile");
-  if (saveProfile) saveProfile.onclick = async () => {
-    const response = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({
-      chromeProfile: (document.getElementById("chrome-profile") as HTMLSelectElement | null)?.value || "",
-    }) });
-    const body = await response.json() as { error?: string };
-    if (response.ok) { renderKey = ""; await refresh(); }
-    const feedback = document.getElementById("chrome-profile-feedback");
-    if (feedback) feedback.textContent = response.ok ? "Profile choice saved. It applies to the next agent session." : body.error || "Could not save profile choice.";
-  };
+  markSettingsSection();
+  const feedback = document.getElementById("settings-feedback");
+  if (feedback) feedback.textContent = settingsFeedback;
+  showTourDraft();
+  showUpdateNote();
   const themeSel = document.getElementById("theme") as HTMLSelectElement | null;
   if (themeSel) themeSel.onchange = () => {
     theme = themeSel.value === "dark" ? "dark" : "light";
     applyTheme();
   };
-  bindLogins();
-  const yes = document.getElementById("import-yes");
-  if (yes) yes.onclick = () => void answerImport({ accept: true });
-  const no = document.getElementById("import-no");
-  if (no) no.onclick = () => void answerImport({ accept: false });
-  document.querySelectorAll("#act #import-pick [data-import-profile]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => void answerImport({ accept: true, profile: (btn as HTMLButtonElement).dataset.importProfile });
-  });
 }
+
+function showUpdateNote(): void {
+  const note = document.getElementById("update-note");
+  if (note) note.textContent = updateNote;
+}
+
+async function redraw(): Promise<void> {
+  renderKey = "";
+  await refresh().catch(() => undefined);
+}
+
+async function updateFromSidebar(button: HTMLButtonElement): Promise<void> {
+  if (button.getAttribute("aria-disabled") === "true") return;
+  updateNote = "";
+  showUpdateNote();
+  updateNote = await startUpdate();
+  showUpdateNote();
+  await redraw();
+}
+
+async function updateFromSettings(): Promise<void> {
+  settingsFeedback = await startUpdate();
+  await redraw();
+}
+
+async function checkForUpdates(button: HTMLButtonElement): Promise<void> {
+  if (button.getAttribute("aria-disabled") === "true") return;
+  const asked = await fetch("/api/update/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ manual: true }) }).catch(() => null);
+  settingsFeedback = asked?.ok ? "" : "Bao could not check for updates. Try again.";
+  await redraw();
+}
+
+function openRunRow(button: HTMLButtonElement): void {
+  const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
+  if (sidebar.open) sidebar.close("navigate");
+  selectRun(button.dataset.openRun || "");
+  render();
+}
+
+async function saveSetting(change: Partial<Settings>, feedbackId: string, saved: string, failed: string): Promise<void> {
+  const response = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(change) });
+  const body = await response.json() as { error?: string };
+  if (response.ok) { renderKey = ""; await refresh(); }
+  const feedback = document.getElementById(feedbackId);
+  if (feedback) feedback.textContent = response.ok ? saved : body.error || failed;
+}
+
+const saveWindowChoice = () => saveSetting(
+  { keepAgentBrowserOpen: (document.getElementById("keep-agent-browser-open") as HTMLInputElement).checked },
+  "agent-browser-lifetime-feedback", "Window choice saved.", "Could not save window choice.");
+
+const saveProfileChoice = () => saveSetting(
+  { chromeProfile: (document.getElementById("chrome-profile") as HTMLSelectElement | null)?.value || "" },
+  "chrome-profile-feedback", "Profile choice saved. It applies to the next agent session.", "Could not save profile choice.");
 
 function rememberReceiptSearch(): void {
   const active = document.activeElement;
@@ -775,14 +739,11 @@ function bindRunEvidence(host: HTMLElement, run: RunSummary): void {
   };
 }
 
-function bindSidebarToggle(): void {
-  const toggle = document.getElementById("sidebar-toggle");
-  if (toggle) toggle.onclick = () => {
-    const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
-    sidebar.returnValue = "";
-    sidebar.append(railEl());
-    sidebar.showModal();
-  };
+function openSidebar(): void {
+  const sidebar = document.getElementById("sidebar-dialog") as HTMLDialogElement;
+  sidebar.returnValue = "";
+  sidebar.append(railEl());
+  sidebar.showModal();
 }
 
 function selectDefaultRun(): void {
@@ -859,97 +820,88 @@ async function loadSaved(redraw = false): Promise<void> {
   render();
 }
 
-function bindLogins(): void {
-  if (screen !== "logins" && screen !== "settings") return;
-  const show = document.getElementById("show-profiles");
-  if (show) show.onclick = async () => {
-    readLoginForm();
-    login.error = "";
-    login.report = null;
-    login.settled = false;
-    const res = await fetch("/api/login-import/preview", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(loginPayload()),
-    });
-    const body = await res.json() as PublicPreview & { error?: string };
-    if (!res.ok) {
-      login.error = body.error || "Import failed";
-      login.preview = null;
-      login.selected = "";
-      render();
-      return;
-    }
-    login.preview = body;
-    const profiles = body.profiles || [];
-    login.selected = profiles.some((profile) => profile.directory === body.preferred) ? (body.preferred || "") : preferredDirectory(profiles);
-    await loadSaved(true);
-  };
-  document.querySelectorAll<HTMLButtonElement>("#main [data-import-profile]").forEach((btn) => {
-    btn.onclick = () => {
-      readLoginForm();
-      login.selected = btn.dataset.importProfile || "";
-      login.settled = false;
-      render();
-    };
+async function previewLogin(): Promise<void> {
+  readLoginForm();
+  login.error = "";
+  login.report = null;
+  login.settled = false;
+  const res = await fetch("/api/login-import/preview", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(loginPayload()),
   });
-  const go = document.getElementById("import-selected");
-  if (go) go.onclick = async () => {
-    readLoginForm();
-    if (!login.selected) return;
-    login.error = "";
-    (go as HTMLButtonElement).disabled = true;
-    const res = await fetch("/api/login-import", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...loginPayload(), profile: login.selected }),
-    });
-    const body = await res.json() as PublicImportResult & { error?: string };
-    if (!res.ok) {
-      login.error = body.error || "Import failed";
-      render();
-      return;
-    }
-    login.report = body;
-    login.settled = true;
-    await loadSaved(true);
-  };
-  const decline = document.getElementById("import-decline");
-  if (decline) decline.onclick = () => {
-    readLoginForm();
-    login.settled = true;
+  const body = await res.json() as PublicPreview & { error?: string };
+  if (!res.ok) {
+    login.error = body.error || "Import failed";
+    login.preview = null;
+    login.selected = "";
     render();
-  };
-  document.querySelectorAll<HTMLButtonElement>("#main [data-recheck]").forEach((btn) => {
-    btn.onclick = async () => {
-      readLoginForm();
-      btn.disabled = true;
-      btn.textContent = "Checking…";
-      const res = await fetch("/api/login-sites/recheck", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ origin: expandControlKey(btn.dataset.recheck || "") }),
-      });
-      const body = await res.json() as { error?: string };
-      if (!res.ok) login.error = body.error || "Re-check failed";
-      await loadSaved(true);
-    };
+    return;
+  }
+  login.preview = body;
+  const profiles = body.profiles || [];
+  login.selected = profiles.some((profile) => profile.directory === body.preferred) ? (body.preferred || "") : preferredDirectory(profiles);
+  await loadSaved(true);
+}
+
+function chooseProfile(btn: HTMLButtonElement): void {
+  readLoginForm();
+  login.selected = btn.dataset.importProfile || "";
+  login.settled = false;
+  render();
+}
+
+async function importLogin(go: HTMLButtonElement): Promise<void> {
+  readLoginForm();
+  if (!login.selected) return;
+  login.error = "";
+  go.disabled = true;
+  const res = await fetch("/api/login-import", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...loginPayload(), profile: login.selected }),
   });
-  document.querySelectorAll<HTMLButtonElement>("#main [data-remove]").forEach((btn) => {
-    btn.onclick = async () => {
-      const origin = expandControlKey(btn.dataset.remove || "");
-      if (!window.confirm(`Remove the saved login for ${origin}?`)) return;
-      readLoginForm();
-      await fetch("/api/login-sites", {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ origin }),
-      });
-      await loadSaved();
-    };
+  const body = await res.json() as PublicImportResult & { error?: string };
+  if (!res.ok) {
+    login.error = body.error || "Import failed";
+    render();
+    return;
+  }
+  login.report = body;
+  login.settled = true;
+  await loadSaved(true);
+}
+
+function declineImport(): void {
+  readLoginForm();
+  login.settled = true;
+  render();
+}
+
+async function recheckLogin(btn: HTMLButtonElement): Promise<void> {
+  readLoginForm();
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  const res = await fetch("/api/login-sites/recheck", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ origin: expandControlKey(btn.dataset.recheck || "") }),
   });
-  const once = document.getElementById("sign-in-once");
-  if (once) once.onclick = () => void signInOnce(login.report?.signInUrl);
+  const body = await res.json() as { error?: string };
+  if (!res.ok) login.error = body.error || "Re-check failed";
+  await loadSaved(true);
+}
+
+async function removeLogin(btn: HTMLButtonElement): Promise<void> {
+  const origin = expandControlKey(btn.dataset.remove || "");
+  if (!window.confirm(`Remove the saved login for ${origin}?`)) return;
+  readLoginForm();
+  await fetch("/api/login-sites", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ origin }),
+  });
+  await loadSaved();
 }
 
 async function signInOnce(url?: string): Promise<void> {
@@ -1036,12 +988,6 @@ function paintPalette(): void {
     paletteActive = 0;
     paintPalette();
   };
-  host.querySelectorAll("[data-command]").forEach((btn) => {
-    (btn as HTMLButtonElement).onclick = () => {
-      const id = (btn as HTMLButtonElement).dataset.command || "";
-      runCommand(filteredCommands().find((item) => item.id === id));
-    };
-  });
   if (input && document.activeElement !== input) input.focus();
   if (had && input && pos != null) input.setSelectionRange(pos, pos);
 }
@@ -1105,6 +1051,48 @@ function mountStage(stage: HTMLElement): void {
   stage.querySelectorAll(".browser-mark").forEach((mark) => mark.remove());
   placeShotBox(stage, which === "before" ? stage.dataset.box || "" : "");
 }
+
+const presses: Record<string, (button: HTMLButtonElement) => void | Promise<void>> = {
+  "#retry-state": () => refresh().catch(() => document.getElementById("retry-state")?.focus()),
+  "#sidebar-toggle": openSidebar,
+  "#sidebar-close": () => sidebarDialog.close(),
+  '#rail [data-screen], #screen-list [data-screen], #settings [data-screen="logins"]': (button) => navigate(button.dataset.screen as Screen),
+  "[data-open-run]": openRunRow,
+  "#update-app": updateFromSidebar,
+  "#settings-update": updateFromSettings,
+  "#check-updates": checkForUpdates,
+  "#save-agent-browser-lifetime": saveWindowChoice,
+  "#save-chrome-profile": saveProfileChoice,
+  ".mac-permissions-setup": setUpMacPermissions,
+  "[data-settings-jump]": jumpToSettings,
+  "[data-agent-connect]": connectAgent,
+  "#copy-first-prompt": copyFirstPrompt,
+  "#show-welcome-tour": openTour,
+  "#welcome-tour [data-tour]": moveTour,
+  "#welcome-tour [data-tour-allow]": askForGrant,
+  "#welcome-tour [data-tour-copy]": copyTourPrompt,
+  "#import-yes": () => answerImport({ accept: true }),
+  "#import-no": () => answerImport({ accept: false }),
+  "#act #import-pick [data-import-profile]": (button) => answerImport({ accept: true, profile: button.dataset.importProfile }),
+  "#show-profiles": previewLogin,
+  "#main [data-import-profile]": chooseProfile,
+  "#import-selected": importLogin,
+  "#import-decline": declineImport,
+  "#main [data-recheck]": recheckLogin,
+  "#main [data-remove]": removeLogin,
+  "#sign-in-once": () => signInOnce(login.report?.signInUrl),
+  "#palette [data-command]": (button) => runCommand(filteredCommands().find((item) => item.id === button.dataset.command)),
+};
+
+document.addEventListener("click", (event) => {
+  for (const [selector, press] of Object.entries(presses)) {
+    const button = (event.target as Element).closest<HTMLButtonElement>(selector);
+    if (!button) continue;
+    if (button instanceof HTMLAnchorElement) event.preventDefault();
+    if (!button.disabled) void press(button);
+    return;
+  }
+});
 
 document.addEventListener("keydown", (event) => {
   const meta = event.metaKey || event.ctrlKey;

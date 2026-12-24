@@ -17,6 +17,7 @@
 
 ## Focus and clicks
 
+- `render` only draws. One listener on the document sends each click to its action through the `presses` table, so a redraw binds nothing. A selector names the part of the page it means, because `#app` also carries `data-tour`.
 - A new tour page moves focus to its title, so a screen reader reads it.
 - A busy Update or Check for updates button gets `aria-disabled`, not `disabled`, so it keeps keyboard focus. Its click handler ignores the click.
 - Closing a dialog gives focus back to the control that opened it, sometimes only in the close event's animation frame. `holdPaletteFocus` holds the command list's input through that frame.

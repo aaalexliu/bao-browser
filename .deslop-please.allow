@@ -5,7 +5,6 @@ module-cycle bao-browser-m0/desktop/src/app/config,bao-browser-m0/desktop/src/ap
 module-cycle bao-browser-m0/desktop/src/cdp-live/chrome-hold,bao-browser-m0/desktop/src/cdp-live/current-chrome
 module-cycle bao-browser-m0/desktop/src/engines/agent-browser-describe,bao-browser-m0/desktop/src/engines/agent-browser-open,bao-browser-m0/desktop/src/engines/agent-browser-proxy,bao-browser-m0/desktop/src/engines/agent-browser-record,bao-browser-m0/desktop/src/engines/agent-browser-transfer,bao-browser-m0/desktop/src/engines/find-by-snapshot,bao-browser-m0/desktop/src/engines/scroll-measure
 module-cycle bao-browser-m0/desktop/src/recording/step-har,bao-browser-m0/desktop/src/recording/step-page
-tangle bao-browser-m0/desktop/src/app/browser/client/bind,bao-browser-m0/desktop/src/app/browser/client/bindAgents,bao-browser-m0/desktop/src/app/browser/client/bindLogins,bao-browser-m0/desktop/src/app/browser/client/bindTour,bao-browser-m0/desktop/src/app/browser/client/endTour,bao-browser-m0/desktop/src/app/browser/client/loadAgents,bao-browser-m0/desktop/src/app/browser/client/loadSaved,bao-browser-m0/desktop/src/app/browser/client/navigate,bao-browser-m0/desktop/src/app/browser/client/paintPalette,bao-browser-m0/desktop/src/app/browser/client/render,bao-browser-m0/desktop/src/app/browser/client/runCommand,bao-browser-m0/desktop/src/app/browser/client/showTourPage,bao-browser-m0/desktop/src/app/browser/client/signInOnce
 shallow-module bao-browser-m0/desktop/src/recording
 wide-directory desktop/src/
 wide-directory desktop/src/app/browser/
