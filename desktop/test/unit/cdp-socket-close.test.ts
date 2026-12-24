@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createConnection, createServer, type AddressInfo, type Socket } from "node:net";
 import test from "node:test";
-import { CdpSocket, connectCdp } from "../../src/cdp-live/socket";
+import { CdpSocket, connectCdp } from "../../src/cdp/socket";
 import { scaledMs } from "../runtime";
 
 for (const mode of ["remote-end", "transport-error"] as const) {

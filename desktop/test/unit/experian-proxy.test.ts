@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { McpClient, type McpResult } from "../support/mcp-client";
 import { testChromium as chromium } from "../../src/test-browser.js";
 import { Library } from "../../src/v1/store";

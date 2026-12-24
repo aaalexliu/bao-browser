@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { shareConnection } from "../../src/cdp-live/shared-connection";
-import { ServerFrameDecoder, connectCdp, serverFrame } from "../../src/cdp-live/socket";
+import { ServerFrameDecoder, connectCdp, serverFrame } from "../../src/cdp/socket";
 import type { CurrentChrome } from "../../src/cdp-live/chrome-hold";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";

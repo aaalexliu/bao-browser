@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { closeRetainedChrome, launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
-import * as cdpSocket from "../../src/cdp-live/socket";
+import * as cdpSocket from "../../src/cdp/socket";
 import { Library } from "../../src/v1/store";
 import { laneChildEnv, scaledMs } from "../runtime";
 import { LIST_TARGETS } from "../support/fake-agent-browser";

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import type { CdpSocket } from "../../src/cdp-live/socket";
+import type { CdpSocket } from "../../src/cdp/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { EXTENSION_NOT_LINKED } from "../../src/extension/cdp-relay";

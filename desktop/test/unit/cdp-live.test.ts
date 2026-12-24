@@ -14,8 +14,8 @@ import {
   summarizeAx,
   type AxLike,
 } from "../../src/cdp-live/consent";
-import { assertActivePortFile, listenPid, parseDevToolsActivePort, parseListenPid } from "../../src/cdp-live/endpoint";
-import { ServerFrameDecoder, handshakeRequest, scrubCdp } from "../../src/cdp-live/socket";
+import { assertActivePortFile, listenPid, parseDevToolsActivePort, parseListenPid } from "../../src/cdp/endpoint";
+import { ServerFrameDecoder, handshakeRequest, scrubCdp } from "../../src/cdp/socket";
 
 const ready = {
   openedByBao: true,

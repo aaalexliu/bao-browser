@@ -77,13 +77,8 @@
 - A file crosses CDP as base64 in pieces of 8 MiB.
 - Bao reads a file's size and SHA-256 after the step. A file it cannot read stays in the record with the reason.
 
-## Keeping Bao's Chrome behind, `background-cdp.ts` and `copy-front.ts`
+## Keeping Bao's Chrome behind, `copy-front.ts`
 
-- The CLI brings a tab to the front on every switch and opens new tabs in front. On macOS either one lifts Chrome over the owner's apps and can take his keyboard.
-- The daemon starts on the first page in `Target.getTargets` whose renderer answers, and sends it `Page.enable` before it reads its bound tab. Chrome can list a restored tab first. One whose renderer hung between those two commands held the start for 30 s, so Bao lists the agent's tab first.
-- Chrome never answers a call on a tab that closes first. Bao answers it with an error when the tab detaches.
-- Chrome writes `id` first in a reply and `method` first in an event, so the start of a frame tells them apart.
-- Bao's own commands use ids from 1,000,000,000 up, far above any the CLI reaches, so Bao can drop their replies. Those replies are short: a frame of 512 bytes or more is never one.
 - `bao-front` sits beside `bao-mcp` in the app. A checkout can name one with `BAO_FRONT_TOOL`.
 - A copy's browser pid is never a helper process, nor a Chrome with another `--user-data-dir`.
 

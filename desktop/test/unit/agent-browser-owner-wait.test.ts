@@ -10,8 +10,8 @@ import * as bao from "../../src/profiles/bao-profile";
 import * as launches from "../../src/launch";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { launchOwnedChromeEndpoint, pinTestBrowser, pidsForDataDir } from "../../src/launch";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
-import { CdpSocket } from "../../src/cdp-live/socket";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
+import { CdpSocket } from "../../src/cdp/socket";
 import { OWNER_WAIT_LIMIT_MS, ownerWall, ownerCanResume, ownerWaitInstruction, ownerWaitTimeout } from "../../src/cdp-live/owner-wait";
 import { Library } from "../../src/v1/store";
 import { socketRoot } from "../../src/unix-socket";
@@ -128,7 +128,7 @@ async function ownerProxy(t: TestContext) {
   await writeFile(executable, `#!${process.execPath}
 ${LIST_TARGETS}
 const fs=require('node:fs');
-const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp-live/socket.js"))});
+const {connectCdp}=require(${JSON.stringify(path.resolve(__dirname, "../../src/cdp/socket.js"))});
 const args=process.argv.slice(2), command=args[args.indexOf('--idle-timeout')+2];
 const endpoint=new URL(args[args.indexOf('--cdp')+1]);
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args})+'\\n');

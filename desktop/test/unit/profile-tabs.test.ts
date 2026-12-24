@@ -8,8 +8,8 @@ import path from "node:path";
 import test from "node:test";
 import * as chromeAx from "../../src/cdp-live/ax";
 import { holdDir } from "../../src/cdp-live/chrome-hold";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
-import { connectCdp, ServerFrameDecoder } from "../../src/cdp-live/socket";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
+import { connectCdp, ServerFrameDecoder } from "../../src/cdp/socket";
 import { AgentBrowserRun } from "../../src/engines/agent-browser-record";
 import { ChromeProfileQuestion } from "../../src/profiles/browser-pick";
 import {

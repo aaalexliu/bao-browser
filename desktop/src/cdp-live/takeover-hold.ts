@@ -1,6 +1,6 @@
 import type { Socket } from "node:net";
 import type { FinishOutcome } from "../../../shared/takeover-overlay";
-import type { CdpSocket } from "./socket";
+import type { CdpSocket } from "../cdp/socket";
 import { HELD_SKIP, Takeover, type TakeoverOptions } from "./takeover";
 
 const LINE_MAX = 1024 * 1024;

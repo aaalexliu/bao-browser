@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { chromeHelper, closeInspectTab, openInspect } from "../../src/cdp-live/ax";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { setRemoteDebugging } from "../../src/cdp-live/remote-debugging";
 import { until } from "../support/wait";
 

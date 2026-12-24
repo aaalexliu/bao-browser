@@ -3,7 +3,7 @@ import path from "node:path";
 import type { TestContext } from "node:test";
 import type { CurrentChrome } from "../../src/cdp-live/chrome-hold";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
-import type { CdpSocket } from "../../src/cdp-live/socket";
+import type { CdpSocket } from "../../src/cdp/socket";
 import { until } from "./wait";
 
 export type ProfileNames = Record<string, { name: string; user_name?: string }>;

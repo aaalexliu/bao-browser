@@ -4,8 +4,8 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { readDevToolsActivePort } from "../../src/cdp-live/endpoint";
-import { connectCdp } from "../../src/cdp-live/socket";
+import { readDevToolsActivePort } from "../../src/cdp/endpoint";
+import { connectCdp } from "../../src/cdp/socket";
 import { baoAgentProfileDir, openBaoChromeForProxy } from "../../src/profiles/bao-profile";
 import * as bao from "../../src/profiles/bao-profile";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
