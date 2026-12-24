@@ -1,4 +1,4 @@
-import { baoUserHome, resolveLibraryIdentity, tildePath, type LibraryIdentity } from "../home";
+import { baoUserHome, resolveLibraryIdentity, tildePath, type LibraryIdentity } from "../home/home";
 import { getRun } from "./catalog";
 import { frameRpc, takeRpcChunk } from "./frame";
 import { Library, type RunPlan, type StoredRun } from "../v1/store";
@@ -16,7 +16,7 @@ import { handedBack, ownerOutcome } from "../engines/command-result";
 import { ChromeFolderDenied } from "../chrome/chrome-access";
 import { ChromeProfileQuestion } from "../profiles/browser-pick";
 import { createMcpVersionCheck, McpVersionError, MCP_UPDATE_POLL_MS, MCP_UPDATED_EXIT } from "./version";
-import { baoVersion } from "../app/host/bundle";
+import { baoVersion } from "../home/bundle";
 
 interface Rpc {
   jsonrpc: "2.0";

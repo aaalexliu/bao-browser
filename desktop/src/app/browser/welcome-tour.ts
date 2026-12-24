@@ -1,6 +1,6 @@
 import type { AgentRow } from "../config/agents";
 import { agentControl, agentIcon, agentName, agentStatus } from "./agents-view";
-import type { MacGrant } from "../host/mac-permissions";
+import type { MacGrant } from "../../mac/mac-permissions";
 import { baoMark, esc, type ShellState } from "./views";
 import { firstPrompt } from "../first-prompt";
 

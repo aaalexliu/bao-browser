@@ -1,6 +1,6 @@
 # The app on this Mac
 
-This page holds what the code cannot show about updates, permissions and stored step records.
+This page holds what the code cannot show about updates and stored step records.
 
 ## Updates, `update.ts`
 
@@ -13,15 +13,6 @@ This page holds what the code cannot show about updates, permissions and stored 
 - If the swap cannot move the new app in or the old one back, it exits nonzero and keeps the stage. The stage then holds the only copy of the old app.
 - A version that is not `x.y.z` never counts as newer.
 - The download step removes other Bao zips from the shared cache, as the installer does.
-
-## Permissions, `mac-permissions.ts`
-
-[What Bao asks permission for](../../../../docs/permissions.md) covers the grants.
-
-- The window runs in a copy of Bao that answers to macOS for itself, so macOS asks about Bao and not about the app that started it.
-- When a window is already open, the new process prints one line and exits. `PERMISSION_ALREADY_OPEN` must match `kAlreadyOpen` in `desktop/packaging/macos/bao-permissions.m` word for word.
-- With a grant named, as the welcome tour does, only that grant's System Settings pane and its drag guide open.
-- The tour also names where its Allow button is in Bao's window (`--from`). The guide's process finds that window on screen itself, and flies Bao's icon from the button into the drag guide. The Files & Folders guide has no icon to land on, so nothing flies there, and nothing flies with Reduce Motion on.
 
 ## Page archives, `mhtml-page.ts`
 

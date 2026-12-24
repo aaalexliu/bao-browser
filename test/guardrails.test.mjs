@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acceptHelper, helperCertHash, parseCodesign, PINNED_CERT_HASH, signingPlan } from "../desktop/packaging/helper-identity.js";
-import { baoUserHome, resolveLibraryHome, resolveLibraryIdentity, serverHomes, showOnce, tildePath } from "../desktop/src/library-home.cjs";
+import { baoUserHome, resolveLibraryHome, resolveLibraryIdentity, serverHomes, showOnce, tildePath } from "../desktop/src/home/library-home.cjs";
 import { scaledMs, testTimeScale } from "../desktop/test/time-scale.cjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));

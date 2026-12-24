@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { prepareSocketPath } from "../unix-socket";
+import { prepareSocketPath } from "../home/unix-socket";
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import path from "node:path";

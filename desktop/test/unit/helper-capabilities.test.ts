@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rail } from "../../src/app/browser/views";
 import { chromeHelper } from "../../src/cdp-live/ax";
-import { capabilityReport, remoteDebuggingBlock } from "../../src/helper-capabilities";
+import { capabilityReport, remoteDebuggingBlock } from "../../src/mac/helper-capabilities";
 import { MacOsHelper } from "../../src/proxy/os-macos";
 
 test("remote-debugging CLI ignores Screen Recording", () => {

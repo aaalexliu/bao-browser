@@ -1,7 +1,7 @@
-import { resolveHome, serverPort } from "../home";
+import { resolveHome, serverPort } from "../home/home";
 import { mcpRelay } from "../mcp/relay";
-import { baoVersion } from "./host/bundle";
-import { parseBaoLink } from "./host/deeplink";
+import { baoVersion } from "../home/bundle";
+import { parseBaoLink } from "../v1/deeplink";
 
 async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -168,11 +168,11 @@ async function remoteDebugging(args: string[]): Promise<unknown> {
   const { devToolsActivePortFile } = await import("../cdp/endpoint");
   const { acquireCdpLock, releaseCdpLock } = await import("../cdp-live/lock");
   const { explainRemoteDebuggingError, remoteDebuggingDeps, setRemoteDebugging } = await import("../cdp-live/remote-debugging");
-  const { remoteDebuggingBlock } = await import("../helper-capabilities");
+  const { remoteDebuggingBlock } = await import("../mac/helper-capabilities");
   const helper = chromeHelper();
   const block = remoteDebuggingBlock(await helper.permissions(false));
   if (block) {
-    const { presentMissingMacPermission } = await import("./host/mac-permissions");
+    const { presentMissingMacPermission } = await import("../mac/mac-permissions");
     if (block.startsWith("Device Control")) await presentMissingMacPermission();
     throw new Error(explainRemoteDebuggingError(new Error(block)).message);
   }

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startApp } from "../../src/app/server";
-import { resolveHome, resolveLibraryIdentity } from "../../src/home";
+import { resolveHome, resolveLibraryIdentity } from "../../src/home/home";
 import { Library } from "../../src/v1/store";
 import { testChromium } from "../../src/chrome/test-browser.js";
 import { BAO_MCP, baoDriver } from "../helpers/driver";
@@ -904,7 +904,7 @@ function runScript(args: string[], env: NodeJS.ProcessEnv, cwd: string): Promise
 }
 
 test("print-home reports one absolute library on stdout", async () => {
-  const script = path.join(process.cwd(), "desktop/src/print-home.cjs");
+  const script = path.join(process.cwd(), "desktop/src/home/print-home.cjs");
   for (const platform of ["linux", "darwin"] as const) {
     const dirs = layout();
     const legacy = path.join(dirs.user, ".local", "share", "bao");
@@ -929,7 +929,7 @@ test("print-home reports one absolute library on stdout", async () => {
 });
 
 test("print-home names a second library once per library", async () => {
-  const script = path.join(process.cwd(), "desktop/src/print-home.cjs");
+  const script = path.join(process.cwd(), "desktop/src/home/print-home.cjs");
   const dirs = layout();
   const legacy = path.join(dirs.user, ".local", "share", "bao");
   const fresh = platformDefault(dirs.user, "darwin");

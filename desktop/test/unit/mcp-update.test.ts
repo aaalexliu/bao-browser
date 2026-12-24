@@ -23,7 +23,7 @@ interface Result {
 
 function install(resources: string, edit?: (server: string) => string): void {
   cpSync(path.join(dist, "desktop", "src"), path.join(resources, "bao", "src"), { recursive: true });
-  cpSync(path.resolve(dist, "../src/library-home.cjs"), path.join(resources, "bao", "src", "library-home.cjs"));
+  cpSync(path.resolve(dist, "../src/home/library-home.cjs"), path.join(resources, "bao", "src", "library-home.cjs"));
   cpSync(path.join(dist, "shared"), path.join(resources, "shared"), { recursive: true });
   symlinkSync(nodeModules, path.join(resources, "bao", "node_modules"));
   if (!edit) return;
