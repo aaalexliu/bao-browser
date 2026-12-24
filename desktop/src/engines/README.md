@@ -22,10 +22,13 @@ The files here run one command after another. `page/` holds what Bao does to the
 ## Tabs and connections, `agent-browser-proxy.ts`
 
 - `agentTarget` is the tab the agent last had current. Chrome's selected tab can differ, because Bao answers `Target.activateTarget` itself.
-- `openedInCommand` holds the targets that were in Chrome's list when a command returned and not when it started. Only those can join the task.
 - A failed read of Chrome's target list does not prove that the task tab closed.
-- Focus emulation lasts only while the session that set it stays attached.
 - On a Bao profile or copy, Bao opens its own socket for each job and closes it after. On the owner's Chrome all jobs share one socket, so a job only detaches.
+
+## Bao's tabs in the owner's Chrome, `agent-browser-task-tabs.ts`
+
+- `openedInCommand` holds the targets that were in Chrome's list when a command returned and not when it started. Only those can join the task.
+- Focus emulation lasts only while the session that set it stays attached.
 
 ## The CLI's daemon, `agent-browser-daemon.ts`
 

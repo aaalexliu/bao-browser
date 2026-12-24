@@ -3,7 +3,6 @@
 shallow-module bao-browser-m0/desktop/src/recording
 wide-directory desktop/test/
 wide-directory desktop/test/unit/
-long-file desktop/src/engines/agent-browser-proxy.ts
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-owner-wait.test/shiftClock
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-running-chrome-move.test/baoClosed
 time-in-test bao-browser-m0/desktop/test/unit/agent-browser-running-chrome-move.test/harness
