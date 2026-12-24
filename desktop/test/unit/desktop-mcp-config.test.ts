@@ -222,16 +222,16 @@ for (const client of ["claude", "chatgpt"] as const) {
     }
   });
 
-  test(`${client} expires previews and refuses backup collisions without replacing the config`, () => {
+  test(`${client} expires previews and refuses backup collisions without replacing the config`, (t) => {
     const f = fixture();
-    const now = Date.now;
+    let now = Date.UTC(2026, 0, 5);
+    t.mock.method(Date, "now", () => now);
     try {
       const before = client === 'claude' ? '{}' : '# keep\n';
       const file = plant(f.home, client, before);
       const expired = f.installer.preview(client);
-      Date.now = () => now() + 11 * 60_000;
+      now += 11 * 60_000;
       assert.throws(() => f.installer.confirm(expired.token!), /expired/);
-      Date.now = now;
       assert.equal(readFileSync(file, 'utf8'), before);
       const collision = f.installer.preview(client);
       writeFileSync(collision.backup!, 'keep the existing backup');
@@ -239,7 +239,7 @@ for (const client of ["claude", "chatgpt"] as const) {
       assert.equal(readFileSync(file, 'utf8'), before);
       assert.equal(readFileSync(collision.backup!, 'utf8'), 'keep the existing backup');
       assert.equal(readdirSync(path.dirname(file)).some((name) => name.endsWith('.tmp')), false);
-    } finally { Date.now = now; f.close(); }
+    } finally { f.close(); }
   });
 
   test(`${client} refuses hard links, oversized files and linked parent directories`, () => {

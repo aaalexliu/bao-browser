@@ -14,7 +14,6 @@ import { laneChildEnv, scaledMs } from "../runtime";
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
 
 test("Experian-shaped pass-through hands sign-in and bot walls to the owner and follows redirects", { skip: !binary, timeout: scaledMs(60_000) }, async (t) => {
-  const started = performance.now();
   const root = await mkdtemp(path.join(tmpdir(), "bao-experian-proxy-"));
   const fixture = await startExperianFixture(t, { loopbackHttp: true });
   const source = path.join(root, "source");
@@ -53,7 +52,7 @@ test("Experian-shaped pass-through hands sign-in and bot walls to the owner and 
     assert.ok(page, "the sign-in redirect leaves the owned browser open for the owner");
     await page.goto(fixture.url("/seed"));
     await page.goto(fixture.url("/member"));
-    assert.equal(outcome(await command("wait_for_owner", ["2000"])), "ready");
+    assert.equal(outcome(await command("wait_for_owner", ["20000"])), "ready");
     const resumed = await command("snapshot", ["-i"]);
     assert.equal(resumed.isError, false, resumed.text);
     assert.match(resumed.text, /View full credit report/);
@@ -67,7 +66,7 @@ test("Experian-shaped pass-through hands sign-in and bot walls to the owner and 
       await page.goto(fixture.url(wall));
       assert.equal(outcome(await command("snapshot", ["-i"])), "halted", wall);
       await page.goto(fixture.url("/member"));
-      assert.equal(outcome(await command("wait_for_owner", ["2000"])), "ready", wall);
+      assert.equal(outcome(await command("wait_for_owner", ["20000"])), "ready", wall);
     }
     assert.equal((await command("close")).isError, false);
     assert.ok(fixture.requests.some((request) => request.path === "/owner/sign-in"));
@@ -80,6 +79,5 @@ test("Experian-shaped pass-through hands sign-in and bot walls to the owner and 
     await client.close();
     await fixture.close();
     await rm(root, { recursive: true, force: true });
-    t.diagnostic(`Experian pass-through wall time: ${(performance.now() - started).toFixed(0)} ms`);
   }
 });

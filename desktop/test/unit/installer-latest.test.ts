@@ -38,16 +38,12 @@ function versionOf(app: string): string {
 
 function run(cmd: string, args: string[], env: NodeJS.ProcessEnv) {
   return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
-    const child = spawn(cmd, args, { env });
+    const child = spawn(cmd, args, { env, timeout: scaledMs(60_000) });
     let stdout = "";
     let stderr = "";
-    const timer = setTimeout(() => child.kill("SIGTERM"), scaledMs(60_000));
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.on("close", (status) => {
-      clearTimeout(timer);
-      resolve({ status, stdout, stderr });
-    });
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
   });
 }
 

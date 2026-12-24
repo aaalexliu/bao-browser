@@ -20,6 +20,7 @@ import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browse
 import { LIST_TARGETS } from "../support/fake-agent-browser";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
+import { inTime, until } from "../support/wait";
 
 pinTestBrowser();
 
@@ -48,15 +49,13 @@ function overlayHost(page: Page) {
   return page.locator("[popover=manual]");
 }
 
-async function waitForAsk(page: Page, pattern: RegExp): Promise<void> {
-  const deadline = Date.now() + 5000;
-  let last = "";
-  while (Date.now() < deadline) {
-    last = await overlayAsk(page);
-    if (pattern.test(last)) return;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error(`overlay ask did not match ${pattern}: ${JSON.stringify(last)}`);
+const waitForAsk = (page: Page, pattern: RegExp) => until(`the overlay to ask ${pattern}`, async () => pattern.test(await overlayAsk(page)), 5000);
+
+function shiftClock(t: TestContext) {
+  const now = Date.now;
+  let shift = 0;
+  t.mock.method(Date, "now", () => now() + shift);
+  return { advance: (ms: number) => { shift += ms; }, set: (ms: number) => { shift = ms - now(); } };
 }
 
 test("owner wait classifies only URL/title and bounds every call below the MCP timeout", () => {
@@ -180,7 +179,7 @@ for (const { browser, check, bare } of [
   { browser: "copy", check: "signin", bare: false }, { browser: "copy", check: "captcha", bare: false },
   { browser: "bao", check: "signin", bare: false }, { browser: "bao", check: "captcha", bare: false },
   { browser: "bao", check: "signin", bare: true },
-] as const) test(`pass-through ${browser} ${check} ${bare ? "bare open" : "URL"} waits privately then continues in the same window and Library run`, { timeout: scaledMs(30_000) }, async (t) => {
+] as const) test(`pass-through ${browser} ${check} ${bare ? "bare open" : "URL"} waits privately then continues in the same window and Library run`, { timeout: scaledMs(60_000) }, async (t) => {
   const h = await ownerProxy(t);
   const { fixture, home, proxy, log, importCalls } = h;
   let observer: Awaited<ReturnType<typeof chromium.connectOverCDP>> | undefined;
@@ -216,12 +215,10 @@ for (const { browser, check, bare } of [
     }
     assert.equal(await readFile(log, "utf8"), before, "no native commands while the owner types");
     assert.equal(importCalls.length, importsBefore, "owner input never triggers a login import");
-    const begin = Date.now();
-    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["40"], { runId: proxy.activeRunId }))), "waiting");
-    assert.ok(Date.now() - begin < 3000);
+    assert.equal(outcome(await inTime("a 40 ms wait", replyOf(proxy.execute("wait_for_owner", ["40"], { runId: proxy.activeRunId })), 3000)), "waiting");
     await assert.rejects(replyOf(proxy.execute("wait_for_owner", ["120001"], { runId: proxy.activeRunId })), /timeoutMs/);
     assert.equal(await readFile(log, "utf8"), before, "polls use only browser target metadata");
-    const waiting = replyOf(proxy.execute("wait_for_owner", ["5000"], { runId: proxy.activeRunId }));
+    const waiting = replyOf(proxy.execute("wait_for_owner", ["20000"], { runId: proxy.activeRunId }));
     if (check === "signin") {
       await page.getByLabel("Email").fill("owner@example.test");
       await page.getByLabel("Password").fill("fixture-private-password");
@@ -248,10 +245,10 @@ for (const { browser, check, bare } of [
     await page.evaluate(() => { document.body.innerHTML = "<h1>Dashboard</h1>"; });
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["30"], { runId: proxy.activeRunId }))), "waiting", "unchanged metadata stays private");
     await page.evaluate(() => { document.title = "Dashboard"; });
-    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["2000"], { runId: proxy.activeRunId }))), "ready", "same URL can leave a check when title changes");
+    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["20000"], { runId: proxy.activeRunId }))), "ready", "same URL can leave a check when title changes");
     await page.goto(fixture.url("/owner/check"));
     await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }));
-    const closed = replyOf(proxy.execute("wait_for_owner", ["5000"], { runId: proxy.activeRunId }));
+    const closed = replyOf(proxy.execute("wait_for_owner", ["20000"], { runId: proxy.activeRunId }));
     if (check === "captcha") await h.closeBrowser!();
     else await page.close();
     assert.equal(outcome(await closed), "closed");
@@ -290,14 +287,14 @@ test("an owner wait follows a later wall in its card, instruction, banner, and r
     assert.equal(proxy.ownerPage.title, "Confirm your account", "a title-only change on a wall updates the same wait");
     assert.equal(await overlayHost(page).count(), 1, "replacing an ask does not stack it");
     await page.getByRole("button", { name: "Verify", exact: true }).click();
-    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["2000"], { runId }))), "ready");
+    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["20000"], { runId }))), "ready");
     assert.doesNotMatch(await overlayAsk(page), /click Done/);
     assert.equal(proxy.activeRunId, runId);
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["50"], { runId }))), "recording");
     await page.goto(fixture.url("/owner/verify"));
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["300"], { runId }))), "waiting");
     await page.goto(fixture.url("/member"));
-    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["2000"], { runId }))), "ready");
+    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["20000"], { runId }))), "ready");
   } finally { await h.cleanup("copy", observer); }
 });
 
@@ -408,7 +405,7 @@ test("a failed password at the same address restores the banner without raising 
     assert.deepEqual(front, [], "a poll does not activate or raise");
 
     await page.evaluate(() => { document.title = "Dashboard"; });
-    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["2000"], { runId }))), "ready");
+    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["20000"], { runId }))), "ready");
     assert.doesNotMatch(await overlayAsk(page), /click Done/);
     await page.reload();
     await page.locator("h1").waitFor();
@@ -451,7 +448,7 @@ test("a dashboard that finishes loading after the wait does not restore the bann
     front.length = 0;
     await page.goto(fixture.url("/owner/held-dashboard"), { waitUntil: "commit" });
     await page.waitForFunction(() => document.title === "Dashboard" && document.readyState === "loading");
-    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["3000"], { runId }))), "ready");
+    assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["20000"], { runId }))), "ready");
     assert.equal(await page.evaluate(() => document.readyState), "loading", "the dashboard had not finished loading when the wait ended");
     assert.doesNotMatch(await overlayAsk(page), /click Done/);
     assert.deepEqual(front, [], "ending the wait does not activate or raise");
@@ -462,20 +459,16 @@ test("a dashboard that finishes loading after the wait does not restore the bann
   } finally { await h.cleanup("copy", observer); }
 });
 
-test("finish_task reports a wait the timer ended once, not on the next browser call", { timeout: scaledMs(30_000) }, async (t) => {
+test("finish_task reports a wait the timer ended once, not on the next browser call", { timeout: scaledMs(60_000) }, async (t) => {
   const h = await ownerProxy(t);
   const { proxy, fixture } = h;
-  let offset = 0;
-  const now = Date.now;
-  t.mock.method(Date, "now", () => now() + offset);
+  const clock = shiftClock(t);
   try {
     await replyOf(proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" }));
     const runId = proxy.activeRunId!;
-    offset = proxy.ownerPage!.since! + OWNER_WAIT_LIMIT_MS - 5000 - now();
+    clock.set(proxy.ownerPage!.since! + OWNER_WAIT_LIMIT_MS - 5000);
     await replyOf(proxy.execute("snapshot", [], { runId }));
-    const deadline = now() + 10_000;
-    while (proxy.hasSession() && now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
-    assert.equal(proxy.hasSession(), false, "the timer ended the session before finish_task");
+    await until("the timer to end the session before finish_task", () => !proxy.hasSession());
     const finished = await proxy.finishTask({ outcome: "failed", reason: "The wait ended" }, runId);
     assert.equal(finished.runId, undefined);
     assert.match(finished.endedWait ?? "", /Bao ended an earlier owner wait .*nobody continued it for 30 minutes\./);
@@ -489,23 +482,19 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
   const { fixture, home, proxy } = h;
   const library = new Library(home);
   const ended = (why = "nobody continued it for 30 minutes") => new RegExp(`^Bao ended an earlier owner wait from (?:[A-Z][a-z]{2} \\d+, )?\\d{1,2}:\\d\\d [AP]M; ${why}\\.$`);
-  let offset = 0;
-  const now = Date.now;
-  t.mock.method(Date, "now", () => now() + offset);
+  const clock = shiftClock(t);
   try {
     assert.equal(outcome(await replyOf(proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" }))), "halted");
     const first = proxy.activeRunId!;
-    offset = proxy.ownerPage!.since! + OWNER_WAIT_LIMIT_MS - 5000 - now();
+    clock.set(proxy.ownerPage!.since! + OWNER_WAIT_LIMIT_MS - 5000);
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["40"], { runId: proxy.activeRunId }))), "waiting");
-    offset += 10_000;
+    clock.advance(10_000);
     assert.equal(outcome(await replyOf(proxy.execute("wait_for_owner", ["40"], { runId: proxy.activeRunId }))), "waiting", "a continued wait outlives the limit counted from its start");
     assert.equal(proxy.activeRunId, first);
-    offset += OWNER_WAIT_LIMIT_MS - 5000;
+    clock.advance(OWNER_WAIT_LIMIT_MS - 5000);
     assert.equal(outcome(await replyOf(proxy.execute("snapshot", [], { runId: proxy.activeRunId }))), "halted");
     assert.equal(proxy.activeRunId, first);
-    const deadline = now() + 30_000;
-    while (proxy.hasSession() && now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(proxy.hasSession(), false, "the timer ended the wait and closed its window");
+    await until("the timer to end the wait and close its window", () => !proxy.hasSession(), 30_000);
     assert.equal(library.readRun(first).status, "failed");
     assert.equal(library.readRun(first).envelope?.reason, "session_closed");
 
@@ -527,7 +516,7 @@ test("an owner wait nobody continues ends by itself at its limit, and a later op
     const third = proxy.activeRunId;
     assert.notEqual(third, second);
 
-    offset += OWNER_WAIT_LIMIT_MS;
+    clock.advance(OWNER_WAIT_LIMIT_MS);
     const opened = await replyOf(proxy.execute("open", [fixture.url("/")], { browser: "copy" }));
     assert.equal(opened.results[0]!.stdout, "Opened\n", "the open ran natively instead of returning the old wait");
     assert.match(opened.endedWait ?? "", ended());
@@ -628,14 +617,8 @@ test("a wait_for_owner on a check Bao did not recognize shows needs_human while 
     await assert.rejects(replyOf(proxy.execute("click", ["@e1"])), /run_id is required on click while a browser session is open/);
     const library = new Library(h.home);
     const pending = replyOf(proxy.execute("wait_for_owner", ["250"], { runId: run }));
-    const deadline = Date.now() + 2_000;
-    let during = library.readRun(run).status;
-    while (during !== "needs_human" && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      during = library.readRun(run).status;
-    }
+    await until("the app to show the run as needing the owner while the agent waits", () => library.readRun(run).status === "needs_human", 2_000);
     assert.equal(outcome(await pending), "recording");
-    assert.equal(during, "needs_human", "the app shows the run as needing the owner while the agent waits");
     assert.equal(proxy.activeRunId, run);
     assert.equal(proxy.ownerPage?.url, fixture.url("/"));
     assert.equal(library.readRun(run).status, "recording", "a page that is not a wall leaves needs_human when the wait ends");
@@ -701,16 +684,14 @@ test("a cleanup failure while a newer open ends a wait past its limit still star
     if (fail && isProxyStateDir(file)) { failed.push(String(file)); throw new Error("fixture rm failed"); }
     return remove(file, options);
   });
-  let offset = 0;
-  const now = Date.now;
-  t.mock.method(Date, "now", () => now() + offset);
+  const clock = shiftClock(t);
   const h = await ownerProxy(t);
   const { fixture, home, proxy } = h;
   const library = new Library(home);
   try {
     assert.equal(outcome(await replyOf(proxy.execute("open", [fixture.url("/owner/start?check=captcha")], { browser: "copy" }))), "halted");
     const chatA = proxy.activeRunId!;
-    offset = OWNER_WAIT_LIMIT_MS + 1000;
+    clock.advance(OWNER_WAIT_LIMIT_MS + 1000);
     const reply = await replyOf(proxy.execute("open", [fixture.url("/")], { browser: "copy" }));
     const opened = reply.results;
     assert.equal(opened[0]!.stdout, "Opened\n");

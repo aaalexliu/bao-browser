@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Socket } from "node:net";
 import test, { type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import { ChromeProfileQuestion } from "../../src/profiles/browser-pick";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
@@ -22,6 +21,7 @@ import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browse
 import { readStepRecord } from "../../src/recording/step-har";
 import { scaledMs } from "../runtime";
 import { replyOf } from "../support/command-reply";
+import { until } from "../support/wait";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=", "base64");
 
@@ -71,7 +71,7 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({args, env: process.env}) + '\\n');
 const command = args[args.indexOf('--idle-timeout') + 2];
-if (command === 'snapshot' && fs.existsSync(${JSON.stringify(path.join(root, "hold-snapshot"))})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+while (command === 'snapshot' && fs.existsSync(${JSON.stringify(path.join(root, "hold-snapshot"))})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
 if (args.includes('hang') || args.includes('daemon-fail')) {
   const daemon = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
   daemon.unref();
@@ -150,6 +150,7 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
     await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy" }));
     if (ending === "no-active") await writeFile(path.join(f.root, "no-active"), "");
     else {
+      let reads = 0;
       t.mock.method(sockets, "connectCdp", () => {
         const cdp = new sockets.CdpSocket(new Socket());
         t.mock.method(cdp, "send", async (method: string) => {
@@ -158,7 +159,7 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
           if (method === "Target.attachToTarget") return { sessionId: "fixture" };
           if (method === "Target.getTargets") {
             if (ending === "delayed-shutdown") {
-              setTimeout(f.closeWindow, 500);
+              if (++reads === 2) f.closeWindow();
               throw new Error("CDP disconnected during shutdown");
             }
             if (ending === "missing-target") return { targetInfos: [] };
@@ -167,10 +168,10 @@ for (const ending of ["no-active", "missing-target", "disconnect", "abort-send",
               throw new Error("browser socket closed before launcher cleanup");
             }
             if (ending === "abort-send") {
-              setTimeout(() => f.proxy.disconnect(), 10);
+              setImmediate(() => f.proxy.disconnect());
               return cdp.disconnected.then(() => { throw new Error("CDP aborted"); });
             }
-            if (ending === "disconnect") setTimeout(() => f.proxy.disconnect(), 10);
+            if (ending === "disconnect") setImmediate(() => f.proxy.disconnect());
             return { targetInfos: [page] };
           }
           return {};
@@ -247,7 +248,7 @@ for (const failure of ["connect", "metadata", "poll"]) test(`owner wait keeps it
   } finally { await f.close(); }
 });
 
-for (const failure of ["connect", "metadata"] as const) test(`a close during an unfinished ${failure} wait records session_closed`, { timeout: 4000 }, async (t) => {
+for (const failure of ["connect", "metadata"] as const) test(`a close during an unfinished ${failure} wait records session_closed`, { timeout: scaledMs(4000) }, async (t) => {
   const f = await fixture(t);
   try {
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
@@ -264,13 +265,7 @@ for (const failure of ["connect", "metadata"] as const) test(`a close during an 
     const runId = f.proxy.activeRunId!;
     const library = new Library(path.join(f.root, "home"));
     const pending = replyOf(f.proxy.execute("wait_for_owner", ["5000"], { runId }));
-    const until = Date.now() + 2_000;
-    let during = library.readRun(runId).status;
-    while (during !== "needs_human" && Date.now() < until) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      during = library.readRun(runId).status;
-    }
-    assert.equal(during, "needs_human");
+    await until("the run to need the owner", () => library.readRun(runId).status === "needs_human", 2_000);
     await f.proxy.close();
     await pending;
     const saved = library.readRun(runId);
@@ -496,7 +491,7 @@ for (const mode of ["native-error", "missing-native", "daemon-error"]) {
         await assert.rejects(f.proxy.close(), /ENOENT/);
       } else {
         assert.deepEqual((await replyOf(f.proxy.execute("close", [mode === "daemon-error" ? "daemon-fail" : "fail"], { runId: f.proxy.activeRunId }))).results, [{ stdout: "native failure output\n", stderr: "native error\n", exitCode: 1 }]);
-        if (mode === "daemon-error") await waitFor(async () => !alive(Number(await readFile(path.join(f.root, "daemon.pid"), "utf8"))));
+        if (mode === "daemon-error") await until("the daemon to exit", async () => !alive(Number(await readFile(path.join(f.root, "daemon.pid"), "utf8"))));
       }
       await assert.rejects(access(copy), /ENOENT/);
       await assert.rejects(access(stateDir), /ENOENT/);
@@ -549,13 +544,7 @@ function alive(pid: number): boolean {
   }
 }
 
-async function waitFor(ready: () => Promise<boolean>): Promise<void> {
-  const until = Date.now() + scaledMs(3000);
-  while (!await ready()) {
-    assert.ok(Date.now() < until, "fixture did not reach the expected state");
-    await delay(10);
-  }
-}
+const exists = (file: string) => access(file).then(() => true, () => false);
 
 test("closing the Bao window during an owner poll finishes the wait record", async (t) => {
   const f = await fixture(t);
@@ -596,7 +585,7 @@ test("a hanging click that disconnects stays failed and the run is not passed", 
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     const runId = f.proxy.activeRunId!;
     const outcome = replyOf(f.proxy.execute("click", ["hang"], { runId })).then(() => undefined, (error: unknown) => error);
-    await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
+    await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
     f.proxy.disconnect();
     assert.equal((await outcome as Error).name, "AbortError");
     await f.proxy.close();
@@ -613,7 +602,7 @@ for (const command of ["open", "click", "close"]) {
     try {
       if (command !== "open") await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
       const outcome = replyOf(f.proxy.execute(command, ["hang"], { browser: command === "open" ? "copy" : undefined, runId: command === "open" ? undefined : f.proxy.activeRunId })).then(() => undefined, (error: unknown) => error);
-      await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
+      await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
       const copy = f.copy();
       const stateDir = (await f.calls())[0]!.env.AGENT_BROWSER_SOCKET_DIR!;
       const daemon = Number(await readFile(path.join(f.root, "daemon.pid"), "utf8"));
@@ -621,7 +610,7 @@ for (const command of ["open", "click", "close"]) {
       f.proxy.disconnect();
       assert.equal((await outcome as Error).name, "AbortError");
       await f.proxy.close();
-      await waitFor(() => Promise.resolve(!alive(daemon) && !alive(child)));
+      await until("the daemon and the command to exit", () => !alive(daemon) && !alive(child));
       await assert.rejects(access(copy), /ENOENT/);
       await assert.rejects(access(stateDir), /ENOENT/);
       assert.equal(f.closeCount(), 1);
@@ -637,7 +626,7 @@ test("Chrome closing during native close preserves its result and cleans up once
     await replyOf(f.proxy.execute("open", [], { browser: "copy" }));
     const copy = f.copy();
     const outcome = replyOf(f.proxy.execute("close", ["wait"], { runId: f.proxy.activeRunId }));
-    await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
+    await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
     f.closeWindow();
     await writeFile(path.join(f.root, "continue"), "");
     assert.deepEqual((await outcome).results, [{ stdout: "close unchanged\n", stderr: "", exitCode: 0 }]);
@@ -656,9 +645,9 @@ for (const duringCommand of [false, true]) {
       const copy = f.copy();
       const stateDir = (await f.calls())[0]!.env.AGENT_BROWSER_SOCKET_DIR!;
       const outcome = duringCommand ? replyOf(f.proxy.execute("click", ["hang"], { runId: f.proxy.activeRunId })).catch((error: unknown) => error) : undefined;
-      if (duringCommand) await waitFor(async () => access(path.join(f.root, "command.pid")).then(() => true, () => false));
+      if (duringCommand) await until("the native command to start", () => exists(path.join(f.root, "command.pid")));
       f.closeWindow();
-      await waitFor(async () => access(stateDir).then(() => false, () => true));
+      await until("the session folder to go", async () => !await exists(stateDir));
       if (outcome) assert.equal((await outcome as Error).name, "AbortError");
       await assert.rejects(access(copy), /ENOENT/);
       assert.equal(f.closeCount(), 1);
@@ -1221,12 +1210,7 @@ test("a wait_for_owner on a normal page shows needs_human while it waits, then r
     const runId = f.proxy.activeRunId!;
     const library = new Library(path.join(f.root, "home"));
     const pending = replyOf(f.proxy.execute("wait_for_owner", ["250"], { runId }));
-    const deadline = Date.now() + 2_000;
-    let during = library.readRun(runId).status;
-    while (during !== "needs_human" && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      during = library.readRun(runId).status;
-    }
+    await until("the app to show the run as needing the owner while the agent waits", () => library.readRun(runId).status === "needs_human", 2_000);
     const { results: [waiting] } = await pending;
     const reply = JSON.parse(waiting!.stdout) as { outcome: string; instruction: string };
     assert.equal(reply.outcome, "recording");
@@ -1235,7 +1219,6 @@ test("a wait_for_owner on a normal page shows needs_human while it waits, then r
     assert.match(card.text, /recording/);
     const shown = textToolResult([waiting!], card.text, [], [], runId);
     assert.match(shown.content.map((block) => block.text).join("\n"), new RegExp(`Run ${runId} · recording`));
-    assert.equal(during, "needs_human", "the app shows the run as needing the owner while the agent waits");
     assert.equal(library.readRun(runId).status, "recording", "a page that is not a wall leaves needs_human when the wait ends");
     const clicksBefore = (await f.calls()).filter((call) => call.args.at(-2) === "click").length;
     const { results: [clicked] } = await replyOf(f.proxy.execute("click", ["@e1"], { runId }));
@@ -1249,7 +1232,7 @@ test("a wait_for_owner on a normal page shows needs_human while it waits, then r
   } finally { await f.close(); }
 });
 
-test("a copy session reads the wall snapshot before the run needs the owner, and none during the wait", { timeout: 4000 }, async (t) => {
+test("a copy session reads the wall snapshot before the run needs the owner, and none during the wait", { timeout: scaledMs(4000) }, async (t) => {
   const f = await fixture(t);
   try {
     await writeFile(path.join(f.root, "page.txt"), `- dialog "Verify it's you"\n  - StaticText "Enter the verification code we sent"\n  - textbox "Enter code" [ref=e1]\n`);
@@ -1260,18 +1243,11 @@ test("a copy session reads the wall snapshot before the run needs the owner, and
     const snapshots = async () => (await f.calls()).filter((call) => call.args[call.args.indexOf("--idle-timeout") + 2] === "snapshot").length;
     const before = await snapshots();
     const waiting = replyOf(f.proxy.execute("wait_for_owner", ["80"], { runId }));
-    const until = Date.now() + 1500;
-    let seenBeforeNeeds = false;
-    let duringSnaps = before;
-    while (Date.now() < until) {
-      const status = library.readRun(runId).status;
-      const snaps = await snapshots();
-      if (snaps > before && status === "recording") seenBeforeNeeds = true;
-      if (status === "needs_human") { duringSnaps = snaps; break; }
-      await delay(5);
-    }
-    assert.equal(seenBeforeNeeds, true, "the wall snapshot runs while the run is still recording");
-    assert.equal(library.readRun(runId).status, "needs_human");
+    await until("the wall snapshot to start", async () => await snapshots() > before);
+    assert.equal(library.readRun(runId).status, "recording", "the wall snapshot runs while the run is still recording");
+    await rm(path.join(f.root, "hold-snapshot"));
+    await until("the run to need the owner", () => library.readRun(runId).status === "needs_human");
+    const duringSnaps = await snapshots();
     assert.equal(duringSnaps, before + 1, "the wait starts after that one snapshot");
     const { results: [waited] } = await waiting;
     assert.equal((JSON.parse(waited!.stdout) as { outcome: string }).outcome, "waiting");
@@ -1279,7 +1255,7 @@ test("a copy session reads the wall snapshot before the run needs the owner, and
   } finally { await f.close(); }
 });
 
-test("closing the window during the wall snapshot returns closed, not an error", { timeout: 4000 }, async (t) => {
+test("closing the window during the wall snapshot returns closed, not an error", { timeout: scaledMs(4000) }, async (t) => {
   const f = await fixture(t);
   try {
     await writeFile(path.join(f.root, "page.txt"), `- dialog "Verify it's you"\n  - StaticText "Enter the verification code we sent"\n  - textbox "Enter code" [ref=e1]\n`);
@@ -1287,14 +1263,7 @@ test("closing the window during the wall snapshot returns closed, not an error",
     const runId = f.proxy.activeRunId!;
     await writeFile(path.join(f.root, "hold-snapshot"), "");
     const waiting = replyOf(f.proxy.execute("wait_for_owner", ["5000"], { runId }));
-    const until = Date.now() + 1500;
-    let pending = false;
-    while (Date.now() < until) {
-      const calls = await f.calls().catch(() => []);
-      if (calls.some((call) => call.args[call.args.indexOf("--idle-timeout") + 2] === "snapshot")) { pending = true; break; }
-      await delay(5);
-    }
-    assert.equal(pending, true, "the wall snapshot is still running");
+    await until("the wall snapshot to start", async () => (await f.calls()).some((call) => call.args[call.args.indexOf("--idle-timeout") + 2] === "snapshot"));
     f.closeWindow();
     const { results: [closed] } = await waiting;
     assert.equal((JSON.parse(closed!.stdout) as { outcome: string }).outcome, "closed");

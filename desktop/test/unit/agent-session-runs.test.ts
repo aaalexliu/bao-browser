@@ -263,7 +263,7 @@ test("Runs names agent sessions, shows the failure reason, and leaves ended sess
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   page.setDefaultTimeout(8_000);
-  const now = Date.now();
+  const now = Date.UTC(2026, 0, 5, 15);
   try {
     app.library.saveRun({
       id: "bill", workflowId: "bill", kind: "replay", status: "failed", at: now - 500,

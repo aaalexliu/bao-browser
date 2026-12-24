@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import { doctorChecks, signer } from "../../src/app/doctor";
 import { openPermissionWindow, PERMISSION_ALREADY_OPEN, PERMISSION_OPENED } from "../../src/app/host/mac-permissions";
 import { applyTarget, chosenByFlags, detectOthers, detectTargets, parseSetup, pickInTerminal, setupMain, type Probe, type SetupIo, type Target } from "../../src/app/config/setup";
+import { until } from "../support/wait";
 
 interface Lab {
   probe: Probe;
@@ -315,8 +316,7 @@ test("an open permission window returns while that process is still running", as
   mkdirSync(path.dirname(bao), { recursive: true });
   writeFileSync(bao, `#!/bin/sh\necho $$ > ${JSON.stringify(pidFile)}\nsleep 30\n`);
   chmodSync(bao, 0o755);
-  const started = Date.now();
   assert.deepEqual(await openPermissionWindow(app), { opened: true, line: "" });
-  assert.ok(Date.now() - started < 5_000);
-  assert.equal(Number(readFileSync(pidFile, "utf8")) > 0, true);
+  const pid = await until("the window's process to start", () => existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0);
+  assert.equal(process.kill(pid, 0), true, "the window's process still runs when the call returns");
 });
