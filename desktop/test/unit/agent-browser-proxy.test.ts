@@ -814,13 +814,14 @@ test("missing privacy metadata refuses the fill and keeps the failed step", asyn
 
 test("a stalled recording CDP connection times out without failing the forwarded command", { timeout: scaledMs(60_000) }, async (t) => {
   const f = await fixture(t);
+  const stalledReplyMs = scaledMs(250);
   t.mock.method(sockets, "connectCdp", () => {
     const socket = new Socket();
     t.mock.method(socket, "write", () => true);
     const cdp = new sockets.CdpSocket(socket);
     const send = cdp.send.bind(cdp);
-    t.mock.method(cdp, "send", (method: string, params: Record<string, unknown> = {}, sessionId?: string, timeoutMs?: number) => method === "Target.getTargetInfo"
-      ? Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } }) : send(method, params, sessionId, timeoutMs));
+    t.mock.method(cdp, "send", (method: string, params: Record<string, unknown> = {}, sessionId?: string) => method === "Target.getTargetInfo"
+      ? Promise.resolve({ targetInfo: { url: "http://127.0.0.1/", title: "Fixture" } }) : send(method, params, sessionId, stalledReplyMs));
     followSend(t, cdp);
     return Promise.resolve(cdp);
   });
