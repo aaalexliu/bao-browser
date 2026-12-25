@@ -98,3 +98,35 @@ test("a recording run's row shows a new step after one poll, and its open receip
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("a click on a run still opens it when another run's new step arrives while the button is down", { timeout: scaledMs(60_000) }, async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-pressed-row-"));
+  const oldHome = process.env.HOME;
+  process.env.HOME = home;
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
+  const at = Date.UTC(2026, 10, 6, 12);
+  const session = { kind: "capture", pageEngine: "agent-browser", workflowId: "agent-browser" } as const;
+  const step = (seconds: number) => ({ id: `s${seconds}`, label: "snapshot step", status: "passed", startedAt: at, endedAt: at + seconds * 1000 });
+  app.library.saveRun({ ...session, id: "live", task: "Being recorded", status: "recording", at, steps: [step(2)] });
+  app.library.saveRun({ ...session, id: "older", task: "Older run", status: "passed", at: at - 60_000, steps: [step(1)] });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${app.port}`);
+    const live = page.locator('#runs [data-open-run="live"]');
+    const older = page.locator('#runs [data-open-run="older"]');
+    await live.filter({ hasText: "Recording · 2 s" }).waitFor();
+    await older.hover();
+    await page.mouse.down();
+    app.library.saveRun({ ...session, id: "live", task: "Being recorded", status: "recording", at, steps: [step(2), step(9)] });
+    for (let polls = 0; polls < 2; polls += 1) await page.waitForResponse("**/api/state");
+    await page.mouse.up();
+    await live.filter({ hasText: "Recording · 9 s" }).waitFor();
+    assert.equal(await older.getAttribute("aria-current"), "true");
+  } finally {
+    await browser.close(); await app.close();
+    if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
+    await rm(home, { recursive: true, force: true });
+  }
+});

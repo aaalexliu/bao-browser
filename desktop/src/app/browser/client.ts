@@ -48,6 +48,7 @@ let renderedDetail = "";
 let nativeView: NativeView | undefined;
 let railHtmlKey = "";
 let listHtmlKey = "";
+let drawnAnswer = "";
 let paletteOpen = false;
 let paletteQuery = "";
 let paletteActive = 0;
@@ -133,7 +134,8 @@ async function loadState(): Promise<void> {
   }
   const recovering = initialConnectionError;
   const firstLoad = !stateLoaded;
-  state = (await response.json()) as typeof state;
+  const answer = await response.text();
+  state = JSON.parse(answer) as typeof state;
   stateLoaded = true;
   initialConnectionError = false;
   const opened = state.opened;
@@ -151,8 +153,15 @@ async function loadState(): Promise<void> {
     tourPage = shownTourPages(tourGrants(state))[0]!.id;
   }
   paintDockBadge();
-  if (drawnKey() === renderKey) return;
+  if (drawnKey() === renderKey) {
+    const listPressed = document.querySelector("#screen-list:active") !== null;
+    if (answer === drawnAnswer || listPressed) return;
+    drawNavigation();
+    drawnAnswer = answer;
+    return;
+  }
   render(!firstLoad);
+  drawnAnswer = answer;
   if (recovering) focusMain({ preventScroll: true });
 }
 
@@ -178,33 +187,14 @@ function drawnKey(): string {
   });
 }
 
-function render(focusDetail = true): void {
-  renderKey = drawnKey();
-  applyTheme();
-  if (screen === "logins") readLoginForm();
+function drawNavigation(): void {
   const railHtml = rail(state, screen);
   const focused = document.activeElement as HTMLElement | null;
-  const settingsFocus = screen === "settings" && focused?.closest("#settings") ? focused.id : "";
-  const settingsFocusVisible = Boolean(settingsFocus && focused?.matches(":focus-visible"));
-  const settingsDetails = screen === "settings" ? [...document.querySelectorAll<HTMLDetailsElement>("#settings details[id][open]")].map((details) => details.id) : [];
-  const settingsDrafts = screen === "settings" ? [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#settings [data-settings-draft]")].filter((input) => {
-    return input.dataset.settingsEdited === "true" || (input instanceof HTMLSelectElement
-      ? input.value !== (([...input.options].find((option) => option.defaultSelected) ?? input.options[0])?.value ?? "")
-      : input.type === "checkbox" || input.type === "radio" ? input.checked !== input.defaultChecked : input.value !== input.defaultValue);
-  }).map((input) => [input.id, input instanceof HTMLInputElement && (input.type === "checkbox" || input.type === "radio") ? input.checked : input.value, input.dataset.settingsEdited === "true"] as const) : [];
   const focusedNav = focused?.closest("#rail, #screen-list");
   const focusedRun = focused?.dataset.openRun;
   const focusedRunGroup = focused?.closest("section")?.getAttribute("aria-label");
   const focusSelector = !focusedNav ? "" : focused?.id ? `#${focused.id}` : focused?.dataset.screen ? `#${focusedNav.id} button[data-screen="${focused.dataset.screen}"]` : "";
   const runsScroll = document.getElementById("runs")?.scrollTop || 0;
-  const settingsScroll = screen === "settings" && document.getElementById("settings") ? document.getElementById("content")!.scrollTop : 0;
-  const runsPlace = shellScreens[shellScreen(screen)].place === "runs";
-  const touring = screen === "runs" && Boolean(tourPage) && !initialConnectionError;
-  const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.id ? `#${focused.id}` : focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : focused.dataset.tourCopy ? `[data-tour-copy="${focused.dataset.tourCopy}"]` : "" : "";
-  document.getElementById("app")!.dataset.tour = String(touring);
-  document.getElementById("app")!.dataset.runsDetail = screen === "run" || screen === "live" ? "true" : "false";
-  document.getElementById("content")!.classList.toggle("runs-content", runsPlace);
-  document.getElementById("content")!.classList.toggle("settings-content", screen === "settings");
   if (railHtmlKey !== railHtml) {
     railEl().innerHTML = railHtml;
     railHtmlKey = railHtml;
@@ -216,13 +206,37 @@ function render(focusDetail = true): void {
     listHtmlKey = listHtml;
     const runs = document.getElementById("runs");
     if (runs) runs.scrollTop = runsScroll;
-    if (focusedRun) {
+    if (focusedRun && !focused?.isConnected) {
       const copies = [...list.querySelectorAll<HTMLElement>("[data-open-run]")].filter((row) => row.dataset.openRun === focusedRun);
       const target = copies.find((row) => row.closest("section")?.getAttribute("aria-label") === focusedRunGroup) || copies[0];
       target?.focus();
     }
   }
   if (focusSelector && !focused?.isConnected) document.querySelector<HTMLElement>(focusSelector)?.focus();
+}
+
+function render(focusDetail = true): void {
+  renderKey = drawnKey();
+  applyTheme();
+  if (screen === "logins") readLoginForm();
+  const focused = document.activeElement as HTMLElement | null;
+  const settingsFocus = screen === "settings" && focused?.closest("#settings") ? focused.id : "";
+  const settingsFocusVisible = Boolean(settingsFocus && focused?.matches(":focus-visible"));
+  const settingsDetails = screen === "settings" ? [...document.querySelectorAll<HTMLDetailsElement>("#settings details[id][open]")].map((details) => details.id) : [];
+  const settingsDrafts = screen === "settings" ? [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#settings [data-settings-draft]")].filter((input) => {
+    return input.dataset.settingsEdited === "true" || (input instanceof HTMLSelectElement
+      ? input.value !== (([...input.options].find((option) => option.defaultSelected) ?? input.options[0])?.value ?? "")
+      : input.type === "checkbox" || input.type === "radio" ? input.checked !== input.defaultChecked : input.value !== input.defaultValue);
+  }).map((input) => [input.id, input instanceof HTMLInputElement && (input.type === "checkbox" || input.type === "radio") ? input.checked : input.value, input.dataset.settingsEdited === "true"] as const) : [];
+  const settingsScroll = screen === "settings" && document.getElementById("settings") ? document.getElementById("content")!.scrollTop : 0;
+  const runsPlace = shellScreens[shellScreen(screen)].place === "runs";
+  const touring = screen === "runs" && Boolean(tourPage) && !initialConnectionError;
+  const tourFocus = touring && focused?.closest("#welcome-tour") ? focused.id ? `#${focused.id}` : focused.dataset.tour ? `[data-tour="${focused.dataset.tour}"]` : focused.dataset.tourAllow ? `[data-tour-allow="${focused.dataset.tourAllow}"]` : focused.dataset.tourCopy ? `[data-tour-copy="${focused.dataset.tourCopy}"]` : "" : "";
+  document.getElementById("app")!.dataset.tour = String(touring);
+  document.getElementById("app")!.dataset.runsDetail = screen === "run" || screen === "live" ? "true" : "false";
+  document.getElementById("content")!.classList.toggle("runs-content", runsPlace);
+  document.getElementById("content")!.classList.toggle("settings-content", screen === "settings");
+  drawNavigation();
   document.getElementById("screen-title")!.textContent = shellScreens[shellScreen(screen)].label;
   const importAsk = screen === "logins" ? loginAct(login) : "";
   actEl().innerHTML = (importAsk || actBar(state)) + importCard(state.pendingImport);
