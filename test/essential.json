@@ -1,9 +1,8 @@
 {
   "experian": {
-    "reason": "Safety: sign-in and bot-wall handoffs, Experian redirects, an explicit Chrome profile and route for every session, open, close, and finish_task with a process list over 1 MiB, the owner's Chrome keeping its active tab while the agent works in a background task tab, a Chrome copy that restores many tabs opening the agent's page in a new background tab beside them, one browser connection per Chrome user-data-dir, shared by every session through the hold, the gated extension route closing only its own tabs, Bao's overlay staying out of the agent's snapshot after the owner hands the tab back, a scroll result giving the distance the page or a list actually moved, a role find reaching a radio the snapshot lists when its input is hidden inside a label, and find or upload waiting for an element that appears after the page loads.",
+    "reason": "Safety: sign-in and bot-wall handoffs, Experian redirects, an explicit Chrome profile and route for every session, open, close, and finish_task with a process list over 1 MiB, the owner's Chrome keeping its active tab while the agent works in a background task tab, a Chrome copy that restores many tabs opening the agent's page in a new background tab beside them, one browser connection per Chrome user-data-dir, shared by every session through the hold, Bao's overlay staying out of the agent's snapshot after the owner hands the tab back, a scroll result giving the distance the page or a list actually moved, and find or upload waiting for an element that appears after the page loads.",
     "tests": [
       "desktop/test/unit/agent-browser-element-wait.test.ts",
-      "desktop/test/unit/agent-browser-native-commands.test.ts",
       "desktop/test/unit/agent-browser-scroll.test.ts",
       "desktop/test/unit/agent-browser-startup.test.ts",
       "desktop/test/unit/browser-pick.test.ts",
@@ -12,9 +11,15 @@
       "desktop/test/unit/current-chrome-background.test.ts",
       "desktop/test/unit/experian-proxy.test.ts",
       "desktop/test/unit/process-list.test.ts",
-      "desktop/test/unit/running-chrome-background.test.ts",
-      "desktop/test/unit/running-chrome.test.ts",
       "desktop/test/unit/takeover-snapshot.test.ts"
+    ]
+  },
+  "extension-route": {
+    "reason": "Safety: the gated extension route closing only its own tabs, and a role find reaching a radio the snapshot lists when its input is hidden inside a label. Split from experian so the two halves run side by side and take about the same time: the native-commands file keeps one of the job's two workers busy for the whole job, and the two extension-route files fill the other.",
+    "tests": [
+      "desktop/test/unit/agent-browser-native-commands.test.ts",
+      "desktop/test/unit/running-chrome-background.test.ts",
+      "desktop/test/unit/running-chrome.test.ts"
     ]
   },
   "isolation": {
