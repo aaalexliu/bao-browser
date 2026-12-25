@@ -31,3 +31,34 @@ export function sampleArchive(): string {
     "",
   ].join("\r\n");
 }
+
+export interface StoredFile {
+  type: string;
+  location?: string;
+  id?: string;
+  body: string;
+}
+
+export function archive(files: readonly StoredFile[]): Buffer {
+  const boundary = "----MultipartBoundary--made-up----";
+  return Buffer.from([
+    "From: <Saved by Blink>",
+    "MIME-Version: 1.0",
+    "Content-Type: multipart/related;",
+    "\ttype=\"text/html\";",
+    `\tboundary="${boundary}"`,
+    "",
+    "",
+    ...files.map((file) => [
+      `--${boundary}`,
+      `Content-Type: ${file.type}`,
+      ...(file.id ? [`Content-ID: <${file.id}>`] : []),
+      "Content-Transfer-Encoding: binary",
+      ...(file.location ? [`Content-Location: ${file.location}`] : []),
+      "",
+      file.body,
+    ].join("\r\n")),
+    `--${boundary}--`,
+    "",
+  ].join("\r\n"));
+}
