@@ -704,13 +704,16 @@ test("a session cut off under a running command finishes that command's record b
     });
     const running = f.hold("DOMSnapshot.captureSnapshot");
     const command = f.proxy.execute("snapshot", ["-i"], { runId });
-    await running.arrived;
+    await inTime("the command to reach its page read", running.arrived, 10_000);
     let ended = false;
     const ending = f.proxy.end().then(() => { ended = true; });
-    await writing;
     const harStops = async () => (await f.calls()).filter((call) => call.args.includes("har") && call.args.includes("stop")).length;
-    await holds("the session's end waits for the cut command's record", async () => !ended && new Library(home).readRun(runId).status === "recording" && await harStops() === 0, 300);
-    release();
+    try {
+      await inTime("the cut command's record to reach its page write", writing, 10_000);
+      await holds("the session's end waits for the cut command's record", async () => !ended && new Library(home).readRun(runId).status === "recording" && await harStops() === 0, 300);
+    } finally {
+      release();
+    }
     await ending;
     assert.equal((await command).ok, false, "the command the session's end cut off fails");
     assert.notEqual(new Library(home).readRun(runId).status, "recording");
