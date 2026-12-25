@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { OwnerPage } from "../cdp-live/owner-wait";
 import { commandSentence, refIdentity } from "../v1/caption";
@@ -85,6 +85,7 @@ export class AgentBrowserRun {
     status: "recording", at: Date.now(), steps: [],
   };
   private readonly shots: string;
+  private storedPicture: { sha256: string; file: string } | undefined;
   private snapshot: string | undefined;
   private lastSnapshot = "";
   private readonly landmarks = new Map<string, Set<string>>();
@@ -345,8 +346,14 @@ export class AgentBrowserRun {
     const format = shotFormat(bytes);
     if (!format) throw new Error("not a page screenshot");
     const file = which === "requested" ? `${step.id}-requested.${format}` : shotFile(step.id, which, format);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const dest = path.join(this.shots, file);
     await mkdir(this.shots, { recursive: true });
-    await writeFile(path.join(this.shots, file), bytes);
+    await rm(dest, { force: true });
+    const shared = this.storedPicture?.sha256 === sha256
+      && await link(path.join(this.shots, this.storedPicture.file), dest).then(() => true, () => false);
+    if (!shared) await writeFile(dest, bytes, { flag: "wx" });
+    this.storedPicture = { sha256, file };
     return file;
   }
 

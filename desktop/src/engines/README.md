@@ -84,6 +84,8 @@ The files here run one command after another. `page/` holds what Bao does to the
 - When the task tab closed, the step keeps no picture error, which would hide the cause.
 - While the agent's own `open` is pending, a route move begins no step: that `open` records the page the move opens.
 - The MCP server counts a step's output tokens after the step is recorded, so `noteStepOutput` finds the run from the step.
+- A picture with the same bytes as the one the run stored just before it is a hard link to that file. Each step keeps its own file name, because the MCP card builds the name from the step id, and the bytes are on disk once.
+- A stored picture can be several steps' picture, so the recorder never writes into one: it removes a name before it stores that name again. When the link fails, it writes the file.
 
 ## Opening a page, `agent-browser-open.ts`
 

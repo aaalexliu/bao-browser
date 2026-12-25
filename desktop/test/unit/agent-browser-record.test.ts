@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import fsPromises, { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import sharp from "sharp";
+import { startApp } from "../../src/app/server";
 import { AgentBrowserRun, type RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
+import { callViewerTool, stepThumbnailsTool } from "../../src/mcp/viewer-tools";
+import { applyHermeticApp } from "../runtime";
 import { readStepRecord } from "../support/run-files";
 import { Library } from "../../src/v1/store";
 import { runViewer, type RunSummary } from "../../src/app/browser/views";
@@ -43,6 +47,98 @@ test("recorder keeps exact native values and requested image bytes without workf
     await recorder.finish();
     assert.deepEqual(library.readRun(initial.id), saved, "finalization is idempotent");
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+const read = [{ stdout: "page text\n", stderr: "", exitCode: 0 }];
+const target = { rect: { x: 4, y: 4, width: 8, height: 8 }, viewport: { width: 64, height: 48 } };
+
+function pagePicture(shade: number, format: "png" | "jpeg"): Promise<Buffer> {
+  return sharp({ create: { width: 64, height: 48, channels: 3, background: { r: shade, g: shade, b: shade } } })[format]().toBuffer();
+}
+
+async function recordedPictures(t: test.TestContext, pictures: readonly Buffer[]) {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-repeated-picture-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const recorder = new AgentBrowserRun(root);
+  const file = (name: string | undefined) => path.join(root, "shots", "runs", recorder.id, name!);
+  const record = async (picture: Buffer) => {
+    const step = recorder.begin("snapshot", []);
+    await recorder.complete(step, read, root, () => Promise.resolve(picture));
+    return file(step.afterShot);
+  };
+  const files: string[] = [];
+  for (const picture of pictures) files.push(await record(picture));
+  return { root, recorder, file, record, files };
+}
+
+for (const format of ["png", "jpeg"] as const) test(`a ${format} picture identical to the one stored before it shares that file, and each step still shows its own picture in the app and the MCP card`, async (t) => {
+  const previousHome = process.env.BAO_HOME;
+  const dirs = applyHermeticApp("repeated-picture");
+  const app = await startApp({ home: dirs.home, extensionHost: false });
+  t.after(async () => {
+    await app.close();
+    await rm(path.dirname(dirs.home), { recursive: true, force: true });
+    if (previousHome === undefined) delete process.env.BAO_HOME; else process.env.BAO_HOME = previousHome;
+  });
+  const unchanged = await pagePicture(200, format), changed = await pagePicture(40, format);
+  const recorder = new AgentBrowserRun(dirs.home);
+  const steps: RecordedAgentBrowserCommand[] = [];
+  for (const command of ["press", "press", "click", "press"]) {
+    const step = recorder.begin(command, [command === "click" ? "@e1" : "Tab"]);
+    if (command === "click") await recorder.actionPicture(step, unchanged, target);
+    await recorder.complete(step, read, dirs.home, () => Promise.resolve(command === "click" ? changed : unchanged));
+    steps.push(step);
+  }
+  const [first, second, click, last] = steps as [RecordedAgentBrowserCommand, RecordedAgentBrowserCommand, RecordedAgentBrowserCommand, RecordedAgentBrowserCommand];
+  const shown = [
+    { step: first, phase: "after", name: first.afterShot!, picture: unchanged },
+    { step: second, phase: "after", name: second.afterShot!, picture: unchanged },
+    { step: click, phase: "before", name: click.beforeShot!, picture: unchanged },
+    { step: click, phase: "after", name: click.afterShot!, picture: changed },
+    { step: last, phase: "after", name: last.afterShot!, picture: unchanged },
+  ];
+  assert.equal(new Set(shown.map((item) => item.name)).size, 5, "every step keeps its own file name");
+  const onDisk = await Promise.all(shown.map((item) => stat(path.join(dirs.home, "shots", "runs", recorder.id, item.name))));
+  assert.deepEqual(onDisk.slice(0, 3).map((file) => [file.ino, file.nlink]), Array.from({ length: 3 }, () => [onDisk[0]!.ino, 3]), "the page shown three times in a row is stored once");
+  assert.equal(onDisk[3]!.nlink, 1, "the changed page has its own file");
+  const library = new Library(dirs.home);
+  for (const { step, phase, name, picture } of shown) {
+    const served = await fetch(`http://127.0.0.1:${app.port}/api/runs/${recorder.id}/shots/${name}`);
+    assert.equal(served.status, 200);
+    assert.deepEqual(Buffer.from(await served.arrayBuffer()), picture, `the app serves ${name}`);
+    const opened = callViewerTool(library, "open_browser_picture", { run_id: recorder.id, step_id: step.id, phase })._meta.baoPictures!.pictures;
+    assert.deepEqual(opened.map((item) => Buffer.from(item.data, "base64")), [picture], `the MCP viewer opens ${name}`);
+  }
+  for (const step of [second, click]) {
+    const card = callViewerTool(library, "open_browser_card", { run_id: recorder.id, step_id: step.id })._meta.baoCardPictures!;
+    assert.deepEqual(Buffer.from(card.main!.data, "base64"), unchanged, `the ${step.native.command} card shows the picture it shares`);
+  }
+  const thumbnails = (await stepThumbnailsTool(library, { run_id: recorder.id, step_ids: steps.map((step) => step.id) }))._meta.baoThumbnails.thumbnails;
+  assert.deepEqual(thumbnails.map((item) => item.stepId), steps.map((step) => step.id));
+});
+
+test("a picture that cannot share the earlier file is written whole", async (t) => {
+  const picture = await pagePicture(200, "png");
+  t.mock.method(fsPromises, "link", () => Promise.reject(Object.assign(new Error("this disk makes no hard links"), { code: "ENOTSUP" })));
+  const unsupported = await recordedPictures(t, [picture, picture]);
+  t.mock.restoreAll();
+  assert.deepEqual(await Promise.all(unsupported.files.map((file) => readFile(file))), [picture, picture]);
+  const deleted = await recordedPictures(t, [picture]);
+  await rm(deleted.files[0]!);
+  assert.deepEqual(await readFile(await deleted.record(picture)), picture, "the earlier picture was deleted, so this one is written");
+});
+
+test("a second requested screenshot in one step replaces its file and leaves the picture that shared it", async (t) => {
+  const page = await pagePicture(200, "png"), later = await pagePicture(40, "png");
+  const { root, recorder, file, files } = await recordedPictures(t, [page]);
+  await writeFile(path.join(root, "first.png"), page);
+  await writeFile(path.join(root, "second.png"), later);
+  const step = recorder.begin("screenshot", ["first.png"]);
+  const saved = (name: string) => ({ stdout: `✓ Screenshot saved to ${name}\n`, stderr: "", exitCode: 0 });
+  await recorder.complete(step, [saved("first.png"), saved("second.png")], root, () => Promise.resolve(later));
+  assert.deepEqual(await readFile(files[0]!), page, "the earlier step still shows its page");
+  assert.deepEqual(await readFile(file(step.native.screenshots[1]!.file)), later);
+  assert.deepEqual(await readFile(file(step.afterShot)), later);
 });
 
 for (const status of ["passed", "failed", "paused"] as const) test(`outcome-less ${status} runs accept exactly one task outcome`, async () => {
