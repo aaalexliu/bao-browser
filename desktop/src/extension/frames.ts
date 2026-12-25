@@ -12,21 +12,35 @@ export function encodeFrame(value: unknown, max = MAX_TO_CHROME_BYTES): Buffer {
 }
 
 export class FrameDecoder {
-  private buf: Buffer = Buffer.alloc(0);
+  private readonly header = Buffer.alloc(4);
+  private headerFilled = 0;
+  private body: Buffer | null = null;
+  private bodyFilled = 0;
 
   constructor(private readonly max = MAX_TO_CHROME_BYTES) {}
 
   push(chunk: Buffer): unknown[] {
-    this.buf = Buffer.concat([this.buf, chunk]);
     const out: unknown[] = [];
-    while (this.buf.length >= 4) {
-      const len = this.buf.readUInt32LE(0);
-      if (len > this.max) throw new Error(`native message exceeds ${this.max} bytes`);
-      if (this.buf.length < 4 + len) break;
-      const body = this.buf.subarray(4, 4 + len);
-      this.buf = this.buf.subarray(4 + len);
-      out.push(JSON.parse(body.toString("utf8")));
+    let at = 0;
+    for (;;) {
+      if (!this.body) {
+        const taken = chunk.copy(this.header, this.headerFilled, at);
+        at += taken;
+        this.headerFilled += taken;
+        if (this.headerFilled < 4) return out;
+        const len = this.header.readUInt32LE(0);
+        if (len > this.max) throw new Error(`native message exceeds ${this.max} bytes`);
+        this.body = Buffer.allocUnsafe(len);
+        this.bodyFilled = 0;
+        this.headerFilled = 0;
+      }
+      const taken = chunk.copy(this.body, this.bodyFilled, at);
+      at += taken;
+      this.bodyFilled += taken;
+      if (this.bodyFilled < this.body.length) return out;
+      const text = this.body.toString("utf8");
+      this.body = null;
+      out.push(JSON.parse(text));
     }
-    return out;
   }
 }

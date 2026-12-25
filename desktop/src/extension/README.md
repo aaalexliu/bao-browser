@@ -6,6 +6,7 @@
 
 - Chrome starts `native-host.ts` and reads its stdout as the protocol, so logs go to stderr. The first frame it sends Bao's socket is the token, which the extension never sees.
 - A native message is a little-endian `uint32` length and then UTF-8 JSON. Chrome refuses more than 1 MB from the host, and sends the host up to 64 MiB. A page picture from the extension can pass 1 MB.
+- `FrameDecoder` copies each byte once, however many chunks a frame arrives in, and refuses a length over the limit before it holds memory for the frame. Both callers drop the link when it throws, so it does not keep the rest of that chunk.
 - Chrome looks for the host manifest under the user config folder, not under `--user-data-dir`. A proof that sets `HOME` passes that home to `installNativeHost`, and may pass the profile folder as an extra.
 - In Bao.app the host script is `Contents/Resources/bao/src/extension/native-host.js`.
 - Some platforms ignore `chmod` on a socket, so `link.ts` goes on when it fails.
