@@ -76,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [experian, isolation, browser, browser-mcp, receipt, core]
+        group: [experian, extension-route, isolation, browser, browser-mcp, receipt, core]
     env:
       PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright
     steps:
@@ -119,7 +119,7 @@ jobs:
         if: steps.compiled.outputs.cache-hit != 'true'
         run: npm run build:desktop -- --noCheck
       - name: Stage pinned agent-browser for pass-through fixtures
-        if: matrix.group == 'experian'
+        if: matrix.group == 'experian' || matrix.group == 'extension-route'
         run: |
           node desktop/packaging/stage-agent-browser.mjs "$RUNNER_TEMP/bao-agent-browser"
           echo "AGENT_BROWSER_PROXY_BINARY=$RUNNER_TEMP/bao-agent-browser/agent-browser" >> "$GITHUB_ENV"
@@ -132,7 +132,7 @@ jobs:
           HOME="$(mktemp -d)"
           export HOME
           trap 'rm -rf "$HOME"' EXIT
-          if [ "$GROUP" = browser ] || [ "$GROUP" = browser-mcp ] || [ "$GROUP" = receipt ] || [ "$GROUP" = experian ]; then
+          if [ "$GROUP" = browser ] || [ "$GROUP" = browser-mcp ] || [ "$GROUP" = receipt ] || [ "$GROUP" = experian ] || [ "$GROUP" = extension-route ]; then
             xvfb-run --auto-servernum node scripts/test-essential.mjs "$GROUP"
           else
             node scripts/test-essential.mjs "$GROUP"
