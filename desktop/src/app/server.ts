@@ -152,7 +152,7 @@ export async function startApp(opts: {
           home: opts.home,
           librarySplits,
           settings: library.settings(),
-          runs: library.listRuns().map(slimRun),
+          runs: library.runList(),
           helper: helperStatus(await readHelperReport(req.headers[GRANTS_SHOWN_HEADER] === "1" ? 5_000 : 60_000)),
           chromeAccess: profileSourceRoot ? { ...chromeFolderAccess(profileSourceRoot), app: askedApp(), certSigned: process.env.BAO_CERT_SIGNED === "1" } : undefined,
           helperApp: bundledHelperApp() || null,
@@ -469,15 +469,6 @@ function sendPicture(res: ServerResponse, file: string): void {
 
 function onThisMac(file: string): string {
   return file.startsWith("~/") ? path.join(homedir(), file.slice(2)) : file;
-}
-
-function slimRun(run: ReturnType<Library["readRun"]>) {
-  const { outputs: _outputs, ...kept } = run as typeof run & { outputs?: unknown };
-  const steps = Array.isArray(kept.steps) ? kept.steps.map((step) => {
-    const { beforeShot: _before, afterShot: _after, ...row } = step as { beforeShot?: string; afterShot?: string };
-    return row;
-  }) : [];
-  return { ...kept, steps };
 }
 
 function helperStatus(report: unknown): HelperStatus {

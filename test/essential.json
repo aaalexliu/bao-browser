@@ -84,7 +84,7 @@
     ]
   },
   "core": {
-    "reason": "Coverage: the app shell, its first-open welcome tour with its Connect page, its Update pill, Runs rows and the run viewer, page classes, and bounded test-runner safety cases.",
+    "reason": "Coverage: the app shell, its first-open welcome tour with its Connect page, its Update pill, Runs rows, what one poll of the Runs list reads and sends, the run viewer, page classes, and bounded test-runner safety cases.",
     "tests": [
       "desktop/test/unit/artifact-dir.test.ts",
       "desktop/test/unit/cleanup.test.ts",
@@ -93,6 +93,7 @@
       "desktop/test/unit/desktop-runner.test.ts",
       "desktop/test/unit/helper-pid-keys.test.ts",
       "desktop/test/unit/page-class.test.ts",
+      "desktop/test/unit/run-list.test.ts",
       "desktop/test/unit/runs-row-navigation.test.ts",
       "desktop/test/unit/shell-navigation.test.ts",
       "desktop/test/unit/state-poll.test.ts",

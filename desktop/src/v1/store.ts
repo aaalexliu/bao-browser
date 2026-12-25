@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { RUN_SCHEMA_ID } from "./schema";
@@ -85,7 +85,27 @@ export interface StoredRun {
   };
 }
 
+interface ListedStep {
+  status?: string;
+  reason?: string;
+  startedAt?: number;
+  endedAt?: number;
+  native?: { command: string; args?: string[] };
+}
+
+export type ListedRun = Pick<StoredRun, "id" | "kind" | "workflowId" | "task" | "status" | "at"> & {
+  envelope?: Pick<NonNullable<StoredRun["envelope"]>, "status" | "reason" | "ask" | "deadline">;
+  steps: ListedStep[];
+};
+
+interface ListedFile {
+  version: string;
+  run: ListedRun | undefined;
+}
+
 export class Library {
+  private listed = new Map<string, ListedFile>();
+
   constructor(readonly root: string) {
     mkdirSync(path.join(root, "runs"), { recursive: true });
     mkdirSync(path.join(root, "shots"), { recursive: true });
@@ -107,9 +127,19 @@ export class Library {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error("run not found");
       throw error;
     }
-    const run: unknown = JSON.parse(raw);
-    assertStoredRun(run, id);
-    return run;
+    return parseRun(raw, id);
+  }
+
+  runList(): ListedRun[] {
+    const dir = path.join(this.root, "runs");
+    const listed = new Map<string, ListedFile>();
+    for (const name of readdirSync(dir)) {
+      const id = /^([A-Za-z0-9_-]+)\.json$/.exec(name)?.[1];
+      const file = id && listedFile(path.join(dir, name), id, this.listed.get(id));
+      if (file) listed.set(id, file);
+    }
+    this.listed = listed;
+    return [...listed.values()].flatMap(({ run }) => run ? [run] : []);
   }
 
   listRuns(): StoredRun[] {
@@ -161,7 +191,66 @@ export class Library {
   }
 }
 
+function parseRun(raw: string, id: string): StoredRun {
+  const run: unknown = JSON.parse(raw);
+  assertStoredRun(run, id);
+  return run;
+}
+
+function listedFile(file: string, id: string, held: ListedFile | undefined): ListedFile | undefined {
+  try {
+    const { size, mtimeMs, ctimeMs, ino } = statSync(file);
+    const version = [size, mtimeMs, ctimeMs, ino].join(" ");
+    return held?.version === version ? held : { version, run: listedRun(readFileSync(file, "utf8"), id) };
+  } catch {
+    return undefined;
+  }
+}
+
+function listedRun(raw: string, id: string): ListedRun | undefined {
+  let run: StoredRun;
+  try {
+    run = parseRun(raw, id);
+  } catch {
+    return undefined;
+  }
+  return {
+    id: run.id,
+    ...(run.kind ? { kind: run.kind } : {}),
+    workflowId: run.workflowId,
+    ...(run.task === undefined ? {} : { task: run.task }),
+    status: run.status,
+    at: run.at,
+    ...(run.envelope ? { envelope: listedEnvelope(run.envelope) } : {}),
+    steps: run.steps.map(listedStep),
+  };
+}
+
+function listedEnvelope({ status, reason, ask, deadline }: NonNullable<StoredRun["envelope"]>): NonNullable<ListedRun["envelope"]> {
+  return {
+    status,
+    ...(reason === undefined ? {} : { reason }),
+    ...(ask === undefined ? {} : { ask }),
+    ...(deadline === undefined ? {} : { deadline }),
+  };
+}
+
+function listedStep(step: unknown): ListedStep {
+  if (!isObject(step)) return {};
+  const { status, reason, startedAt, endedAt, native } = step;
+  const command = isObject(native) ? native.command : undefined;
+  const args = isObject(native) ? native.args : undefined;
+  return {
+    ...(typeof status === "string" ? { status } : {}),
+    ...(typeof reason === "string" ? { reason } : {}),
+    ...(typeof startedAt === "number" ? { startedAt } : {}),
+    ...(typeof endedAt === "number" ? { endedAt } : {}),
+    ...(typeof command === "string" ? { native: { command, ...(command === "open" && isStrings(args) ? { args } : {}) } } : {}),
+  };
+}
+
 type Check = (value: unknown) => boolean;
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isString: Check = (value) => typeof value === "string";
 const isNumber: Check = (value) => typeof value === "number";
