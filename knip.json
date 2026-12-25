@@ -34,6 +34,7 @@
     "scripts/measure-test-coverage.mjs",
     "scripts/receipt-plan-proof/plant.cjs",
     "scripts/run-node-test.mjs",
+    "scripts/snapshot-page-bench.mjs",
     "scripts/stage-unpacked.mjs",
     "scripts/test-{desktop-clients,essential}.mjs",
     ".pi/skills/verify-playwright-close/{check,view}.mjs"
