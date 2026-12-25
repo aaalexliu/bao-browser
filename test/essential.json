@@ -38,7 +38,7 @@
     ]
   },
   "browser": {
-    "reason": "Safety: short snapshot find and diff results, the MCP viewer, the owner's Chrome keeping the agent in its task tab and out of Chrome's own panels, and bao mcp listing only the run and browser tools.",
+    "reason": "Safety: short snapshot find and diff results, the MCP viewer, the owner's Chrome keeping the agent in its task tab and out of Chrome's own panels, and bao mcp listing only the run and browser tools and starting without loading Playwright.",
     "tests": [
       "desktop/test/unit/current-chrome-tabs.test.ts",
       "desktop/test/unit/mcp-tools.test.ts",

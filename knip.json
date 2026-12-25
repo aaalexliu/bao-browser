@@ -31,6 +31,7 @@
     "scripts/claude-card-proof/{gateway,mcp-tap}.mjs",
     "scripts/codex-card-proof/responses.mjs",
     "scripts/live-card-proof/check-cut.mjs",
+    "scripts/mcp-start-bench.mjs",
     "scripts/measure-test-coverage.mjs",
     "scripts/receipt-plan-proof/plant.cjs",
     "scripts/run-node-test.mjs",
