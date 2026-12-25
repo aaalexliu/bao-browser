@@ -20,6 +20,9 @@ This page holds what the code cannot show about updates and stored step records.
 
 - Other parts name a part by its `Content-Location`, or by `cid:` and its `Content-ID`.
 - A URL is replaced only inside quotes or brackets. A bare match could cut a longer URL that starts with the same text.
+- Each HTML or CSS part is scanned once. A name is replaced where it fills the space between two quote marks that follow each other, so the time does not grow with the number of parts. [Measure a Snapshot page](../../../../docs/TESTING.md#measure-a-snapshot-page) times it.
+- The loop the scan replaced still builds an archive in which a name or a type holds a quote mark, a parenthesis or `;base64,`. It replaces one part's names at a time, so there a replacement can cut a later name or write one, and the page depends on the order of the parts. No single scan gives that page.
+- `desktop/test/support/mhtml-page-on-main.ts` is the function as it was before the scan. `mhtml-page.test.ts` holds both to the same page.
 - WebKit opens a preconnect whatever the page's policy says, so a `<link>` to the web is removed.
 - Other elements keep a web address the archive does not hold. The caller must stop the page from loading it.
 - Chrome saves an archive with no scripts.

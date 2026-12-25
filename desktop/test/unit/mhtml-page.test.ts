@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mhtmlPage } from "../../src/app/host/mhtml-page";
 import { ARCHIVE_PICTURE, archive, sampleArchive, type StoredFile } from "../support/mhtml";
+import { mhtmlPage as pageOnMain } from "../support/mhtml-page-on-main";
 
 function decoded(uri: string): string {
   return Buffer.from(uri.slice(uri.indexOf("base64,") + 7), "base64").toString("utf8");
@@ -276,5 +277,52 @@ const PAGES_ON_MAIN: { title: string; files: StoredFile[]; page: string }[] = [
 for (const { title, files, page } of PAGES_ON_MAIN) {
   test(title, () => {
     assert.equal(mhtmlPage(archive(files)), page);
+    assert.equal(pageOnMain(archive(files)), page, "the function kept from main gives this page too");
   });
 }
+
+function seeded(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return Math.floor(state / 4294967296 * below);
+  };
+}
+
+function madeUpArchive(below: (limit: number) => number): Buffer {
+  const pick = <T>(from: readonly T[]): T => from[below(from.length)]!;
+  const plain = ["a", "b", "ab", "/", ".", "?", "&", "&amp;", "cid:", "=", "x.png"];
+  const tokens = below(5) < 3 ? plain : [...plain, "(", ")", "'", '"', "&quot;", " "];
+  const marks = ['"', "'", "(", ")", "&quot;"];
+  const count = 2 + below(5);
+  const names = Array.from({ length: count }, () => Array.from({ length: 1 + below(4) }, () => pick(tokens)).join(""));
+  if (below(10) < 3) names[1 + below(count - 1)] = pick(names);
+  if (below(10) < 1) names[count - 1] = `data:image/png;base64,${Buffer.from("picture 1").toString("base64")}`;
+  const text = (): string => Array.from({ length: 3 + below(28) }, () => {
+    const kind = below(20);
+    if (kind < 7) return pick([...marks, "&amp;", "&", " ", "url", "=", "<", ">", ";"]);
+    if (kind < 9) return pick(names).replace(/&/g, "&amp;");
+    if (kind < 12) {
+      const mark = pick(marks);
+      return `${mark}${pick(names)}${mark}${pick(names)}${mark}${pick(names)}${mark}`;
+    }
+    return pick(names);
+  }).join("");
+  return archive(names.map((name, index) => {
+    const type = index === 0 ? "text/html" : pick(["text/html", "text/css", "image/png", "image/png"]);
+    return {
+      type,
+      ...(below(10) < 9 ? { location: name } : {}),
+      ...(below(4) < 1 ? { id: `id${below(4)}` } : {}),
+      body: type.startsWith("text/") ? text() : `picture ${index}`,
+    };
+  }));
+}
+
+test("20,000 made-up archives give the page the function kept from main gives", () => {
+  const below = seeded(2108);
+  for (let made = 0; made < 20_000; made++) {
+    const saved = madeUpArchive(below);
+    assert.equal(mhtmlPage(saved), pageOnMain(saved), saved.toString());
+  }
+});
