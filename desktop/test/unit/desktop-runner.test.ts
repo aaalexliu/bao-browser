@@ -245,27 +245,47 @@ test("a file that fails once is flaky and a file that fails twice fails the run"
   }
 });
 
+function runEssential(root: string, source: string, compiled: string, extra: NodeJS.ProcessEnv = {}): { status: number | null; output: string } {
+  const script = path.join(root, "scripts/test-essential.mjs");
+  mkdirSync(path.dirname(script), { recursive: true });
+  copyFileSync(path.resolve("scripts/test-essential.mjs"), script);
+  copyRunner(root, "run-v1.mjs");
+  mkdirSync(path.join(root, "test"), { recursive: true });
+  writeFileSync(path.join(root, "test/essential.json"), JSON.stringify({ group: { reason: "test", tests: ["desktop/test/unit/once.test.ts"] } }));
+  mkdirSync(path.join(root, "desktop/test/unit"), { recursive: true });
+  writeFileSync(path.join(root, "desktop/test/unit/once.test.ts"), source);
+  const dist = path.join(root, "desktop/dist/desktop/test");
+  mkdirSync(path.join(dist, "unit"), { recursive: true });
+  writeFileSync(path.join(dist, "runtime.js"), "exports.laneChildEnv = (_lane, env) => env;\n");
+  writeFileSync(path.join(dist, "unit/once.test.js"), compiled);
+  const result = spawnSync(process.execPath, [script, "group"], { cwd: root, env: runnerEnv(root, extra), encoding: "utf8", timeout: scaledMs(20_000) });
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
 test("the essential gate fails a file that fails once, with no retry", { timeout: scaledMs(40_000) }, () => {
   const root = mkdtempSync(path.join(tmpdir(), "bao-essential-once-"));
   const marker = path.join(root, "failed-once");
   try {
-    const script = path.join(root, "scripts/test-essential.mjs");
-    mkdirSync(path.dirname(script), { recursive: true });
-    copyFileSync(path.resolve("scripts/test-essential.mjs"), script);
-    copyRunner(root, "run-v1.mjs");
-    mkdirSync(path.join(root, "test"));
-    writeFileSync(path.join(root, "test/essential.json"), JSON.stringify({ group: { reason: "test", tests: ["desktop/test/unit/once.test.ts"] } }));
-    mkdirSync(path.join(root, "desktop/test/unit"), { recursive: true });
-    writeFileSync(path.join(root, "desktop/test/unit/once.test.ts"), "");
-    const dist = path.join(root, "desktop/dist/desktop/test");
-    mkdirSync(path.join(dist, "unit"), { recursive: true });
-    writeFileSync(path.join(dist, "runtime.js"), "exports.laneChildEnv = (_lane, env) => env;\n");
-    writeFileSync(path.join(dist, "unit/once.test.js"), forcedOnce(marker));
-    const result = spawnSync(process.execPath, [script, "group"], { cwd: root, env: runnerEnv(root), encoding: "utf8", timeout: scaledMs(20_000) });
-    const output = `${result.stdout}${result.stderr}`;
+    const { status, output } = runEssential(root, "", forcedOnce(marker));
     assert.ok(existsSync(marker), output);
-    assert.notEqual(result.status, 0, output);
+    assert.notEqual(status, 0, output);
     assert.equal(output.includes("flaky:"), false, output);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the essential gate fails a group whose tests need agent-browser when it is not staged, instead of skipping them", { timeout: scaledMs(40_000) }, () => {
+  const root = mkdtempSync(path.join(tmpdir(), "bao-essential-staged-"));
+  const variable = "AGENT_BROWSER_PROXY_BINARY";
+  const source = `require("node:test")("native", { skip: !process.env.${variable} }, () => {});\n`;
+  try {
+    const unstaged = runEssential(root, source, source, { [variable]: undefined });
+    assert.notEqual(unstaged.status, 0, unstaged.output);
+    assert.match(unstaged.output, /once\.test\.ts/);
+    const staged = runEssential(root, source, source, { [variable]: process.execPath });
+    assert.equal(staged.status, 0, staged.output);
+    assert.match(staged.output, /^# pass 1$/m);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

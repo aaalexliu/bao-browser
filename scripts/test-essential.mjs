@@ -9,6 +9,10 @@ if (!group) throw new Error(`Unknown essential group: ${process.argv[2]}`);
 for (const file of group.tests) {
   if (!existsSync(file)) throw new Error(`Essential test missing: ${file}`);
 }
+const needAgentBrowser = group.tests.filter((file) => readFileSync(file, "utf8").includes("process.env.AGENT_BROWSER_PROXY_BINARY"));
+if (needAgentBrowser.length > 0 && !process.env.AGENT_BROWSER_PROXY_BINARY) {
+  throw new Error(`These tests skip without AGENT_BROWSER_PROXY_BINARY: ${needAgentBrowser.join(", ")}. Run node desktop/packaging/stage-agent-browser.mjs <absolute folder>, then set it to <absolute folder>/agent-browser.`);
+}
 const run = openRunRoot();
 const env = laneChildEnv("hermetic", process.env);
 const files = group.tests.map((file) => file.replace(/^desktop\/test\//, "desktop/dist/desktop/test/").replace(/\.ts$/, ".js"));

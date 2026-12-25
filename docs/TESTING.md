@@ -64,7 +64,9 @@ npm run test:guardrails
 
 Use `scripts/test-essential.mjs <group>` for one essential group after building.
 It runs each file once: a file that fails once fails the group. Fix a flaky
-essential test in its own PR rather than retrying it.
+essential test in its own PR rather than retrying it. A group whose tests read
+`AGENT_BROWSER_PROXY_BINARY`, such as `experian`, stops with an error while that
+is unset, because those tests would skip and the group would pass without them.
 For exact desktop test files, name them:
 
 ```sh
