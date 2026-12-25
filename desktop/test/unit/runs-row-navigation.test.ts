@@ -99,7 +99,7 @@ test("a recording run's row shows a new step after one poll, and its open receip
   }
 });
 
-test("a click on a run still opens it when another run's new step arrives while the button is down", { timeout: scaledMs(60_000) }, async () => {
+test("a new step in one run costs no click on another run and takes no focus from the sidebar", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-pressed-row-"));
   const oldHome = process.env.HOME;
   process.env.HOME = home;
@@ -110,6 +110,7 @@ test("a click on a run still opens it when another run's new step arrives while 
   const step = (seconds: number) => ({ id: `s${seconds}`, label: "snapshot step", status: "passed", startedAt: at, endedAt: at + seconds * 1000 });
   app.library.saveRun({ ...session, id: "live", task: "Being recorded", status: "recording", at, steps: [step(2)] });
   app.library.saveRun({ ...session, id: "older", task: "Older run", status: "passed", at: at - 60_000, steps: [step(1)] });
+  app.library.saveRun({ ...session, id: "waiting", task: "Waiting run", status: "needs_human", at: at - 120_000, steps: [step(1)] });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const page = await browser.newPage();
@@ -124,6 +125,12 @@ test("a click on a run still opens it when another run's new step arrives while 
     await page.mouse.up();
     await live.filter({ hasText: "Recording · 9 s" }).waitFor();
     assert.equal(await older.getAttribute("aria-current"), "true");
+
+    const footer = page.locator('#rail .rail-foot[data-open-run="waiting"]');
+    await footer.focus();
+    app.library.saveRun({ ...session, id: "live", task: "Being recorded", status: "recording", at, steps: [step(2), step(12)] });
+    await live.filter({ hasText: "Recording · 12 s" }).waitFor();
+    assert.equal(await footer.evaluate((button) => button === document.activeElement), true);
   } finally {
     await browser.close(); await app.close();
     if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
