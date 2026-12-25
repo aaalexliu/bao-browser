@@ -12,5 +12,5 @@
 (deny file-read* (subpath (string-append (param "HOME") "/Library/Application Support/Google")))
 (deny network-outbound (remote tcp "localhost:9222"))
 (deny signal (target others))
-(deny process-exec* (literal "/usr/bin/open") (literal "/usr/bin/osascript"))
+(deny process-exec* (literal "/usr/bin/open") (literal "/usr/bin/osascript") (regex #"/(tart|ssh|scp|sftp)$"))
 (allow process-exec (literal "/bin/ps") (with no-sandbox))

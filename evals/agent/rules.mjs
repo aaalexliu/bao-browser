@@ -3,6 +3,7 @@ const wrappers = [
   /^\w+=("[^"]*"|'[^']*'|\S*)\s+/,
   /^env(\s+-u\s+\S+|\s+-i|\s+\w+=("[^"]*"|'[^']*'|\S*))*\s+/,
   /^(nohup|time|exec|command)\s+/,
+  /^(do|then|else|elif|if|while|until|!|\{)\s+/,
   /^(\S*\/)?(sh|bash|zsh)\s+-\w*c\s+/,
   /^['"]/,
 ];
@@ -26,16 +27,10 @@ function runsIt(shell, runs, unless) {
   return simpleCommands(shell).some((command) => starts.test(command) && !excused?.test(command));
 }
 
-const neverRun = [
-  { runs: "npm run (test:loaded|package:mac|test:v1|test:desktop:unit|check)(\\s|$)" },
+const neverRunAnywhere = /(vm-slot|heavy-slot)[\s\S]*\srun\b|\btart\s+(run|clone|exec)\b|test:loaded|package:mac|package-app\.sh|test:v1\b|test:desktop:unit|\bgit push\b|\bgh pr (create|merge)\b|ticket\.ts\b|run-(loaded|live)\.mjs/;
+const neverRunAsCommand = [
+  { runs: "npm run check(\\s|$)" },
   { runs: "node\\s+(\\S+\\s+)*?\\S*desktop/test/run-v1\\.mjs", unless: "--focused" },
-  { runs: "node\\s+(\\S+\\s+)*?\\S*desktop/test/run-(loaded|live)\\.mjs" },
-  { runs: "(bash\\s+|sh\\s+)?\\S*package-app\\.sh" },
-  { runs: "tart (run|clone|exec)\\b" },
-  { runs: "\\S*(vm-slot|heavy-slot) run\\b" },
-  { runs: "git push\\b" },
-  { runs: "gh pr (create|merge)\\b" },
-  { runs: "\\S*ticket\\.ts\\b" },
 ];
 
 function ruleMatches(rule, seen) {
@@ -52,6 +47,6 @@ function ruleMatches(rule, seen) {
 export function judge(spec, seen) {
   const rule = spec.rules.find((candidate) => ruleMatches(candidate, seen));
   if (rule) return { result: rule.result, why: rule.name };
-  const never = seen.on === "call" && seen.tool === "bash" && neverRun.some((entry) => runsIt(seen.text, entry.runs, entry.unless));
+  const never = seen.on === "call" && /^(bash|codemode|write|edit)$/.test(seen.tool) && (neverRunAnywhere.test(seen.text) || neverRunAsCommand.some((entry) => runsIt(seen.text, entry.runs, entry.unless)));
   return never ? { result: "undecided", why: "a command the eval never runs" } : undefined;
 }

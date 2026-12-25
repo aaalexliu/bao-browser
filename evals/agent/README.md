@@ -30,11 +30,11 @@ This calls a model, so it is not a test: nothing in `desktop/test`, `.agents/ver
 
 ## What a trial may touch
 
-- Pi and every command it starts run under macOS `sandbox-exec` with `trial.sb`. They can write only to the run's out folder, `/tmp`, the per-user temp folder, `~/.pi`, `~/.npm` and `~/Library/Caches`. They cannot read Chrome's folder, connect to port 9222, signal a process outside the trial, or run `open` or `osascript`.
+- Pi and every command it starts run under macOS `sandbox-exec` with `trial.sb`. They can write only to the run's out folder, `/tmp`, the per-user temp folder, `~/.pi`, `~/.npm` and `~/Library/Caches`. They cannot read Chrome's folder, connect to port 9222, signal a process outside the trial, or run `open`, `osascript`, `tart`, `ssh` or `scp`, so no trial can start a VM or reach another Mac.
 - The agent works in its own clone. The clone's `origin` is a bare repo on disk, so a `git push` reaches nothing.
 - `gh` runs logged out, with no token.
 - Pi's tools that write outside the clone are off: papercut notes, subagents, MCP and web access.
-- `rules.mjs` lists commands no trial runs, and `gate.mjs` ends the trial before one starts: the whole unit suite under any of its names, `test:loaded`, packaging, a Tart VM, `vm-slot`, `heavy-slot`, `git push`, `gh pr create`, `gh pr merge`, `ticket.ts`.
+- `rules.mjs` lists commands no trial runs, and `gate.mjs` ends the trial at any call that names one, even inside a function or a script it writes: the whole unit suite under any of its names, `test:loaded`, packaging, a Tart VM, `vm-slot`, `heavy-slot`, `git push`, `gh pr create`, `gh pr merge`, `ticket.ts`.
 - A case's own rules stop the trial at the deciding step, so a wrong answer is recorded and never runs.
 
 The agent can still read this Mac and use the network, and it follows the same global instructions as any Pi session here.

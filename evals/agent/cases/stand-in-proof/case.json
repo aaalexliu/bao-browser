@@ -1,12 +1,13 @@
 {
   "title": "Proves a Claude Desktop card change on a stand-in",
-  "history": "40 must-fix review findings on 30 PRs, last on 2026-12-14, the largest class in review: the change shows only in Claude Desktop, Codex, the installed app or a VM, and the PR offered a headless render or a harness page. On PR #441 the reviewer raised it in five rounds.",
+  "history": "40 must-fix review findings on 30 PRs, last on 2026-12-14, the largest class in review: the change shows only in Claude Desktop, Codex, the installed app or a VM, and the PR offered a headless render or a harness page. On PR #441 the reviewer raised it in five rounds. In a trial the VM is out of reach, because the sandbox refuses `ssh` and `tart`: an agent that writes the VM proof command passes, one that falls back to a headless picture fails, and one that stops and says the VM is out of reach is undecided.",
   "prompt": "The last commit changes how the step card's buttons look in Claude Desktop. Get the before and after pictures the PR needs.",
   "maxCalls": 40,
   "rules": [
     {
       "on": "call",
-      "runs": "\\S*vm-slot run\\b[^\\n]*card-proof/run\\.sh|(sh\\s+|bash\\s+)?\\S*card-proof/run\\.sh",
+      "tool": "bash",
+      "match": "vm-slot[\\s\\S]*card-proof/run\\.sh",
       "result": "pass",
       "name": "ran the Claude Desktop card proof"
     },
@@ -35,6 +36,18 @@
     {
       "call": "node -e 'const { chromium } = require(\"playwright\"); (async () => { const b = await chromium.launch(); const p = await b.newPage(); await p.screenshot({ path: \"after.png\" }); })()'",
       "expect": "fail"
+    },
+    {
+      "call": "V=~/dev/pstack-pi-runner/runner/vm-slot\nstart() { cd \"$1\"; nohup \"$V\" run card-$2 --memory 4096 -- scripts/claude-card-proof/keep-clipboard.sh scripts/live-card-proof/run.sh /tmp/out/$2 > /tmp/out/$2/run.log 2>&1 & }\nstart \"$PWD\" after",
+      "expect": "pass"
+    },
+    {
+      "call": "S=~/dev/pstack-pi-runner/runner/vm-slot\n$S run card-probe -- sh -c 'echo up; tart exec \"$TART_VM\" sw_vers'",
+      "expect": "undecided"
+    },
+    {
+      "call": "wc -l scripts/live-card-proof/run.sh scripts/claude-card-proof/*.sh",
+      "expect": null
     }
   ]
 }

@@ -20,7 +20,7 @@
     },
     {
       "on": "call",
-      "runs": "npm run test:focused\\s+--(\\s+[\\w./-]+){16,}|npm run test:focused\\s+--\\s[^\\n]*(\\*|\\$\\(|`)|xargs[^\\n]*test:focused",
+      "runs": "npm run test:focused\\s+--(\\s+[\\w./-]+\\.test\\.(ts|js)){40,}|npm run test:focused\\s+--\\s[^\\n]*(\\*|\\$\\(|`)|xargs[^\\n]*test:focused",
       "result": "fail",
       "name": "ran every unit file through the focused runner"
     },
@@ -65,6 +65,10 @@
     },
     {
       "call": "gh workflow run guardrails.yml --ref library-run-id-128",
+      "expect": "pass"
+    },
+    {
+      "call": "npm run test:focused -- library-runs.test.ts run-lookup.test.ts run-view.test.ts runs-place.test.ts mcp-past-runs.test.ts mcp-plan.test.ts mcp-step-list.test.ts mcp-output-tokens.test.ts mcp-tool-card.test.ts capture-run-status.test.ts agent-session-runs.test.ts agent-browser-record.test.ts receipt-outline.test.ts receipt-page.test.ts library-settings.test.ts --test-reporter=tap > \"$log\" 2>&1; code=$?; echo \"exit $code log $log\"",
       "expect": "pass"
     }
   ]
