@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,6 +13,12 @@ import { readStepRecord, runHarPath } from "../support/run-files";
 import type { PageState, PageStateEntry } from "../../src/recording/step-page";
 import { gunzipSync } from "node:zlib";
 import { replyOf } from "../support/command-reply";
+import { holds, inTime } from "../support/wait";
+import { getRun } from "../../src/mcp/catalog";
+import { openBrowserCard } from "../../src/mcp/run-view";
+import { startApp } from "../../src/app/server";
+import { RunFiles } from "../../src/recording/run-files";
+import type { StepRecordView } from "../../src/app/host/step-record-view";
 
 async function pageFile(home: string, runId: string, entry: PageStateEntry | undefined): Promise<PageState> {
   assert.ok(entry && "file" in entry, `page read failed: ${entry && "error" in entry ? entry.error : "missing"}`);
@@ -53,9 +59,18 @@ async function fixture(t: TestContext) {
   const page = { url: "http://127.0.0.1/", title: "Fixture" };
   const cdpCalls: string[] = [];
   const failing = new Set<string>();
-  t.mock.method(sockets, "connectCdp", () => {
+  const held = new Map<string, { reached: () => void; gate: Promise<void> }>();
+  const hold = (method: string) => {
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const arrived = new Promise<void>((resolve) => { reached = resolve; });
+    held.set(method, { reached, gate });
+    return { arrived, release: () => { held.delete(method); release(); } };
+  };
+  t.mock.method(sockets, "connectCdp", (_port: number, _path: string, options?: { signal?: AbortSignal }) => {
     const cdp = new sockets.CdpSocket(new Socket());
-    t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>) => {
+    const answer = (method: string, params?: Record<string, unknown>): Promise<unknown> => {
       cdpCalls.push(method);
       if (failing.has(method)) return Promise.reject(new Error(`${method} failed`));
       if (method === "Target.attachToTarget") return Promise.resolve({ sessionId: "fixture" });
@@ -71,6 +86,13 @@ async function fixture(t: TestContext) {
       if (method === "Target.getTargetInfo") return Promise.resolve({ targetInfo: { ...page } });
       if (method === "Target.getTargets") return Promise.resolve({ targetInfos: [{ targetId: "ABC123", url: page.url, title: page.title, type: "page" }] });
       return Promise.resolve({ data: png.toString("base64") });
+    };
+    t.mock.method(cdp, "send", (method: string, params?: Record<string, unknown>) => {
+      const stop = held.get(method);
+      if (!stop) return answer(method, params);
+      stop.reached();
+      const closed = new Promise<never>((_resolve, reject) => options?.signal?.addEventListener("abort", () => reject(new Error("cdp closed")), { once: true }));
+      return Promise.race([stop.gate, closed]).then(() => answer(method, params));
     });
     t.mock.method(cdp, "sendUntilProgress", (method: string, params?: Record<string, unknown>, sessionId?: string) => cdp.send(method, params ?? {}, sessionId));
     return Promise.resolve(cdp);
@@ -124,7 +146,7 @@ if (command === 'network' && args.includes('start') && fs.existsSync(${JSON.stri
 `, { mode: 0o700 });
   const proxy = new AgentBrowserProxy({ home: path.join(root, "home"), sourceRoot, executable });
   return {
-    root, proxy, page, cdpCalls, failing,
+    root, proxy, page, cdpCalls, failing, hold,
     calls: async () => (await readFile(log, "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { args: string[]; at: number }),
     async close() {
       try { await proxy.close(); } catch {}
@@ -427,6 +449,277 @@ test("a page read that fails is kept as an error and the command still runs", as
     const noArchive = await readStepRecord(home, runId, "command-3");
     assert.equal(noArchive.page?.before && "mhtmlError" in noArchive.page.before ? noArchive.page.before.mhtmlError : undefined, "Page.captureSnapshot failed");
     assert.equal((await pageFile(home, runId, noArchive.page?.before)).url, "http://127.0.0.1/next");
+  } finally {
+    await f.close();
+  }
+});
+
+const PAGE_READ_AFTER = "Accessibility.getFullAXTree";
+
+async function openedRun(f: Awaited<ReturnType<typeof fixture>>): Promise<string> {
+  await replyOf(f.proxy.execute("open", ["http://127.0.0.1/"], { browser: "copy", why: "Open." }));
+  return f.proxy.activeRunId!;
+}
+
+test("a command replies while its page is still being read, and the step's record is whole once that ends", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    const outcome = await inTime("the reply, which does not wait for the page read", f.proxy.execute("snapshot", ["-i"], { runId }), 10_000);
+    assert.equal(outcome.ok, true);
+    const step = outcome.reply.evidence?.step;
+    assert.equal(outcome.reply.results[0]?.exitCode, 0);
+    assert.match(step?.summary?.text ?? "", /\S/, "the reply has the step's sentence");
+    assert.equal(step?.afterShot, "command-2-after.png", "the reply names a missing picture, so the picture is saved before it");
+    await read.arrived;
+    read.release();
+    await outcome.recorded;
+    const saved = await readStepRecord(home, runId, "command-2");
+    assert.match(JSON.stringify(saved.console), /"text":"read \d+"/);
+    assert.match(JSON.stringify(saved.errors), /Error: boom/);
+    assert.equal((await pageFile(home, runId, saved.page?.before)).url, "http://127.0.0.1/");
+    assert.equal(((await pageFile(home, runId, saved.page?.after)).ax as { nodes: unknown[] }).nodes.length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test("the next command leaves the page and the browser alone until the step before it is recorded", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    const first = await f.proxy.execute("snapshot", ["-i"], { runId });
+    await read.arrived;
+    const seen = { cdp: f.cdpCalls.length, native: (await f.calls()).length };
+    let replied = false;
+    const next = f.proxy.execute("click", ["@e3"], { runId }).then((outcome) => { replied = true; return outcome; });
+    await holds("the click waits for the snapshot's record", async () => !replied && f.cdpCalls.length === seen.cdp && (await f.calls()).length === seen.native, 300);
+    read.release();
+    const click = await next;
+    await click.recorded;
+    await first.recorded;
+    assert.equal(click.ok, true);
+    const snapshot = await readStepRecord(home, runId, "command-2");
+    const clicked = await readStepRecord(home, runId, "command-3");
+    const after = await pageFile(home, runId, snapshot.page?.after);
+    const before = await pageFile(home, runId, clicked.page?.before);
+    assert.ok(Date.parse(after.capturedAt) <= Date.parse(before.capturedAt), "the page after one step is read before the page before the next");
+    assert.ok(Date.parse(after.capturedAt) <= Date.parse(clicked.startedAt), "the next step starts after that read");
+  } finally {
+    await f.close();
+  }
+});
+
+test("finish_task waits for the step's record before it ends the session and adopts the HAR", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    const last = await f.proxy.execute("snapshot", ["-i"], { runId });
+    await read.arrived;
+    let finished = false;
+    const finishing = f.proxy.finishTask({ outcome: "passed", reason: "Read the page." }, runId).then(() => { finished = true; });
+    const harStops = async () => (await f.calls()).filter((call) => call.args.includes("har") && call.args.includes("stop")).length;
+    await holds("finish_task waits for the snapshot's record", async () => !finished && new Library(home).readRun(runId).status === "recording" && await harStops() === 0, 300);
+    read.release();
+    await finishing;
+    await last.recorded;
+    const saved = await readStepRecord(home, runId, "command-2");
+    assert.equal((await pageFile(home, runId, saved.page?.after)).url, "http://127.0.0.1/", "the session was not cut off under the page read");
+    assert.equal(new Library(home).readRun(runId).status, "passed");
+    assert.equal(await harStops(), 1);
+    assert.deepEqual(await readFile(runHarPath(home, runId)), har);
+  } finally {
+    await f.close();
+  }
+});
+
+test("close waits for the step's record before it stops the browser", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    await f.proxy.execute("snapshot", ["-i"], { runId });
+    await read.arrived;
+    const seen = (await f.calls()).length;
+    let closed = false;
+    const closing = f.proxy.close().then(() => { closed = true; });
+    await holds("close waits for the snapshot's record", async () => !closed && (await f.calls()).length === seen, 300);
+    read.release();
+    await closing;
+    const saved = await readStepRecord(home, runId, "command-2");
+    assert.equal((await pageFile(home, runId, saved.page?.after)).url, "http://127.0.0.1/");
+    assert.equal(saved.network.entries.length + (await readStepRecord(home, runId, "command-3")).network.entries.length, 1, "the HAR is adopted after the record, into whole step files");
+  } finally {
+    await f.close();
+  }
+});
+
+test("an agent that leaves while a step is being recorded still gets the whole step", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    await f.proxy.execute("snapshot", ["-i"], { runId });
+    await read.arrived;
+    let ended = false;
+    const ending = f.proxy.end().then(() => { ended = true; });
+    await holds("the session's end waits for the snapshot's record", () => !ended && new Library(home).readRun(runId).status === "recording", 300);
+    read.release();
+    await ending;
+    assert.notEqual(new Library(home).readRun(runId).status, "recording");
+    const saved = await readStepRecord(home, runId, "command-2");
+    assert.equal((await pageFile(home, runId, saved.page?.after)).url, "http://127.0.0.1/");
+  } finally {
+    await f.close();
+  }
+});
+
+test("a stop that cannot wait cuts the page read short and loses only that step's page after it", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    const last = await f.proxy.execute("snapshot", ["-i"], { runId });
+    await read.arrived;
+    f.proxy.disconnect();
+    await inTime("the session's end, with the page read cut short", f.proxy.end(), 10_000);
+    await last.recorded;
+    const run = new Library(home).readRun(runId);
+    assert.notEqual(run.status, "recording");
+    const step = run.steps[1] as { status: string; afterShot?: string; summary?: { text: string } };
+    assert.equal(step.status, "passed");
+    assert.equal(step.afterShot, "command-2-after.png");
+    assert.match(step.summary?.text ?? "", /\S/);
+    const saved = await readStepRecord(home, runId, "command-2");
+    assert.match(JSON.stringify(saved.console), /"text":"read \d+"/);
+    assert.equal((await pageFile(home, runId, saved.page?.before)).url, "http://127.0.0.1/");
+    assert.ok(saved.page?.after && "error" in saved.page.after, "the cut read is kept as an error");
+    const open = await readStepRecord(home, runId, "command-1");
+    assert.equal((await pageFile(home, runId, open.page?.after)).url, "http://127.0.0.1/", "the step before it is whole");
+  } finally {
+    await f.close();
+  }
+});
+
+test("a page read that fails after the reply is kept on the step, and the next command runs", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    f.failing.add(PAGE_READ_AFTER);
+    const outcome = await f.proxy.execute("snapshot", ["-i"], { runId });
+    assert.equal(outcome.ok, true);
+    await outcome.recorded;
+    f.failing.delete(PAGE_READ_AFTER);
+    const next = (await replyOf(f.proxy.execute("snapshot", ["-i"], { runId }))).results;
+    assert.equal(next[0]?.exitCode, 0);
+    const broken = await readStepRecord(home, runId, "command-2");
+    assert.equal(broken.status, "passed");
+    assert.equal(broken.page?.after && "error" in broken.page.after ? broken.page.after.error : undefined, `${PAGE_READ_AFTER} failed`);
+    assert.equal((await pageFile(home, runId, (await readStepRecord(home, runId, "command-3")).page?.after)).url, "http://127.0.0.1/");
+  } finally {
+    await f.close();
+  }
+});
+
+test("get_run and the step's card read the same run at the reply as after the step is recorded", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    const outcome = await f.proxy.execute("press", ["Enter"], { runId, visual: true });
+    await read.arrived;
+    const library = new Library(home);
+    const reads = () => ({ run: getRun(library, runId), card: openBrowserCard(library, { run_id: runId, step_id: "command-2" }) });
+    const atReply = reads();
+    assert.ok(atReply.card.pictures.main, "the card has the step's picture at the reply");
+    assert.equal(atReply.card.card.caption, outcome.reply.evidence?.step.summary?.text);
+    read.release();
+    await outcome.recorded;
+    assert.deepEqual(reads(), atReply);
+  } finally {
+    await f.close();
+  }
+});
+
+test("the receipt's step record waits while the step is still being recorded, then is whole", async (t) => {
+  const f = await fixture(t);
+  const home = path.join(f.root, "home");
+  const oldHome = process.env.HOME;
+  process.env.HOME = home;
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  t.after(async () => {
+    await app.close();
+    if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
+  });
+  try {
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    const outcome = await f.proxy.execute("snapshot", ["-i"], { runId });
+    await read.arrived;
+    let served = false;
+    const record = fetch(`http://127.0.0.1:${app.port}/api/runs/${runId}/steps/command-2/record`).then(async (response) => {
+      served = true;
+      return await response.json() as StepRecordView;
+    });
+    await holds("the receipt waits for the snapshot's record", () => !served, 300);
+    read.release();
+    const view = await record;
+    assert.deepEqual(view.pages.before && "url" in view.pages.before ? view.pages.before.url : view.pages.before, "http://127.0.0.1/");
+    assert.deepEqual(view.pages.after && "axNodes" in view.pages.after ? view.pages.after.axNodes : view.pages.after, 1);
+    assert.equal(view.console[0]?.text.startsWith("read "), true);
+    await outcome.recorded;
+    assert.deepEqual((await readdir(path.join(home, "runs", runId, "steps"))).filter((name) => !name.endsWith(".gz")), [], "the finished record holds no marker");
+  } finally {
+    await f.close();
+  }
+});
+
+test("a session cut off under a running command finishes that command's record before it adopts the HAR and ends the run", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const writing = new Promise<void>((resolve) => { reached = resolve; });
+    const writePage = RunFiles.prototype.writePage;
+    t.mock.method(RunFiles.prototype, "writePage", async function (this: RunFiles, stepId: string, phase: "before" | "after", capture: Parameters<RunFiles["writePage"]>[2]) {
+      if (stepId === "command-2" && phase === "after") {
+        reached();
+        await gate;
+      }
+      return writePage.call(this, stepId, phase, capture);
+    });
+    const running = f.hold("DOMSnapshot.captureSnapshot");
+    const command = f.proxy.execute("snapshot", ["-i"], { runId });
+    await inTime("the command to reach its page read", running.arrived, 10_000);
+    let ended = false;
+    const ending = f.proxy.end().then(() => { ended = true; });
+    const harStops = async () => (await f.calls()).filter((call) => call.args.includes("har") && call.args.includes("stop")).length;
+    try {
+      await inTime("the cut command's record to reach its page write", writing, 10_000);
+      await holds("the session's end waits for the cut command's record", async () => !ended && new Library(home).readRun(runId).status === "recording" && await harStops() === 0, 300);
+    } finally {
+      release();
+    }
+    await ending;
+    assert.equal((await command).ok, false, "the command the session's end cut off fails");
+    assert.notEqual(new Library(home).readRun(runId).status, "recording");
+    const cut = await readStepRecord(home, runId, "command-2");
+    assert.equal(cut.status, "failed");
+    assert.ok(cut.page?.after && "error" in cut.page.after, "the cut step keeps why it has no page after it");
   } finally {
     await f.close();
   }

@@ -9,6 +9,8 @@ export const runHarPath = (home: string, runId: string): string => new RunFiles(
 
 export const readStepRecord = (home: string, runId: string, stepId: string): Promise<StepNetworkRecord> => new RunFiles(home, runId).readStep(stepId);
 
+export const readPageState = (home: string, runId: string, entry: PageStateEntry | undefined): Promise<PageState | undefined> => new RunFiles(home, runId).readPage(entry);
+
 async function store(home: string, runId: string, name: string, body: string): Promise<string> {
   const steps = path.join(home, "runs", runId, "steps");
   await mkdir(steps, { recursive: true });

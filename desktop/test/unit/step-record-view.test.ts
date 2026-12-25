@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,6 +12,7 @@ import { runReceipt, type RunSummary } from "../../src/app/browser/views";
 import type { inspectRunView } from "../../src/mcp/run-view";
 import { startApp } from "../../src/app/server";
 import { sampleArchive } from "../support/mhtml";
+import { inTime } from "../support/wait";
 
 const RUN = "run-receipt-1";
 
@@ -329,6 +330,16 @@ test("a step view reads the stored record and page files, and the raw files down
   assert.equal(await stepRecordView(home, RUN, "../command-2"), undefined);
   assert.equal(await stepRecordView(home, "../runs", "command-2"), undefined);
   assert.deepEqual(await runRecordIndex(home, "run-none"), { steps: [] });
+});
+
+test("a step view does not wait for a marker that a killed process left behind", async (t) => {
+  const home = await fixture(t);
+  const marker = path.join(home, "runs", RUN, "steps", "command-2.writing");
+  await writeFile(marker, "");
+  const leftAt = new Date("2026-11-14T00:00:02.000Z");
+  await utimes(marker, leftAt, leftAt);
+  const view = await inTime("the step view, which ignores the old marker", stepRecordView(home, RUN, "command-2"), 2000);
+  assert.deepEqual(view?.waits, [{ for: "click", ms: 300 }]);
 });
 
 test("a step serves one request's HAR entry, and its archive as a page that runs no script and loads nothing from the web", async (t) => {

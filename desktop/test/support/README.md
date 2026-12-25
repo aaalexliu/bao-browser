@@ -15,4 +15,4 @@
 - `firstPage` waits for the first tab, because Chrome's debugging endpoint can answer before that tab opens.
 - `fakeTaskTab` opens Bao's task tab the way the real route does when the chosen profile is Chrome's default.
 - `listTargets` in `fake-agent-browser.ts` lists targets over the `--cdp` WebSocket, as the native agent does.
-- `replyOf` rejects with the command's own error when the command failed.
+- `replyOf` waits for the step's record, which Bao finishes after the reply, then rejects with the command's own error when the command failed.

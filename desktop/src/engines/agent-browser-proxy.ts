@@ -68,10 +68,19 @@ export interface CommandReply extends CallNotices {
 }
 
 export type CommandOutcome =
-  | { ok: true; reply: CommandReply }
-  | { ok: false; reply: CommandReply; cause: unknown };
+  | { ok: true; reply: CommandReply; recorded: Promise<void> }
+  | { ok: false; reply: CommandReply; cause: unknown; recorded: Promise<void> };
+
+interface StepEnd {
+  readLog: boolean;
+  privatePage: boolean;
+  screenshot: () => Promise<Buffer | Picture>;
+  context: StepContext;
+  before?: PageCapture | undefined;
+}
 
 interface CallState {
+  recorded?: Promise<void>;
   evidence?: CommandEvidence;
   shown?: { session: Session; command: string } | undefined;
   notOpened?: string;
@@ -149,6 +158,7 @@ interface SessionData {
   raised?: boolean | undefined;
   agentTarget?: string | undefined;
   commandDone?: Promise<void>;
+  pendingRecord?: Promise<void> | undefined;
   outcome?: AgentBrowserTaskOutcome;
   idleTimer?: ReturnType<typeof setTimeout>;
   snapshots: Map<string, string>;
@@ -367,11 +377,14 @@ export class AgentBrowserProxy {
   }
 
   async execute(command: unknown, args: unknown = [], options: ExecuteOptions = {}): Promise<CommandOutcome> {
+    const pending = this.session?.pendingRecord;
+    if (pending) await pending;
     const call: CallState = this.call = { imports: [] };
     try {
-      return { ok: true, reply: this.reply(call, await this.runCommand(command, args, options)) };
+      const reply = this.reply(call, await this.runCommand(command, args, options));
+      return { ok: true, reply, recorded: call.recorded ?? Promise.resolve() };
     } catch (cause) {
-      return { ok: false, reply: this.reply(call, []), cause };
+      return { ok: false, reply: this.reply(call, []), cause, recorded: call.recorded ?? Promise.resolve() };
     }
   }
 
@@ -583,13 +596,16 @@ export class AgentBrowserProxy {
       try {
         if (step && step.endedAt === undefined) {
           const kept = step.native.command === "open" ? this.call.moved?.failed : undefined;
-          await this.completeStep(session, step, kept?.result ? [...results, kept.result] : results, failure ?? kept?.error, {
+          const ended = step;
+          const end: StepEnd = {
             readLog: results.length > 0 && command !== "close" && command !== "wait_for_owner" && this.waitOf(session) === "off",
             privatePage: this.waitOf(session) !== "off" || command === "wait_for_owner",
-            screenshot: () => this.screenshot(session, step!.native.command, visual),
+            screenshot: () => this.screenshot(session, ended.native.command, visual),
             context: { ...context, page: session.page, owner: this.ownerPage, current: session.kind === "current", ...this.call.moved?.pick ? { moved: this.call.moved.line } : {} },
             before,
-          });
+          };
+          await this.completeStep(session, step, kept?.result ? [...results, kept.result] : results, failure ?? kept?.error, end);
+          this.call.recorded = this.recordAfterReply(session, step, end);
           if (command === "close") this.call.evidence = { runId: recording.id, step, steps: recording.steps, lastPicture: recording.lastPicture };
         }
       } finally {
@@ -778,6 +794,8 @@ export class AgentBrowserProxy {
   }
 
   async end(closeRequested = false): Promise<void> {
+    const pending = this.session?.pendingRecord;
+    if (pending) await pending;
     this.disconnect();
     await new Promise<void>((resolve) => setImmediate(resolve));
     await this.starting?.catch(() => undefined);
@@ -1021,31 +1039,47 @@ export class AgentBrowserProxy {
     }
   }
 
-  private async completeStep(session: Session, step: RecordedAgentBrowserCommand, results: AgentBrowserCommandResult[], failure: unknown, options: {
-    readLog: boolean; privatePage: boolean; screenshot: () => Promise<Buffer | Picture>;
-    context: StepContext; before?: PageCapture | undefined;
-  }): Promise<void> {
-    if (options.readLog && !session.abort.signal.aborted && !this.gone()) {
-      const log = await session.daemon.readPageLog();
-      if (log) session.recording.notePageLog(step, log);
-    }
+  private async completeStep(session: Session, step: RecordedAgentBrowserCommand, results: AgentBrowserCommandResult[], failure: unknown, end: StepEnd): Promise<void> {
     try {
-      await session.recording.complete(step, results, session.daemon.stateDir, options.screenshot, failure, options.privatePage, options.context);
+      await session.recording.complete(step, results, session.daemon.stateDir, end.screenshot, failure, end.privatePage, end.context);
     } catch (completeError) {
       if (failure === undefined) throw completeError;
     }
-    if (options.before) await session.recording.savePage(step, "before", options.before);
-    if (!options.privatePage && step.native.command !== "close") await session.recording.savePage(step, "after", await this.capturePage(session, "after"));
+  }
+
+  private async finishRecord(session: Session, step: RecordedAgentBrowserCommand, end: StepEnd): Promise<void> {
+    if (end.readLog && !session.abort.signal.aborted && !this.gone()) {
+      const log = await session.daemon.readPageLog();
+      if (log) await session.recording.savePageLog(step, log);
+    }
+    if (end.before) await session.recording.savePage(step, "before", end.before);
+    if (!end.privatePage && step.native.command !== "close") await session.recording.savePage(step, "after", await this.capturePage(session, "after"));
+  }
+
+  private recordAfterReply(session: Session, step: RecordedAgentBrowserCommand, end: StepEnd): Promise<void> {
+    const written = session.recording.writingStep(step);
+    const pending = this.finishRecord(session, step, end)
+      .catch((error: unknown) => {
+        process.stderr.write(`Bao recording unavailable: step record after the reply (${error instanceof Error ? error.name : typeof error}). Command forwarding continues.\n`);
+      })
+      .finally(() => {
+        written();
+        if (session.pendingRecord === pending) session.pendingRecord = undefined;
+      });
+    session.pendingRecord = pending;
+    return pending;
   }
 
   private async completeRouteOpen(session: Session, step: RecordedAgentBrowserCommand, opened: AgentBrowserCommandResult | undefined, failure: unknown, before?: PageCapture): Promise<void> {
-    await this.completeStep(session, step, opened ? [opened] : [], failure, {
+    const end: StepEnd = {
       readLog: true,
       privatePage: failure === undefined && this.waitOf(session) !== "off",
       screenshot: failure === undefined ? () => this.screenshot(session, "open") : () => Promise.reject(failure),
       context: failure === undefined ? { moved: this.call.moved!.line } : {},
       before,
-    });
+    };
+    await this.completeStep(session, step, opened ? [opened] : [], failure, end);
+    await this.finishRecord(session, step, end);
   }
 
   private async connectSession(session: Session, options: { timeoutMs: number; signal?: AbortSignal }): Promise<CdpSocket> {
@@ -1805,6 +1839,7 @@ export class AgentBrowserProxy {
   }
 
   private async cleanupBody(session: Session, keepOpen: boolean, closeTaskTabs: boolean): Promise<void> {
+    await session.pendingRecord;
     const overlay = this.takeover;
     const keepWindow = keepOpen && !this.closingOf(session) && this.pendingCloses === 0 && !session.chrome.isClosed();
     const ownerTab = session.kind === "current" && !session.relay && !this.closingOf(session) && !session.chrome.isClosed();
@@ -1816,6 +1851,7 @@ export class AgentBrowserProxy {
     await this.reloadBanner.disarm();
     session.abort.abort();
     await session.commandDone;
+    await session.pendingRecord;
     await this.flushHar(session);
     await session.recording.finish(session.outcome);
     try {

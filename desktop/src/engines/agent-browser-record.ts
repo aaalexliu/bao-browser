@@ -375,8 +375,13 @@ export class AgentBrowserRun {
     for (const step of this.run.steps) if (step.endedAt) await this.saveStep(step);
   }
 
-  notePageLog(step: RecordedAgentBrowserCommand, log: StepPageLog): void {
+  writingStep(step: RecordedAgentBrowserCommand): () => void {
+    return this.records.writing(step.id);
+  }
+
+  async savePageLog(step: RecordedAgentBrowserCommand, log: StepPageLog): Promise<void> {
     this.records.note(step.id, { log });
+    await this.saveStep(step);
   }
 
   private saveStep(step: RecordedAgentBrowserCommand): Promise<void> {

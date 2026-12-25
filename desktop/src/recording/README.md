@@ -16,7 +16,8 @@
 - A step's target takes its role and name from the latest snapshot, or from Chrome's accessibility tree when the agent used a selector.
 - An address gets one MHTML archive. When the archive fails, the page read stays.
 - `dom` is `DOMSnapshot.captureSnapshot` without computed styles. It covers shadow roots, iframes, input values and selected options.
-- `ax` is the main frame's accessibility tree, read only after a step: on a large page it costs as much as the step.
+- `ax` is the main frame's accessibility tree, read only after a step: on a large page it costs as much as the step. Bao reads it once the command has replied, so the agent does not wait for it.
+- From a step's reply until its record is whole, `<stepId>.writing` sits beside its file. `RunFiles.written` waits for it to go, so the receipt, which reads from another process, does not show a step half recorded. It ignores one older than 20 s, which a killed process left.
 - `layout` is `Page.getLayoutMetrics`, which holds the viewport.
 - `ms` runs from connect to detach.
 - File names in a `PageStateEntry` are relative to the run's folder.
