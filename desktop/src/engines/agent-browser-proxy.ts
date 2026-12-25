@@ -156,7 +156,7 @@ interface SessionData {
 }
 
 const ELEMENT_WAIT_MS = 10_000;
-const CLOSE_ANSWER_MS = 5000;
+const CHROME_ANSWER_MS = 5000;
 const ELEMENT_MISSING = /Element not found|No element found|No element at index|, but none match name|No element matches selector/;
 
 const waitsForElement = (command: string, args: readonly string[]) => command === "find"
@@ -1060,7 +1060,7 @@ export class AgentBrowserProxy {
   private async chromeAnswers(session: Session): Promise<boolean> {
     if (session.kind !== "copy") return true;
     try {
-      (await this.connectSession(session, { timeoutMs: CLOSE_ANSWER_MS })).close();
+      (await this.connectSession(session, { timeoutMs: CHROME_ANSWER_MS })).close();
       return true;
     } catch {
       return false;
@@ -1556,8 +1556,9 @@ export class AgentBrowserProxy {
     return result;
   }
 
-  private flushHar(session: Session): Promise<void> {
-    return session.daemon.exportHar((file) => session.recording.adoptHar(file));
+  private async flushHar(session: Session): Promise<void> {
+    if (session.daemon.recordingHar && !await this.chromeAnswers(session)) session.daemon.dropHar("Chrome did not answer");
+    await session.daemon.exportHar((file) => session.recording.adoptHar(file));
   }
 
   private waitEndedLine(session: Session, why: string): string {

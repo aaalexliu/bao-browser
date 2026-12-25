@@ -72,6 +72,8 @@ export class AgentBrowserDaemon {
 
   get started(): boolean { return this.begun; }
 
+  get recordingHar(): boolean { return this.har === "recording"; }
+
   run(command: string, args: string[], timeoutMs?: number, ceiling?: AbortSignal): Promise<AgentBrowserCommandResult> {
     const first = !this.begun;
     this.begun = true;
