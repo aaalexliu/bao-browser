@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import type { Route } from "playwright";
 import { startApp } from "../../src/app/server";
 import { testChromium } from "../../src/chrome/test-browser";
 import { formatClock } from "../../src/v1/time";
@@ -41,6 +42,56 @@ test("historical live sessions create no rows or attention, and stored waits kee
     await waiting.waitFor();
     assert.ok((await waiting.innerText()).includes(`Waits until ${deadline}`));
     assert.equal(await waiting.locator('[data-run-deadline]').count(), 0);
+  } finally {
+    await browser.close(); await app.close();
+    if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("a recording run's row shows a new step after one poll, and its open receipt loads again only when the status changes", { timeout: scaledMs(60_000) }, async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-recording-row-"));
+  const oldHome = process.env.HOME;
+  process.env.HOME = home;
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  app.library.updateSettings({ welcomeTour: "finished" });
+  const at = Date.UTC(2026, 10, 6, 12);
+  const save = (status: string, steps: unknown[]) => app.library.saveRun({ id: "live", kind: "capture", pageEngine: "agent-browser", workflowId: "agent-browser", status, at, steps });
+  const open = {
+    id: "s1", label: "open step", status: "passed", startedAt: at, endedAt: at + 5000,
+    native: { command: "open", args: ["https://example.test/"], results: [], isError: false, screenshots: [] },
+  };
+  save("recording", []);
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${app.port}`);
+    const row = page.locator('#runs [data-open-run="live"]').first();
+    await row.filter({ hasText: "Browser session" }).waitFor();
+    await page.locator("#run-evidence").waitFor({ state: "attached" });
+    await row.focus();
+
+    let holdNext: (poll: Route) => void = () => undefined;
+    const nextPoll = () => new Promise<Route>((resolve) => { holdNext = resolve; });
+    const firstHeld = nextPoll();
+    await page.route("**/api/state", (poll) => holdNext(poll));
+    const onlyPollLetThrough = await firstHeld;
+    const receiptRequests: string[] = [];
+    page.on("request", (request) => { if (request.url().includes("/api/runs/")) receiptRequests.push(request.url()); });
+
+    save("recording", [open]);
+    const pollAfterStep = nextPoll();
+    await onlyPollLetThrough.continue();
+    await row.filter({ hasText: "example.test" }).waitFor({ timeout: scaledMs(10_000) });
+    assert.match(await row.innerText(), /Recording · 5 s/);
+    assert.equal(await row.evaluate((button) => button === document.activeElement), true);
+    const pollAfterRedraw = await pollAfterStep;
+    assert.deepEqual(receiptRequests, []);
+
+    save("passed", [open]);
+    const receiptAgain = page.waitForRequest("**/api/runs/live");
+    await pollAfterRedraw.continue();
+    await receiptAgain;
   } finally {
     await browser.close(); await app.close();
     if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
