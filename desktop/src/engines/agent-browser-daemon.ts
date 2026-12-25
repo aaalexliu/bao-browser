@@ -91,6 +91,12 @@ export class AgentBrowserDaemon {
     }
   }
 
+  dropHar(why: string): void {
+    if (this.har !== "recording") return;
+    this.har = "off";
+    process.stderr.write(`Bao step record: network har not saved: ${why}\n`);
+  }
+
   async exportHar(adopt: (file: string) => Promise<void>): Promise<void> {
     if (this.har !== "recording") return;
     this.har = "off";

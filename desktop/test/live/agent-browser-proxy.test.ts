@@ -10,10 +10,11 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { openCopiedChrome } from "../../src/profiles/chrome-profile-copy";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
-import { ACCOUNT_CHROME_MAC, pinTestBrowser } from "../../src/chrome/launch";
+import { ACCOUNT_CHROME_MAC, pidsForDataDir, pinTestBrowser } from "../../src/chrome/launch";
 import { Library } from "../../src/v1/store";
 import type { RecordedAgentBrowserCommand } from "../../src/engines/agent-browser-record";
 import { baoDriver } from "../helpers/driver";
+import { inTime } from "../support/wait";
 import { scaledMs } from "../runtime";
 
 const binary = process.env.AGENT_BROWSER_PROXY_BINARY;
@@ -247,6 +248,41 @@ test("relative, implicit and JPEG native screenshots survive MCP close, disconne
     assert.equal(library.listRuns().length, 3);
     assert.equal(existsSync(path.join(library.root, "workflows")), false);
   } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rmdir(copies(home)).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("close answers within 15 s when the copied Chrome is stopped, and leaves no process or profile", { skip: !binary || installed || process.platform === "win32", timeout: scaledMs(180_000) }, async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "bao-proxy-frozen-"));
+  const env = envFor(root, await source(root));
+  const home = env.BAO_HOME!;
+  const server = createServer((_req, res) => res.end("<!doctype html><title>Frozen fixture</title><h1>Frozen</h1>"));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const client = mcp(env);
+  let stopped: number[] = [];
+  try {
+    await client.request("initialize");
+    assert.equal((await client.call("open", [`http://127.0.0.1:${address.port}/`])).isError, false);
+    const copy = await currentCopy(home);
+    stopped = pidsForDataDir(copy);
+    assert.ok(stopped.length, "the copied Chrome runs before it is stopped");
+    for (const pid of stopped) process.kill(pid, "SIGSTOP");
+    const closed = await inTime("close to answer", client.call("close"), 15_000);
+    assert.equal(closed.isError, false, JSON.stringify(closed));
+    assert.deepEqual(pidsForDataDir(copy), []);
+    await assert.rejects(access(copy), /ENOENT/);
+    assert.equal(new Library(home).listRuns()[0]!.status, "passed");
+    stopped = [];
+  } finally {
+    for (const pid of stopped) {
+      try { process.kill(pid, "SIGCONT"); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+    }
+    await client.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await rmdir(copies(home)).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
     await rm(root, { recursive: true, force: true });
