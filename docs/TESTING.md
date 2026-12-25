@@ -91,6 +91,24 @@ profile or Library. `BAO_HOME` alone does not isolate native-messaging writes;
 set a temp `HOME` too. A temp `HOME` does not move Chrome's profile folder:
 `laneChildEnv` points `BAO_CHROME_USER_DATA` at a fixture. Keep model keys unset.
 
+## Measure the Runs poll
+
+Bao's window asks `GET /api/state` once a second. `scripts/state-poll-bench.mjs`
+measures that on a made-up Library shaped like a real one, where step output is
+87% of the bytes. It measures the build in the current folder, so run
+`npm run build:desktop` first.
+
+```sh
+node scripts/state-poll-bench.mjs poll 1000
+node scripts/state-poll-bench.mjs window 1000
+```
+
+`poll` prints the first poll's time, then one poll's status, payload size, run
+files read, and wall and CPU time over 15 more polls. `window` opens the window in Playwright's Chromium for 20
+seconds and prints the megabytes a minute, the server and page CPU, a hash of
+the list's HTML, and how long a rewritten run takes to show. A folder as the
+third argument keeps the Library for the next run.
+
 ## Verify the desktop extension and package
 
 Build with `npm run build:extension`. `install-extension.sh` stages
