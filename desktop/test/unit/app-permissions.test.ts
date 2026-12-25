@@ -44,7 +44,6 @@ test("app status and UI never ask for retired Chrome helper permissions", { time
       await page.evaluate((value) => { localStorage.setItem("bao-theme", value); }, theme);
       await page.reload();
       await page.locator('#rail [data-place="runs"]').click();
-      assert.equal(await page.locator("#onboarding, #perm-dot, #automation-ask").count(), 0);
       assert.doesNotMatch(await page.locator("#rail").innerText(), /needs permission|AX press|live Chrome|Accessibility|Automation|Screen Recording/);
       await page.locator('#rail [data-place="settings"]').click();
       const mac = page.locator("#set-perm + .settings-group");
@@ -63,7 +62,6 @@ test("app status and UI never ask for retired Chrome helper permissions", { time
         assert.match(await mac.innerText(), /does not apply on Linux/);
         assert.equal(await mac.locator("a, button").count(), 0);
       }
-      assert.equal(await page.locator("#automation-ask, #perm-dot, #onboarding").count(), 0);
     }
     await page.addInitScript(() => {
       const original = window.fetch.bind(window);

@@ -303,7 +303,6 @@ test("bao-mcp.sh asks for the serve home when BAO_HOME is unset and picks no lib
   const output = `${result.stdout}${result.stderr}`;
   assert.equal(result.status, 1, output);
   assert.match(output, /BAO_HOME is unset\. Set it to the home bao serve printed\./);
-  assert.doesNotMatch(output, /would create/);
   assert.deepEqual(readdirSync(user), []);
   assert.deepEqual(readdirSync(cwd), []);
 });

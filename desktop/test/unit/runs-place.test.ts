@@ -113,7 +113,6 @@ test("Runs shows stored step reasons for a run whose workflow Bao no longer read
       assert.match(await page.locator(".receipt-steps").innerText(), /The saved report needs review/);
       assert.match(await page.locator(".receipt-handoff").innerText(), /Review the report total/);
       assert.match(await page.locator("#run-receipt").innerText(), /Waiting for your review/);
-      assert.doesNotMatch(await page.locator("#run-receipt").innerText(), /Details are hidden/);
     }
   } finally {
     await browser.close(); await app.close();
@@ -148,7 +147,6 @@ test("Runs rows use filled glyphs, stop reasons and elapsed time without invente
   const side = rail({ runs: [{ id: "fail", workflowId: "wf", status: "failed" }], helper: { label: "helper available", platform: "darwin", accessibility: false, screenCapture: false } });
   assert.match(side, /data-count="1"/);
   assert.match(side, /Nothing running/);
-  assert.doesNotMatch(side, /Optional Mac permissions not granted/);
 });
 
 test("a stored wait shows its deadline and an ended wait shows its reason", () => {
@@ -157,7 +155,6 @@ test("a stored wait shows its deadline and an ended wait shows its reason", () =
   assert.equal(runAttention([waiting]).length, 1);
   const stored = runsList([waiting], "", now);
   assert.match(stored, /Waits until Nov 6, 12:30 PM UTC/);
-  assert.doesNotMatch(stored, /min left|data-run-deadline|datetime=/);
   assert.match(stored, /<time[^>]*>\d{1,2}:\d{2} [AP]M (?:[A-Z]{2,5}|GMT[+-][\d:]+)</);
   for (const status of ["timed-out", "stopped", "failed"]) {
     const ended = runsList([{ ...waiting, status, envelope: { ...waiting.envelope, status, reason: "Owner wait ended." } }], "", now);

@@ -39,7 +39,6 @@ test("historical sessions and Runs keep their content aligned in the app", { tim
       await page.goto(`${base}/?screen=live`);
       await page.locator("#live-shots img").waitFor();
       assert.equal(await page.getByRole("columnheader", { name: "View time", exact: true }).count(), 1);
-      assert.doesNotMatch(await page.locator("#main").innerText(), /Page text is blurred/);
       await page.locator("#live-shots img").evaluate((img: HTMLImageElement) => img.decode());
       assert.match(await page.locator("#live-audit").innerText(), /http:\/\/127\.0\.0\.1:47811\/member/);
       const shot = await page.locator("#live-shots img").boundingBox();

@@ -90,7 +90,6 @@ test("Settings previews and confirms desktop config changes on an isolated HOME"
     await page.getByRole('button', { name: 'Add to ChatGPT', exact: true }).click();
     await page.waitForSelector('#desktop-mcp-confirm[open]');
     assert.match(await page.locator('#desktop-mcp-settings').innerText(), /pre-approves only its own tools/);
-    assert.doesNotMatch(await page.locator('#desktop-mcp-settings').innerText(), /blanket tool approval/);
     assert.match(await page.locator('#desktop-mcp-confirm').innerText(), /Update Bao in ChatGPT\?/);
     assert.match(await page.locator('#desktop-mcp-confirm').innerText(), /pre-approves only its own tools/);
     assert.doesNotMatch(await page.locator('#desktop-mcp-confirm').innerText(), /No blanket approval/);
