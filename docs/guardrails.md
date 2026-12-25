@@ -56,22 +56,15 @@ driver's tests are listed in [selection evidence](ci-test-selection.md). The
 pass-through keeps sign-in and bot-wall handoffs and redirect coverage; it has
 no final-click guard.
 
-Both workflows cache npm downloads and the lockfile-pinned Playwright Chromium.
+Both workflows cache the lockfile-pinned Playwright Chromium.
 Ubuntu 24.04 already has Chromium's system libraries, so the essential groups
 skip apt browser setup. The optional full check keeps main's canonical
 `playwright install --with-deps chromium`, including its extra fonts, so full
-suite layout tests retain their original environment. Only groups that declare
-`ffmpeg` in the manifest set up video tools. The core group contains video privacy checks, which need them. The experian
-group needs them for the Running Chrome host-stop video cases. Both workflows use the shared
-[CI video-tools action](../.github/actions/setup-ffmpeg/action.yml), with a pinned
-static FFmpeg/ffprobe release, a content-keyed cache, and SHA-256 checks on every
-use. A cache miss downloads two files with a 20-second limit each instead of
-installing 87 apt packages. No system encoder or apt fallback can bypass the
-pinned hashes.
+suite layout tests retain their original environment.
 The test jobs also cache lockfile-pinned dependencies and compiled desktop code,
 with source/configuration hashes in the build key. The key includes the PR
-workflow so build flags cannot reuse a stale artifact. Essential jobs restore
-`node_modules`, not a second global npm-download cache. Their build uses
+workflow so build flags cannot reuse a stale artifact. The test jobs restore
+`node_modules`, not a second global npm-download cache. The essential build uses
 `--noCheck` only to emit JavaScript. The required `static (types)` gate still runs
 both full typechecks on every commit. Local and full-suite builds retain
 normal TypeScript checking. A 433-file comparison found byte-identical JavaScript
