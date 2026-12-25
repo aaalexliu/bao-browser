@@ -1,4 +1,5 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 function editDistance(from, to) {
   let row = Array.from({ length: to.length + 1 }, (_, i) => i);
@@ -31,7 +32,7 @@ export function namedTests(argv, tests) {
   });
 }
 
-if (import.meta.main) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const sources = readdirSync("desktop/test/unit").filter((name) => name.endsWith(".test.ts"));
   namedTests(process.argv.slice(2), sources.map((name) => name.replace(/\.ts$/, ".js")));
 }
