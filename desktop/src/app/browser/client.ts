@@ -1040,6 +1040,7 @@ function mountStage(stage: HTMLElement): void {
   }
   const img = new Image();
   img.alt = "";
+  img.loading = "lazy";
   img.onload = () => {
     if (!stage.isConnected || img.parentElement !== stage) return;
     stage.classList.add("has-shot");

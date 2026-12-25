@@ -257,6 +257,70 @@ test("the player steps through a run by itself, and the step list follows it", {
   }
 });
 
+test("a receipt fetches a step's picture when that picture is shown, not when the receipt opens", { timeout: scaledMs(60_000) }, async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "bao-receipt-pictures-"));
+  const previousHome = process.env.HOME;
+  process.env.HOME = home;
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" });
+  const fetched = new Set<number>();
+  page.on("request", (request) => {
+    const shot = /\/shots\/shot-(\d+)\.png$/.exec(new URL(request.url()).pathname);
+    if (shot) fetched.add(Number(shot[1]));
+  });
+  const fetchedNow = async () => {
+    for (let seen = -1; seen !== fetched.size;) {
+      seen = fetched.size;
+      await page.waitForTimeout(scaledMs(300));
+    }
+    return [...fetched].sort((a, b) => a - b);
+  };
+  const shows = (selector: string, step: number) => page.waitForFunction(([target, file]) => {
+    const picture = document.querySelector<HTMLImageElement>(target!);
+    return picture?.currentSrc.endsWith(file!) && picture.naturalWidth > 0;
+  }, [selector, `/shot-${step}.png`]);
+  try {
+    const shots = path.join(home, "shots", "runs", "pictures");
+    mkdirSync(shots, { recursive: true });
+    await page.goto(`http://127.0.0.1:${app.port}/fixture`);
+    await page.screenshot({ path: path.join(shots, "shot-1.png") });
+    for (let n = 2; n <= 12; n++) copyFileSync(path.join(shots, "shot-1.png"), path.join(shots, `shot-${n}.png`));
+    const run = recorded("pictures", 12, (n) => `shot-${n}.png`);
+    app.library.saveRun({ ...run, status: "failed", steps: run.steps.map((step, index) => index === 5 ? { ...step, status: "failed" as const } : step) });
+    await page.goto(`http://127.0.0.1:${app.port}/`);
+
+    await page.locator('[data-open-run="pictures"]').click();
+    await shows(".receipt-proof img", 12);
+    await shows("#player-picture", 1);
+    assert.deepEqual(await fetchedNow(), [1, 2, 12], "an open receipt has the last page, the player's step and the step the player shows next");
+    assert.equal(await page.locator(".receipt-steps details img").count(), 12, "the closed inspector holds every step's picture");
+    assert.equal(await page.locator("#filmstrip img").count(), 12, "and so do the closed film frames");
+
+    await page.locator('.receipt-list li[data-step="7"] button').click();
+    await shows("#player-picture", 7);
+    assert.deepEqual(await fetchedNow(), [1, 2, 7, 8, 12], "a seek fetches the step it shows and the one after it");
+
+    await page.locator("#receipt-details > summary").click();
+    await page.locator("#receipt-step-4 details > summary").click();
+    await shows("#receipt-step-4 details img", 4);
+    assert.deepEqual(await fetchedNow(), [1, 2, 4, 7, 8, 12], "an inspector row fetches its picture when its evidence opens");
+
+    await page.locator(".receipt-proof-open").click();
+    await shows("#receipt-picture img", 12);
+    await page.locator("#receipt-picture button").click();
+
+    await page.locator("#run-evidence > summary").click();
+    await shows("#shot-stage img", 6);
+    await page.locator("#filmstrip").scrollIntoViewIfNeeded();
+    for (let n = 1; n <= 12; n++) await shows(`#filmstrip [data-select-step="command-${n}"] img`, n);
+  } finally {
+    await browser.close(); await app.close();
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("steps with no picture show the last picture before them, or the run's first, dimmed under Bao's notch", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-receipt-notch-"));
   const previousHome = process.env.HOME;

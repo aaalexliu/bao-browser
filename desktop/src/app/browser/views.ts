@@ -488,7 +488,7 @@ function frameFace(runId: string, step: StepView): { src: string; body: string }
   if (!src) return { src: "", body: hold };
   return {
     src,
-    body: `<img src="${esc(src)}" alt="" data-before="${esc(before)}" data-after="${esc(after)}">${hold}`,
+    body: `<img src="${esc(src)}" alt="" loading="lazy" data-before="${esc(before)}" data-after="${esc(after)}">${hold}`,
   };
 }
 
@@ -1117,7 +1117,7 @@ function receiptInspector(view: ReceiptView, run: RunSummary, record?: ReceiptRe
     const shot = imageRef(run.id, step.afterShot);
     const shotNote = step.shotNote?.trim() ? plainPictureNote(step.shotNote.trim()) : "";
     const shotAlt = shotNote || label;
-    const shotHtml = shot ? shotNote ? `<figure><img src="${shot}" alt="${esc(shotAlt)}"><figcaption>${esc(shotNote)}</figcaption></figure>` : `<img src="${shot}" alt="${esc(label)}">` : "";
+    const shotHtml = shot ? shotNote ? `<figure><img src="${shot}" alt="${esc(shotAlt)}" loading="lazy"><figcaption>${esc(shotNote)}</figcaption></figure>` : `<img src="${shot}" alt="${esc(label)}" loading="lazy">` : "";
     const stderr = (native?.results || []).map((result) => result.stderr?.replace(/^[✗✓]\s*/, "").trim()).find(Boolean);
     const evidenceLine = [native?.command, ...args].filter(Boolean).join(" ");
     const evidence = command || shot || stderr
