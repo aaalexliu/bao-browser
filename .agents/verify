@@ -1,36 +1,48 @@
 #!/bin/sh
 # Fast local gate before review: the same static gates as Guardrails' required
-# `static` jobs, then a whitespace check. The essential test groups and the full
-# suite run in CI, which the merge waits on.
+# `static` jobs, then a whitespace check, all started together. The essential
+# test groups and the full suite run in CI, which the merge waits on.
 cd "$(dirname "$0")/.." || exit 1
 start=$(date +%s)
-log=$(mktemp) || exit 1
-trap 'rm -f "$log"' 0
+failures=$(mktemp -d) || exit 1
+trap 'rm -rf "$failures"' 0
 
-run() {
-  step=$1
+gate() {
+  printf 'verify: running %s\n' "$1"
+  log=$failures/$1
   shift
-  printf 'verify: running %s\n' "$step"
-  if ! "$@" >"$log" 2>&1; then
+  { "$@" >"$log" 2>&1 && rm "$log"; } &
+}
+
+report() {
+  failed=0
+  for log in "$failures"/*; do
+    [ -e "$log" ] || continue
     tail -40 "$log"
-    echo "verify: FAIL at $step ($(( $(date +%s) - start ))s)"
-    exit 1
-  fi
+    echo "verify: FAIL at ${log##*/} ($(( $(date +%s) - start ))s)"
+    failed=1
+  done
+  return "$failed"
 }
 
 if [ ! -d node_modules ]; then
-  run 'npm ci' npm ci
+  gate 'npm ci' npm ci
+  wait
+  report || exit 1
 fi
-run 'types' npm run typecheck
-run 'lint' npm run lint
-run 'secrets' npm run secrets:check
-run 'dead code' npm run dead-code:check
-run 'architecture: baselines' npm run baselines:check
-run 'architecture: imports' npm run arch:check
-run 'architecture: structure' npm run deslop
-run 'architecture: guardrails' npm run test:guardrails
-run 'architecture: manifest' node scripts/run-node-test.mjs test/essential-manifest.test.mjs
+base=$(git merge-base HEAD origin/main 2>"$failures/merge base") || { report; exit 1; }
+rm "$failures/merge base"
 
-base=$(git merge-base HEAD origin/main 2>"$log") || { tail -40 "$log"; echo "verify: FAIL at merge base ($(( $(date +%s) - start ))s)"; exit 1; }
-run 'git diff --check' git diff --check "$base"
+gate 'types' npm run typecheck
+gate 'lint' npm run lint
+gate 'secrets' npm run secrets:check
+gate 'dead code' npm run dead-code:check
+gate 'architecture: baselines' npm run baselines:check
+gate 'architecture: imports' npm run arch:check
+gate 'architecture: structure' npm run deslop
+gate 'architecture: guardrails' npm run test:guardrails
+gate 'architecture: manifest' node scripts/run-node-test.mjs test/essential-manifest.test.mjs
+gate 'git diff --check' git diff --check "$base"
+wait
+report || exit 1
 echo "verify: PASS ($(( $(date +%s) - start ))s)"
