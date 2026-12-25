@@ -196,6 +196,7 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
   };
   const stop = (): void => {
     setTimeout(() => process.exit(0), 15_000).unref();
+    ctx.proxy.disconnect();
     end();
   };
   const stopForUpdate = (): void => {

@@ -11,6 +11,16 @@ The files here run one command after another. `page/` holds what Bao does to the
 - `finishTask` keeps the latest command's `moved`, because its browser lines still name that move.
 - A hung command fails with `AbortError`. The picture that follows then fails with `page closed`, which must not replace the first error.
 
+## A step's reply and its record, `agent-browser-proxy.ts`
+
+- A command replies once its result, the wall check, the step's sentence, the run file and the page picture are saved. The reply names a missing picture, so the picture stays before it.
+- The console read, the page files before and after the step, and the step file that names them are written after the reply. `pendingRecord` on the session is that work. It never rejects: a failed read is an error on the step.
+- `execute` waits for `pendingRecord` before it starts the next command, so the page does not move under the read. A batch's next item is such a call.
+- `end` waits for it before it disconnects. Cleanup waits for it before it aborts the session, and again before it adopts the HAR, which rewrites the same step files.
+- A stop signal disconnects first and does not wait. The step then keeps the cut read as an error.
+- A step Bao begins for a route move finishes its record before the move goes on, because the move stops that daemon.
+- The MCP readers use only the run file and the pictures, which are whole at the reply. A caller that reads a step's own files waits for `recorded` on the outcome of `execute`.
+
 ## The session seat, `agent-browser-proxy.ts`
 
 - An ended seat keeps why it ended. When the owner's Chrome ended first, a later disconnect, or a start that fails after one, must leave that reason in place. A later `close` then still says that the task tab may be open.

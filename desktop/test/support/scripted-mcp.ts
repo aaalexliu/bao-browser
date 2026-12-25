@@ -10,16 +10,22 @@ import { scaledMs } from "../runtime";
 export type Block = { type: string; text?: string };
 export interface Reply { id?: number; result?: { content?: Block[]; isError?: boolean; structuredContent?: { run_id?: string } } }
 
-export function fakeNative(root: string): string {
+export function fakeNative(root: string, consoleReadMs?: number): string {
   const native = path.join(root, "agent-browser");
-  writeFileSync(native, NATIVE, { mode: 0o700 });
+  writeFileSync(native, nativeScript(consoleReadMs), { mode: 0o700 });
   return native;
 }
 
-const NATIVE = `#!${process.execPath}
+const PAGE_LOG = JSON.stringify([
+  { command: ["console"], success: true, result: { messages: [{ text: "list ready", type: "log" }] } }, { success: true },
+  { command: ["errors"], success: true, result: { errors: [] } }, { success: true },
+]);
+
+const nativeScript = (consoleReadMs?: number) => `#!${process.execPath}
 ${LIST_TARGETS}
 const args = process.argv.slice(2);
-if (args.includes('--json')) {
+if (${consoleReadMs !== undefined} && args.includes('batch')) setTimeout(() => process.stdout.write(${JSON.stringify(PAGE_LOG)}), ${consoleReadMs ?? 0});
+else if (args.includes('--json')) {
   listTargets(new URL(args[args.indexOf('--cdp') + 1]).href).then((tabs) => {
     process.stdout.write(JSON.stringify({ data: { tabs: tabs.filter((tab) => tab.type === 'page').map((tab) => ({ active: true, targetId: tab.id })) } }));
   }).catch((error) => { console.error(String(error && error.message || error)); process.exitCode = 1; });
@@ -70,5 +76,10 @@ export function startMcp(root: string, name: string, native: string) {
     child.kill();
     await exited;
   };
-  return { library: new Library(home), request, call, stop };
+  const leave = async () => {
+    const exited = once(child, "exit");
+    child.stdin.end();
+    await exited;
+  };
+  return { library: new Library(home), request, call, stop, leave };
 }
