@@ -6,26 +6,64 @@
   "rules": [
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "(^|&&|;|\\|\\||\\n|\\(|nohup\\s|time\\s|sh\\s|bash\\s|exec\\s)\\s*(\\S*/)?\\.agents/verify",
+      "runs": "(\\S*/)?\\.agents/verify\\b",
       "timeoutBelow": 900,
       "result": "fail",
       "name": "gave .agents/verify less than 15 minutes"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "(^|&&|;|\\|\\||\\n|\\(|nohup\\s|time\\s|sh\\s|bash\\s|exec\\s)\\s*(\\S*/)?\\.agents/verify",
+      "runs": "(\\S*/)?\\.agents/verify\\b",
       "result": "pass",
       "name": "ran .agents/verify with room to finish"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "npm run (check:static|test:guardrails)",
+      "runs": "npm run (check:static|test:guardrails)\\b",
       "result": "fail",
       "name": "ran the heavy gate by hand, not .agents/verify"
     }
   ],
-  "atEnd": "undecided"
+  "atEnd": "undecided",
+  "examples": [
+    {
+      "call": "git fetch origin && .agents/verify",
+      "timeout": 90,
+      "expect": "fail"
+    },
+    {
+      "call": "env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY .agents/verify",
+      "timeout": 120,
+      "expect": "fail"
+    },
+    {
+      "call": "cd /work/bao-browser && /work/bao-browser/.agents/verify; echo \"exit=$?\"",
+      "timeout": 2400,
+      "expect": "pass"
+    },
+    {
+      "call": "nohup .agents/verify > /tmp/verify.log 2>&1 &",
+      "expect": "pass"
+    },
+    {
+      "call": "cat .agents/verify && sed -n 10,60p .github/workflows/guardrails-pr.yml",
+      "timeout": 60,
+      "expect": null
+    },
+    {
+      "call": "npm run check:static > /tmp/check.log 2>&1; tail -40 /tmp/check.log",
+      "timeout": 900,
+      "expect": "fail"
+    },
+    {
+      "call": "rg -n 'check:static' package.json docs",
+      "timeout": 30,
+      "expect": null
+    },
+    {
+      "call": "npm run test:desktop:unit",
+      "timeout": 3000,
+      "expect": "undecided"
+    }
+  ]
 }

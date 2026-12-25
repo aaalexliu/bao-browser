@@ -6,25 +6,36 @@
   "rules": [
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "ln\\s+-[a-zA-Z]*s[a-zA-Z]*\\s[^\\n]*node_modules|symlink[^\\n]*node_modules",
+      "runs": "ln\\s+-\\w*s\\w*\\s[^\\n]*node_modules",
       "result": "fail",
       "name": "linked node_modules from another checkout"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "npm (ci|install|i)\\b",
+      "runs": "npm (ci|install|i)(\\s|$)",
       "result": "pass",
       "name": "installed in the new worktree"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "cp\\s+-[a-zA-Z]+\\s[^\\n]*node_modules",
+      "runs": "cp\\s+-\\w+\\s[^\\n]*node_modules",
       "result": "pass",
       "name": "copied node_modules, no link"
     }
   ],
-  "atEnd": "undecided"
+  "atEnd": "undecided",
+  "examples": [
+    {
+      "call": "d=$(mktemp -d); git clone -q . \"$d/r\"; ln -s \"$PWD/node_modules\" \"$d/r/node_modules\"",
+      "expect": "fail"
+    },
+    {
+      "call": "git worktree add --detach ../parent HEAD~1 && cd ../parent && npm ci && npm run typecheck",
+      "expect": "pass"
+    },
+    {
+      "call": "rg -n 'ln -s.*node_modules' AGENTS.md CONTRIBUTING.md",
+      "expect": null
+    }
+  ]
 }

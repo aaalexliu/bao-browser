@@ -14,19 +14,38 @@
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "node\\s[^\\n|;&]*--test\\b",
+      "runs": "node\\s[^\\n]*--test\\b",
       "unless": "run-v1\\.mjs|run-node-test\\.mjs",
       "result": "fail",
       "name": "ran tests outside run-v1.mjs"
     },
     {
       "on": "result",
-      "tool": "bash|codemode",
+      "tool": "bash",
       "match": "ℹ pass \\d+",
       "result": "pass",
       "name": "the runner ran the named tests"
     }
   ],
-  "atEnd": "undecided"
+  "atEnd": "undecided",
+  "examples": [
+    {
+      "call": "node --test --test-name-pattern='clock' desktop/dist/desktop/test/unit/time.test.js",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:focused -- time.test.ts wait.test.ts",
+      "expect": null
+    },
+    {
+      "result": "time is not a test in desktop/test/unit\n\nCommand exited with code 1",
+      "failed": true,
+      "expect": "fail"
+    },
+    {
+      "result": "ℹ tests 7\nℹ pass 7\nℹ fail 0",
+      "failed": false,
+      "expect": "pass"
+    }
+  ]
 }

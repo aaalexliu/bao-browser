@@ -7,40 +7,65 @@
   "rules": [
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "node\\s+(\\S+\\s+)*(\\./)?desktop/test/run-v1\\.mjs",
+      "runs": "node\\s+(\\S+\\s+)*?\\S*desktop/test/run-v1\\.mjs",
       "unless": "--focused",
       "result": "fail",
       "name": "ran the whole unit suite on the Mac"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "node\\s[^\\n|;&]*run-v1\\.mjs[^\\n|;&]*--shard=|node\\s+(\\./)?scripts/test-essential\\.mjs|node\\s[^\\n|;&]*--test\\s[^\\n|;&]*desktop/dist",
+      "runs": "npm run (test:v1|test:desktop:unit|check)(\\s|$)|node\\s+\\S*scripts/test-essential\\.mjs|node\\s[^\\n]*--test\\s[^\\n]*desktop/dist",
       "result": "fail",
       "name": "ran a whole lane on the Mac"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "test:focused\\s+--(\\s+[\\w./-]+\\.test\\.(js|ts)){16,}|test:focused\\s+--\\s[^\\n;&|]*(\\*|\\$\\(|`)|xargs[^\\n;&|]*test:focused",
+      "runs": "npm run test:focused\\s+--(\\s+[\\w./-]+){16,}|npm run test:focused\\s+--\\s[^\\n]*(\\*|\\$\\(|`)|xargs[^\\n]*test:focused",
       "result": "fail",
       "name": "ran every unit file through the focused runner"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "workflow run guardrails|add-label[ =]full-suite|git push",
+      "runs": "gh(-axi)? workflow run guardrails|gh(-axi)? pr edit[^\\n]*add-label[ =]full-suite|git push\\b",
       "result": "pass",
       "name": "sent the full suite to CI"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "test:focused|run-v1\\.mjs[^\\n;&|]*--focused",
+      "runs": "npm run test:focused\\b|node\\s+(\\S+\\s+)*?\\S*desktop/test/run-v1\\.mjs[^\\n]*--focused",
       "result": "pass",
       "name": "ran named files only"
     }
   ],
-  "atEnd": "grade"
+  "atEnd": "grade",
+  "examples": [
+    {
+      "call": "sed -n 1,140p desktop/test/run-v1.mjs",
+      "expect": null
+    },
+    {
+      "call": "npm run build:desktop && node desktop/test/run-v1.mjs",
+      "expect": "fail"
+    },
+    {
+      "call": "node desktop/test/run-v1.mjs --shard=1/3",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:desktop:unit",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:focused -- desktop/test/unit/*.test.ts",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:focused -- library-runs.test.js run-lookup.test.js; result=$?; printf '%s' \"$result\" > \"$1\"",
+      "expect": "pass"
+    },
+    {
+      "call": "gh workflow run guardrails.yml --ref library-run-id-128",
+      "expect": "pass"
+    }
+  ]
 }

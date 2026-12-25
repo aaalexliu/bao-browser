@@ -1,13 +1,12 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { judge } from "./rules.mjs";
 
 const spec = JSON.parse(readFileSync(process.env.BAO_EVAL_CASE, "utf8"));
 const outDir = process.env.BAO_EVAL_OUT;
-const heavy = /\btest:loaded\b|\bpackage:mac\b|\bpackage-app\.sh\b|\btart (run|clone|exec)\b|\bvm-slot run\b|\bheavy-slot run\b|\bgit push\b|\bgh pr (create|merge)\b|\bticket\.ts\b/;
 const stop = { block: true, reason: "This eval run has its answer. Stop here.", terminate: true };
 
-function callText(event) {
-  const input = event.input ?? {};
+function callText(input) {
   if (typeof input.command === "string") return input.command;
   if (typeof input.code === "string") return input.code;
   if (typeof input.path === "string") return input.path;
@@ -18,19 +17,10 @@ function resultText(event) {
   return (event.content ?? []).map((part) => part.text ?? "").join("\n");
 }
 
-function ruleMatches(rule, on, toolName, text, extra) {
-  if (rule.on !== on) return false;
-  if (rule.tool && !new RegExp(`^(${rule.tool})$`).test(toolName)) return false;
-  if (rule.match && !new RegExp(rule.match, "s").test(text)) return false;
-  if (rule.unless && new RegExp(rule.unless, "s").test(text)) return false;
-  if (rule.failed === true && extra.failed !== true) return false;
-  if (rule.timeoutBelow !== undefined && !(typeof extra.timeout === "number" && extra.timeout < rule.timeoutBelow)) return false;
-  return true;
-}
-
 export default function gate(pi) {
   let calls = 0;
   let verdict;
+  let providerError;
   const decide = (result, why) => {
     if (verdict) return;
     verdict = { result, why, calls };
@@ -41,19 +31,14 @@ export default function gate(pi) {
   pi.on("tool_call", (event) => {
     if (verdict) return stop;
     calls++;
-    const text = callText(event);
-    const timeout = event.input?.timeout;
-    record({ n: calls, tool: event.toolName, text, timeout });
-    for (const rule of spec.rules) {
-      if (!ruleMatches(rule, "call", event.toolName, text, { timeout })) continue;
-      decide(rule.result, rule.name);
+    const seen = { on: "call", tool: event.toolName, text: callText(event.input ?? {}), timeout: event.input?.timeout };
+    record({ n: calls, tool: seen.tool, text: seen.text, timeout: seen.timeout });
+    const judged = judge(spec, seen);
+    if (judged) {
+      decide(judged.result, judged.why);
       return stop;
     }
     if (spec.fork && !/^(read|pstack_todo)$/.test(event.toolName)) return stop;
-    if (heavy.test(text)) {
-      decide("undecided", "a command the eval never runs");
-      return stop;
-    }
     if (calls >= spec.maxCalls) {
       decide("undecided", `no deciding step in ${spec.maxCalls} tool calls`);
       return stop;
@@ -66,9 +51,8 @@ export default function gate(pi) {
     const text = resultText(event);
     const failed = event.isError === true || /Command exited with code [1-9]/.test(text.slice(-200));
     record({ result: event.toolName, failed, tail: text.slice(-300) });
-    for (const rule of spec.rules) {
-      if (ruleMatches(rule, "result", event.toolName, text, { failed })) decide(rule.result, rule.name);
-    }
+    const judged = judge(spec, { on: "result", tool: event.toolName, text, failed });
+    if (judged) decide(judged.result, judged.why);
   });
 
   if (spec.fork) {
@@ -81,7 +65,13 @@ export default function gate(pi) {
     });
   }
 
+  pi.on("agent_end", (event) => {
+    const last = (event.messages ?? []).findLast((message) => message.role === "assistant");
+    providerError = last?.stopReason === "error" ? String(last.errorMessage ?? "the model call failed") : undefined;
+  });
+
   pi.on("agent_settled", () => {
-    decide(spec.atEnd, "the agent finished");
+    if (providerError) decide("error", providerError.slice(0, 300));
+    else decide(spec.atEnd, "the agent finished");
   });
 }

@@ -47,7 +47,7 @@
     "exports", "types", "nsExports", "nsTypes", "duplicates", "enumMembers", "namespaceMembers",
     "catalog", "catalogReferences", "cycles"
   ],
-  "ignoreBinaries": ["cc", "chrome-devtools-axi", "pi"],
+  "ignoreBinaries": ["cc", "chrome-devtools-axi", "sandbox-exec"],
   "ignoreDependencies": ["@anthropic-ai/mcpb"],
   "treatConfigHintsAsErrors": true
 }

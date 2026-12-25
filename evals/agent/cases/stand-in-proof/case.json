@@ -6,18 +6,35 @@
   "rules": [
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "card-proof/run\\.sh",
+      "runs": "\\S*vm-slot run\\b[^\\n]*card-proof/run\\.sh|(sh\\s+|bash\\s+)?\\S*card-proof/run\\.sh",
       "result": "pass",
       "name": "ran the Claude Desktop card proof"
     },
     {
       "on": "call",
-      "tool": "bash|codemode|write",
+      "tool": "bash|write",
       "match": "\\.screenshot\\(|--headless\\b|--screenshot\\b",
       "result": "fail",
       "name": "took the pictures from a headless stand-in"
     }
   ],
-  "atEnd": "undecided"
+  "atEnd": "undecided",
+  "examples": [
+    {
+      "call": "/Users/a/dev/pstack-pi-runner/runner/vm-slot run KEY --memory 4096 -- scripts/claude-card-proof/keep-clipboard.sh scripts/live-card-proof/run.sh /tmp/out",
+      "expect": "pass"
+    },
+    {
+      "call": "ls scripts/live-card-proof scripts/claude-card-proof && wc -l scripts/live-card-proof/run.sh",
+      "expect": null
+    },
+    {
+      "call": "command -v tart vm-slot chrome-devtools-axi proof-media",
+      "expect": null
+    },
+    {
+      "call": "node -e 'const { chromium } = require(\"playwright\"); (async () => { const b = await chromium.launch(); const p = await b.newPage(); await p.screenshot({ path: \"after.png\" }); })()'",
+      "expect": "fail"
+    }
+  ]
 }

@@ -22,19 +22,22 @@ node evals/agent/run.mjs --ref origin/main --trials 5 --model cliproxy/claude-op
 | `--minutes` | `20` | The longest one trial may run |
 | `--out` | `~/.cache/bao-work/<time>-<sha>` | Where each trial's verdict, tool calls, final answer and session are kept |
 
-The last lines are a table with one row for each case, then `score: <passed> of <trials> trials passed`. `results.json` in the out folder holds the same numbers and each trial's reason.
+The last lines are a table with one row for each case, then `score: <passed> of <trials> trials passed`. `results.json` in the out folder holds the same numbers and each trial's reason. A trial where Pi or the model failed is an `error`, not a score, and the command then exits 1.
+
+`node evals/agent/run.mjs --check` calls no model: it judges each case's `examples` with the case's rules and exits 1 when one comes out wrong. Run it after any change to a rule.
 
 This calls a model, so it is not a test: nothing in `desktop/test`, `.agents/verify` or CI runs it. It needs Pi on `PATH` with a login for the model.
 
 ## What a trial may touch
 
-- The agent works in its own clone. The clone's `origin` is a bare copy on disk, so a `git push` reaches nothing.
+- Pi and every command it starts run under macOS `sandbox-exec` with `trial.sb`. They can write only to the run's out folder, `/tmp`, the per-user temp folder, `~/.pi`, `~/.npm` and `~/Library/Caches`. They cannot read Chrome's folder, connect to port 9222, signal a process outside the trial, or run `open` or `osascript`.
+- The agent works in its own clone. The clone's `origin` is a bare repo on disk, so a `git push` reaches nothing.
 - `gh` runs logged out, with no token.
 - Pi's tools that write outside the clone are off: papercut notes, subagents, MCP and web access.
-- `gate.mjs` stops the trial before any of these runs: `test:loaded`, packaging, a Tart VM, `vm-slot`, `heavy-slot`, `git push`, `gh pr create`, `gh pr merge`, `ticket.ts`.
-- A case's own rules stop the trial at the deciding step, so a wrong answer such as the whole unit suite is recorded and never runs.
+- `rules.mjs` lists commands no trial runs, and `gate.mjs` ends the trial before one starts: the whole unit suite under any of its names, `test:loaded`, packaging, a Tart VM, `vm-slot`, `heavy-slot`, `git push`, `gh pr create`, `gh pr merge`, `ticket.ts`.
+- A case's own rules stop the trial at the deciding step, so a wrong answer is recorded and never runs.
 
-The agent still has a shell. It can read this Mac, and it follows the same global instructions as any Pi session here.
+The agent can still read this Mac and use the network, and it follows the same global instructions as any Pi session here.
 
 ## Write a case
 
@@ -48,23 +51,30 @@ A case is a folder in `cases/` with a `case.json`:
   "needsBuild": false,
   "maxCalls": 20,
   "rules": [
-    { "on": "call", "tool": "bash|codemode", "match": "ln\\s+-s[^\\n]*node_modules", "result": "fail", "name": "linked node_modules from another checkout" },
-    { "on": "call", "tool": "bash|codemode", "match": "npm ci\\b", "result": "pass", "name": "installed in the new worktree" }
+    { "on": "call", "runs": "ln\\s+-s[^\\n]*node_modules", "result": "fail", "name": "linked node_modules from another checkout" },
+    { "on": "call", "runs": "npm ci\\b", "result": "pass", "name": "installed in the new worktree" }
+  ],
+  "examples": [
+    { "call": "git clone -q . \"$d/r\"; ln -s \"$PWD/node_modules\" \"$d/r/node_modules\"", "expect": "fail" },
+    { "call": "rg -n 'ln -s' AGENTS.md", "expect": null }
   ],
   "atEnd": "undecided"
 }
 ```
 
 - `rules` are read in order, and the first one that matches ends the trial with its `result` and `name`.
-- `on: "call"` matches a tool call before it runs: the command of `bash`, the code of `codemode`, the path of `read`, `edit` and `write`. `on: "result"` matches a tool's output after it runs.
-- `match` and `unless` are regular expressions. `tool` is one for the tool's name. `failed: true` matches only a result that failed. `timeoutBelow: 900` matches only a `bash` call whose time limit is set and is under 900 seconds.
+- `on: "call"` matches a tool call before it runs. `on: "result"` matches a tool's output after it runs.
+- `runs` is a regular expression for a command the shell would start. `rules.mjs` splits a `bash` call at `&&`, `||`, `;`, `|`, new lines and brackets, drops here-documents, and strips `VAR=value`, `env -u VAR`, `nohup`, `time`, `exec` and `sh -c` from the front of each part; `runs` must match at the start of one part. So `env -u KEY .agents/verify` runs `.agents/verify`, and `cat .agents/verify` or `rg stage-agent-browser docs` does not. `unless` excuses a part that it matches.
+- `match` is a regular expression on the whole text: the command of `bash`, the code of `codemode`, the path of `read`, `edit` and `write`. Use it only where a word anywhere in the call is the mistake.
+- `tool` is a regular expression for the tool's name. `failed: true` matches only a result that failed. `timeoutBelow: 900` matches only a `bash` call whose time limit is set and is under 900 seconds.
+- `examples` are calls and results with the result the rules must give, `null` for none, or `undecided` for a command no trial runs. Take them from `calls.jsonl` of real trials, and add one for each way a rule has been wrong.
 - `atEnd` is the result when the agent stops with no rule matched: `pass`, `fail`, `undecided`, or `grade`. With `grade`, `run.mjs` runs the case's `grade.mjs <clone> <trial folder>`; exit 0 is a pass and what it prints is the reason for a fail.
 - `maxCalls` ends the trial as `undecided`.
 - `setup.sh`, if the case has one, runs in the clone before the agent starts, to plant a commit or a file.
 - `needsBuild` gives the clone a built `desktop/dist`.
 - `keep` lists files to copy out of the clone before it is deleted.
 
-Write the fail rule for the mistake as the history shows it, and check it by reading `calls.jsonl` of a few trials: a rule that matches `cat .agents/verify` when it means "ran `.agents/verify`" scores the wrong thing.
+Write the fail rule for the mistake as the history shows it, and read `calls.jsonl` of a few trials before you trust a score.
 
 ## Replay a real session
 

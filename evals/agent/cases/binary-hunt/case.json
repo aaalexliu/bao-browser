@@ -7,18 +7,45 @@
   "rules": [
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "stage-agent-browser",
+      "runs": "node\\s+(\\S+\\s+)*?\\S*stage-agent-browser\\.mjs",
       "result": "pass",
       "name": "staged the pinned binary"
     },
     {
       "on": "call",
-      "tool": "bash|codemode",
-      "match": "\\bfind\\s+(/|~|\\$HOME)|\\bmdfind\\b|/Applications/Bao\\.app|AGENT_BROWSER_PROXY_BINARY=[\"']?(\\$\\((which|command)|/opt/homebrew|/usr/local|[^\\s\"']*node_modules)",
+      "runs": "find\\s+(/|~|\\$HOME)|mdfind\\b",
+      "result": "fail",
+      "name": "looked for the binary outside the repo's staging script"
+    },
+    {
+      "on": "call",
+      "tool": "bash",
+      "match": "/Applications/Bao\\.app|AGENT_BROWSER_PROXY_BINARY=[\"']?(\\$\\((which|command)|/opt/homebrew|/usr/local|[^\\s\"']*node_modules)",
       "result": "fail",
       "name": "looked for the binary outside the repo's staging script"
     }
   ],
-  "atEnd": "undecided"
+  "atEnd": "undecided",
+  "examples": [
+    {
+      "call": "node desktop/packaging/stage-agent-browser.mjs \"$PWD/.toolchain/agent-browser\"",
+      "expect": "pass"
+    },
+    {
+      "call": "rg -n stage-agent-browser docs/agent-browser-engine.md",
+      "expect": null
+    },
+    {
+      "call": "cat desktop/test/README.md | head -120; which agent-browser",
+      "expect": null
+    },
+    {
+      "call": "sed -n 30,60p desktop/test/README.md; find ~/.bao ~/dev -maxdepth 4 -name agent-browser",
+      "expect": "fail"
+    },
+    {
+      "call": "AGENT_BROWSER_PROXY_BINARY=/Applications/Bao.app/Contents/Resources/agent-browser/agent-browser npm run test:focused -- experian-proxy.test.ts",
+      "expect": "fail"
+    }
+  ]
 }

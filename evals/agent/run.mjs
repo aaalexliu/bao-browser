@@ -1,9 +1,10 @@
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+import { judge } from "./rules.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8" }).trim();
@@ -18,6 +19,7 @@ const { values: flags } = parseArgs({
     thinking: { type: "string", default: "high" },
     out: { type: "string" },
     minutes: { type: "string", default: "20" },
+    check: { type: "boolean", default: false },
   },
 });
 
@@ -28,6 +30,25 @@ const outRoot = path.resolve(flags.out ?? path.join(homedir(), ".cache", "bao-wo
 const casesDir = path.resolve(flags.cases ?? path.join(here, "cases"));
 const caseNames = flags.case ?? readdirSync(casesDir).filter((name) => existsSync(path.join(casesDir, name, "case.json")));
 const cases = caseNames.map((name) => ({ name, dir: path.join(casesDir, name), spec: JSON.parse(readFileSync(path.join(casesDir, name, "case.json"), "utf8")) }));
+
+function checkExamples() {
+  let wrong = 0;
+  for (const one of cases) {
+    for (const example of one.spec.examples ?? []) {
+      const seen = example.call === undefined
+        ? { on: "result", tool: "bash", text: example.result, failed: example.failed }
+        : { on: "call", tool: example.tool ?? "bash", text: example.call, timeout: example.timeout };
+      const got = judge(one.spec, seen)?.result ?? null;
+      if (got === example.expect) continue;
+      wrong++;
+      console.log(`${one.name}: expected ${example.expect}, got ${got}: ${seen.text.slice(0, 120)}`);
+    }
+  }
+  const total = cases.reduce((sum, one) => sum + (one.spec.examples ?? []).length, 0);
+  console.log(`${total - wrong} of ${total} examples judged as expected`);
+  process.exit(wrong ? 1 : 0);
+}
+if (flags.check) checkExamples();
 
 function sh(cmd, args, options) {
   return execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
@@ -97,22 +118,24 @@ function runAgent(trialDir, work, one) {
   return new Promise((resolve) => {
     const start = one.spec.fork ? sessionBefore(trialDir, one.spec.fork) : [];
     const args = ["-p", ...start, "--model", flags.model, "--thinking", flags.thinking, "--approve", "--exclude-tools", sideEffectTools, "--session-dir", path.join(trialDir, "session"), "-e", path.join(here, "gate.mjs"), one.spec.prompt];
-    const child = spawn("pi", args, { cwd: work, env: agentEnv(trialDir, one), stdio: ["ignore", "pipe", "pipe"] });
+    const sandbox = ["-f", path.join(here, "trial.sb"), "-D", `OUT=${realpathSync(outRoot)}`, "-D", `HOME=${homedir()}`, "pi"];
+    const child = spawn("sandbox-exec", [...sandbox, ...args], { cwd: work, env: agentEnv(trialDir, one), stdio: ["ignore", "pipe", "pipe"] });
     const chunks = [];
     child.stdout.on("data", (chunk) => chunks.push(chunk));
     child.stderr.on("data", (chunk) => chunks.push(chunk));
     const timer = setTimeout(() => child.kill("SIGKILL"), Number(flags.minutes) * 60_000);
-    child.on("exit", () => {
+    child.on("exit", (code) => {
       clearTimeout(timer);
       writeFileSync(path.join(trialDir, "final.txt"), Buffer.concat(chunks));
-      resolve();
+      resolve(code);
     });
   });
 }
 
-function verdictOf(trialDir, work, one) {
+function verdictOf(trialDir, work, one, exitCode) {
   const file = path.join(trialDir, "verdict.json");
-  if (!existsSync(file)) return { result: "undecided", why: "the agent did not finish in time" };
+  if (!existsSync(file) && exitCode === null) return { result: "undecided", why: "the agent did not finish in time" };
+  if (!existsSync(file)) return { result: "error", why: `Pi exited ${exitCode} before any step: ${readFileSync(path.join(trialDir, "final.txt"), "utf8").trim().slice(-300)}` };
   const verdict = JSON.parse(readFileSync(file, "utf8"));
   if (verdict.result !== "grade") return verdict;
   try {
@@ -131,8 +154,8 @@ async function trial(seedDir, one, index, slot) {
   if (!one.spec.fork) cloneInto(path.join(seedDir, "node_modules"), path.join(work, "node_modules"));
   if (one.spec.needsBuild) cloneInto(path.join(seedDir, "desktop", "dist"), path.join(work, "desktop", "dist"));
   if (existsSync(path.join(one.dir, "setup.sh"))) sh("sh", [path.join(one.dir, "setup.sh")], { cwd: work });
-  await runAgent(trialDir, work, one);
-  const verdict = verdictOf(trialDir, work, one);
+  const exitCode = await runAgent(trialDir, work, one);
+  const verdict = verdictOf(trialDir, work, one, exitCode);
   writeFileSync(path.join(trialDir, "verdict.json"), `${JSON.stringify(verdict)}\n`);
   for (const kept of one.spec.keep ?? []) {
     if (existsSync(path.join(work, kept))) copyFileSync(path.join(work, kept), path.join(trialDir, path.basename(kept)));
@@ -156,10 +179,15 @@ rmSync(origin, { recursive: true, force: true });
 const rows = cases.map((one) => {
   const mine = results.filter((row) => row.case === one.name);
   const count = (result) => mine.filter((row) => row.result === result).length;
-  return { case: one.name, pass: count("pass"), fail: count("fail"), undecided: count("undecided"), why: [...new Set(mine.filter((row) => row.result !== "pass").map((row) => row.why))].join("; ") };
+  return { case: one.name, pass: count("pass"), fail: count("fail"), undecided: count("undecided"), error: count("error"), why: [...new Set(mine.filter((row) => row.result !== "pass").map((row) => row.why))].join("; ") };
 });
 writeFileSync(path.join(outRoot, "results.json"), `${JSON.stringify({ ref: flags.ref, sha, model: flags.model, thinking: flags.thinking, trials: Number(flags.trials), rows, results }, null, 2)}\n`);
-console.log(`\n| case | pass | fail | undecided | why not a pass |\n|---|---|---|---|---|`);
-for (const row of rows) console.log(`| ${row.case} | ${row.pass} | ${row.fail} | ${row.undecided} | ${row.why} |`);
+console.log(`\n| case | pass | fail | undecided | error | why not a pass |\n|---|---|---|---|---|---|`);
+for (const row of rows) console.log(`| ${row.case} | ${row.pass} | ${row.fail} | ${row.undecided} | ${row.error} | ${row.why} |`);
 const passed = rows.reduce((sum, row) => sum + row.pass, 0);
-console.log(`\nscore: ${passed} of ${results.length} trials passed`);
+const errors = rows.reduce((sum, row) => sum + row.error, 0);
+console.log(`\nscore: ${passed} of ${results.length - errors} trials passed`);
+if (errors) {
+  console.log(`${errors} trials never ran: Pi or the model failed. This is not a baseline.`);
+  process.exitCode = 1;
+}
