@@ -30,7 +30,7 @@ runs:
       id: browser
       with:
         path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-        key: chromium-${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright.outputs.version }}
+        key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
     - name: Allow sandboxed Chromium to create user namespaces
       if: runner.os == 'Linux'
       shell: bash

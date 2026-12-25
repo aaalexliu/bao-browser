@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The `full-suite` label runs desktop/test/unit in three shards side by side, and the Mac-only tests
+  # The `full-suite` label runs desktop/test/unit in five shards side by side, and the Mac-only tests
   # in it on a GitHub Mac. A manual run does too.
   full-suite:
     if: &full-suite-asked github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'full-suite') && (github.event.action != 'labeled' || github.event.label.name == 'full-suite'))
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/3", "2/3", "3/3"]
+        shard: ["1/5", "2/5", "3/5", "4/5", "5/5"]
     env:
       PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright
     steps:

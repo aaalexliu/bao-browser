@@ -57,6 +57,8 @@ pass-through keeps sign-in and bot-wall handoffs and redirect coverage; it has
 no final-click guard.
 
 Both workflows cache npm downloads and the lockfile-pinned Playwright Chromium.
+They key Chromium alike, so the full suite restores what the essential jobs
+saved on `main`.
 Ubuntu 24.04 already has Chromium's system libraries, so the essential groups
 skip apt browser setup. The optional full check keeps main's canonical
 `playwright install --with-deps chromium`, including its extra fonts, so full
