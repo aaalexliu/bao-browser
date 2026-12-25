@@ -18,6 +18,8 @@
 
 - Claude Code, which Claude Desktop runs, shows the model only the first 4096 characters of `INSTRUCTIONS` and of each tool description. It sends `inputSchema` whole. Put the most needed text first, and put detail about a field in that field's description.
 - When stdin closes, the browser session ends at once, and queued catalog calls finish with no time limit. A signal or an update stops that wait at 15 seconds.
+- Requests run one at a time, in the order they arrive. One call skips that queue: `inspect_run` on a connection that draws cards. A host that sends card reads and tool calls on one connection would otherwise get no card read answered while a command runs, up to 120 seconds in `wait_for_owner`, and the card says Bao did not answer after 30. `inspect_run` only reads Library files, as a card on a second connection already does beside a command. An update and a closing stdin still wait for it. `node scripts/card-read-bench.mjs <checkout>...` times `inspect_run` during a 40-second wait, for each built checkout.
+- The other card reads stay in the queue. A page of thumbnails takes real time, and a `get_run` or `list_runs` the model sends must follow the command before it.
 - An `open` that fails to start a session, or that asks which Chrome profile, leaves no run to hold the plan. The agent sends the plan again when it retries.
 - A run record the viewer cannot show does not change `get_run`'s text receipt.
 - A text-only client shows the person only a few lines of each result, and its model read the browser lines in full on the open. So later results there leave out the short line that repeats them.
