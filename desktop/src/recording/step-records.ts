@@ -34,6 +34,19 @@ export class StepRecords {
     if (log) this.pageLogs.set(stepId, log);
   }
 
+  writing(stepId: string): () => void {
+    try {
+      const written = this.files.writing(stepId);
+      return () => {
+        try { written(); }
+        catch (error) { this.warn("step record marker", error); }
+      };
+    } catch (error) {
+      this.warn("step record marker", error);
+      return () => undefined;
+    }
+  }
+
   needsArchive(url: string): boolean {
     return !this.archived.has(url);
   }

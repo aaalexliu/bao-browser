@@ -19,7 +19,7 @@ The files here run one command after another. `page/` holds what Bao does to the
 - `end` waits for it before it disconnects. Cleanup waits for it before it aborts the session, and again before it adopts the HAR, which rewrites the same step files.
 - A stop signal disconnects first and does not wait. The step then keeps the cut read as an error.
 - A step Bao begins for a route move finishes its record before the move goes on, because the move stops that daemon.
-- The MCP readers use only the run file and the pictures, which are whole at the reply. A caller that reads a step's own files waits for `recorded` on the outcome of `execute`.
+- The MCP readers use only the run file and the pictures, which are whole at the reply. A caller that reads a step's own files waits for `recorded` on the outcome of `execute`. The app reads them from another process, so a marker sits beside the step file until the record is whole ([what Bao records](../recording/README.md)).
 
 ## The session seat, `agent-browser-proxy.ts`
 

@@ -1,3 +1,4 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -7,6 +8,9 @@ import type { PageCapture, PageState, PageStateEntry } from "./step-page";
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
+
+const WRITING_LIMIT_MS = 20_000;
+const WRITING_LOOK_MS = 50;
 
 export class RunFiles {
   private readonly dir: string;
@@ -39,6 +43,22 @@ export class RunFiles {
 
   async readArchive(entry: PageStateEntry): Promise<Buffer | undefined> {
     return "mhtml" in entry && entry.mhtml ? this.unzipped(entry.mhtml) : undefined;
+  }
+
+  writing(stepId: string): () => void {
+    const marker = this.stepFile(`${stepId}.writing`);
+    mkdirSync(path.dirname(marker), { recursive: true });
+    writeFileSync(marker, "");
+    return () => rmSync(marker, { force: true });
+  }
+
+  async written(stepId: string): Promise<void> {
+    const marker = this.stepFile(`${stepId}.writing`);
+    for (;;) {
+      const made = await stat(marker).then((file) => file.mtimeMs, () => undefined);
+      if (made === undefined || Date.now() - made > WRITING_LIMIT_MS) return;
+      await new Promise((resolve) => setTimeout(resolve, WRITING_LOOK_MS));
+    }
   }
 
   async writeStep(record: StepNetworkRecord): Promise<void> {

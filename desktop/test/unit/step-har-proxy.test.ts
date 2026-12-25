@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -16,6 +16,8 @@ import { replyOf } from "../support/command-reply";
 import { holds, inTime } from "../support/wait";
 import { getRun } from "../../src/mcp/catalog";
 import { openBrowserCard } from "../../src/mcp/run-view";
+import { startApp } from "../../src/app/server";
+import type { StepRecordView } from "../../src/app/host/step-record-view";
 
 async function pageFile(home: string, runId: string, entry: PageStateEntry | undefined): Promise<PageState> {
   assert.ok(entry && "file" in entry, `page read failed: ${entry && "error" in entry ? entry.error : "missing"}`);
@@ -644,6 +646,39 @@ test("get_run and the step's card read the same run at the reply as after the st
     read.release();
     await outcome.recorded;
     assert.deepEqual(reads(), atReply);
+  } finally {
+    await f.close();
+  }
+});
+
+test("the receipt's step record waits while the step is still being recorded, then is whole", async (t) => {
+  const f = await fixture(t);
+  const home = path.join(f.root, "home");
+  const oldHome = process.env.HOME;
+  process.env.HOME = home;
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  t.after(async () => {
+    await app.close();
+    if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
+  });
+  try {
+    const runId = await openedRun(f);
+    const read = f.hold(PAGE_READ_AFTER);
+    const outcome = await f.proxy.execute("snapshot", ["-i"], { runId });
+    await read.arrived;
+    let served = false;
+    const record = fetch(`http://127.0.0.1:${app.port}/api/runs/${runId}/steps/command-2/record`).then(async (response) => {
+      served = true;
+      return await response.json() as StepRecordView;
+    });
+    await holds("the receipt waits for the snapshot's record", () => !served, 300);
+    read.release();
+    const view = await record;
+    assert.deepEqual(view.pages.before && "url" in view.pages.before ? view.pages.before.url : view.pages.before, "http://127.0.0.1/");
+    assert.deepEqual(view.pages.after && "axNodes" in view.pages.after ? view.pages.after.axNodes : view.pages.after, 1);
+    assert.equal(view.console[0]?.text.startsWith("read "), true);
+    await outcome.recorded;
+    assert.deepEqual((await readdir(path.join(home, "runs", runId, "steps"))).filter((name) => !name.endsWith(".gz")), [], "the finished record holds no marker");
   } finally {
     await f.close();
   }

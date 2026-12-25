@@ -265,6 +265,7 @@ function pageFacts(entry: PageStateEntry, state: PageState | undefined): PageFac
 
 async function readRecord(files: RunFiles, runId: string, stepId: string): Promise<StepNetworkRecord | undefined> {
   if (!SAFE_ID.test(runId) || !SAFE_ID.test(stepId)) return undefined;
+  await files.written(stepId);
   try { return await files.readStep(stepId); }
   catch { return undefined; }
 }

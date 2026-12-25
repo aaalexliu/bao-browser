@@ -1057,11 +1057,13 @@ export class AgentBrowserProxy {
   }
 
   private recordAfterReply(session: Session, step: RecordedAgentBrowserCommand, end: StepEnd): Promise<void> {
+    const written = session.recording.writingStep(step);
     const pending = this.finishRecord(session, step, end)
       .catch((error: unknown) => {
         process.stderr.write(`Bao recording unavailable: step record after the reply (${error instanceof Error ? error.name : typeof error}). Command forwarding continues.\n`);
       })
       .finally(() => {
+        written();
         if (session.pendingRecord === pending) session.pendingRecord = undefined;
       });
     session.pendingRecord = pending;
