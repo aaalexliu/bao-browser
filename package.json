@@ -26,7 +26,7 @@
     "typecheck:desktop": "tsc -p tsconfig.desktop.json --noEmit",
     "typecheck:extension": "tsc -p extension/tsconfig.json --noEmit",
     "build:desktop": "tsc -p tsconfig.desktop.json",
-    "test:focused": "npm run build:desktop && node desktop/test/run-v1.mjs --focused",
+    "test:focused": "focused() { node desktop/test/named-tests.mjs --focused \"$@\" && npm run build:desktop && node desktop/test/run-v1.mjs --focused \"$@\"; }; focused",
     "test:loaded": "npm run build:desktop && node desktop/test/run-loaded.mjs",
     "package:mac": "bash desktop/packaging/macos/package-app.sh",
     "package:mcpb": "node desktop/packaging/build-mcpb.mjs",

@@ -68,15 +68,17 @@ essential test in its own PR rather than retrying it.
 For exact desktop test files, name them:
 
 ```sh
-npm run test:focused -- mcp.test.js run-view.test.js
+npm run test:focused -- mcp run-view
 ```
 
-It builds `desktop/dist` first, so an edited file never runs stale, then runs
-only the named files from `desktop/test/unit` through `desktop/test/run-v1.mjs`
-with the lane's environment, timeout, `--test-force-exit` and retry. A name may
-end in `.js` or `.ts`.
-With no name it refuses to run. Pass Node test flags in `--flag=value` form,
-such as `--test-name-pattern=login`.
+It checks the names first and refuses an unknown one before the build, listing
+the nearest test files. Then it builds `desktop/dist`, so an edited file never
+runs stale, and runs only the named files from `desktop/test/unit` through
+`desktop/test/run-v1.mjs` with the lane's environment, timeout,
+`--test-force-exit` and retry. `mcp`, `mcp.test`, `mcp.test.js` and
+`mcp.test.ts` name the same file, with or without `unit/` or
+`desktop/test/unit/` in front. With no name it refuses to run. Pass Node test
+flags in `--flag=value` form, such as `--test-name-pattern=login`.
 
 ## Run broader checks remotely
 
