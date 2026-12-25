@@ -39,6 +39,7 @@
 ## Run reads, `run-view.ts`
 
 - A capture with 255 steps of native output runs to a few MB. So a `list_runs` query reads records up to 64 MiB, past the viewer's 2 MiB limit.
+- `readLibraryFile` refuses a file whose stat changed under the read, then tries once more. A recorder in another process changes a picture's stat when it links a later step to it, and replaces the run file after each step.
 
 ## The viewer's script, `viewer.ts`
 

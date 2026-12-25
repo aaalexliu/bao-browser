@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import fs, { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -158,4 +158,22 @@ test("linked run and image reads stay invalid", (t) => {
   assert.deepEqual(openBrowserPicture(library, { run_id: run.id, step_id: "preview", phase: "before" }).pictures, []);
   rmSync(shots, { recursive: true }); symlinkSync(root, shots);
   assert.deepEqual(openBrowserPicture(library, { run_id: run.id, step_id: "preview", phase: "before" }).pictures, []);
+});
+
+test("a picture that gains a hard link while it is read still opens, and one that changes under every read stays unavailable", (t) => {
+  const { library, run, shots, png } = fixture(t);
+  const file = path.join(shots, "preview-before.png");
+  const readSync = fs.readSync;
+  let links = 0, linksAllowed = 1;
+  t.mock.method(fs, "readSync", (...args: Parameters<typeof readSync>) => {
+    const count = readSync(...args);
+    if (count && links < linksAllowed) linkSync(file, path.join(shots, `repeat-${++links}.png`));
+    return count;
+  });
+  const open = () => openBrowserPicture(library, { run_id: run.id, step_id: "preview", phase: "before" }).pictures;
+  assert.deepEqual(open().map((picture) => Buffer.from(picture.data, "base64")), [png]);
+  assert.equal(links, 1, "the link landed during the read");
+  linksAllowed = Infinity;
+  assert.deepEqual(open(), []);
+  assert.ok(links > 2, "a link landed during each try");
 });

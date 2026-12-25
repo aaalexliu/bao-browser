@@ -23,7 +23,20 @@ export function readLibraryPrefix(root: string, parts: readonly string[], maxByt
   return readLibrarySnapshot(root, parts, maxBytes, true).bytes;
 }
 
+class ChangedDuringRead extends Error {
+  constructor() { super("Library file changed during read"); }
+}
+
 function readLibrarySnapshot(root: string, parts: readonly string[], maxBytes: number, prefix = false): { bytes: Buffer; modifiedAtMs: number } {
+  try {
+    return readUnchanged(root, parts, maxBytes, prefix);
+  } catch (error) {
+    if (!(error instanceof ChangedDuringRead)) throw error;
+    return readUnchanged(root, parts, maxBytes, prefix);
+  }
+}
+
+function readUnchanged(root: string, parts: readonly string[], maxBytes: number, prefix: boolean): { bytes: Buffer; modifiedAtMs: number } {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("invalid read limit");
   if (parts.some((part) => !part || part === "." || part === ".." || /[/\\\0]/.test(part))) throw new Error("invalid Library path");
   const base = path.resolve(root);
@@ -45,7 +58,7 @@ function readLibrarySnapshot(root: string, parts: readonly string[], maxBytes: n
     if (!info.isFile() || (!prefix && info.size > maxBytes)) throw new Error("Library file is unavailable or too large");
     check();
     const current = lstatSync(file);
-    if (current.dev !== info.dev || current.ino !== info.ino) throw new Error("Library file changed during read");
+    if (current.dev !== info.dev || current.ino !== info.ino) throw new ChangedDuringRead();
     const expectedSize = prefix ? Math.min(info.size, maxBytes) : info.size;
     const bytes = Buffer.alloc(prefix ? expectedSize : Math.min(info.size + 1, maxBytes + 1));
     let size = 0;
@@ -56,7 +69,7 @@ function readLibrarySnapshot(root: string, parts: readonly string[], maxBytes: n
     }
     if (size > maxBytes || size !== expectedSize || [fstatSync(fd), lstatSync(check())].some((current) =>
       current.dev !== info.dev || current.ino !== info.ino || current.size !== info.size
-      || current.mtimeMs !== info.mtimeMs || current.ctimeMs !== info.ctimeMs)) throw new Error("Library file changed during read");
+      || current.mtimeMs !== info.mtimeMs || current.ctimeMs !== info.ctimeMs)) throw new ChangedDuringRead();
     return { bytes: bytes.subarray(0, size), modifiedAtMs: info.mtimeMs };
   } finally {
     closeSync(fd);
