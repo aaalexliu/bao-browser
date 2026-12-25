@@ -5,9 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { AgentBrowserDaemon } from "../../src/engines/agent-browser-daemon";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
-import { scaledMs } from "../runtime";
 
-test("the notch shows the step sentence, not a tab list taken for a picture or after the step, and no command waits for the notch", { timeout: scaledMs(10_000) }, async () => {
+test("the notch shows the step sentence, not a tab list taken for a picture or after the step, and nothing for a close", async () => {
   const proxy = new AgentBrowserProxy({ home: mkdtempSync(path.join(tmpdir(), "bao-notch-")) });
   const lines: string[] = [];
   const abort = new AbortController();
@@ -23,7 +22,7 @@ test("the notch shows the step sentence, not a tab list taken for a picture or a
     held: false,
     stoppedByOwner: false,
     async waitConfirm() {},
-    activityLine(text: string) { lines.push(text); return new Promise(() => undefined); },
+    activityLine(text: string) { lines.push(text); return Promise.resolve(); },
     async bracket(fn) { return fn(); },
     async hideForShot(fn) { return fn(); },
   };
@@ -42,5 +41,7 @@ test("the notch shows the step sentence, not a tab list taken for a picture or a
   await internal.run(session, "tab", ["new"]);
   opened.endedAt = 1;
   await internal.run(session, "tab", ["list", "--json"]);
+  begin("close", "Close the Bao browser window");
+  await internal.run(session, "close", []);
   assert.deepEqual(lines, ["Read the page", "Click Add to cart", "Opened a new tab"]);
 });

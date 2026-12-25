@@ -750,7 +750,7 @@ export class AgentBrowserProxy {
   }
 
   private async typeKeys(session: Session, field: string, text: string): Promise<AgentBrowserCommandResult> {
-    if (this.overlayOn(session)) this.announceStep(session, "type");
+    if (this.overlayOn(session)) await this.announceStep(session, "type");
     let result = await this.runNative(session, "click", [field]);
     for (const key of text) {
       if (handedBack(result) || result.exitCode !== 0) return result;
@@ -1513,7 +1513,7 @@ export class AgentBrowserProxy {
     if (!this.passing && this.overlayOn(session) && this.takeover && (isActing(command, args) || command === "screenshot")) {
       this.passing = true;
       try {
-        this.announceStep(session, command);
+        await this.announceStep(session, command);
         if (command === "screenshot") return await this.takeover.hideForShot(() => this.run(session, command, args, readTimeoutMs, bound));
         const before = await this.holdMutation(session, command, args);
         if (before) return before;
@@ -1530,8 +1530,8 @@ export class AgentBrowserProxy {
         return ran;
       } finally { this.passing = false; }
     }
-    if (!this.passing && this.overlayOn(session) && this.takeover && command !== "get") {
-      this.announceStep(session, command);
+    if (!this.passing && this.overlayOn(session) && this.takeover && command !== "get" && command !== "close") {
+      await this.announceStep(session, command);
     }
     if (this.gone()) throw new Error(AGENT_DISCONNECTED);
     await session.daemon.startHar();
@@ -1683,11 +1683,11 @@ export class AgentBrowserProxy {
     return session.kind === "current" && !session.relay;
   }
 
-  private announceStep(session: Session, command: string): void {
+  private async announceStep(session: Session, command: string): Promise<void> {
     if (this.call.shown?.command !== command || !this.takeover) return;
     const step = this.call.evidence?.runId === session.recording.id ? this.call.evidence.step : undefined;
     if (!step || step.endedAt !== undefined || step.native.command !== command) return;
-    void this.takeover.activityLine(step.caption?.text || "Working…").catch(() => undefined);
+    await this.takeover.activityLine(step.caption?.text || "Working…").catch(() => undefined);
   }
 
   private async followAgentTab(session: Session): Promise<void> {
