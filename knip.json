@@ -33,6 +33,7 @@
     "scripts/live-card-proof/check-cut.mjs",
     "scripts/measure-test-coverage.mjs",
     "scripts/receipt-plan-proof/plant.cjs",
+    "scripts/receipt-pictures-proof/measure.cjs",
     "scripts/run-node-test.mjs",
     "scripts/stage-unpacked.mjs",
     "scripts/test-{desktop-clients,essential}.mjs",
