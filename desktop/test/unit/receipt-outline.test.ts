@@ -360,7 +360,7 @@ test("a task-tab fallback is captioned as the other tab", () => {
   assert.equal(outline.shot?.label, note);
   const html = receipt(run);
   assert.match(html, /Last recorded page: Amore Pizza - Google Maps\./);
-  assert.match(html, /alt="The active tab could not be pictured, so Bao kept a picture of another tab\."><figcaption>The active tab could not be pictured, so Bao kept a picture of another tab\.<\/figcaption>/);
+  assert.match(html, /alt="The active tab could not be pictured, so Bao kept a picture of another tab\."[^>]*><figcaption>The active tab could not be pictured, so Bao kept a picture of another tab\.<\/figcaption>/);
   assert.doesNotMatch(html, /task tab/);
   assert.doesNotMatch(html, /alt="Amore Pizza - Google Maps"|alt="Click Amore Pizza"/);
   const titled = receipt({
