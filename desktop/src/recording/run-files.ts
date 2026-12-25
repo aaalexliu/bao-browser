@@ -1,9 +1,35 @@
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
+import { pipeline, type Readable } from "node:stream";
 import { promisify } from "node:util";
-import { gunzip, gunzipSync, gzip, gzipSync } from "node:zlib";
+import { constants, createZstdDecompress, gunzip, gunzipSync, gzip, gzipSync, zstdCompress } from "node:zlib";
 import { mergeHar, type HarLog, type StepNetworkRecord } from "./step-har";
 import type { PageCapture, PageState, PageStateEntry } from "./step-page";
+
+const zstdAsync = promisify(zstdCompress);
+const ZSTD_MAGIC = 0xfd2fb528;
+const ZSTD_HEADER_MOST = 18;
+const ZSTD_DICTIONARY_ID_BYTES = [0, 1, 2, 4];
+
+async function zstdContentBytes(file: FileHandle): Promise<number | undefined> {
+  const head = Buffer.alloc(ZSTD_HEADER_MOST);
+  await file.read(head, 0, head.length, 0);
+  if (head.readUInt32LE(0) !== ZSTD_MAGIC) return undefined;
+  const descriptor = head[4]!;
+  const singleSegment = (descriptor & 0x20) !== 0;
+  const sizeAt = 5 + (singleSegment ? 0 : 1) + ZSTD_DICTIONARY_ID_BYTES[descriptor & 3]!;
+  switch (descriptor >> 6) {
+    case 0: return singleSegment ? head[sizeAt] : undefined;
+    case 1: return head.readUInt16LE(sizeAt) + 256;
+    case 2: return head.readUInt32LE(sizeAt);
+    default: return Number(head.readBigUInt64LE(sizeAt));
+  }
+}
+
+async function fileBytes(file: FileHandle): Promise<number | undefined> {
+  const info = await file.stat();
+  return info.isFile() ? info.size : undefined;
+}
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
@@ -15,15 +41,21 @@ export class RunFiles {
     this.dir = path.join(home, "runs", runId);
   }
 
-  get harPath(): string { return path.join(this.dir, "run.har"); }
-
   async contents(): Promise<{ harBytes?: number; steps: string[] }> {
-    const har = await stat(this.harPath).catch(() => undefined);
+    const har = await this.storedHar();
+    await har?.file.close();
     const names = await readdir(path.join(this.dir, "steps")).catch(() => [] as string[]);
     return {
-      ...(har?.isFile() ? { harBytes: har.size } : {}),
+      ...(har ? { harBytes: har.bytes } : {}),
       steps: names.flatMap((name) => /^([\w-]+)\.json\.gz$/.exec(name)?.[1] ?? []),
     };
+  }
+
+  async openHar(): Promise<{ bytes: number; body: Readable } | undefined> {
+    const har = await this.storedHar();
+    if (!har) return undefined;
+    const stored = har.file.createReadStream({ start: 0 });
+    return { bytes: har.bytes, body: har.zstd ? pipeline(stored, createZstdDecompress(), () => undefined) : stored };
   }
 
   async readStep(stepId: string): Promise<StepNetworkRecord> {
@@ -63,7 +95,27 @@ export class RunFiles {
   async writeHar(parts: readonly HarLog[]): Promise<void> {
     if (!parts.length) return;
     await mkdir(this.dir, { recursive: true });
-    await writeFile(this.harPath, JSON.stringify(mergeHar(parts)));
+    const har = Buffer.from(JSON.stringify(mergeHar(parts)));
+    const dest = path.join(this.dir, "run.har.zst");
+    const part = `${dest}.part`;
+    try {
+      await writeFile(part, await zstdAsync(har, { pledgedSrcSize: har.length, params: { [constants.ZSTD_c_compressionLevel]: 1 } }));
+      await rename(part, dest);
+    } catch (error) {
+      await rm(part, { force: true });
+      throw error;
+    }
+  }
+
+  private async storedHar(): Promise<{ file: FileHandle; bytes: number; zstd: boolean } | undefined> {
+    for (const zstd of [true, false]) {
+      const file = await open(path.join(this.dir, zstd ? "run.har.zst" : "run.har")).catch(() => undefined);
+      if (!file) continue;
+      const bytes = await (zstd ? zstdContentBytes(file) : fileBytes(file)).catch(() => undefined);
+      if (bytes !== undefined) return { file, bytes, zstd };
+      await file.close();
+    }
+    return undefined;
   }
 
   private stepFile(name: string): string {

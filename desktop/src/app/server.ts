@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createReadStream, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { inspectRunView } from "../mcp/run-view";
 import { RETIRED_LIVE_TOOL } from "../mcp/version";
-import { RunFiles } from "../recording/run-files";
 import { listChromeProfiles } from "../profiles/chrome-profile-copy";
 import { ownerBoundSites } from "../cookies/bound-sign-in";
 import { askedApp, chromeFolderAccess } from "../chrome/chrome-access";
@@ -36,7 +36,7 @@ import type { Probe } from "./config/setup";
 import { parseBaoLink, receiptLink, type OpenedView } from "../v1/deeplink";
 import { recordedFiles, type OutlineRun } from "./browser/receipt-outline";
 import { GRANTS_SHOWN_HEADER } from "./browser/state-poll";
-import { runRecordIndex, stepRecordDownload, stepRecordView } from "./host/step-record-view";
+import { runHarDownload, runRecordIndex, stepRecordDownload, stepRecordView } from "./host/step-record-view";
 
 export interface App {
   library: Library;
@@ -211,11 +211,11 @@ export async function startApp(opts: {
       const runRecord = req.method === "GET" ? /^\/api\/runs\/([^/]+)\/(record|run\.har)$/.exec(url.pathname) : null;
       if (runRecord) {
         const runId = decodeURIComponent(runRecord[1]!);
-        const index = await runRecordIndex(library.root, runId);
-        if (runRecord[2] === "record") return json(res, index);
-        if (index.harBytes === undefined) return json(res, { error: "no run.har" }, 404);
-        res.writeHead(200, { "content-type": "application/json", "content-length": index.harBytes, "content-disposition": `attachment; filename="${runId}.har"`, "cache-control": "no-store" });
-        createReadStream(new RunFiles(library.root, runId).harPath).pipe(res);
+        if (runRecord[2] === "record") return json(res, await runRecordIndex(library.root, runId));
+        const har = await runHarDownload(library.root, runId);
+        if (!har) return json(res, { error: "no run.har" }, 404);
+        res.writeHead(200, { "content-type": "application/json", "content-length": har.bytes, "content-disposition": `attachment; filename="${runId}.har"`, "cache-control": "no-store" });
+        pipeline(har.body, res, () => undefined);
         return;
       }
       const stepRecord = req.method === "GET" ? /^\/api\/runs\/([^/]+)\/steps\/([^/]+)\/([^/]+)$/.exec(url.pathname) : null;
