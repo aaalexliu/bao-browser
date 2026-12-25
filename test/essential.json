@@ -49,8 +49,9 @@
     ]
   },
   "browser-mcp": {
-    "reason": "Safety: pass-through sessions through the MCP server and the agent-browser proxy. Split from browser so each group stays well under the 4-minute job limit when a lockfile change misses the package cache.",
+    "reason": "Safety: pass-through sessions through the MCP server and the agent-browser proxy, and the run card's reads answered while a command runs on the same connection. Split from browser so each group stays well under the 4-minute job limit when a lockfile change misses the package cache.",
     "tests": [
+      "desktop/test/unit/mcp-card-reads.test.ts",
       "desktop/test/unit/mcp.test.ts",
       "desktop/test/unit/agent-browser-proxy.test.ts"
     ]

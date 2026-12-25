@@ -149,6 +149,7 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
     stopForUpdate: () => stopForUpdate() };
   let buf = Buffer.alloc(0);
   let chain = Promise.resolve();
+  let cardReads = Promise.resolve();
   process.stdin.on("data", (chunk: Buffer) => {
     if (updating) return;
     buf = Buffer.concat([buf, chunk]);
@@ -173,12 +174,15 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
         } catch {}
       }
       pending++;
-      chain = chain.then(() => handle(msg, ctx)).catch((err: unknown) => {
+      const skipsQueue = ctx.ui && msg.method === "tools/call" && msg.params?.name === "inspect_run";
+      const answered = (skipsQueue ? Promise.resolve() : chain).then(() => handle(msg, ctx)).catch((err: unknown) => {
         process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
       }).finally(() => {
         releaseClose?.();
         pending--;
       });
+      if (skipsQueue) cardReads = cardReads.then(() => answered);
+      else chain = answered;
     }
   });
   const end = (code = 0): void => {
@@ -186,7 +190,7 @@ export async function mcpMain(args: readonly string[] = []): Promise<void> {
     ending = true;
     clearInterval(versionPoll);
     const proxyEnd = ctx.proxy.end();
-    void Promise.all([proxyEnd, chain])
+    void Promise.all([proxyEnd, chain, cardReads])
       .catch((error: unknown) => process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`))
       .finally(async () => {
         try { await ctx.proxy.end(); }
