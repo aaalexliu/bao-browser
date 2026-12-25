@@ -17,7 +17,7 @@ The files here run one command after another. `page/` holds what Bao does to the
 - The console read, the page files before and after the step, and the step file that names them are written after the reply. `pendingRecord` on the session is that work. It never rejects: a failed read is an error on the step.
 - `execute` waits for `pendingRecord` before it starts the next command, so the page does not move under the read. A batch's next item is such a call.
 - `end` waits for it before it disconnects. Cleanup waits for it before it aborts the session, and again before it adopts the HAR, which rewrites the same step files.
-- A stop signal disconnects first and does not wait. The step then keeps the cut read as an error.
+- A stop signal disconnects first and does not wait. On a Bao profile or copy that closes the read's own socket, and the step keeps the cut read as an error. On the owner's Chrome the socket is shared, so a read already sent runs to its own deadline, as it did before.
 - A step Bao begins for a route move finishes its record before the move goes on, because the move stops that daemon.
 - The MCP readers use only the run file and the pictures, which are whole at the reply. A caller that reads a step's own files waits for `recorded` on the outcome of `execute`. The app reads them from another process, so a marker sits beside the step file until the record is whole ([what Bao records](../recording/README.md)).
 

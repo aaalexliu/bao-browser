@@ -17,6 +17,7 @@ import { holds, inTime } from "../support/wait";
 import { getRun } from "../../src/mcp/catalog";
 import { openBrowserCard } from "../../src/mcp/run-view";
 import { startApp } from "../../src/app/server";
+import { RunFiles } from "../../src/recording/run-files";
 import type { StepRecordView } from "../../src/app/host/step-record-view";
 
 async function pageFile(home: string, runId: string, entry: PageStateEntry | undefined): Promise<PageState> {
@@ -679,6 +680,43 @@ test("the receipt's step record waits while the step is still being recorded, th
     assert.equal(view.console[0]?.text.startsWith("read "), true);
     await outcome.recorded;
     assert.deepEqual((await readdir(path.join(home, "runs", runId, "steps"))).filter((name) => !name.endsWith(".gz")), [], "the finished record holds no marker");
+  } finally {
+    await f.close();
+  }
+});
+
+test("a session cut off under a running command finishes that command's record before it adopts the HAR and ends the run", async (t) => {
+  const f = await fixture(t);
+  try {
+    const home = path.join(f.root, "home");
+    const runId = await openedRun(f);
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const writing = new Promise<void>((resolve) => { reached = resolve; });
+    const writePage = RunFiles.prototype.writePage;
+    t.mock.method(RunFiles.prototype, "writePage", async function (this: RunFiles, stepId: string, phase: "before" | "after", capture: Parameters<RunFiles["writePage"]>[2]) {
+      if (stepId === "command-2" && phase === "after") {
+        reached();
+        await gate;
+      }
+      return writePage.call(this, stepId, phase, capture);
+    });
+    const running = f.hold("DOMSnapshot.captureSnapshot");
+    const command = f.proxy.execute("snapshot", ["-i"], { runId });
+    await running.arrived;
+    let ended = false;
+    const ending = f.proxy.end().then(() => { ended = true; });
+    await writing;
+    const harStops = async () => (await f.calls()).filter((call) => call.args.includes("har") && call.args.includes("stop")).length;
+    await holds("the session's end waits for the cut command's record", async () => !ended && new Library(home).readRun(runId).status === "recording" && await harStops() === 0, 300);
+    release();
+    await ending;
+    assert.equal((await command).ok, false, "the command the session's end cut off fails");
+    assert.notEqual(new Library(home).readRun(runId).status, "recording");
+    const cut = await readStepRecord(home, runId, "command-2");
+    assert.equal(cut.status, "failed");
+    assert.ok(cut.page?.after && "error" in cut.page.after, "the cut step keeps why it has no page after it");
   } finally {
     await f.close();
   }

@@ -20,7 +20,8 @@ import { stepSentence } from "../../src/mcp/tool-card";
 import { Library } from "../../src/v1/store";
 import { chromeProfiles, fakeTaskTab } from "../support/chrome-profiles";
 import { replyOf } from "../support/command-reply";
-import { inTime, until } from "../support/wait";
+import { holds, inTime, until } from "../support/wait";
+import { readPageState, readStepRecord } from "../support/run-files";
 
 pinTestBrowser();
 
@@ -67,6 +68,7 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
     windowCheck: undefined as ((targetId: string) => void) | undefined,
     after: undefined as ((command: string, args: string[]) => void) | undefined,
     forced: undefined as string | undefined,
+    pageReads: false,
     exit: 0,
     untracked: new Set<string>(),
     chromeCall: undefined as ((method: string) => Promise<void> | void) | undefined };
@@ -112,6 +114,13 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
         const expression = String(params.expression);
         return { result: { value: expression.includes("return {") ? { href: "", opened: "" } : undefined } };
       }
+      if (daemon.pageReads) {
+        const page = targets.find(item => item.targetId === "task");
+        if (method === "Runtime.evaluate" && String(params.expression ?? "").includes("location.href")) return { result: { value: { url: page?.url, title: page?.title, x: 0, y: 0 } } };
+        if (method === "DOMSnapshot.captureSnapshot") return { documents: [], strings: [] };
+        if (method === "Accessibility.getFullAXTree") return { nodes: [{ nodeId: "1" }] };
+        if (method === "Page.captureSnapshot") return { data: "MHTML" };
+      }
       return {};
     },
     sendUntilProgress(this: { send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown> }, method: string, params: Record<string, unknown> = {}, sessionId?: string) {
@@ -121,8 +130,11 @@ async function fixture(t: TestContext, options: { admitted?: Socket } = {}) {
   const endpoint = createServer(socket => socket.destroy());
   await new Promise<void>(resolve => endpoint.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>(resolve => endpoint.close(() => resolve())));
-  t.mock.method(currentChrome, "openCurrentChrome", () => Promise.resolve({ pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root,
-    endpoint: { port: (endpoint.address() as AddressInfo).port, browserPath: "/devtools/browser/fake" }, cdp, admitted: options.admitted, closed: cdp.disconnected, isClosed: () => !cdp.isOpen, detach: () => cdp.close() }));
+  t.mock.method(currentChrome, "openCurrentChrome", () => {
+    cdp.isOpen = true;
+    return Promise.resolve({ pid: 7, executable: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", root,
+      endpoint: { port: (endpoint.address() as AddressInfo).port, browserPath: "/devtools/browser/fake" }, cdp, admitted: options.admitted, closed: cdp.disconnected, isClosed: () => !cdp.isOpen, detach: () => cdp.close() });
+  });
   t.mock.method(childProcess, "execFile", (_file: string, argv: string[], options: childProcess.ExecFileOptionsWithStringEncoding,
     callback: (error: childProcess.ExecFileException | null, stdout: string, stderr: string) => void) => {
     const at = argv.indexOf("--idle-timeout") + 2;
@@ -1178,4 +1190,112 @@ test("the overlay moves to a tab the agent's click or press makes current, and b
   await replyOf(f.proxy.execute("snapshot", ["-i"], { runId: f.proxy.activeRunId }));
   assert.equal(f.daemon.commands.at(-1)!.on, "popup");
   assert.equal(framed, "popup", "the surviving task tab has the frame before the snapshot runs");
+});
+
+const PAGE_READ_AFTER = "Accessibility.getFullAXTree";
+
+function holdPageRead(f: Awaited<ReturnType<typeof fixture>>) {
+  let release!: () => void;
+  let reached!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const arrived = new Promise<void>(resolve => { reached = resolve; });
+  f.daemon.pageReads = true;
+  f.daemon.chromeCall = async (method) => {
+    if (method !== PAGE_READ_AFTER) return;
+    f.daemon.chromeCall = undefined;
+    reached();
+    await gate;
+  };
+  return { arrived, release };
+}
+
+async function wholeRecord(f: Awaited<ReturnType<typeof fixture>>, runId: string, stepId: string) {
+  const step = await readStepRecord(f.home, runId, stepId);
+  const after = await readPageState(f.home, runId, step.page?.after);
+  assert.ok(after, `${stepId} keeps the page after it: ${JSON.stringify(step.page?.after)}`);
+  assert.equal((after.ax as { nodes: unknown[] }).nodes.length, 1);
+  assert.equal(after.url, MAPS);
+  return step;
+}
+
+type Arrival = (f: Awaited<ReturnType<typeof fixture>>, runId: string) => Promise<unknown>;
+const ARRIVALS: [string, Arrival][] = [
+  ["the next command", (f, runId) => replyOf(f.proxy.execute("click", ["@e1"], { runId }))],
+  ["a close", (f, runId) => replyOf(f.proxy.execute("close", [], { runId }))],
+  ["a newer task's open", (f) => replyOf(f.proxy.execute("open", [MAPS], { browser: "current" }))],
+];
+
+for (const [arrival, send] of ARRIVALS) {
+  test(`on the owner's Chrome, ${arrival} waits for the step still being recorded on the shared connection`, async (t) => {
+    const f = await fixture(t);
+    await replyOf(f.proxy.execute("open", [MAPS], { browser: "current" }));
+    const runId = f.proxy.activeRunId!;
+    const read = holdPageRead(f);
+    const first = await f.proxy.execute("snapshot", ["-i"], { runId });
+    assert.equal(first.ok, true);
+    await read.arrived;
+    const seen = { chrome: f.sent.length, native: f.daemon.commands.length };
+    let replied = false;
+    const next = send(f, runId).finally(() => { replied = true; });
+    try {
+      await holds(`${arrival} waits for the snapshot's record`, () => !replied && f.sent.length === seen.chrome && f.daemon.commands.length === seen.native
+        && f.closed.length === 0 && new Library(f.home).readRun(runId).status === "recording", 300);
+    } finally {
+      read.release();
+    }
+    await next;
+    await first.recorded;
+    await wholeRecord(f, runId, "command-2");
+    if (arrival === "the next command") return;
+    assert.deepEqual(f.closed, ["task"], "the session ended only after the record");
+    assert.notEqual(new Library(f.home).readRun(runId).status, "recording");
+  });
+}
+
+test("on the owner's Chrome, a step is recorded whole while the owner takes the tab, and the next click waits for the record, then for the owner", async (t) => {
+  const { hold, admitted } = await fakeHold(t);
+  const f = await fixture(t, { admitted });
+  await replyOf(f.proxy.execute("open", [MAPS], { browser: "current" }));
+  const runId = f.proxy.activeRunId!;
+  const read = holdPageRead(f);
+  const first = await f.proxy.execute("snapshot", ["-i"], { runId });
+  await read.arrived;
+  await hold.take();
+  const seen = { native: f.daemon.commands.length, ops: hold.ops.length };
+  let replied = false;
+  const clicking = replyOf(f.proxy.execute("click", ["@e1"], { runId })).finally(() => { replied = true; });
+  try {
+    await holds("the click waits for the snapshot's record before it asks who has the tab", () => !replied && f.daemon.commands.length === seen.native && hold.ops.length === seen.ops, 300);
+  } finally {
+    read.release();
+  }
+  await first.recorded;
+  await wholeRecord(f, runId, "command-2");
+  await until("Bao to wait for the owner", () => hold.ops.some((entry) => entry.op === "wait"));
+  await hold.done();
+  const { results: [click] } = await clicking;
+  assert.equal(click!.stdout, `${HANDED_BACK}\n`);
+  assert.equal(f.daemon.commands.some(entry => entry.command === "click"), false, "the click the owner's take made stale never reached the page");
+});
+
+test("on the owner's Chrome, a wait_for_owner that arrives while a step is recorded starts after the record", async (t) => {
+  const f = await fixture(t);
+  await replyOf(f.proxy.execute("open", [MAPS], { browser: "current" }));
+  const runId = f.proxy.activeRunId!;
+  const read = holdPageRead(f);
+  const first = await f.proxy.execute("snapshot", ["-i"], { runId });
+  await read.arrived;
+  const seen = { chrome: f.sent.length, native: f.daemon.commands.length };
+  let replied = false;
+  const waiting = replyOf(f.proxy.execute("wait_for_owner", ["300"], { runId })).finally(() => { replied = true; });
+  try {
+    await holds("the wait starts only after the snapshot's record", () => !replied && f.sent.length === seen.chrome && f.daemon.commands.length === seen.native
+      && new Library(f.home).readRun(runId).status === "recording", 300);
+  } finally {
+    read.release();
+  }
+  const { results: [waited] } = await inTime("the wait after the record", waiting, 5000);
+  assert.equal((JSON.parse(waited!.stdout) as { outcome: string }).outcome, "recording");
+  await first.recorded;
+  await wholeRecord(f, runId, "command-2");
 });
