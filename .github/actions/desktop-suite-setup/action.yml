@@ -1,5 +1,5 @@
 name: Set up a desktop test suite
-description: Node, cached packages, Playwright Chromium and the compiled desktop tests, plus Chromium's system libraries and the video tools on Linux. Run after checkout, with PLAYWRIGHT_BROWSERS_PATH set.
+description: Node, cached packages, Playwright Chromium and the compiled desktop tests, plus the video tools on Linux. Run after checkout, with PLAYWRIGHT_BROWSERS_PATH set.
 runs:
   using: composite
   steps:
@@ -22,9 +22,7 @@ runs:
     - name: Read Playwright version
       id: playwright
       shell: bash
-      run: |
-        node -p '"version=" + require("playwright-core/package.json").version' >> "$GITHUB_OUTPUT"
-        echo "image=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      run: node -p '"version=" + require("playwright-core/package.json").version' >> "$GITHUB_OUTPUT"
     - name: Restore Chromium
       uses: actions/cache@v4
       id: browser
@@ -39,12 +37,6 @@ runs:
       if: steps.browser.outputs.cache-hit != 'true'
       shell: bash
       run: npx playwright install chromium
-    - name: Install Chromium system dependencies
-      if: runner.os == 'Linux'
-      uses: ./.github/actions/install-chromium-deps
-      with:
-        version: ${{ steps.playwright.outputs.version }}
-        image: ${{ steps.playwright.outputs.image }}
     - name: Set up the CDP video tools
       if: runner.os == 'Linux'
       uses: ./.github/actions/setup-ffmpeg
