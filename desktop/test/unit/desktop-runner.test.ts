@@ -324,6 +324,9 @@ exports.playwrightVersionError = () => undefined;`);
     const qualified = run(["unit/c.test.js"]);
     assert.equal(qualified.status, 0, qualified.output);
     assert.deepEqual(qualified.ran, ["unit/c.test.js"]);
+    const bare = run(["--focused", "a", "unit/b", "desktop/test/unit/c.test"]);
+    assert.equal(bare.status, 0, bare.output);
+    assert.deepEqual(bare.ran, ["unit/a.test.js", "unit/b.test.js", "unit/c.test.js"]);
     const all = run([]);
     assert.equal(all.status, 0, all.output);
     assert.deepEqual(all.ran, ["unit/a.test.js", "unit/b.test.js", "unit/c.test.js"]);
@@ -332,6 +335,38 @@ exports.playwrightVersionError = () => undefined;`);
       assert.equal(refused.status, 1, `${bad.join(" ")}: ${refused.output}`);
       assert.deepEqual(refused.ran, [], bad.join(" "));
     }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("test:focused refuses a missing or unknown name before the build, and names at most five near files", { timeout: scaledMs(60_000) }, () => {
+  const root = mkdtempSync(path.join(tmpdir(), "bao-focused-names-"));
+  const built = path.join(root, "built");
+  try {
+    copyRunner(root, "run-v1.mjs");
+    const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
+    writeFileSync(path.join(root, "build.cjs"), `require("node:fs").writeFileSync(${JSON.stringify(built)}, ""); process.exit(1);`);
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ scripts: { "test:focused": scripts["test:focused"], "build:desktop": "node build.cjs" } }));
+    mkdirSync(path.join(root, "desktop/test/unit"));
+    for (const name of ["time", "wait", "login-a", "login-b", "login-c", "login-d", "login-e", "login-f"]) writeFileSync(path.join(root, `desktop/test/unit/${name}.test.ts`), "");
+    const focused = (...names: string[]) => {
+      const result = spawnSync("npm", ["run", "--silent", "test:focused", "--", ...names], { cwd: root, env: runnerEnv(root), encoding: "utf8", timeout: scaledMs(20_000) });
+      const output = `${result.stdout}${result.stderr}`;
+      const reachedBuild = existsSync(built);
+      rmSync(built, { force: true });
+      assert.equal(result.status, 1, output);
+      return { output, reachedBuild, near: output.match(/[\w-]+\.test\.js/g) ?? [] };
+    };
+
+    assert.equal(focused("time", "unit/wait.test.ts").reachedBuild, true, "known names go on to the build");
+    assert.equal(focused().reachedBuild, false, "no name");
+    const typo = focused("time", "tmie");
+    assert.equal(typo.reachedBuild, false, typo.output);
+    assert.match(typo.output, /tmie is not a test in desktop\/test\/unit/);
+    assert.equal(typo.near[0], "time.test.js", typo.output);
+    const part = focused("unit/login");
+    assert.equal(part.reachedBuild, false, part.output);
+    assert.equal(part.near.length, 5, part.output);
+    assert.ok(part.near.every((name) => name.startsWith("login-")), part.output);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
