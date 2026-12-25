@@ -4,10 +4,11 @@ import { once } from "node:events";
 import fs, { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import * as currentChrome from "../../src/cdp-live/current-chrome";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp } from "../../src/cdp/socket";
+import * as sockets from "../../src/cdp/socket";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
 import * as chromePath from "../../src/chrome/chrome-path";
 import * as launch from "../../src/chrome/launch";
@@ -256,6 +257,20 @@ if (command === 'tab' && args.includes('--json')) {
   }
 });
 
+async function withShortAnswerLimits<T>(t: TestContext, run: () => Promise<T>): Promise<T> {
+  const answerMs = scaledMs(250);
+  const connect = sockets.connectCdp;
+  const { send } = sockets.CdpSocket.prototype;
+  const limits = [
+    t.mock.method(sockets, "connectCdp", (port: number, browserPath: string, opts?: sockets.ConnectOptions) => connect(port, browserPath, { ...opts, timeoutMs: answerMs })),
+    t.mock.method(sockets.CdpSocket.prototype, "send", function (this: sockets.CdpSocket, method: string, params?: Record<string, unknown>, sessionId?: string) {
+      return send.call(this, method, params, sessionId, answerMs);
+    }),
+  ];
+  try { return await run(); }
+  finally { for (const limit of limits) limit.mock.restore(); }
+}
+
 test("a stalled copied browser exits before the proxy deletes its profile and reopens", { timeout: scaledMs(60_000), skip: process.platform === "win32" }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-proxy-slow-close-"));
   const sourceRoot = path.join(root, "source");
@@ -296,7 +311,8 @@ if (command === 'tab' && args.includes('--json')) {
     assert.ok(stoppedPid, "the synthetic browser PID must be known before stopping it");
     const stateDir = (await readFile(statesFile, "utf8")).trim();
     process.kill(stoppedPid, "SIGSTOP");
-    assert.equal((await replyOf(proxy.execute("close", [], { runId: proxy.activeRunId }))).results[0]!.exitCode, 0);
+    const closed = await withShortAnswerLimits(t, () => replyOf(proxy.execute("close", [], { runId: proxy.activeRunId })));
+    assert.equal(closed.results[0]!.exitCode, 0);
     assert.equal(chromes[0]!.isClosed(), true);
     assert.equal(launch.pidsForDataDir(copy).length, 0, "close must await every exact-profile process, including a stopped browser");
     await assert.rejects(access(copy), /ENOENT/, "the stopped browser's copy is removed only after its processes exit");
