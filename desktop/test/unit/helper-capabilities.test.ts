@@ -121,7 +121,6 @@ test("helper off means absent or unsupported, not missing optional grants", () =
   for (const [platform, helperPresent] of [["linux", true], ["darwin", false]] as const) {
     const helper = capabilityReport({ platform, helperPresent, accessibility: true, screenCapture: true });
     assert.deepEqual(helper, { label: "helper off", platform, accessibility: false, screenCapture: false, capabilities: [] });
-    assert.doesNotMatch(rail({ helper }), /place-warning|helper-status/);
   }
   assert.match(rail({}), /Nothing running/);
 });

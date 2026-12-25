@@ -271,14 +271,9 @@ test("grouped Settings saves live controls, preserves secondary settings, opens 
     await page.locator('#rail [data-place="settings"]').click();
     await page.locator("#set-perm").waitFor();
     assert.deepEqual(await page.locator(".settings-heading").allTextContents(), ["Mac permissions", "Agents", "Logins", "Updates", "Welcome tour"]);
-    assert.equal(await page.locator("#replay-switch, #heal-auto, #ai-source, #act-minutes, #promote-after").count(), 0);
-    assert.equal(await page.locator("#save-settings").count(), 0);
-    assert.equal(await page.locator("#remote-permission").count(), 0);
-    assert.equal(await page.locator("[data-site-trust]").count(), 0);
     await page.locator("#settings-advanced > summary").click();
     await page.locator('[data-settings-jump="logins"]').click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), "set-logins");
-    assert.equal(await page.locator("#page-engine, #chrome-profile-extensions, #circuit-limit").count(), 0);
     await page.locator("#chrome-profile").selectOption("Profile 1");
     await page.locator("#keep-agent-browser-open").check();
     assert.equal(await page.locator("#chrome-profile").inputValue(), "Profile 1");

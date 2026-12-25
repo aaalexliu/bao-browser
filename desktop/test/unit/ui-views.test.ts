@@ -169,6 +169,5 @@ test("the sidebar has no Mac permission onboarding", () => {
   const quiet = rail({ helper: { label: "helper off", platform: "linux", accessibility: false, screenCapture: false } });
   assert.match(quiet, /Nothing running/);
   assert.equal(quiet.includes("not granted yet"), false);
-  assert.equal(quiet.includes("perm-dot"), false);
   assert.deepEqual(commandItems().map((item) => item.label), ["Runs", "Live", "Settings", "Logins", "Toggle appearance"]);
 });

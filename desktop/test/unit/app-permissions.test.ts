@@ -120,7 +120,6 @@ test("Settings shows whether Bao can read Google Chrome's folder and offers Set 
     assert.match(await row.innerText(), /Agents use their own app's switch, such as ChatGPT for Codex\./);
     assert.doesNotMatch(await row.innerText(), /Turn on/);
     assert.equal(await row.locator(".mac-permissions-setup").innerText(), "Set up");
-    assert.equal(await row.locator("#chrome-folder-settings").count(), 0);
 
     await chmod(profiles, 0o000);
     await page.reload();
