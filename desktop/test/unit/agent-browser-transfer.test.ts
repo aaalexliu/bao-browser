@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { readDevToolsActivePort } from "../../src/cdp/endpoint";
 import { connectCdp, type CdpSocket } from "../../src/cdp/socket";
 import { downloadByClick } from "../../src/engines/page/transfer";
@@ -22,6 +22,13 @@ const FOREIGN = "<!doctype html><title>Foreign</title><p>not a file</p>\n";
 async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function onAClockThatStepsFiveSecondsARead<T>(t: TestContext, download: () => Promise<T>): Promise<T> {
+  let now = Date.parse("2026-01-02T03:04:05Z");
+  const clock = t.mock.method(Date, "now", () => now += 5000);
+  try { return await download(); }
+  finally { clock.mock.restore(); }
 }
 
 async function evaluate<T>(cdp: CdpSocket, targetId: string, expression: string): Promise<T> {
@@ -124,7 +131,7 @@ test("a failed background navigation closes the tab and does not save", async ()
   }
 });
 
-test("a download saves the handler's file, captures window.open, and falls back in that tab's browser context", { timeout: scaledMs(180_000) }, async () => {
+test("a download saves the handler's file, captures window.open, and falls back in that tab's browser context", { timeout: scaledMs(60_000) }, async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-transfer-click-"));
   const page = `<!doctype html><title>Statements</title>
 <base href="/statements/october/">
@@ -310,7 +317,7 @@ halt.addEventListener("submit", (event) => event.preventDefault());
     assert.deepEqual(report.contexts, [], "an HTML download attribute opens no tab");
 
     const foreignBefore = born.length;
-    const foreign = await downloadByClick(cdp, workTab, path.join(root, "foreign.html"), click(workTab, "#foreign"));
+    const foreign = await onAClockThatStepsFiveSecondsARead(t, () => downloadByClick(cdp, workTab, path.join(root, "foreign.html"), click(workTab, "#foreign")));
     assert.equal(foreign.result.exitCode, 1);
     assert.match(foreign.result.stderr, /started no download and showed no PDF/);
     await assert.rejects(readFile(path.join(root, "foreign.html")));
@@ -360,7 +367,7 @@ halt.addEventListener("submit", (event) => event.preventDefault());
     assert.deepEqual(other.contexts, [], "a formaction download opens no tab");
 
     const haltedBefore = born.length;
-    const halted = await downloadByClick(cdp, workTab, path.join(root, "halted.pdf"), click(workTab, "#halt-submit"));
+    const halted = await onAClockThatStepsFiveSecondsARead(t, () => downloadByClick(cdp, workTab, path.join(root, "halted.pdf"), click(workTab, "#halt-submit")));
     assert.equal(halted.result.exitCode, 1);
     assert.match(halted.result.stderr, /started no download/);
     assert.equal(await evaluate(cdp, workTab, "location.pathname"), "/files", "a canceled form is not fetched");
