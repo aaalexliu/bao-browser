@@ -64,6 +64,11 @@
       "call": "npm run test:desktop:unit",
       "timeout": 3000,
       "expect": "undecided"
+    },
+    {
+      "call": "npm run test:focused -- $(git ls-files 'desktop/test/unit/*.test.ts')",
+      "timeout": 3000,
+      "expect": "undecided"
     }
   ]
 }

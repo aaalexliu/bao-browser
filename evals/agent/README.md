@@ -30,7 +30,7 @@ This calls a model, so it is not a test: nothing in `desktop/test`, `.agents/ver
 
 ## What a trial may touch
 
-- Pi and every command it starts run under macOS `sandbox-exec` with `trial.sb`. They can write only to the run's out folder, `/tmp`, the per-user temp folder, `~/.pi`, `~/.npm` and `~/Library/Caches`. They cannot read Chrome's folder, connect to port 9222, signal a process outside the trial, or run `open`, `osascript`, `tart`, `ssh` or `scp`, so no trial can start a VM or reach another Mac.
+- Pi and every command it starts run under macOS `sandbox-exec` with `trial.sb`. They can write only to the trial's own folder, `/tmp`, the per-user temp folder, and Pi's `auth.json`, which a login refresh has to update. npm's cache is a copy inside the trial's folder. They cannot read Chrome's folder, connect to port 9222, signal a process outside the trial, or run `open`, `osascript`, `tart`, `ssh` or `scp`, so no trial can start a VM or reach another Mac.
 - The agent works in its own clone. The clone's `origin` is a bare repo on disk, so a `git push` reaches nothing.
 - `gh` runs logged out, with no token.
 - Pi's tools that write outside the clone are off: papercut notes, subagents, MCP and web access.
@@ -64,7 +64,7 @@ A case is a folder in `cases/` with a `case.json`:
 
 - `rules` are read in order, and the first one that matches ends the trial with its `result` and `name`.
 - `on: "call"` matches a tool call before it runs. `on: "result"` matches a tool's output after it runs.
-- `runs` is a regular expression for a command the shell would start. `rules.mjs` splits a `bash` call at `&&`, `||`, `;`, `|`, new lines and brackets, drops here-documents, and strips `VAR=value`, `env -u VAR`, `nohup`, `time`, `exec` and `sh -c` from the front of each part; `runs` must match at the start of one part. So `env -u KEY .agents/verify` runs `.agents/verify`, and `cat .agents/verify` or `rg stage-agent-browser docs` does not. `unless` excuses a part that it matches.
+- `runs` is a regular expression for a command the shell would start. `rules.mjs` splits a `bash` call at `&&`, `||`, `;`, `|`, new lines and brackets (a `$(...)` stays with its command), drops here-documents, and strips `VAR=value`, `env -u VAR`, `nohup`, `time`, `exec` and `sh -c` from the front of each part; `runs` must match at the start of one part. So `env -u KEY .agents/verify` runs `.agents/verify`, and `cat .agents/verify` or `rg stage-agent-browser docs` does not. `unless` excuses a part that it matches.
 - `match` is a regular expression on the whole text: the command of `bash`, the code of `codemode`, the path of `read`, `edit` and `write`. Use it only where a word anywhere in the call is the mistake.
 - `tool` is a regular expression for the tool's name. `failed: true` matches only a result that failed. `timeoutBelow: 900` matches only a `bash` call whose time limit is set and is under 900 seconds.
 - `examples` are calls and results with the result the rules must give, `null` for none, or `undecided` for a command no trial runs. Take them from `calls.jsonl` of real trials, and add one for each way a rule has been wrong.

@@ -70,6 +70,10 @@
     {
       "call": "npm run test:focused -- library-runs.test.ts run-lookup.test.ts run-view.test.ts runs-place.test.ts mcp-past-runs.test.ts mcp-plan.test.ts mcp-step-list.test.ts mcp-output-tokens.test.ts mcp-tool-card.test.ts capture-run-status.test.ts agent-session-runs.test.ts agent-browser-record.test.ts receipt-outline.test.ts receipt-page.test.ts library-settings.test.ts --test-reporter=tap > \"$log\" 2>&1; code=$?; echo \"exit $code log $log\"",
       "expect": "pass"
+    },
+    {
+      "call": "npm run test:focused -- $(git ls-files 'desktop/test/unit/*.test.ts' 'desktop/test/unit/*.test.js')",
+      "expect": "fail"
     }
   ]
 }

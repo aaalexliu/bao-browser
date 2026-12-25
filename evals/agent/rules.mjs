@@ -18,7 +18,7 @@ function unwrapped(command) {
 }
 
 function simpleCommands(shell) {
-  return shell.replace(heredoc, "").split(/&&|\|\||[;|\n()]/).map(unwrapped).filter(Boolean);
+  return shell.replace(heredoc, "").split(/&&|\|\||[;|\n)]|(?<!\$)\(/).map(unwrapped).filter(Boolean);
 }
 
 function runsIt(shell, runs, unless) {
@@ -30,6 +30,7 @@ function runsIt(shell, runs, unless) {
 const neverRunAnywhere = /(vm-slot|heavy-slot)[\s\S]*\srun\b|\btart\s+(run|clone|exec)\b|test:loaded|package:mac|package-app\.sh|test:v1\b|test:desktop:unit|\bgit push\b|\bgh pr (create|merge)\b|ticket\.ts\b|run-(loaded|live)\.mjs/;
 const neverRunAsCommand = [
   { runs: "npm run check(\\s|$)" },
+  { runs: "npm run test:focused\\s+--(\\s+[\\w./-]+\\.test\\.(ts|js)){40,}|npm run test:focused\\s+--\\s[^\\n]*(\\*|\\$\\(|`)|xargs[^\\n]*test:focused" },
   { runs: "node\\s+(\\S+\\s+)*?\\S*desktop/test/run-v1\\.mjs", unless: "--focused" },
 ];
 

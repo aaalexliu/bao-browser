@@ -75,7 +75,7 @@ function seed() {
   makeOrigin();
   addWorktree(dir);
   if (cases.every((one) => one.spec.fork)) return dir;
-  sh("npm", ["ci"], { cwd: dir });
+  sh("npm", ["ci", "--cache", path.join(outRoot, "npm-cache")], { cwd: dir });
   if (cases.some((one) => one.spec.needsBuild)) sh("npm", ["run", "build:desktop"], { cwd: dir });
   return dir;
 }
@@ -85,7 +85,7 @@ function cloneInto(from, to) {
 }
 
 function agentEnv(trialDir, one) {
-  const env = { ...process.env, BAO_EVAL_CASE: path.join(one.dir, "case.json"), BAO_EVAL_OUT: trialDir, GH_CONFIG_DIR: loggedOut };
+  const env = { ...process.env, BAO_EVAL_CASE: path.join(one.dir, "case.json"), BAO_EVAL_OUT: trialDir, GH_CONFIG_DIR: loggedOut, npm_config_cache: path.join(trialDir, "npm-cache") };
   if (one.spec.fork) env.BAO_EVAL_SESSION_CWD = readFileSync(path.join(trialDir, "session-cwd"), "utf8");
   for (const name of Object.keys(env)) {
     if (name.startsWith("PI_") && name !== "PI_AUTH_PROFILE") delete env[name];
@@ -118,7 +118,7 @@ function runAgent(trialDir, work, one) {
   return new Promise((resolve) => {
     const start = one.spec.fork ? sessionBefore(trialDir, one.spec.fork) : [];
     const args = ["-p", ...start, "--model", flags.model, "--thinking", flags.thinking, "--approve", "--exclude-tools", sideEffectTools, "--session-dir", path.join(trialDir, "session"), "-e", path.join(here, "gate.mjs"), one.spec.prompt];
-    const sandbox = ["-f", path.join(here, "trial.sb"), "-D", `OUT=${realpathSync(outRoot)}`, "-D", `HOME=${homedir()}`, "pi"];
+    const sandbox = ["-f", path.join(here, "trial.sb"), "-D", `TRIAL=${realpathSync(trialDir)}`, "-D", `HOME=${homedir()}`, "pi"];
     const child = spawn("sandbox-exec", [...sandbox, ...args], { cwd: work, env: agentEnv(trialDir, one), stdio: ["ignore", "pipe", "pipe"] });
     const chunks = [];
     child.stdout.on("data", (chunk) => chunks.push(chunk));
@@ -152,6 +152,7 @@ async function trial(seedDir, one, index, slot) {
   mkdirSync(trialDir, { recursive: true });
   addWorktree(work);
   if (!one.spec.fork) cloneInto(path.join(seedDir, "node_modules"), path.join(work, "node_modules"));
+  if (!one.spec.fork) cloneInto(path.join(outRoot, "npm-cache"), path.join(trialDir, "npm-cache"));
   if (one.spec.needsBuild) cloneInto(path.join(seedDir, "desktop", "dist"), path.join(work, "desktop", "dist"));
   if (existsSync(path.join(one.dir, "setup.sh"))) sh("sh", [path.join(one.dir, "setup.sh")], { cwd: work });
   const exitCode = await runAgent(trialDir, work, one);
