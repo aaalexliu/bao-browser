@@ -17,6 +17,7 @@
 ## The tool server, `server.ts`
 
 - Claude Code, which Claude Desktop runs, shows the model only the first 4096 characters of `INSTRUCTIONS` and of each tool description. It sends `inputSchema` whole. Put the most needed text first, and put detail about a field in that field's description.
+- No tool calls Playwright, so the server starts without loading it. `chromium()` in `chrome/launch.ts` loads it when the app first opens a Chrome for a login. `node scripts/mcp-start-bench.mjs <checkout>...` times `bao mcp` from spawn to its `initialize` answer and reads the server's memory, on a made-up home, for each built checkout in turn.
 - When stdin closes, the browser session ends at once, and queued catalog calls finish with no time limit. A signal or an update stops that wait at 15 seconds.
 - An `open` that fails to start a session, or that asks which Chrome profile, leaves no run to hold the plan. The agent sends the plan again when it retries.
 - A run record the viewer cannot show does not change `get_run`'s text receipt.

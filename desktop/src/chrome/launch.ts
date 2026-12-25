@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync
 import path from "node:path";
 import { userInfo } from "node:os";
 import { createServer } from "node:net";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import type { Browser, BrowserContext, BrowserType, Page } from "playwright";
 import { parseDevToolsActivePort, readDevToolsActivePort } from "../cdp/endpoint";
 import { connectCdp, type CdpSocket } from "../cdp/socket";
 import { assertNotDailyChrome } from "./profile";
@@ -65,6 +65,10 @@ export function ownedHeadless(requested: boolean | undefined, env: NodeJS.Proces
   return requested ?? true;
 }
 
+function chromium(): BrowserType {
+  return (require("playwright") as typeof import("playwright")).chromium;
+}
+
 const MOCK_KEYCHAIN_ARGS = ["--use-mock-keychain", "--password-store=basic"];
 
 export function testLaneBrowser(env: NodeJS.ProcessEnv = process.env): string | undefined {
@@ -73,7 +77,7 @@ export function testLaneBrowser(env: NodeJS.ProcessEnv = process.env): string | 
 
 export function pinTestBrowser(
   env: NodeJS.ProcessEnv = process.env,
-  playwrightPath: () => string = () => chromium.executablePath(),
+  playwrightPath: () => string = () => chromium().executablePath(),
 ): string {
   const pinned = testLaneBrowser(env);
   if (pinned) return checkedTestBrowser(pinned);
@@ -485,7 +489,7 @@ export async function launchAccountChrome(opts: {
   const ownedPids = new Set(pidsForDataDir(opts.userDataDir));
   const stop = () => releaseProfileProcesses(owner, false, ownedPids);
   try {
-    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
+    const browser = await chromium().connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
     const context = browser.contexts()[0];
     if (!context) throw new Error("Chrome opened without a profile context");
     const pid = owner.kind === "direct" ? owner.child.pid : owner.pid;
@@ -680,7 +684,7 @@ export async function launchOwnedChrome(opts: OwnedChromeProcessOptions & { devi
   const stop = () => releaseProfileProcesses(owner, false, ownedPids);
   try {
     if (opts.preserveRestoredTabs) await waitForRestoredTabs(opts.userDataDir);
-    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
+    const browser = await chromium().connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true });
     const context = browser.contexts()[0];
     if (!context) throw new Error("Chrome opened without a profile context");
     if (opts.deviceScaleFactor && opts.deviceScaleFactor !== 1) await applyDeviceScale(context, opts.deviceScaleFactor);
