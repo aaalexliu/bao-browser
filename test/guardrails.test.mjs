@@ -170,7 +170,7 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges, 
   expect(f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "missing-ref" }), 1, /missing-ref/);
 });
 
-test("baseline gate, with no BASELINE_REF, accepts a head behind an origin/main that has since removed an entry, and still rejects an entry that head adds", (t) => {
+test("baseline gate, with no BASELINE_REF, accepts a head behind an origin/main that has since removed an entry, still rejects an entry that head adds, and fails when there is no merge base", (t) => {
   const f = fixture(t);
   const git = (...args) => expect(f.run("git", ["-c", "user.name=Guardrail test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args]), 0);
   const suppress = (...files) => {
@@ -192,6 +192,12 @@ test("baseline gate, with no BASELINE_REF, accepts a head behind an origin/main 
   expect(check(), 0);
   suppress("src/kept.ts", "src/fixed-on-main.ts", "src/new.ts");
   expect(check(), 1, /baseline growth.*src\/new.ts/);
+  suppress("src/kept.ts", "src/fixed-on-main.ts");
+  git("checkout", "--quiet", "--orphan", "unrelated");
+  git("commit", "--quiet", "-m", "Start an unrelated history");
+  expect(check(), 1, /No merge base of HEAD and origin\/main/);
+  git("update-ref", "-d", "refs/remotes/origin/main");
+  expect(check(), 1, /No merge base of HEAD and origin\/main/);
 });
 
 test("structure gate rejects a test that sleeps and a list that names a fixed finding, and accepts a listed one", (t) => {

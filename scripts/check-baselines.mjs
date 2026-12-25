@@ -3,8 +3,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const base = process.env.BASELINE_REF || "origin/main";
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+function mergeBaseWithMain() {
+  try {
+    return git("merge-base", "HEAD", "origin/main");
+  } catch (cause) {
+    throw new Error("No merge base of HEAD and origin/main to compare with; run git fetch origin main, or set BASELINE_REF", { cause });
+  }
+}
+const base = process.env.BASELINE_REF || mergeBaseWithMain();
 const pathFromRoot = (file) => new URL(`../${file}`, import.meta.url);
 const deslopPinnedIn = "scripts/deslop.sh";
 function pinnedDeslop(script, where) {

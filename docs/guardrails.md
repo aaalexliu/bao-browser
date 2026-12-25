@@ -248,9 +248,12 @@ Treat a real secret as leaked once it is pushed: revoke it first.
 CI compares each lint file/rule count, each graph rule/source/target edge,
 each `.gitleaksignore` line and each `.deslop-please.allow` count by kind of
 finding to the trusted target commit. Pushes to `main` compare to the previous commit.
-Local checks default to `origin/main`; run `git fetch origin main` to refresh it.
+Local checks default to the merge base of `HEAD` and `origin/main`, so a branch
+behind `main` is not blamed for entries `main` has since removed. Run
+`git fetch origin main` to refresh `origin/main`.
 `BASELINE_REF=<commit>` selects a different reference for a local check. A
-missing reference fails, rather than silently skipping the comparison.
+missing reference, or no merge base, fails, rather than silently skipping the
+comparison.
 
 The first addition of these baseline files has no prior budget and needs full
 review. Once present on `main`, adding or increasing a suppression, moving a
