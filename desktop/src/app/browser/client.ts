@@ -209,10 +209,10 @@ function drawNavigation(): void {
     if (focusedRun && !focused?.isConnected) {
       const copies = [...list.querySelectorAll<HTMLElement>("[data-open-run]")].filter((row) => row.dataset.openRun === focusedRun);
       const target = copies.find((row) => row.closest("section")?.getAttribute("aria-label") === focusedRunGroup) || copies[0];
-      target?.focus();
+      target?.focus({ preventScroll: true });
     }
   }
-  if (focusSelector && !focused?.isConnected) document.querySelector<HTMLElement>(focusSelector)?.focus();
+  if (focusSelector && !focused?.isConnected) document.querySelector<HTMLElement>(focusSelector)?.focus({ preventScroll: true });
 }
 
 function render(focusDetail = true): void {

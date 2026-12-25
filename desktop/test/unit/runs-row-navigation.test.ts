@@ -99,7 +99,7 @@ test("a recording run's row shows a new step after one poll, and its open receip
   }
 });
 
-test("a new step in one run costs no click on another run and takes no focus from the sidebar", { timeout: scaledMs(60_000) }, async () => {
+test("a new step in one run keeps a click on another run, the keyboard focus, and the list's scroll position", { timeout: scaledMs(60_000) }, async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-pressed-row-"));
   const oldHome = process.env.HOME;
   process.env.HOME = home;
@@ -111,6 +111,7 @@ test("a new step in one run costs no click on another run and takes no focus fro
   app.library.saveRun({ ...session, id: "live", task: "Being recorded", status: "recording", at, steps: [step(2)] });
   app.library.saveRun({ ...session, id: "older", task: "Older run", status: "passed", at: at - 60_000, steps: [step(1)] });
   app.library.saveRun({ ...session, id: "waiting", task: "Waiting run", status: "needs_human", at: at - 120_000, steps: [step(1)] });
+  for (let n = 1; n <= 40; n += 1) app.library.saveRun({ ...session, id: `past-${n}`, task: `Past run ${n}`, status: "passed", at: at - 120_000 - n * 60_000, steps: [] });
   const browser = await testChromium.launch({ executablePath: process.env.BAO_TEST_BROWSER, headless: true });
   try {
     const page = await browser.newPage();
@@ -131,6 +132,14 @@ test("a new step in one run costs no click on another run and takes no focus fro
     app.library.saveRun({ ...session, id: "live", task: "Being recorded", status: "recording", at, steps: [step(2), step(12)] });
     await live.filter({ hasText: "Recording · 12 s" }).waitFor();
     assert.equal(await footer.evaluate((button) => button === document.activeElement), true);
+
+    await older.focus();
+    const scrolledTo = await page.locator("#runs").evaluate((list) => { list.scrollTop = 900; return list.scrollTop; });
+    assert.equal(scrolledTo, 900);
+    app.library.saveRun({ ...session, id: "live", task: "Being recorded", status: "recording", at, steps: [step(2), step(15)] });
+    await live.filter({ hasText: "Recording · 15 s" }).waitFor();
+    assert.equal(await older.evaluate((button) => button === document.activeElement), true);
+    assert.equal(await page.locator("#runs").evaluate((list) => list.scrollTop), scrolledTo);
   } finally {
     await browser.close(); await app.close();
     if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
