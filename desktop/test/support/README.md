@@ -16,3 +16,4 @@
 - `fakeTaskTab` opens Bao's task tab the way the real route does when the chosen profile is Chrome's default.
 - `listTargets` in `fake-agent-browser.ts` lists targets over the `--cdp` WebSocket, as the native agent does.
 - `replyOf` rejects with the command's own error when the command failed.
+- `running-chrome-move.ts` is what the four `agent-browser-running-chrome-move*.test.ts` files share. `harness` starts a headless Chrome as the owner's, a loopback site whose pages show a sign-in wall to a browser without the owner's cookie, and a fake native agent, then mocks the attach to Running Chrome so a test can refuse, hold or allow it.
