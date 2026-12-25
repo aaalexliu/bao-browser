@@ -55,12 +55,14 @@ last measured times.
 ```sh
 npm ci
 npx playwright install chromium
-npm run check:static
+.agents/verify
 npm run build:desktop
 npm run build:extension
-node scripts/run-node-test.mjs test/essential-manifest.test.mjs
-npm run test:guardrails
 ```
+
+`.agents/verify` runs every static gate, the guardrail tests and the manifest
+test. Give it a command of its own with a time limit of at least 30 minutes: it
+takes about a minute on an idle Mac and more than 10 on a busy one.
 
 Use `scripts/test-essential.mjs <group>` for one essential group after building.
 It runs each file once: a file that fails once fails the group. Fix a flaky
