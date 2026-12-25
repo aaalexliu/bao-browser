@@ -271,9 +271,12 @@ test("the essential gate fails a file that fails once, with no retry", { timeout
   }
 });
 
-test("shards run each file once between them", { timeout: scaledMs(60_000) }, () => {
+test("the full-suite workflow's shards run each file once between them", { timeout: scaledMs(60_000) }, () => {
+  const matrix = /^ +shard: (\[.*\])$/m.exec(readFileSync(path.resolve(".github/workflows/guardrails.yml"), "utf8"));
+  assert.ok(matrix, "guardrails.yml names no shard matrix");
+  const shards = JSON.parse(matrix[1]!) as string[];
   const log = path.join(mkdtempSync(path.join(tmpdir(), "bao-runner-shards-")), "ran.txt");
-  const names = ["a", "b", "c", "d", "e"].map((name) => `${name}.test.js`);
+  const names = Array.from({ length: shards.length * 2 + 1 }, (_, index) => `${String.fromCharCode(97 + index)}.test.js`);
   const files = Object.fromEntries(names.map((name) => [name, `require("node:test")(${JSON.stringify(name)}, () => { require("node:fs").appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(`${name}\n`)}); });\n`]));
   const ran = (): string[] => {
     const lines = readFileSync(log, "utf8").trim().split("\n");
@@ -281,12 +284,12 @@ test("shards run each file once between them", { timeout: scaledMs(60_000) }, ()
     return lines.sort();
   };
   try {
-    const perShard = ["1/3", "2/3", "3/3"].map((shard) => {
+    const perShard = shards.map((shard) => {
       const result = runPlanned(files, [`--shard=${shard}`]);
       assert.equal(result.status, 0, result.output);
       return ran();
     });
-    assert.deepEqual(perShard, [["a.test.js", "d.test.js"], ["b.test.js", "e.test.js"], ["c.test.js"]]);
+    assert.deepEqual(perShard.flat().sort(), names);
     for (const bad of ["--shard=4/3", "--shard=0/3", "--shard=two"]) {
       const refused = runPlanned(files, [bad]);
       assert.notEqual(refused.status, 0, bad);

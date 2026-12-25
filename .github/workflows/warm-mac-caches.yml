@@ -1,0 +1,25 @@
+name: Warm Mac caches
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .nvmrc
+      - package.json
+      - package-lock.json
+      - .github/actions/desktop-suite-setup/action.yml
+      - .github/workflows/warm-mac-caches.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warm-mac-caches:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /tmp/bao-playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-suite-setup

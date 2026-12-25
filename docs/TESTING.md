@@ -15,7 +15,9 @@ running on later pushes while the label remains. It runs `desktop/test/unit`:
 `agent_browser`, Running Chrome, the run record, the receipt, Chrome profiles,
 install, and the app shell. It stages the pinned agent-browser and sets
 `AGENT_BROWSER_PROXY_BINARY`, so the native pass-through tests run there
-instead of skipping.
+instead of skipping. It runs in five shards side by side. More shards would not
+end the run sooner: `agent-browser-running-chrome-move.test.ts` takes about
+285 s, and the tests in a file run one after another.
 
 The label also starts `full-suite-mac`, which runs the tests that need macOS on
 GitHub's `macos-15-intel` machine. They skip on Linux. The job takes every file
@@ -30,6 +32,14 @@ The machine is an Intel Mac because GitHub is
 until about February 2027. When GitHub has no free Mac, the job ends after 15
 minutes as cancelled, with "The job was not acquired by Runner" on the run page.
 That is not a test failure: run `gh run rerun <run id> --failed`.
+
+A PR cannot read a cache another PR saved, only one saved on `main`, and
+`full-suite-mac` never runs on `main`. So the `Warm Mac caches` workflow saves
+the Mac packages and Chromium there. It runs on a push to `main` that changes
+`.nvmrc`, `package.json`, `package-lock.json` or the setup action, which is
+when the cache keys change. If GitHub drops those caches, the Mac job installs
+both itself, about two minutes slower, until
+`gh workflow run warm-mac-caches.yml` saves them again.
 
 Add `full-suite` when a change touches shared runtime, engines, live-browser
 behavior, packaging, or test infrastructure that the essential set does not
