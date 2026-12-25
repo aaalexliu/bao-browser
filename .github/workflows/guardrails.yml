@@ -1,8 +1,6 @@
 name: Full suite
 
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, reopened, synchronize, labeled]
   workflow_dispatch:
@@ -75,30 +73,3 @@ jobs:
         run: |
           files=$(git grep -lE 'skip(:| =) process\.platform !== "darwin"|process\.platform !== "darwin"\) return "' -- 'desktop/test/unit/*.test.ts')
           node desktop/test/run-v1.mjs --focused $files --test-reporter=tap
-
-  # A pull_request cache is scoped to that PR's merge ref, so one PR's deb
-  # cache is invisible to the next. A push to main writes the shared cache.
-  warm-chromium-deps:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install root packages
-        run: npm ci --ignore-scripts
-      - name: Read Playwright version
-        id: playwright
-        run: |
-          node -p '"version=" + require("playwright-core/package.json").version' >> "$GITHUB_OUTPUT"
-          echo "image=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
-      - name: Install Chromium system dependencies
-        timeout-minutes: 12
-        uses: ./.github/actions/install-chromium-deps
-        with:
-          version: ${{ steps.playwright.outputs.version }}
-          image: ${{ steps.playwright.outputs.image }}
