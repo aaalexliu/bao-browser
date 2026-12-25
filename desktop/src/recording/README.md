@@ -10,6 +10,10 @@
 - A request belongs to the latest step that had started. One from before every step goes to the first. One with no readable time stays in `run.har` and belongs to no step.
 - Chrome's clock and the step clock can differ by a few milliseconds, so a request at a boundary can land on the step before.
 - A run has two HAR files only when it moved to another route. `mergeHar` joins them and keeps the first one's creator.
+- `run.har` is the name of the download. On disk it is `run.har.zst`, one Zstandard frame at level 1. A HAR is mostly script text: a made-up 21.4 MB one takes 5.3 MB. The export waits for the write, so the level is the fastest one; `scripts/har-write-bench.mjs` times it.
+- `writeHar` writes `run.har.zst.part` and renames it. A download that began on the old file keeps reading the old file.
+- The frame's header holds the JSON's byte count ([RFC 8878, 3.1.1.1](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.1)), which Node writes only when `pledgedSrcSize` is set. That count is the size the receipt shows and the download's `Content-Length`, so neither decodes the file to learn it.
+- A run from an older Bao holds a raw `run.har`. Bao still serves it and never converts it.
 
 ## What a step holds, `step-records.ts` and `step-page.ts`
 

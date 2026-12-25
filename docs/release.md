@@ -31,7 +31,7 @@ Sort each PR merged since the last release tag (`gh api repos/aaalexliu/bao-brow
 - The app window: Runs, receipts, Settings, permissions, the footer.
 - What an agent gets through `bao mcp`: tools, their output, the cards in Claude or ChatGPT, error messages.
 - The Chrome extension, Running Chrome reliability, take control, tabs and tab groups.
-- What a run records and shows: steps, pictures, video, downloads and uploads, `run.har`.
+- What a run records and shows: steps, pictures, video, downloads and uploads, the HAR (`run.har.zst` in the run folder, `run.har` as a download).
 - Install and update: the installer, signing, Mac permission setup.
 
 These are not user-facing: `docs/`, tests, CI, lint, refactors that keep behavior, agent skills under `.pi/` or `.agents/`, the version bump itself, and the removal of saved-workflow replay ([Replay removed](replay-removed.md)), unless the PR says it also changes a first run. A PR that mixes both counts as user-facing. When the title and body do not settle it, read the PR's `src/` diff.

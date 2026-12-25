@@ -273,6 +273,10 @@ export async function runRecordIndex(home: string, runId: string): Promise<RunRe
   return SAFE_ID.test(runId) ? new RunFiles(home, runId).contents() : { steps: [] };
 }
 
+export async function runHarDownload(home: string, runId: string): ReturnType<RunFiles["openHar"]> {
+  return SAFE_ID.test(runId) ? new RunFiles(home, runId).openHar() : undefined;
+}
+
 export async function stepRecordView(home: string, runId: string, stepId: string): Promise<StepRecordView | undefined> {
   const files = new RunFiles(home, runId);
   const record = await readRecord(files, runId, stepId);

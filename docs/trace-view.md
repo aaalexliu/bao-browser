@@ -10,7 +10,7 @@ The view records nothing. It reads the run file, the step records, and the pictu
 | --- | --- | --- |
 | Timeline | A time ruler, thumbnails, and one bar per step. Hover shows the picture at that time and the step then running. A click picks that step. | Step start and end times. Thumbnails and the hover frame are the newest step picture by each time. The view never reads a run's video. |
 | Actions | Each step's sentence, how long it took, and its `why`. Up and Down move between steps. | The run file. |
-| Metadata | Run id, task, status, the agent's report, start, length, browser route, step and record counts, `run.har`. | The run file and the record index. |
+| Metadata | Run id, task, status, the agent's report, start, length, browser route, step and record counts, and a link that downloads `run.har`, with that download's size. | The run file and the record index, which takes the size from the header of `run.har.zst`. |
 | Before, After | The page before or after the step. Screenshot is the stored picture; on Before it carries the target's box and its centre. Snapshot is the read's MHTML archive as a page, when that read kept one. | `shots/runs/<runId>/`, the step's `target`, and `<phase>.html`. |
 | Call | Command and arguments, `why`, status, start, length, wait, page read times, target, and the command's output. A value typed into a field whose label names a secret reads Hidden, as in the receipt. | The run file and the step record. |
 | Errors | The step's own error, page errors, and failed loads. | The step record. |

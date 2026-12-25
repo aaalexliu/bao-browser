@@ -9,7 +9,7 @@ import * as profiles from "../../src/profiles/chrome-profile-copy";
 import * as sockets from "../../src/cdp/socket";
 import { AGENT_WAIT_ENDED } from "../../src/v1/stop-copy";
 import { Library } from "../../src/v1/store";
-import { readStepRecord, runHarPath } from "../support/run-files";
+import { readRunHar, readStepRecord } from "../support/run-files";
 import type { PageState, PageStateEntry } from "../../src/recording/step-page";
 import { gunzipSync } from "node:zlib";
 import { replyOf } from "../support/command-reply";
@@ -148,7 +148,7 @@ test("a session arms HAR before open and copies the tool file on close", async (
     const close = calls.findIndex((call) => commandOf(call.args) === "close");
     assert.ok(stop >= 0 && stop < close, "export runs while the daemon still holds the recording");
     assert.equal(calls.filter((call) => call.args.includes("har") && call.args.includes("stop")).length, 1);
-    assert.deepEqual(await readFile(runHarPath(path.join(f.root, "home"), runId)), har);
+    assert.deepEqual(await readRunHar(path.join(f.root, "home"), runId), har);
     const open = await readStepRecord(path.join(f.root, "home"), runId, "command-1");
     assert.equal(open.why, "Open the statement page.");
     assert.equal(open.command, "open");
@@ -208,7 +208,7 @@ test("a failed HAR start still records the step and does not fail the command", 
     const saved = await readStepRecord(path.join(f.root, "home"), runId, "command-1");
     assert.equal(saved.why, "Still open.");
     assert.equal(saved.network.entries.length, 0);
-    await assert.rejects(readFile(runHarPath(path.join(f.root, "home"), runId)));
+    assert.equal(await readRunHar(path.join(f.root, "home"), runId), undefined);
   } finally {
     await f.close();
   }
