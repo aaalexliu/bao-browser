@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { compiledTestPlan, laneChildEnv, playwrightVersionError } from "../dist/desktop/test/runtime.js";
+import { namedTests } from "./named-tests.mjs";
 import { runnerTestArgs } from "./runner-flags.mjs";
 import { runWithFileRetry } from "./retry-run.mjs";
 import { openRunRoot } from "./run-root.mjs";
@@ -27,13 +28,6 @@ if (!shard || Number(shard[1]) > Number(shard[2])) {
   console.error(`bad shard: ${shardFlag}. Use --shard=<index>/<total>, such as --shard=2/3.`);
   process.exit(1);
 }
-// Named test files (mcp.test.js, mcp.test.ts, unit/mcp.test.js or desktop/test/unit/mcp.test.ts) run alone.
-// --focused, which npm run test:focused passes, refuses to run without a name.
-const names = argv.filter((arg) => !arg.startsWith("-"));
-if (argv.includes("--focused") && names.length === 0) {
-  console.error("name the test files to run, such as: npm run test:focused -- mcp.test.js run-view.test.js");
-  process.exit(1);
-}
 
 const distDir = "desktop/dist/desktop/test/unit";
 const plan = compiledTestPlan("desktop/test/unit", distDir);
@@ -42,17 +36,9 @@ if (plan.missing.length) {
   console.error(`compiled unit test missing: ${plan.missing.join(", ")}`);
   process.exit(1);
 }
-const planned = plan.run.map((name) => ({ key: `unit/${name}`, name, file: path.join(distDir, name) }));
-
-function namedFile(asked) {
-  const name = asked.replace(/\.ts$/, ".js");
-  const found = planned.find((test) => name === test.name || name === test.key || name.endsWith(`/${test.key}`));
-  if (found) return found.file;
-  console.error(`${asked} is not a test in desktop/test/unit`);
-  process.exit(1);
-}
-
-const chosen = names.length ? [...new Set(names.map(namedFile))] : planned.map((test) => test.file);
+// Named test files run alone. --focused, which npm run test:focused passes, refuses to run without a name.
+const names = namedTests(argv, plan.run);
+const chosen = (names.length ? [...new Set(names)] : plan.run).map((name) => path.join(distDir, name));
 const files = chosen.filter((_, index) => index % Number(shard[2]) === Number(shard[1]) - 1);
 const run = openRunRoot();
 const env = laneChildEnv("hermetic", process.env);

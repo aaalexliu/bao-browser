@@ -8,7 +8,7 @@ import { pidsForDataDir, processesNaming } from "../../src/chrome/launch";
 import { laneChildEnv, playwrightVersionError, scaledMs, testTimeScale } from "../runtime";
 import { holds, until } from "../support/wait";
 
-const RUNNER_DEPS = ["retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
+const RUNNER_DEPS = ["named-tests.mjs", "retry-run.mjs", "failed-files-reporter.mjs", "time-scale.cjs", "runner-flags.mjs", "run-root.mjs"];
 
 function copyRunner(root: string, name: string): string {
   const runner = path.join(root, "desktop/test", name);
