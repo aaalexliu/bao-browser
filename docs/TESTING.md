@@ -91,6 +91,27 @@ profile or Library. `BAO_HOME` alone does not isolate native-messaging writes;
 set a temp `HOME` too. A temp `HOME` does not move Chrome's profile folder:
 `laneChildEnv` points `BAO_CHROME_USER_DATA` at a fixture. Keep model keys unset.
 
+## Measure a Snapshot page
+
+Trace's Snapshot view asks `GET /api/runs/<run>/steps/<step>/after.html`, and
+the app builds that page from the step's MHTML archive on the server's one
+thread. `scripts/snapshot-page-bench.mjs` stores a made-up archive in a
+throwaway Library, starts the app server, and times that request from a second
+thread. It measures the build in the current folder, so run
+`npm run build:desktop` first.
+
+```sh
+node scripts/snapshot-page-bench.mjs many-files
+node scripts/snapshot-page-bench.mjs one-file
+```
+
+`many-files` is a 9 MB archive of a 4.4 MB page with 546 files: 494 stylesheets,
+29 pictures and 23 frames. `one-file` is a 12 MB page with one picture. Each
+prints the time to the last byte of the page and the longest wait of a
+`GET /api/state` sent while the page request was open, for the first request
+and then over 5 more, with a hash of the page. A number as the second argument changes
+the 5.
+
 ## Verify the desktop extension and package
 
 Build with `npm run build:extension`. `install-extension.sh` stages
