@@ -8,7 +8,7 @@ export PATH="$(dirname "$(nvm which node)"):$PATH"
 
 ## Desktop service
 
-`npm run build:desktop` compiles `desktop/` to `desktop/dist`. `npm run bao` then runs `node desktop/dist/desktop/src/app/cli.js` and skips `tsc`. A second `npm run build:desktop` picks up TypeScript edits.
+`npm run build:desktop` compiles `desktop/` to `desktop/dist`. `npm run bao` then runs `node desktop/dist/desktop/src/app/cli.js` and skips `tsc`. A second `npm run build:desktop` picks up TypeScript edits, and rechecks and rewrites only the files an edit reaches: `tsc` keeps its last build in `desktop/dist/tsconfig.desktop.tsbuildinfo`. Delete `desktop/dist` for a build from nothing.
 
 `bao serve` listens on port 4787 unless `BAO_PORT` is set. It prints `bao <port> home <path>`. `bao status` prints the same home as JSON and starts nothing. See [Library recovery](v1.md#install-and-run) for damaged files and [MCP](bao.md#mcp) for search results.
 
