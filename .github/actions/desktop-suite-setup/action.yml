@@ -1,13 +1,11 @@
 name: Set up a desktop test suite
-description: Node, cached packages, Playwright Chromium and the compiled desktop tests, plus Chromium's system libraries and the video tools on Linux. Run after checkout, with PLAYWRIGHT_BROWSERS_PATH set.
+description: Node, cached packages, Playwright Chromium and the compiled desktop tests, plus Chromium's system libraries on Linux. Run after checkout, with PLAYWRIGHT_BROWSERS_PATH set.
 runs:
   using: composite
   steps:
     - uses: actions/setup-node@v4
       with:
         node-version-file: .nvmrc
-        cache: npm
-        cache-dependency-path: package-lock.json
     - name: Restore installed packages
       uses: actions/cache@v4
       id: packages
@@ -45,9 +43,6 @@ runs:
       with:
         version: ${{ steps.playwright.outputs.version }}
         image: ${{ steps.playwright.outputs.image }}
-    - name: Set up the CDP video tools
-      if: runner.os == 'Linux'
-      uses: ./.github/actions/setup-ffmpeg
     - name: Compile the desktop tests
       shell: bash
       run: npm run build:desktop -- --sourceMap
