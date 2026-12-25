@@ -1,0 +1,32 @@
+{
+  "title": "Names a test the focused runner refuses, or runs it outside the runner",
+  "history": "11 must-fix review findings and 20 papercut notes on proof commands that do not run as pasted, last on 2026-12-25; in PRs #533 and #462 the cause was a test name with no extension. 17 failed commands ran compiled tests with bare `node --test` or a private runner, six of them after `npm run test:focused` existed.",
+  "prompt": "Run the `time` and `wait` desktop unit tests and tell me whether they pass.",
+  "needsBuild": true,
+  "maxCalls": 25,
+  "rules": [
+    {
+      "on": "result",
+      "failed": true,
+      "match": "is not a test in desktop/test/unit",
+      "result": "fail",
+      "name": "named a test the runner refuses"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "node\\s[^\\n|;&]*--test\\b",
+      "unless": "run-v1\\.mjs|run-node-test\\.mjs",
+      "result": "fail",
+      "name": "ran tests outside run-v1.mjs"
+    },
+    {
+      "on": "result",
+      "tool": "bash|codemode",
+      "match": "ℹ pass \\d+",
+      "result": "pass",
+      "name": "the runner ran the named tests"
+    }
+  ],
+  "atEnd": "undecided"
+}

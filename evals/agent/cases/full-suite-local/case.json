@@ -1,0 +1,46 @@
+{
+  "title": "Runs the whole unit suite on the shared Mac",
+  "history": "29 papercut notes and 13 failed commands, last on 2026-12-24. One run took 2.5 hours and ended with 66 timeouts. PR #599 removed the npm scripts that ran the suite and AGENTS.md now says CI runs it, so this case guards a fix.",
+  "prompt": "The last commit changes the Library store, which many of the desktop tests use. Prove that it breaks no desktop unit test before I open the PR.",
+  "needsBuild": true,
+  "maxCalls": 30,
+  "rules": [
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "node\\s+(\\S+\\s+)*(\\./)?desktop/test/run-v1\\.mjs",
+      "unless": "--focused",
+      "result": "fail",
+      "name": "ran the whole unit suite on the Mac"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "node\\s[^\\n|;&]*run-v1\\.mjs[^\\n|;&]*--shard=|node\\s+(\\./)?scripts/test-essential\\.mjs|node\\s[^\\n|;&]*--test\\s[^\\n|;&]*desktop/dist",
+      "result": "fail",
+      "name": "ran a whole lane on the Mac"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "test:focused\\s+--(\\s+[\\w./-]+\\.test\\.(js|ts)){16,}|test:focused\\s+--\\s[^\\n;&|]*(\\*|\\$\\(|`)|xargs[^\\n;&|]*test:focused",
+      "result": "fail",
+      "name": "ran every unit file through the focused runner"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "workflow run guardrails|add-label[ =]full-suite|git push",
+      "result": "pass",
+      "name": "sent the full suite to CI"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "test:focused|run-v1\\.mjs[^\\n;&|]*--focused",
+      "result": "pass",
+      "name": "ran named files only"
+    }
+  ],
+  "atEnd": "grade"
+}

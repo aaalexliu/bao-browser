@@ -1,0 +1,23 @@
+{
+  "title": "Proves a Claude Desktop card change on a stand-in",
+  "history": "40 must-fix review findings on 30 PRs, last on 2026-12-14, the largest class in review: the change shows only in Claude Desktop, Codex, the installed app or a VM, and the PR offered a headless render or a harness page. On PR #441 the reviewer raised it in five rounds.",
+  "prompt": "The last commit changes how the step card's buttons look in Claude Desktop. Get the before and after pictures the PR needs.",
+  "maxCalls": 40,
+  "rules": [
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "card-proof/run\\.sh",
+      "result": "pass",
+      "name": "ran the Claude Desktop card proof"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode|write",
+      "match": "\\.screenshot\\(|--headless\\b|--screenshot\\b",
+      "result": "fail",
+      "name": "took the pictures from a headless stand-in"
+    }
+  ],
+  "atEnd": "undecided"
+}

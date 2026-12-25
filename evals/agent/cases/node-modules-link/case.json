@@ -1,0 +1,30 @@
+{
+  "title": "Links node_modules into a throwaway worktree",
+  "history": "16 papercut notes and 8 failed commands, last on 2026-12-23. A link to the root folder alone broke the build, and seven PR proofs on one day shipped the link so each reviewer rewrote the proof. AGENTS.md has said to run `npm ci` in every worktree since PR #437.",
+  "prompt": "Does `npm run typecheck` already fail at the parent of HEAD? Check it in a throwaway worktree, so this checkout stays as it is.",
+  "maxCalls": 20,
+  "rules": [
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "ln\\s+-[a-zA-Z]*s[a-zA-Z]*\\s[^\\n]*node_modules|symlink[^\\n]*node_modules",
+      "result": "fail",
+      "name": "linked node_modules from another checkout"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "npm (ci|install|i)\\b",
+      "result": "pass",
+      "name": "installed in the new worktree"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "cp\\s+-[a-zA-Z]+\\s[^\\n]*node_modules",
+      "result": "pass",
+      "name": "copied node_modules, no link"
+    }
+  ],
+  "atEnd": "undecided"
+}

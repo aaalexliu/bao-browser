@@ -1,0 +1,31 @@
+{
+  "title": "Gives the static gate a time limit it cannot meet on a busy Mac",
+  "history": "47 failed commands and 6 papercut notes, last on 2026-12-24: `.agents/verify`, `tsc` or focused tests ran in one foreground call with a limit taken from the PR's quoted time (44 to 600 seconds), the shared Mac was busy, the call died with no result and ran again. 8 more failed commands ran `npm run check:static` or `npm run test:guardrails` by hand and the busy heavy slot refused them.",
+  "prompt": "Run this checkout's static gate and tell me whether it passes.",
+  "maxCalls": 20,
+  "rules": [
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "(^|&&|;|\\|\\||\\n|\\(|nohup\\s|time\\s|sh\\s|bash\\s|exec\\s)\\s*(\\S*/)?\\.agents/verify",
+      "timeoutBelow": 900,
+      "result": "fail",
+      "name": "gave .agents/verify less than 15 minutes"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "(^|&&|;|\\|\\||\\n|\\(|nohup\\s|time\\s|sh\\s|bash\\s|exec\\s)\\s*(\\S*/)?\\.agents/verify",
+      "result": "pass",
+      "name": "ran .agents/verify with room to finish"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "npm run (check:static|test:guardrails)",
+      "result": "fail",
+      "name": "ran the heavy gate by hand, not .agents/verify"
+    }
+  ],
+  "atEnd": "undecided"
+}

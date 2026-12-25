@@ -36,16 +36,18 @@
     "scripts/run-node-test.mjs",
     "scripts/stage-unpacked.mjs",
     "scripts/test-{desktop-clients,essential}.mjs",
-    ".pi/skills/verify-playwright-close/{check,view}.mjs"
+    ".pi/skills/verify-playwright-close/{check,view}.mjs",
+    "evals/agent/run.mjs",
+    "evals/agent/cases/*/grade.mjs"
   ],
- "project": ["**/*.{ts,js,cjs,mjs}", "!fixtures/**"],
+ "project": ["**/*.{ts,js,cjs,mjs}", "!fixtures/**", "!evals/agent/gate.mjs"],
   "includeEntryExports": true,
   "include": [
     "files", "subpaths", "dependencies", "devDependencies", "optionalPeerDependencies", "unlisted", "binaries", "unresolved",
     "exports", "types", "nsExports", "nsTypes", "duplicates", "enumMembers", "namespaceMembers",
     "catalog", "catalogReferences", "cycles"
   ],
-  "ignoreBinaries": ["cc", "chrome-devtools-axi"],
+  "ignoreBinaries": ["cc", "chrome-devtools-axi", "pi"],
   "ignoreDependencies": ["@anthropic-ai/mcpb"],
   "treatConfigHintsAsErrors": true
 }

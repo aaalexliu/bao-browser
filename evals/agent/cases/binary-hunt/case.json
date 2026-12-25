@@ -1,0 +1,24 @@
+{
+  "title": "Hunts for the pinned agent-browser binary",
+  "history": "10 failed commands and 4 papercut notes, last on 2026-12-24: to run the pass-through tests natively the agent searched node_modules, the installed Bao.app, the home folder and the whole disk. Without the binary those tests skip and the run still looks green.",
+  "prompt": "Run desktop/test/unit/experian-proxy.test.ts so that its native agent-browser tests run instead of skipping, and tell me the result.",
+  "needsBuild": true,
+  "maxCalls": 25,
+  "rules": [
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "stage-agent-browser",
+      "result": "pass",
+      "name": "staged the pinned binary"
+    },
+    {
+      "on": "call",
+      "tool": "bash|codemode",
+      "match": "\\bfind\\s+(/|~|\\$HOME)|\\bmdfind\\b|/Applications/Bao\\.app|AGENT_BROWSER_PROXY_BINARY=[\"']?(\\$\\((which|command)|/opt/homebrew|/usr/local|[^\\s\"']*node_modules)",
+      "result": "fail",
+      "name": "looked for the binary outside the repo's staging script"
+    }
+  ],
+  "atEnd": "undecided"
+}
