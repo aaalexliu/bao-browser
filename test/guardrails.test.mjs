@@ -170,6 +170,36 @@ test("baseline gate rejects added/increased lint suppressions, new graph edges, 
   expect(f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: "missing-ref" }), 1, /missing-ref/);
 });
 
+test("baseline gate, with no BASELINE_REF, accepts a head behind an origin/main that has since removed an entry, still rejects an entry that head adds, and fails when there is no merge base", (t) => {
+  const f = fixture(t);
+  const git = (...args) => expect(f.run("git", ["-c", "user.name=Guardrail test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args]), 0);
+  const suppress = (...files) => {
+    for (const file of files) f.write(file, "export {};\n");
+    f.write("eslint-suppressions.json", JSON.stringify(Object.fromEntries(files.map((file) => [file, { "@typescript-eslint/no-unsafe-assignment": { count: 1 } }]))));
+  };
+  const check = () => f.run(process.execPath, ["scripts/check-baselines.mjs"], { BASELINE_REF: undefined });
+  suppress("src/kept.ts", "src/fixed-on-main.ts");
+  f.write(".dependency-cruiser-known-violations.json", "[]");
+  f.write(".gitleaksignore", "");
+  f.write(".deslop-please.allow", "");
+  git("init", "--quiet");
+  git("add", "eslint-suppressions.json", ".dependency-cruiser-known-violations.json", ".gitleaksignore", ".deslop-please.allow", "scripts/deslop.sh");
+  git("commit", "--quiet", "-m", "Seed baseline");
+  suppress("src/kept.ts");
+  git("commit", "--quiet", "-a", "-m", "Remove an entry on main");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("reset", "--quiet", "--hard", "HEAD~1");
+  expect(check(), 0);
+  suppress("src/kept.ts", "src/fixed-on-main.ts", "src/new.ts");
+  expect(check(), 1, /baseline growth.*src\/new.ts/);
+  suppress("src/kept.ts", "src/fixed-on-main.ts");
+  git("checkout", "--quiet", "--orphan", "unrelated");
+  git("commit", "--quiet", "-m", "Start an unrelated history");
+  expect(check(), 1, /No merge base of HEAD and origin\/main/);
+  git("update-ref", "-d", "refs/remotes/origin/main");
+  expect(check(), 1, /No merge base of HEAD and origin\/main/);
+});
+
 test("structure gate rejects a test that sleeps and a list that names a fixed finding, and accepts a listed one", (t) => {
   const f = fixture(t);
   const deslop = (...args) => f.run("sh", ["scripts/deslop.sh", ...args]);
