@@ -35,6 +35,7 @@
     "scripts/receipt-plan-proof/plant.cjs",
     "scripts/run-node-test.mjs",
     "scripts/stage-unpacked.mjs",
+    "scripts/state-poll-bench.mjs",
     "scripts/test-{desktop-clients,essential}.mjs",
     ".pi/skills/verify-playwright-close/{check,view}.mjs"
   ],

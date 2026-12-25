@@ -12,7 +12,7 @@ import type { ImportLoginError } from "../../login-import/site-login-error";
 import { ownerWaitTimeout } from "../../cdp-live/owner-wait";
 import { formatClock, formatTime, formatWhen } from "../../v1/time";
 import { runTotals } from "../../v1/run-totals";
-import type { RunPlan, BrowserPick, RunRoute } from "../../v1/store";
+import type { RunPlan, BrowserPick, RunRoute, ListedRun } from "../../v1/store";
 import { stepTitle } from "../../v1/schema";
 import { filmstripSpans, idleSkippedMs, skipLabel } from "../../v1/filmstrip";
 import { notchCss, notchHtml } from "../../../../shared/takeover-overlay";
@@ -53,6 +53,9 @@ export interface RunSummary {
   };
 }
 
+type ListedRow = Partial<ListedRun> & Pick<ListedRun, "id" | "workflowId" | "status">;
+type RunRow = ListedRow | RunSummary;
+
 export interface ImportPending {
   id?: string;
   domain?: string;
@@ -72,7 +75,7 @@ export interface ShellState {
     capabilities?: { id: string; status: string; optional?: boolean }[];
   };
   chromeAccess?: ChromeAccess & { app?: string; certSigned?: boolean };
-  runs?: RunSummary[];
+  runs?: ListedRow[];
   pendingImport?: ImportPending | null;
   update?: UpdateStatus;
 }
@@ -599,7 +602,7 @@ export function networkPane(lines: NetworkLine[] | undefined, stepId?: string): 
   return `${note}<ol id="network-log">${rows}</ol>`;
 }
 
-export function runKind(run: RunSummary): string {
+export function runKind(run: RunRow): string {
   if (run.status === "timed-out" || run.status === "timeout") return "timed-out";
   if (run.status === "waiting-for-sign-in" || run.status === "needs-sign-in" || run.status === "needs_signin") return "waiting-for-sign-in";
   if (run.kind === "capture") return run.status === "needs_human" ? "paused" : run.status;
@@ -650,7 +653,7 @@ function openHost(value: string): string | undefined {
   }
 }
 
-function firstOpenHost(run: RunSummary): string | undefined {
+function firstOpenHost(run: RunRow): string | undefined {
   for (const step of run.steps || []) {
     if (step.native?.command !== "open") continue;
     for (const arg of step.native.args || []) {
@@ -661,18 +664,18 @@ function firstOpenHost(run: RunSummary): string | undefined {
   return undefined;
 }
 
-function agentSessionTitle(run: RunSummary): string {
+function agentSessionTitle(run: RunRow): string {
   const task = run.task?.trim();
   if (task) return task;
   return firstOpenHost(run) || "Browser session";
 }
 
-function agentOwnerWait(run: RunSummary): boolean {
+function agentOwnerWait(run: RunRow): boolean {
   const status = run.envelope?.status || run.status;
   return status === "needs_human" || status === "needs_signin";
 }
 
-function agentSessionBlocked(run: RunSummary): boolean {
+function agentSessionBlocked(run: RunRow): boolean {
   if (!isAgentBrowserSession(run) || agentOwnerWait(run)) return false;
   return (run.envelope?.status || run.status) === "failed";
 }
@@ -688,20 +691,20 @@ const BAO_AUTHORED_REASON = new Set<string>([
   "owner_signin",
 ]);
 
-function agentReport(run: RunSummary): string | undefined {
+function agentReport(run: RunRow): string | undefined {
   if (!isAgentBrowserSession(run)) return undefined;
   const reason = run.envelope?.reason?.trim();
   if (!reason || BAO_AUTHORED_REASON.has(reason) || agentRunText(reason) !== reason) return undefined;
   return reason;
 }
 
-function summaryFromAgent(run: RunSummary, spoken: string | undefined, detail: string | undefined): boolean {
+function summaryFromAgent(run: RunRow, spoken: string | undefined, detail: string | undefined): boolean {
   const report = agentReport(run);
   if (!report) return false;
   return spoken ? spoken === report || spoken === agentRunText(report) : detail?.trim() === report;
 }
 
-function plainAgentReason(run: RunSummary): string | undefined {
+function plainAgentReason(run: RunRow): string | undefined {
   if (!agentSessionBlocked(run)) return undefined;
   const reason = run.envelope?.reason?.trim();
   const ask = run.envelope?.ask?.trim();
@@ -711,22 +714,22 @@ function plainAgentReason(run: RunSummary): string | undefined {
     || (reason ? ownerStopText(reason) : undefined);
 }
 
-export function runName(run: RunSummary): string {
+export function runName(run: RunRow): string {
   if (isAgentBrowserSession(run)) return agentSessionTitle(run);
   return run.workflowId === "agent-browser" ? "Browser session" : run.kind === "capture" ? "Browser capture" : "Saved workflow run";
 }
 
-function runTime(run: RunSummary): number | undefined {
+function runTime(run: RunRow): number | undefined {
   return typeof run.at === "number" && Number.isFinite(run.at) && !Number.isNaN(new Date(run.at).getTime()) ? run.at : undefined;
 }
 
-function runWaiting(run: RunSummary): boolean {
+function runWaiting(run: RunRow): boolean {
   return ["paused", "needs_human", "needs_signin", "waiting-for-sign-in", "needs-sign-in"].includes(run.envelope?.status || run.status);
 }
 
-type RunAttentionItem = { run: RunSummary; label: string; kind: "paused" | "failed" };
+type RunAttentionItem = { run: RunRow; label: string; kind: "paused" | "failed" };
 
-export function runAttention(runs: RunSummary[]): RunAttentionItem[] {
+export function runAttention(runs: RunRow[]): RunAttentionItem[] {
   return [...runs].sort((a, b) => (runTime(b) ?? -Infinity) - (runTime(a) ?? -Infinity)).flatMap((run) => {
     const items: RunAttentionItem[] = [];
     const agent = isAgentBrowserSession(run);
@@ -740,7 +743,7 @@ export function runAttention(runs: RunSummary[]): RunAttentionItem[] {
   }).sort((a, b) => ["paused", "failed"].indexOf(a.kind) - ["paused", "failed"].indexOf(b.kind));
 }
 
-function runListKind(run: RunSummary): string {
+function runListKind(run: RunRow): string {
   if (runKind(run) === "waiting-for-sign-in") return "waiting-for-sign-in";
   if (runWaiting(run)) return "paused";
   if (run.status === "timeout") return "timed-out";
@@ -760,7 +763,7 @@ export function runStatusGlyph(kind: string): string {
   return `<svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="currentColor"/><g class="run-glyph-mark">${mark}</g></svg>`;
 }
 
-function runDuration(run: RunSummary): string {
+function runDuration(run: RunRow): string {
   const start = run.steps?.[0]?.startedAt;
   const end = run.steps?.at(-1)?.endedAt;
   if (typeof start !== "number" || !Number.isFinite(start) || typeof end !== "number" || !Number.isFinite(end)) return "";
@@ -773,12 +776,12 @@ function runDuration(run: RunSummary): string {
   return `${minutes} min${seconds % 60 ? ` ${seconds % 60} s` : ""}`;
 }
 
-export function runsList(runs: RunSummary[], selectedRun = "", now = Date.now(), importPhase?: string): string {
+export function runsList(runs: RunRow[], selectedRun = "", now = Date.now(), importPhase?: string): string {
   const attention = runAttention(runs);
   const imports = attentionCount({ runs: 0, importPhase });
-  const count = shellAttentionCount({ runs, pendingImport: { phase: importPhase } });
+  const count = attentionCount({ runs: attention.length, importPhase });
   let selectionShown = false;
-  const row = (run: RunSummary, attentionLabel?: string, kind = runListKind(run)) => {
+  const row = (run: RunRow, attentionLabel?: string, kind = runListKind(run)) => {
     const selected = !selectionShown && selectedRun === run.id;
     if (selected) selectionShown = true;
     const at = runTime(run);
@@ -810,7 +813,7 @@ export function runsList(runs: RunSummary[], selectedRun = "", now = Date.now(),
   };
   const day = (value: number) => new Date(value).toDateString();
   const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
-  const groups = new Map<string, RunSummary[]>();
+  const groups = new Map<string, RunRow[]>();
   for (const run of [...runs].sort((a, b) => (runTime(b) ?? -Infinity) - (runTime(a) ?? -Infinity))) {
     const at = runTime(run);
     const label = at === undefined ? "Date unknown" : day(at) === day(now) ? "Today" : day(at) === day(+yesterday) ? "Yesterday" : new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric", ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) }).format(at);
