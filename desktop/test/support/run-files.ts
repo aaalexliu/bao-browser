@@ -1,11 +1,22 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import { gzipSync, zstdDecompressSync } from "node:zlib";
 import { RunFiles } from "../../src/recording/run-files";
 import type { StepNetworkRecord } from "../../src/recording/step-har";
 import type { PageState, PageStateEntry } from "../../src/recording/step-page";
 
-export const runHarPath = (home: string, runId: string): string => new RunFiles(home, runId).harPath;
+export const rawHarPath = (home: string, runId: string): string => path.join(home, "runs", runId, "run.har");
+
+export async function runFolderBytes(home: string, runId: string): Promise<number> {
+  const folder = path.join(home, "runs", runId);
+  const sizes = await Promise.all((await readdir(folder)).map(async (name) => (await stat(path.join(folder, name))).size));
+  return sizes.reduce((sum, size) => sum + size, 0);
+}
+
+export async function readRunHar(home: string, runId: string): Promise<Buffer | undefined> {
+  const stored = await readFile(`${rawHarPath(home, runId)}.zst`).catch(() => undefined);
+  return stored ? zstdDecompressSync(stored) : readFile(rawHarPath(home, runId)).catch(() => undefined);
+}
 
 export const readStepRecord = (home: string, runId: string, stepId: string): Promise<StepNetworkRecord> => new RunFiles(home, runId).readStep(stepId);
 

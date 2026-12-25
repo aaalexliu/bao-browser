@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { zstdDecompressSync } from "node:zlib";
 import { assignEntries, stepWait, type HarEntry, type HarLog, type StepNetworkRecord } from "../../src/recording/step-har";
 import { StepRecords } from "../../src/recording/step-records";
-import { readStepRecord, runHarPath } from "../support/run-files";
+import { readRunHar, readStepRecord } from "../support/run-files";
 import { stepWhy } from "../../src/engines/agent-browser-record";
 
 const refuse = (operation: string, error: unknown): never => { throw new Error(operation, { cause: error }); };
@@ -54,7 +55,7 @@ test("run.har lowercases each resource type for DevTools, keeps the rest, and co
     const records = new StepRecords(home, "run-1", refuse);
     const creator = { name: "agent-browser", version: "0.41.2" };
     const har = (name: string, entries: HarEntry[]) => harFile(home, name, { log: { version: "1.2", creator, entries } });
-    const stored = async () => (JSON.parse((await readFile(runHarPath(home, "run-1"))).toString("utf8")) as HarLog).log;
+    const stored = async () => (JSON.parse((await readRunHar(home, "run-1"))!.toString("utf8")) as HarLog).log;
     const entry = { startedDateTime: "2026-11-14T00:00:00.000Z", url: "a", _resourceType: "Fetch", _custom: { kept: true }, response: { status: 200 } };
     await records.adoptHar(await har("one.har", [entry, { url: "x", _resourceType: "XHR" }]), []);
     assert.deepEqual((await stored()).creator, creator);
@@ -62,6 +63,7 @@ test("run.har lowercases each resource type for DevTools, keeps the rest, and co
     await records.adoptHar(await har("two.har", [{ url: "b", _resourceType: "Document" }]), []);
     assert.equal((await stored()).creator.name, "agent-browser");
     assert.deepEqual((await stored()).entries.map((item) => [item.url, item._resourceType]), [["a", "fetch"], ["x", "xhr"], ["b", "document"]]);
+    assert.deepEqual(await readdir(path.join(home, "runs", "run-1")), ["run.har.zst"], "the second export replaced the first and left no part file");
   } finally {
     await rm(home, { recursive: true, force: true });
   }
@@ -93,7 +95,7 @@ test("a failed step keeps its error, why, and wait", async () => {
   }
 });
 
-test("fifty step records and one HAR stay small", async () => {
+test("fifty step records and one HAR stay small: the HAR is on disk as Zstandard, and reads back byte for byte", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "bao-step-size-"));
   const body = JSON.stringify({ statement: "x".repeat(800) });
   const entries: HarEntry[] = Array.from({ length: 50 }, (_, index) => ({
@@ -111,9 +113,11 @@ test("fifty step records and one HAR stay small", async () => {
     const records = new StepRecords(home, "run-50", refuse);
     await records.adoptHar(file, steps);
     for (const step of steps) await records.save(step);
-    const harBytes = (await readFile(runHarPath(home, "run-50"))).length;
+    const stored = await readFile(path.join(home, "runs", "run-50", "run.har.zst"));
     const stepBytes = (await readFile(path.join(home, "runs", "run-50", "steps", "command-1.json.gz"))).length;
-    assert.equal(harBytes, raw.length);
+    assert.ok(stored.length < raw.length / 10, `${stored.length} bytes on disk for a ${raw.length} byte HAR`);
+    assert.deepEqual(zstdDecompressSync(stored), raw);
+    assert.deepEqual(await readRunHar(home, "run-50"), raw);
     assert.ok(stepBytes < raw.length);
   } finally {
     await rm(home, { recursive: true, force: true });

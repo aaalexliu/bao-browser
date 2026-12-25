@@ -3,8 +3,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { get, type IncomingMessage } from "node:http";
+import { buffer } from "node:stream/consumers";
 import type { HarEntry, StepNetworkRecord } from "../../src/recording/step-har";
-import { runHarPath, writeStepRecord, writePageState } from "../support/run-files";
+import { StepRecords } from "../../src/recording/step-records";
+import { rawHarPath, runFolderBytes, writeStepRecord, writePageState } from "../support/run-files";
 import { PAGE_STATE_SCHEMA, type PageState } from "../../src/recording/step-page";
 import { stepRecordBody } from "../../src/app/browser/trace/step-record-html";
 import { networkView, pageMap, runRecordIndex, stepRecordDownload, stepRecordView } from "../../src/app/host/step-record-view";
@@ -105,7 +108,7 @@ async function fixture(t: test.TestContext): Promise<string> {
   await writeStepRecord(home, RUN, record);
   const { why: _why, page: _page, target: _target, ...bare } = record;
   await writeStepRecord(home, RUN, { ...bare, id: "command-1", network: { entries: [] } });
-  await writeFile(runHarPath(home, RUN), JSON.stringify({ log: { version: "1.2", creator: { name: "agent-browser", version: "0.41.2" }, entries: record.network.entries } }));
+  await writeFile(rawHarPath(home, RUN), JSON.stringify({ log: { version: "1.2", creator: { name: "agent-browser", version: "0.41.2" }, entries: record.network.entries } }));
   return home;
 }
 
@@ -388,6 +391,73 @@ test("the receipt shows why, a run.har download, and a step section only where a
   assert.match(html, /<details class="receipt-record" data-record-step="command-2" open>/);
   assert.doesNotMatch(html, /data-record-step="command-3"/);
   assert.doesNotMatch(runReceipt(view, "Statements", run), /run\.har|data-record-step|Not recorded/);
+});
+
+function pageHar(textBytes: number): Buffer {
+  const text = Array.from({ length: Math.ceil(textBytes / 40) }, (_, row) => `<tr><td>Statement ${row}</td><td>October</td></tr>`).join("").slice(0, textBytes);
+  return Buffer.from(JSON.stringify({ log: { version: "1.2", creator: { name: "agent-browser", version: "0.41.2" }, entries: [
+    { startedDateTime: "2026-11-14T00:00:01.000Z", _resourceType: "document", response: { status: 200, content: { mimeType: "text/html", text } } },
+  ] } }));
+}
+
+function exporting(home: string, runId: string): (name: string, har: Buffer) => Promise<void> {
+  const records = new StepRecords(home, runId, (operation, error) => { throw new Error(operation, { cause: error }); });
+  return async (name, har) => {
+    const file = path.join(home, name);
+    await writeFile(file, har);
+    await records.adoptHar(file, []);
+  };
+}
+
+async function served(t: test.TestContext, home: string): Promise<string> {
+  const oldHome = process.env.HOME;
+  process.env.HOME = home;
+  const app = await startApp({ home, extensionHost: false, chromeProfilesRoot: path.join(home, "profiles") });
+  t.after(async () => {
+    await app.close();
+    if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
+  });
+  return `http://127.0.0.1:${app.port}/api/runs`;
+}
+
+test("run.har downloads byte for byte as it was exported, from a run folder that holds fewer bytes, and the size shown is the download's", async (t) => {
+  const home = await fixture(t);
+  const runs = await served(t, home);
+  for (const textBytes of [0, 1_000, 100_000, 3_000_000]) {
+    const runId = `run-har-${textBytes}`;
+    const har = pageHar(textBytes);
+    await exporting(home, runId)("exported.har", har);
+    assert.ok(await runFolderBytes(home, runId) < har.length, `the run folder holds ${await runFolderBytes(home, runId)} bytes for a ${har.length} byte HAR`);
+    const response = await fetch(`${runs}/${runId}/run.har`);
+    assert.equal(response.headers.get("content-length"), String(har.length));
+    assert.equal(response.headers.get("content-disposition"), `attachment; filename="${runId}.har"`);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), har);
+    assert.equal((await runRecordIndex(home, runId)).harBytes, har.length);
+  }
+});
+
+test("a raw run.har that an older Bao wrote still downloads byte for byte, and the size shown is its length", async (t) => {
+  const home = await fixture(t);
+  const runs = await served(t, home);
+  const har = pageHar(100_000);
+  await writeFile(rawHarPath(home, RUN), har);
+  const response = await fetch(`${runs}/${RUN}/run.har`);
+  assert.equal(response.headers.get("content-length"), String(har.length));
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), har);
+  assert.equal((await runRecordIndex(home, RUN)).harBytes, har.length);
+  assert.equal((await fetch(`${runs}/run-none/run.har`)).status, 404);
+});
+
+test("a run.har download that began before a second export still gets the first HAR whole", async (t) => {
+  const home = await fixture(t);
+  const runs = await served(t, home);
+  const exported = exporting(home, "run-twice");
+  const first = pageHar(16_000_000);
+  await exported("one.har", first);
+  const began = await new Promise<IncomingMessage>((resolve, reject) => { get(`${runs}/run-twice/run.har`, resolve).on("error", reject); });
+  await exported("two.har", pageHar(1_000));
+  assert.ok((await buffer(began)).equals(first), "the open download is the first HAR");
+  assert.ok((await runRecordIndex(home, "run-twice")).harBytes! > first.length, "the second export replaced the first");
 });
 
 test("the run.har size counts a megabyte as a million bytes, as Finder does", () => {
