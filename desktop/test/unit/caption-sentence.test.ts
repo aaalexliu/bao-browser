@@ -48,16 +48,15 @@ test("tab without a verb lists tabs", () => {
   assert.equal(commandSentence("tab", [], undefined).text, "Listed tabs");
 });
 
-for (const [args, expected, wrong] of [
-  [["--json", "close", "t2"], "Closed a tab", "Listed tabs"],
-  [["--json", "new"], "Opened a new tab", "Listed tabs"],
-  [["--quiet", "list"], "Listed tabs", "Switched tab"],
-  [["--session", "name", "close", "t2"], "Closed a tab", "Switched tab"],
-  [["--json", "true", "close", "t2"], "Closed a tab", "Listed tabs"],
+for (const [args, expected] of [
+  [["--json", "close", "t2"], "Closed a tab"],
+  [["--json", "new"], "Opened a new tab"],
+  [["--quiet", "list"], "Listed tabs"],
+  [["--session", "name", "close", "t2"], "Closed a tab"],
+  [["--json", "true", "close", "t2"], "Closed a tab"],
 ] as const) {
   test(`tab ${args.join(" ")} names the verb after flags`, () => {
     assert.equal(commandSentence("tab", args, undefined).text, expected);
-    assert.notEqual(commandSentence("tab", args, undefined).text, wrong);
   });
 }
 

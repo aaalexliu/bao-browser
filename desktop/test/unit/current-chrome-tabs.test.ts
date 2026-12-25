@@ -453,7 +453,6 @@ test("a sign-in popup opened while moving to Running Chrome is followed, and fin
   const listed = (await replyOf(f.proxy.execute("tab", [], { runId: f.proxy.activeRunId }))).results[0]!.stdout;
   assert.match(listed, /→ \[[^\]]+\] \(Bao task tab\) Choose an account/);
   assert.match(listed, /accounts\.google\.com\/o\/oauth2\/v2\/auth/);
-  assert.match(listed, /accounts\.google\.com\/o\/oauth2\/v2\/auth/);
   assert.ok((await f.proxy.finishTask({ outcome: "passed", reason: "fixture" }, f.proxy.activeRunId)).runId);
   assert.ok(f.closed.includes("signin"), "finish closes the popup the move opened");
   assert.ok(f.closed.includes("task"));

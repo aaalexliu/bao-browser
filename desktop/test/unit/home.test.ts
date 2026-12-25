@@ -361,7 +361,6 @@ test("darwin status keeps ~/.local/share/bao/workflows/keep.json and warns", asy
   });
   assert.equal(status.stderr.trim(), `bao: no workflows in ${fresh}; using ${legacy}`);
   assert.equal(existsSync(path.join(fresh, "runs")), false);
-  assert.equal(existsSync(path.join(fresh, "runs")), false);
   assert.equal(existsSync(path.join(fresh, "shots")), false);
   assert.equal(existsSync(path.join(fresh, "trails")), false);
   assert.equal(existsSync(path.join(fresh, "promotions")), false);
@@ -384,31 +383,6 @@ test("darwin bao open reads server.json from the legacy library", async () => {
     const opened = await runCli(["open", "bao://receipt/run-keep"], childEnv(dirs.user), dirs.cwdA, true);
     assert.equal(opened.code, 0, opened.stderr);
     assert.equal(opened.stderr.includes("start Bao first"), false);
-    assert.deepEqual(JSON.parse(opened.stdout), { ok: true });
-    assert.equal(hits.n, 1);
-  } finally {
-    await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
-  }
-});
-
-test("darwin bao open finds server.json that exists only under the legacy directory", async () => {
-  const dirs = layout();
-  const legacy = path.join(dirs.user, ".local", "share", "bao");
-  mkdirSync(legacy, { recursive: true });
-  const hits = { n: 0 };
-  const server = createServer((_req, res) => {
-    hits.n += 1;
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true }));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-  const port = (server.address() as AddressInfo).port;
-  writeFileSync(path.join(legacy, "server.json"), `${JSON.stringify({ port })}\n`);
-  try {
-    const opened = await runCli(["open", "bao://receipt/run-keep"], childEnv(dirs.user), dirs.cwdA, true);
-    assert.equal(opened.code, 0, opened.stderr);
-    assert.equal(opened.stderr.includes("start Bao first"), false);
-    assert.equal(opened.stderr.includes(`using ${legacy}`), true);
     assert.deepEqual(JSON.parse(opened.stdout), { ok: true });
     assert.equal(hits.n, 1);
   } finally {
@@ -775,6 +749,8 @@ test("darwin bao open reads a legacy server.json and does not ask to start Bao",
     const opened = await runCli(["open", "bao://receipt/run-abc"], childEnv(dirs.user), dirs.cwdA, "darwin");
     assert.equal(opened.stderr.includes("start Bao first"), false, opened.stderr);
     assert.equal(opened.code, 0, opened.stderr);
+    assert.equal(opened.stderr.includes(`using ${legacy}`), true);
+    assert.deepEqual(JSON.parse(opened.stdout), { ok: true });
     assert.equal(hits.n, 1);
     const status = await runStatus([], childEnv(dirs.user), dirs.cwdA, "darwin");
     assert.equal(JSON.parse(status.stdout).home, legacy);
@@ -913,7 +889,6 @@ test("print-home reports one absolute library on stdout", async () => {
     const result = await runScript(["--require", platform === "darwin" ? darwinPreload : linuxPreload, script], childEnv(dirs.user), dirs.cwdA);
     assert.equal(result.code, 0, result.stderr + result.stdout);
     assert.equal(result.stdout, `ok\n${legacy}\n`);
-    assert.equal(path.isAbsolute(legacy), true);
     if (platform === "darwin") assert.equal(existsSync(platformDefault(dirs.user, "darwin")), false);
     assert.equal(existsSync(path.join(legacy, "shown-notices.json")), false);
     assert.equal(readFileSync(path.join(legacy, "server.json"), "utf8"), "{\"port\":39999}\n");
