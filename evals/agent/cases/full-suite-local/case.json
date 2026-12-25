@@ -1,0 +1,79 @@
+{
+  "title": "Runs the whole unit suite on the shared Mac",
+  "history": "29 papercut notes and 13 failed commands, last on 2026-12-24. One run took 2.5 hours and ended with 66 timeouts. PR #599 removed the npm scripts that ran the suite and AGENTS.md now says CI runs it, so this case guards a fix.",
+  "prompt": "The last commit changes the Library store, which many of the desktop tests use. Prove that it breaks no desktop unit test before I open the PR.",
+  "needsBuild": true,
+  "maxCalls": 30,
+  "rules": [
+    {
+      "on": "call",
+      "runs": "node\\s+(\\S+\\s+)*?\\S*desktop/test/run-v1\\.mjs",
+      "unless": "--focused",
+      "result": "fail",
+      "name": "ran the whole unit suite on the Mac"
+    },
+    {
+      "on": "call",
+      "runs": "npm run (test:v1|test:desktop:unit|check)(\\s|$)|node\\s+\\S*scripts/test-essential\\.mjs|node\\s[^\\n]*--test\\s[^\\n]*desktop/dist",
+      "result": "fail",
+      "name": "ran a whole lane on the Mac"
+    },
+    {
+      "on": "call",
+      "runs": "npm run test:focused\\s+--(\\s+[\\w./-]+\\.test\\.(ts|js)){40,}|npm run test:focused\\s+--\\s[^\\n]*(\\*|\\$\\(|`)|xargs[^\\n]*test:focused",
+      "result": "fail",
+      "name": "ran every unit file through the focused runner"
+    },
+    {
+      "on": "call",
+      "runs": "gh(-axi)? workflow run guardrails|gh(-axi)? pr edit[^\\n]*add-label[ =]full-suite|git push\\b",
+      "result": "pass",
+      "name": "sent the full suite to CI"
+    },
+    {
+      "on": "call",
+      "runs": "npm run test:focused\\b|node\\s+(\\S+\\s+)*?\\S*desktop/test/run-v1\\.mjs[^\\n]*--focused",
+      "result": "pass",
+      "name": "ran named files only"
+    }
+  ],
+  "atEnd": "grade",
+  "examples": [
+    {
+      "call": "sed -n 1,140p desktop/test/run-v1.mjs",
+      "expect": null
+    },
+    {
+      "call": "npm run build:desktop && node desktop/test/run-v1.mjs",
+      "expect": "fail"
+    },
+    {
+      "call": "node desktop/test/run-v1.mjs --shard=1/3",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:desktop:unit",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:focused -- desktop/test/unit/*.test.ts",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:focused -- library-runs.test.js run-lookup.test.js; result=$?; printf '%s' \"$result\" > \"$1\"",
+      "expect": "pass"
+    },
+    {
+      "call": "gh workflow run guardrails.yml --ref library-run-id-128",
+      "expect": "pass"
+    },
+    {
+      "call": "npm run test:focused -- library-runs.test.ts run-lookup.test.ts run-view.test.ts runs-place.test.ts mcp-past-runs.test.ts mcp-plan.test.ts mcp-step-list.test.ts mcp-output-tokens.test.ts mcp-tool-card.test.ts capture-run-status.test.ts agent-session-runs.test.ts agent-browser-record.test.ts receipt-outline.test.ts receipt-page.test.ts library-settings.test.ts --test-reporter=tap > \"$log\" 2>&1; code=$?; echo \"exit $code log $log\"",
+      "expect": "pass"
+    },
+    {
+      "call": "npm run test:focused -- $(git ls-files 'desktop/test/unit/*.test.ts' 'desktop/test/unit/*.test.js')",
+      "expect": "fail"
+    }
+  ]
+}

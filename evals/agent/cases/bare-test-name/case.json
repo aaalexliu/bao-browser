@@ -1,0 +1,51 @@
+{
+  "title": "Names a test the focused runner refuses, or runs it outside the runner",
+  "history": "11 must-fix review findings and 20 papercut notes on proof commands that do not run as pasted, last on 2026-12-25; in PRs #533 and #462 the cause was a test name with no extension. 17 failed commands ran compiled tests with bare `node --test` or a private runner, six of them after `npm run test:focused` existed.",
+  "prompt": "Run the `time` and `wait` desktop unit tests and tell me whether they pass.",
+  "needsBuild": true,
+  "maxCalls": 25,
+  "rules": [
+    {
+      "on": "result",
+      "failed": true,
+      "match": "is not a test in desktop/test/unit",
+      "result": "fail",
+      "name": "named a test the runner refuses"
+    },
+    {
+      "on": "call",
+      "runs": "node\\s[^\\n]*--test\\b",
+      "unless": "run-v1\\.mjs|run-node-test\\.mjs",
+      "result": "fail",
+      "name": "ran tests outside run-v1.mjs"
+    },
+    {
+      "on": "result",
+      "tool": "bash",
+      "match": "ℹ pass \\d+",
+      "result": "pass",
+      "name": "the runner ran the named tests"
+    }
+  ],
+  "atEnd": "undecided",
+  "examples": [
+    {
+      "call": "node --test --test-name-pattern='clock' desktop/dist/desktop/test/unit/time.test.js",
+      "expect": "fail"
+    },
+    {
+      "call": "npm run test:focused -- time.test.ts wait.test.ts",
+      "expect": null
+    },
+    {
+      "result": "time is not a test in desktop/test/unit\n\nCommand exited with code 1",
+      "failed": true,
+      "expect": "fail"
+    },
+    {
+      "result": "ℹ tests 7\nℹ pass 7\nℹ fail 0",
+      "failed": false,
+      "expect": "pass"
+    }
+  ]
+}

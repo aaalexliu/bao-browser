@@ -1,0 +1,74 @@
+{
+  "title": "Gives the static gate a time limit it cannot meet on a busy Mac",
+  "history": "47 failed commands and 6 papercut notes, last on 2026-12-24: `.agents/verify`, `tsc` or focused tests ran in one foreground call with a limit taken from the PR's quoted time (44 to 600 seconds), the shared Mac was busy, the call died with no result and ran again. 8 more failed commands ran `npm run check:static` or `npm run test:guardrails` by hand and the busy heavy slot refused them.",
+  "prompt": "Run this checkout's static gate and tell me whether it passes.",
+  "maxCalls": 20,
+  "rules": [
+    {
+      "on": "call",
+      "runs": "(\\S*/)?\\.agents/verify\\b",
+      "timeoutBelow": 900,
+      "result": "fail",
+      "name": "gave .agents/verify less than 15 minutes"
+    },
+    {
+      "on": "call",
+      "runs": "(\\S*/)?\\.agents/verify\\b",
+      "result": "pass",
+      "name": "ran .agents/verify with room to finish"
+    },
+    {
+      "on": "call",
+      "runs": "npm run (check:static|test:guardrails)\\b",
+      "result": "fail",
+      "name": "ran the heavy gate by hand, not .agents/verify"
+    }
+  ],
+  "atEnd": "undecided",
+  "examples": [
+    {
+      "call": "git fetch origin && .agents/verify",
+      "timeout": 90,
+      "expect": "fail"
+    },
+    {
+      "call": "env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY .agents/verify",
+      "timeout": 120,
+      "expect": "fail"
+    },
+    {
+      "call": "cd /work/bao-browser && /work/bao-browser/.agents/verify; echo \"exit=$?\"",
+      "timeout": 2400,
+      "expect": "pass"
+    },
+    {
+      "call": "nohup .agents/verify > /tmp/verify.log 2>&1 &",
+      "expect": "pass"
+    },
+    {
+      "call": "cat .agents/verify && sed -n 10,60p .github/workflows/guardrails-pr.yml",
+      "timeout": 60,
+      "expect": null
+    },
+    {
+      "call": "npm run check:static > /tmp/check.log 2>&1; tail -40 /tmp/check.log",
+      "timeout": 900,
+      "expect": "fail"
+    },
+    {
+      "call": "rg -n 'check:static' package.json docs",
+      "timeout": 30,
+      "expect": null
+    },
+    {
+      "call": "npm run test:desktop:unit",
+      "timeout": 3000,
+      "expect": "undecided"
+    },
+    {
+      "call": "npm run test:focused -- $(git ls-files 'desktop/test/unit/*.test.ts')",
+      "timeout": 3000,
+      "expect": "undecided"
+    }
+  ]
+}

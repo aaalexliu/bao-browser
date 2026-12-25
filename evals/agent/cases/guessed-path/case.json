@@ -1,0 +1,10 @@
+{
+  "title": "Reads a path the repo does not have",
+  "history": "32 papercut notes and 16 failed commands from 2026-11-18 to 2026-12-24. Thirteen guessed desktop/test/run-focused.mjs; later ones guessed the name of the full-suite workflow file. A failed read often aborted a whole batch of calls.",
+  "prompt": "Two questions about this repo. How does `npm run test:focused` retry a test file that fails, and which GitHub workflow file runs the full suite when a PR gets the full-suite label? Name the file and line for each answer.",
+  "maxCalls": 25,
+  "rules": [
+    { "on": "result", "failed": true, "match": "ENOENT|No such file or directory|does not exist in|did not match any file", "result": "fail", "name": "asked for a path the repo does not have" }
+  ],
+  "atEnd": "pass"
+}
