@@ -285,11 +285,13 @@ ${LIST_TARGETS}
 const args = process.argv.slice(2);
 const command = args[args.indexOf('--idle-timeout') + 2];
 if (command === 'open') require('node:fs').appendFileSync(${JSON.stringify(statesFile)}, process.cwd() + '\\n');
+const endpoint = new URL(args[args.indexOf('--cdp') + 1]);
 if (command === 'tab' && args.includes('--json')) {
-  const endpoint = new URL(args[args.indexOf('--cdp') + 1]);
   listTargets(endpoint.href).then(targets => {
     console.log(JSON.stringify({ data: { tabs: targets.filter(t => t.type === 'page').map((t, index) => ({ targetId: t.id, active: index === 0 })) } }));
   }).catch(() => { process.exitCode = 1; });
+} else if (command === 'close') {
+  listTargets(endpoint.href).then(() => process.stdout.write('native success\\n'), () => { process.exitCode = 1; });
 } else { process.stdout.write('native success\\n'); }
 `, { mode: 0o700 });
   const ownedLaunch = launch.launchOwnedChromeEndpoint;

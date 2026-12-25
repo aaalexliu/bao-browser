@@ -156,6 +156,7 @@ interface SessionData {
 }
 
 const ELEMENT_WAIT_MS = 10_000;
+const CLOSE_ANSWER_MS = 5000;
 const ELEMENT_MISSING = /Element not found|No element found|No element at index|, but none match name|No element matches selector/;
 
 const waitsForElement = (command: string, args: readonly string[]) => command === "find"
@@ -416,7 +417,9 @@ export class AgentBrowserProxy {
     let commandDone!: () => void;
     session.commandDone = new Promise<void>((resolve) => { commandDone = resolve; });
     this.takenDuringCommand = this.takeover?.held === true || command === "wait_for_owner" && session.toldOwnerHasTab === true;
-    const before = continuing && !ownerPrivate && command !== "wait_for_owner" ? await this.capturePage(session, "before") : undefined;
+    const silent = continuing && command === "close" && !await this.chromeAnswers(session);
+    if (silent) session.daemon.dropHar("Chrome did not answer");
+    const before = continuing && !silent && !ownerPrivate && command !== "wait_for_owner" ? await this.capturePage(session, "before") : undefined;
     if (continuing && !ownerPrivate) {
       step = recording.begin(command as string, args, why);
       this.call.evidence = { runId: recording.id, step, steps: recording.steps };
@@ -531,7 +534,7 @@ export class AgentBrowserProxy {
         results.push(blocked);
         return results;
       }
-      const result = await this.dispatch(session, command as string, nativeArgs, files, context);
+      const result = silent ? { stdout: "", stderr: "", exitCode: 0 } : await this.dispatch(session, command as string, nativeArgs, files, context);
       results.push(result);
       if (!handedBack(result)) {
         if (files?.saved && result.exitCode === 0) this.call.saved = files.saved;
@@ -747,7 +750,7 @@ export class AgentBrowserProxy {
   }
 
   private async typeKeys(session: Session, field: string, text: string): Promise<AgentBrowserCommandResult> {
-    if (this.overlayOn(session)) await this.announceStep(session, "type");
+    if (this.overlayOn(session)) this.announceStep(session, "type");
     let result = await this.runNative(session, "click", [field]);
     for (const key of text) {
       if (handedBack(result) || result.exitCode !== 0) return result;
@@ -1052,6 +1055,16 @@ export class AgentBrowserProxy {
     if (session.kind === "current") return session.chrome.cdp;
     const endpoint = await readDevToolsActivePort(session.chrome.target.portFile);
     return connectCdp(endpoint.port, endpoint.browserPath, options);
+  }
+
+  private async chromeAnswers(session: Session): Promise<boolean> {
+    if (session.kind !== "copy") return true;
+    try {
+      (await this.connectSession(session, { timeoutMs: CLOSE_ANSWER_MS })).close();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private ownerResult(kind: "halted" | "waiting" | "ready" | "closed" | "recording", session: Session): AgentBrowserCommandResult[] {
@@ -1500,7 +1513,7 @@ export class AgentBrowserProxy {
     if (!this.passing && this.overlayOn(session) && this.takeover && (isActing(command, args) || command === "screenshot")) {
       this.passing = true;
       try {
-        await this.announceStep(session, command);
+        this.announceStep(session, command);
         if (command === "screenshot") return await this.takeover.hideForShot(() => this.run(session, command, args, readTimeoutMs, bound));
         const before = await this.holdMutation(session, command, args);
         if (before) return before;
@@ -1518,7 +1531,7 @@ export class AgentBrowserProxy {
       } finally { this.passing = false; }
     }
     if (!this.passing && this.overlayOn(session) && this.takeover && command !== "get") {
-      await this.announceStep(session, command);
+      this.announceStep(session, command);
     }
     if (this.gone()) throw new Error(AGENT_DISCONNECTED);
     await session.daemon.startHar();
@@ -1670,11 +1683,11 @@ export class AgentBrowserProxy {
     return session.kind === "current" && !session.relay;
   }
 
-  private async announceStep(session: Session, command: string): Promise<void> {
+  private announceStep(session: Session, command: string): void {
     if (this.call.shown?.command !== command || !this.takeover) return;
     const step = this.call.evidence?.runId === session.recording.id ? this.call.evidence.step : undefined;
     if (!step || step.endedAt !== undefined || step.native.command !== command) return;
-    await this.takeover.activityLine(step.caption?.text || "Working…").catch(() => undefined);
+    void this.takeover.activityLine(step.caption?.text || "Working…").catch(() => undefined);
   }
 
   private async followAgentTab(session: Session): Promise<void> {

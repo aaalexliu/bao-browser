@@ -5,8 +5,9 @@ import path from "node:path";
 import test from "node:test";
 import { AgentBrowserDaemon } from "../../src/engines/agent-browser-daemon";
 import { AgentBrowserProxy } from "../../src/engines/agent-browser-proxy";
+import { scaledMs } from "../runtime";
 
-test("the notch shows the step sentence, not a tab list taken for a picture or after the step", async () => {
+test("the notch shows the step sentence, not a tab list taken for a picture or after the step, and no command waits for the notch", { timeout: scaledMs(10_000) }, async () => {
   const proxy = new AgentBrowserProxy({ home: mkdtempSync(path.join(tmpdir(), "bao-notch-")) });
   const lines: string[] = [];
   const abort = new AbortController();
@@ -22,7 +23,7 @@ test("the notch shows the step sentence, not a tab list taken for a picture or a
     held: false,
     stoppedByOwner: false,
     async waitConfirm() {},
-    activityLine(text: string) { lines.push(text); return Promise.resolve(); },
+    activityLine(text: string) { lines.push(text); return new Promise(() => undefined); },
     async bracket(fn) { return fn(); },
     async hideForShot(fn) { return fn(); },
   };
