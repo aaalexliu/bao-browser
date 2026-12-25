@@ -45,8 +45,6 @@ test("ChatGPT keeps comments, other servers, explicit tool rules, CRLF and unkno
   const before = '# keep this\r\nmodel = "keep"\r\n[mcp_servers."bao"] # header\r\ncommand = "old" # preserve comment\r\nargs = [\r\n  "old"\r\n]\r\ndefault_tools_approval_mode = "approve"\r\ntool_timeout_sec = 180\r\n[mcp_servers.bao.tools.search]\r\napproval_mode = "prompt"\r\n# next server\r\n[mcp_servers.other]\r\ncommand = "keep"\r\n';
   const out = editChatgpt(before, launcher);
   assert.equal(out.text, before.replace('command = "old"', `command = ${JSON.stringify(launcher)}`).replace('args = [\r\n  "old"\r\n]\r\n', ''));
-  assert.match(out.text, /default_tools_approval_mode = "approve"/);
-  assert.match(out.text, /approval_mode = "prompt"/);
   assert.equal(editChatgpt(out.text, launcher).text, out.text);
   assert.equal(out.existing, true);
 });

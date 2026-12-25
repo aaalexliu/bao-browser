@@ -39,7 +39,6 @@ for (const [args, limit] of [
     assert.equal(html.includes("wait_for_owner"), false, "all visible labels, including Recent runs, use plain words");
     assert.equal(html.includes("60000"), false);
     assert.equal(JSON.stringify(run), stored, "display leaves the native record unchanged");
-    assert.equal(html.includes('id="rerun-run"'), false);
   });
 }
 

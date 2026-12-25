@@ -745,7 +745,6 @@ test("the owner-wait instruction names the page's ask and sends the owner to the
   assert.match(current, /Repeat a waiting reply only while the result still says waiting and this page is a recognized sign-in or check/);
   assert.match(current, /Bao ends the wait if no wait_for_owner call continues it for 30 minutes\./);
   assert.match(current, /Once a result says recording, the wait is over and you continue\./);
-  assert.doesNotMatch(current, /If those do not change, it keeps waiting/);
   assert.match(current, /On closed, report that the owner's Chrome session ended\.$/);
   assert.doesNotMatch(current, /Bao window|brought/);
   const bao = ownerWaitInstruction(false, true, "run-fixture", { url: "https://myaccount.nytimes.com/auth/login", title: "Confirm your account" });

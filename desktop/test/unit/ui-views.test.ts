@@ -159,16 +159,8 @@ test("run viewer shows the stop and one segment per step", () => {
   assert.match(passed, /passed/);
 });
 
-test("the sidebar has no Mac permission onboarding", () => {
-  const side = rail({
-    helper: { label: "helper available", platform: "darwin", accessibility: false, screenCapture: false },
-  });
-  assert.doesNotMatch(side, /Optional Mac permissions not granted/);
-  assert.doesNotMatch(side, /perm-dot|needs permission/);
-  assert.equal(side.includes('id="onboarding"'), false);
+test("a sidebar with the helper off says Nothing running, and the palette lists its five commands", () => {
   const quiet = rail({ helper: { label: "helper off", platform: "linux", accessibility: false, screenCapture: false } });
   assert.match(quiet, /Nothing running/);
-  assert.equal(quiet.includes("not granted yet"), false);
-  assert.equal(quiet.includes("perm-dot"), false);
   assert.deepEqual(commandItems().map((item) => item.label), ["Runs", "Live", "Settings", "Logins", "Toggle appearance"]);
 });

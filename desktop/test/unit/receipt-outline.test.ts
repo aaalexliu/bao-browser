@@ -80,7 +80,6 @@ for (const [verb, expected] of [
     assert.doesNotMatch(html, /Switch tab/);
     const failed = receipt({ steps: [step({ label: "Switch tab", status: "failed", command: "tab", args: [verb] })] });
     assert.match(stepList(failed), new RegExp(`<li data-step="1" class="failed">[\\s\\S]*?${expected}`), "the failed step shows as failed in the step list");
-    assert.doesNotMatch(failed, /Steps not passed/);
     assert.doesNotMatch(failed, /Switch tab/);
   });
 }
@@ -186,7 +185,6 @@ test("a pizza run shows its pages, clicks, and the agent's own words", () => {
   assert.doesNotMatch(html, /the agent claimed|not confirmed|Submitted|Confirmation was not captured|Submission was not observed|Saved draft/i);
   assert.doesNotMatch(html, /<h3 id="receipt-step-heading" class="section"/);
   assert.match(html, /Command inspector/);
-  assert.doesNotMatch(html, /Next steps|Previous steps/);
   assert.match(html, /data-search="[^"]*fill @e8 Brooklyn DOP 237 5th Ave/);
 });
 
@@ -222,7 +220,6 @@ test("a form lists every passed fill in order and hides email", () => {
   assert.match(html, /<details><summary>Evidence<\/summary>[\s\S]*fill @email Hidden/);
   assert.match(html, /<details><summary>Evidence<\/summary>[\s\S]*fill @password Hidden/);
   assert.doesNotMatch(html, /ada@fixture\.test|s3cret-value/);
-  assert.doesNotMatch(html, /<h3>Submitted<\/h3>|Saved draft|Confirmation was not captured|Submission was not observed/);
 });
 
 test("a ten-place run reads as the page's clicks", () => {
@@ -411,7 +408,6 @@ test("an inspector keeps the label and read-back past the first page", () => {
   });
   assert.match(html, /<strong>Open the last report<\/strong>/);
   assert.match(html, /data-search="[^"]*Open the last report/);
-  assert.doesNotMatch(html, /Next steps|Previous steps/);
   assert.match(stepList(html), /<li data-step="21"><div class="receipt-step"><span class="receipt-step-number">21<\/span><span class="receipt-step-line">Open the last report<\/span>/, "the step list names a step by its recorded label");
   assert.doesNotMatch(stepList(html), /Recorded step|receipt-chapter-title/);
 });

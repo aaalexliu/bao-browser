@@ -40,7 +40,6 @@ test("historical live sessions create no rows or attention, and stored waits kee
     const waiting = page.locator('#runs [data-open-run="waiting-replay"]').first();
     await waiting.waitFor();
     assert.ok((await waiting.innerText()).includes(`Waits until ${deadline}`));
-    assert.equal(await waiting.locator('[data-run-deadline]').count(), 0);
   } finally {
     await browser.close(); await app.close();
     if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;

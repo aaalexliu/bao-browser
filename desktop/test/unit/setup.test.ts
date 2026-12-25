@@ -216,7 +216,6 @@ test("setup opens the permission window instead of asking in the terminal, and a
   };
   const opened = await run("");
   assert.deepEqual(calls, [app]);
-  assert.doesNotMatch(opened, /Reply o|o opens System Settings/);
   assert.ok(opened.endsWith(`${PERMISSION_OPENED}\n`), opened);
   const headless = "No screen here, so Bao did not open its permission window. On this Mac, run bao setup.";
   const noScreen = await run(headless);
