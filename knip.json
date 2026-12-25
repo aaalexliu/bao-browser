@@ -27,6 +27,7 @@
     "desktop/test/time-scale.cjs",
     "desktop/test/unit/force-{apple-silicon,darwin,linux}.cjs",
     "test/*.test.mjs",
+    "scripts/card-read-bench.mjs",
     "scripts/check-{baselines,node}.mjs",
     "scripts/claude-card-proof/{gateway,mcp-tap}.mjs",
     "scripts/codex-card-proof/responses.mjs",
