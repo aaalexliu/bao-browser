@@ -34,6 +34,7 @@ function mcp(env: NodeJS.ProcessEnv) {
       run = command === "close" && !result.isError ? undefined : named ?? run;
       return result;
     },
+    finish: () => driver.tool("finish_task", { outcome: "passed", reason: "Read the page", ...(run ? { run_id: run } : {}) }),
     async stop() { driver.child.kill("SIGTERM"); await driver.exited; },
   };
 }
@@ -254,7 +255,11 @@ test("relative, implicit and JPEG native screenshots survive MCP close, disconne
   }
 });
 
-test("close answers within 15 s when the copied Chrome is stopped, and leaves no process or profile", { skip: !binary || installed || process.platform === "win32", timeout: scaledMs(180_000) }, async () => {
+for (const [ending, end] of [
+  ["close", (client) => client.call("close")],
+  ["finish_task", (client) => client.finish()],
+  ["a disconnect", (client) => client.close()],
+] as [string, (client: ReturnType<typeof mcp>) => Promise<Result | void>][]) test(`${ending} ends within 15 s when the copied Chrome is stopped, and leaves no process or profile`, { skip: !binary || installed || process.platform === "win32", timeout: scaledMs(180_000) }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "bao-proxy-frozen-"));
   const env = envFor(root, await source(root));
   const home = env.BAO_HOME!;
@@ -271,8 +276,8 @@ test("close answers within 15 s when the copied Chrome is stopped, and leaves no
     stopped = pidsForDataDir(copy);
     assert.ok(stopped.length, "the copied Chrome runs before it is stopped");
     for (const pid of stopped) process.kill(pid, "SIGSTOP");
-    const closed = await inTime("close to answer", client.call("close"), 15_000);
-    assert.equal(closed.isError, false, JSON.stringify(closed));
+    const ended = await inTime(`${ending} to end`, end(client), 15_000);
+    if (ended) assert.equal(ended.isError, false, JSON.stringify(ended));
     assert.deepEqual(pidsForDataDir(copy), []);
     await assert.rejects(access(copy), /ENOENT/);
     assert.equal(new Library(home).listRuns()[0]!.status, "passed");
